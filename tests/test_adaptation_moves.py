@@ -22,6 +22,7 @@ rebind_test_db(test_db)
 
 from stamind.coach.service import CoachService, coach_service
 from stamind.coach.proposals import RevisionProposal
+from stamind.coach.revisions import pair_revisions
 
 
 class TestAdaptMoves(unittest.TestCase):
@@ -161,6 +162,38 @@ class TestAdaptMoves(unittest.TestCase):
         self.assertEqual(row["duration_minutes"], 30)
         self.assertEqual(row["tss"], 4)
         self.assertEqual(row["rpe"], 1)
+
+    def test_a_rest_day_removes_every_session_the_preview_shows_removed(self):
+        """Thursday holds a tempo run and a gym session, and the week planner answers with
+        one rest day. The preview shows the gym session removed, so the write removes it
+        too (DESIGN_workout_revisions.md §9.1)."""
+        save_workout(test_db,
+            "2026-07-02", "running", "Tempo run", "3x10 min at threshold.",
+            duration_minutes=60, rpe=7, tss=70,
+        )
+        save_workout(test_db,
+            "2026-07-02", "strength_training", "Gym: Lower", "5x5 back squat.",
+            duration_minutes=60, rpe=7, tss=50,
+        )
+        proposed = [{
+            "date": "2026-07-02", "sport_type": "rest", "title": "Rest Day",
+            "description": "[Rest Day]\nNo training on Thursday.",
+            "modification_reason": "Can't train Thursday.",
+            "duration_minutes": 0, "rpe": 0, "tss": 0,
+        }]
+        existing = test_db.get_workouts(start_date="2026-07-02", end_date="2026-07-02")
+        _, removals = pair_revisions(proposed, existing)
+        self.assertEqual([w["title"] for w in removals], ["Gym: Lower"])
+
+        CoachService(db_instance=test_db).workout_revision_apply(RevisionProposal(
+            reason="Can't train Thursday", workouts=proposed, new_constraints=[],
+            range_start="2026-07-02", range_end="2026-07-02",
+        ))
+
+        # The run became the rest day; the gym session stays on the day as cancelled.
+        self.assertIsNone(test_db.get_workout("2026-07-02", "running"))
+        self.assertTrue(test_db.get_workout("2026-07-02", "strength_training")["removed"])
+        self.assertIsNotNone(test_db.get_workout("2026-07-02", "rest"))
 
     # -- a session that changes DAY (DESIGN_workout_revisions.md §11) --
 

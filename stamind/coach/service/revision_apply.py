@@ -210,8 +210,9 @@ class RevisionApplyMixin:
             by_slot[slot] for slot in landing if slot in by_slot and slot not in moved_out
         ]
 
-        # The session displaced on each date, so a cross-sport substitution can carry its
-        # lineage to the sport it becomes.
+        # Every session a touched date does not keep (§9.1), and the first of them on each
+        # date, so a cross-sport substitution can carry its lineage to the sport it becomes.
+        not_kept: List[Dict[str, Any]] = []
         displaced_by_date: Dict[str, Dict[str, Any]] = {}
         for ew in existing_workouts:
             if (ew['date'], canonical_sport(ew['sport_type'])) in moved_out:
@@ -225,6 +226,7 @@ class RevisionApplyMixin:
             }
             proposed_sports |= held_by_date.get(ew['date'], set())
             if canonical_sport(ew['sport_type']) not in proposed_sports:
+                not_kept.append(ew)
                 displaced_by_date.setdefault(ew['date'], ew)
 
         # A pass that writes into a range with no session wrote the schedule itself, so it is
@@ -250,7 +252,7 @@ class RevisionApplyMixin:
                     reason=mover.get('modification_reason') or proposal.reason,
                 )
 
-            for ew in [*displaced_by_date.values(), *taken_over]:
+            for ew in [*not_kept, *taken_over]:
                 step(
                     f"Removing overridden workout: {ew['title']} ({ew['sport_type']}) "
                     f"on {ew['date']}",
