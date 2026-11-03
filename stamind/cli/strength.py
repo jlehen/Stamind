@@ -241,10 +241,7 @@ def run_strength_discard(args: argparse.Namespace) -> None:
 def run_strength_write(args: argparse.Namespace) -> None:
     """Replaces a planned gym session with one the athlete typed or pasted
     (DESIGN_typed_strength_session.md §4, §6; DESIGN_gym_import.md §4.4)."""
-    strength_write.write_session(
-        " ".join(args.text).strip(), auto=args.yes, date=args.date,
-        llm_model=getattr(args, "llm_model", None),
-    )
+    strength_write.write_session(" ".join(args.text).strip(), auto=args.yes, date=args.date)
     send_own_questions()
 
 

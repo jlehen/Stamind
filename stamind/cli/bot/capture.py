@@ -18,7 +18,7 @@ from stamind import runtime, signals
 from stamind.cli.bot import hand_off
 from stamind.cli.bot.edit import edit_capture
 from stamind.cli.bot.extraction import (
-    CAPTURE_ROLE, NEVER_FILL_RULE, capture_call, dated_context, no_find, use_fast_model,
+    CAPTURE_ROLE, NEVER_FILL_RULE, capture_call, dated_context, no_find,
 )
 from stamind.cli.bot.test_result import capture_test_result
 from stamind.cli.candidates import (
@@ -118,7 +118,6 @@ def run_bot_capture_note(text: str) -> None:
 def run_bot_capture(args: argparse.Namespace) -> None:
     """Dispatches one capture intent (§12.2), then sends the first question it saved: a
     reply to what the athlete just wrote (DESIGN_athlete_queue.md §13.2 rule 6)."""
-    use_fast_model(args)
     text = args.text or ""
     if args.intent == "note":
         run_bot_capture_note(text)

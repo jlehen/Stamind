@@ -2,14 +2,12 @@
 
 One capture is one domain-focused model call. This module holds the role that call opens
 with, the rows the athlete could be talking about, the call itself, and what a capture says
-when it read nothing it could store (§12.3). `use_fast_model` is here for the kinds too,
-which the router cannot serve: it reads the queue, and the queue imports the kinds.
+when it read nothing it could store (§12.3).
 
 It is a module of its own rather than the top of `capture.py` because `capture.py`
 dispatches the five intents and so imports `edit.py`, which needs these same names; a
 shared module is what keeps that from being an import cycle (AGENTS.md, Code style).
 """
-import argparse
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 
@@ -32,21 +30,6 @@ NOMINATE_SESSION_DAYS = 21
 CAPTURE_NO_FIND_LINE = (
     "I'm not sure what to do with that one 🤔 — but I don't want to lose it."
 )
-
-
-def use_fast_model(args: argparse.Namespace) -> bool:
-    """Pins this process's OpenRouter client to the fast model (§5.4). Both the
-    classifier and the §12.2 extraction calls run on it: extraction is transcription,
-    not coaching judgement, so the cheap model is the right default and the escape
-    hatch is a setting. The per-invocation --llm-model override (applied by the
-    dispatcher before any handler runs) outranks the role. Returns True when it pinned
-    the fast model."""
-    from stamind.openrouter import openrouter_client
-    fast_model = settings.fast_model()
-    if fast_model and not getattr(args, "llm_model", None):
-        openrouter_client.model = fast_model
-        return True
-    return False
 
 
 def dated_context(today: str) -> str:
@@ -83,10 +66,11 @@ def capture_call(system_prompt: str, text: str, label: str) -> Optional[dict]:
     losing it to a stack trace is the one outcome worth engineering against."""
     from stamind.openrouter import openrouter_client
     try:
-        return openrouter_client.complete(
-            system_prompt, "## MESSAGE\n\n" + (text or ""), label=label,
-            wait_notice=None,
-        )
+        with openrouter_client.on_role(settings.fast_model()):
+            return openrouter_client.complete(
+                system_prompt, "## MESSAGE\n\n" + (text or ""), label=label,
+                wait_notice=None,
+            )
     except Exception as e:
         step(f"Capture failed: {e}")
         return None

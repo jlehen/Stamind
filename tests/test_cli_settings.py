@@ -248,12 +248,17 @@ class TestFastModel(SettingsTestCase):
     def test_the_router_command_uses_it(self):
         self.run_cli(["settings", "set", "fast-model", "2"])
         from stamind.openrouter import openrouter_client
-        with patch.object(openrouter_client, "complete",
-                          return_value={"intent": "show_today"}) as complete:
+        seen = []
+
+        def complete(*args, **kwargs):
+            seen.append(openrouter_client.model)
+            return {"intent": "show_today"}
+
+        with patch.object(openrouter_client, "complete", side_effect=complete):
             exit_code, stdout, _ = self.run_cli(["bot", "route", "what's today?"])
         self.assertEqual(exit_code, 0)
-        self.assertTrue(complete.called)
-        self.assertEqual(openrouter_client.model, self.MODELS[1])
+        # The model the call was made on; the client does not stay on it afterwards.
+        self.assertEqual(seen, [self.MODELS[1]])
         self.assertIn("show_today", stdout)
 
     def test_a_choice_under_the_old_row_key_is_read_once_migrated(self):

@@ -16,8 +16,7 @@ from typing import Any, Dict, List, Optional
 from stamind import runtime
 from stamind.benchmarks import ANCHOR_KINDS, LOGBOOK_KINDS, SPORT_ANCHORS, anchors_for_sport
 from stamind.cli.bot.extraction import (
-    CAPTURE_ROLE, NEVER_FILL_RULE, capture_call, dated_context, no_find, use_fast_model,
-    valid_date,
+    CAPTURE_ROLE, NEVER_FILL_RULE, capture_call, dated_context, no_find, valid_date,
 )
 from stamind.clock import to_local, today_str as _today_str
 from stamind.prompt import athlete_watching
@@ -246,7 +245,6 @@ def _apply(item: Dict[str, Any], index: int, text: Optional[str]) -> None:
     """The typed answer goes to the capture with the session pinned. In the chat its
     confirmation is asked in its place, and this question waits for the next morning: a
     "No" on the confirmation leaves it to be asked again (DESIGN_chat_questions.md §6)."""
-    use_fast_model(argparse.Namespace())
     if not capture_test_result(text or "", item["payload"]["workout_id"]):
         raise NotApplied("Nothing recorded.")
     if athlete_watching():

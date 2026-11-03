@@ -517,6 +517,30 @@ class CaptureEditTest(_CaptureCase):
         self.assertEqual([b["label"] for b in question["buttons"]], ["✅ Yes", "✖️ No"])
         self.assertNotIn(BUTTONS_SENTINEL, out)
 
+    def test_the_fast_model_ends_with_the_capture_call(self):
+        """`queue answer` walks its questions in one process, so a "Yes" to passing a
+        message to the coach can run `workout adapt` right after a capture read a test
+        result. The capture runs on the fast model; nothing after it may
+        (DESIGN_bot_simple_frontend.md §5.4)."""
+        from stamind.cli.bot.extraction import capture_call
+        from stamind.openrouter import openrouter_client
+        openrouter_client.reset_model()
+        self.addCleanup(openrouter_client.reset_model)
+        seen = []
+
+        def complete(*args, **kwargs):
+            seen.append(openrouter_client.model)
+            return {"kind": "none"}
+
+        with patch.dict(
+            config.data,
+            {"llm": {"models": ["main/model", "cheap/model"],
+                     "fast_model": "cheap/model"}},
+        ), patch("stamind.openrouter.OpenRouterClient.complete", side_effect=complete):
+            capture_call("## ROLE\n\nTest.", "ran 5 km in 24:10", label="test")
+            self.assertEqual(seen, ["cheap/model"])
+            self.assertEqual(openrouter_client.model, "main/model")
+
     def test_nothing_matching_lands_where_a_no_find_does(self):
         self._goal()
         code, out, _ = self._run(

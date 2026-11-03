@@ -27,8 +27,7 @@ import sys
 # so the package root has to be put on the path explicitly.
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from stamind import runtime  # noqa: E402
-from stamind.cli.bot.route import use_fast_model  # noqa: E402
+from stamind import runtime, settings  # noqa: E402
 from stamind.config import CONFIG_PATH, config  # noqa: E402
 from stamind.openrouter import openrouter_client  # noqa: E402
 
@@ -76,7 +75,7 @@ def main() -> int:
         print(f"No database at {config.db_path}. Nothing to backfill.")
         return 0
     add_column(config.db_path)
-    use_fast_model(argparse.Namespace())
+    openrouter_client.model = settings.fast_model() or openrouter_client.model
     print(f"Model: {openrouter_client.model}")
     with runtime.db.transaction() as conn:
         rows = conn.execute(

@@ -10,10 +10,10 @@ import argparse
 import json
 from typing import Any, Dict, List, Optional, Tuple
 
-from stamind import athlete_queue
+from stamind import athlete_queue, settings
 from stamind.athlete_queue import QUEUE_LATER_CHOICES, QUEUE_NOT_NOW
 from stamind.chat.routing import ROUTER_INTENTS, ROUTER_MESSAGE_ARGV
-from stamind.cli.bot.extraction import nominate_rows, use_fast_model
+from stamind.cli.bot.extraction import nominate_rows
 from stamind.cli.queue import queue_buttons
 from stamind.output import step
 from stamind.clock import today_str as _today_str
@@ -144,21 +144,22 @@ def run_bot_route(args: argparse.Namespace) -> None:
     {"item": ..., "action": ...} or null}. Never fails: a routing error degrades to
     'unclear', which the bot renders as a gentle fallback (§5.3)."""
     from stamind.openrouter import openrouter_client
-    use_fast_model(args)
     intent, answer = "unclear", None
     try:
         questions = athlete_queue.live_items()
-        data = openrouter_client.complete(
-            ROUTER_SYSTEM_PROMPT,
-            _router_context(_today_str(), questions) + "## MESSAGE\n\n" + (args.text or ""),
-            label="bot_route",
-            # This process's stdout is captured by the bot and thrown away but for the
-            # last JSON line; a wait notice would reach nobody
-            # (DESIGN_output_verbosity.md §8).
-            wait_notice=None,
-            # The athlete waits on this call in the chat (DESIGN_bot_simple_frontend.md §5.3).
-            reasoning_effort="low",
-        )
+        with openrouter_client.on_role(settings.fast_model()):
+            data = openrouter_client.complete(
+                ROUTER_SYSTEM_PROMPT,
+                _router_context(_today_str(), questions) + "## MESSAGE\n\n" + (args.text or ""),
+                label="bot_route",
+                # This process's stdout is captured by the bot and thrown away but for
+                # the last JSON line; a wait notice would reach nobody
+                # (DESIGN_output_verbosity.md §8).
+                wait_notice=None,
+                # The athlete waits on this call in the chat (DESIGN_bot_simple_frontend.md
+                # §5.3).
+                reasoning_effort="low",
+            )
         intent, answer = _read_reply(data, questions)
     except Exception as e:
         step(f"Router failed: {e}")

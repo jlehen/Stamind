@@ -32,8 +32,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from migrate_calendar_columns import add_columns  # noqa: E402
 
-from stamind import runtime  # noqa: E402
-from stamind.cli.bot.route import use_fast_model  # noqa: E402
+from stamind import runtime, settings  # noqa: E402
 from stamind.config import CONFIG_PATH, config  # noqa: E402
 from stamind.db.schema import WORKOUTS_APPEND_ONLY_TRIGGERS  # noqa: E402
 from stamind.openrouter import openrouter_client  # noqa: E402
@@ -162,7 +161,7 @@ def main() -> int:
     # Before anything opens the database through `Database`, which would stamp version 22
     # over missing columns (migrate_calendar_columns.py).
     add_columns(config.db_path)
-    use_fast_model(argparse.Namespace())
+    openrouter_client.model = settings.fast_model() or openrouter_client.model
     print(f"Model: {openrouter_client.model}")
     backfill_sessions(args.dry_run)
     backfill_summaries(args.dry_run)

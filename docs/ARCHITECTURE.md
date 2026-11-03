@@ -1202,7 +1202,10 @@ entry point that nothing under `stamind/` imports; handlers reach the singletons
 `openrouter_client.model` and `clock.active_zone()` are the same shape: resolved from the
 `settings` table on first use, cached for the process, dropped by `reset_model()` and
 `clock.reset_cache()` so a `settings set` in the same process takes
-(DESIGN_model_selection.md §3.1, DESIGN_user_timezone.md §2, §3).
+(DESIGN_model_selection.md §3.1, DESIGN_user_timezone.md §2, §3). `on_role(model)` runs one
+call on the fast model and puts the previous model back when it returns: the router's call
+and `capture_call` use it, so a `workout adapt` later in the same process is on the thinking
+model (DESIGN_bot_simple_frontend.md §5.4).
 
 The **prompt broker** is `runtime.prompt`, injected into `CoachService` so the service
 asks a question without importing a front-end. `make_prompt()` picks `TtyPrompt` or

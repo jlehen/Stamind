@@ -45,6 +45,8 @@ class OpenRouterClient:
         """Initializes the API endpoint. The model resolves lazily — see `model`."""
         self.api_url: str = "https://openrouter.ai/api/v1/chat/completions"
         self._model: Optional[str] = None
+        # True once a model was assigned for this invocation (`--llm-model`).
+        self._assigned: bool = False
         # `--show-llm-prompt-only` sets this on the singleton: print the prompt the next
         # call would send and stop, rather than spend the call. Declared here so the two
         # readers ask an attribute that exists instead of guarding with a default.
@@ -66,11 +68,29 @@ class OpenRouterClient:
     @model.setter
     def model(self, value: str) -> None:
         self._model = value
+        self._assigned = True
 
     def reset_model(self) -> None:
         """Drops the cached model so the next call re-resolves it. The REPL runs many
         commands in one process, so a model change must not leave the old one pinned."""
         self._model = None
+        self._assigned = False
+
+    @contextmanager
+    def on_role(self, model: Optional[str]) -> Iterator[None]:
+        """Makes the calls inside on a role's model (the fast model), then puts back the
+        model that was set, so a later call in the same process is not left on it. A role
+        nobody set (None) changes nothing, and neither does a role under an assigned model:
+        `--llm-model` outranks it (DESIGN_bot_simple_frontend.md §5.4)."""
+        if not model or self._assigned:
+            yield
+            return
+        before = self._model
+        self._model = model
+        try:
+            yield
+        finally:
+            self._model = before
 
     def _log_exchange(
         self,

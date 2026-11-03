@@ -1254,43 +1254,45 @@ class RouteCommandTest(unittest.TestCase):
         self.assertEqual(self._intent(out), "show_week")
         self.assertIn("(none)", complete.call_args.args[1])
 
-    def test_fast_model_role_pins_the_client(self):
+    def _routed_on(self, llm, argv=("bot", "route", "hello")):
+        """Runs `bot route` under the given `llm` config; returns (the model the call was
+        made on, the model the client holds once the command is over)."""
         from stamind.openrouter import openrouter_client
+        seen = []
+
+        def complete(*args, **kwargs):
+            seen.append(openrouter_client.model)
+            return {"intent": "help"}
+
+        with patch.dict(config.data, {"llm": llm}), patch(
+            "stamind.openrouter.OpenRouterClient.complete", side_effect=complete,
+        ):
+            run_cli(list(argv))
+            return seen, openrouter_client.model
+
+    def test_the_router_call_runs_on_the_fast_model_and_leaves_the_client_as_it_was(self):
         # The router picks from the same menu the thinking model does — one allowlist
         # (DESIGN_settings.md §4), so the cheap model is listed under `llm.models` too.
-        with patch.dict(
-            config.data,
-            {"llm": {"models": ["main/model", "cheap/model"],
-                     "fast_model": "cheap/model"}},
-        ), patch(
-            "stamind.openrouter.OpenRouterClient.complete",
-            return_value={"intent": "help"},
-        ):
-            run_cli(["bot", "route", "hello"])
-            self.assertEqual(openrouter_client.model, "cheap/model")
+        seen, after = self._routed_on(
+            {"models": ["main/model", "cheap/model"], "fast_model": "cheap/model"}
+        )
+        self.assertEqual(seen, ["cheap/model"])
+        self.assertEqual(after, "main/model")
 
     def test_an_off_menu_role_is_ignored_and_the_thinking_model_routes(self):
-        from stamind.openrouter import openrouter_client
-        with patch.dict(
-            config.data,
-            {"llm": {"models": ["main/model"], "fast_model": "cheap/model"}},
-        ), patch(
-            "stamind.openrouter.OpenRouterClient.complete",
-            return_value={"intent": "help"},
-        ):
-            run_cli(["bot", "route", "hello"])
-            self.assertEqual(openrouter_client.model, "main/model")
+        seen, _ = self._routed_on({"models": ["main/model"], "fast_model": "cheap/model"})
+        self.assertEqual(seen, ["main/model"])
 
     def test_absent_role_leaves_the_active_model(self):
-        from stamind.openrouter import openrouter_client
-        with patch.dict(
-            config.data, {"llm": {"models": ["main/model"]}}
-        ), patch(
-            "stamind.openrouter.OpenRouterClient.complete",
-            return_value={"intent": "help"},
-        ):
-            run_cli(["bot", "route", "hello"])
-            self.assertEqual(openrouter_client.model, "main/model")
+        seen, _ = self._routed_on({"models": ["main/model"]})
+        self.assertEqual(seen, ["main/model"])
+
+    def test_llm_model_on_the_command_line_outranks_the_fast_model(self):
+        seen, _ = self._routed_on(
+            {"models": ["main/model", "cheap/model"], "fast_model": "cheap/model"},
+            argv=("--llm-model", "main/model", "bot", "route", "hello"),
+        )
+        self.assertEqual(seen, ["main/model"])
 
 
 class ConstraintsViewTest(unittest.TestCase):
