@@ -1,13 +1,12 @@
 import json
 import os
-from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 from stamind.types import Workout, CompletedActivity
 from stamind.analytics.load import activity_load, rpe_divergence
 from stamind.analytics.pmc import PMC_TSB_LAG_NOTE, load_ratio
 from stamind.sports import canonical_sport
 from stamind.analytics.adherence import Performed
-from stamind.clock import fmt_timestamp
+from stamind.clock import days_between, fmt_timestamp, local_day
 from stamind.analytics import intensity
 from stamind.plan_inputs import science_documents
 from stamind.strength.prescription import body_of, brief_of, title_line
@@ -104,9 +103,7 @@ def _easing_recency_tag(workout: Workout, eval_date: Optional[str]) -> str:
     when = ""
     if eval_date:
         try:
-            d0 = datetime.strptime(adapted_at[:10], "%Y-%m-%d").date()
-            d1 = datetime.strptime(eval_date, "%Y-%m-%d").date()
-            days = (d1 - d0).days
+            days = days_between(local_day(adapted_at), eval_date)
             if days <= 0:
                 when = ", most recently TODAY"
             elif days == 1:

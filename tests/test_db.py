@@ -4,6 +4,7 @@ import os
 import unittest
 from datetime import datetime, timedelta, timezone
 from unittest import mock
+from zoneinfo import ZoneInfo
 
 from tests.helpers import clear_all_tables, pin_clock, unstamp_schema, rebind_test_db, save_workout
 from tests import test_db_path
@@ -13,6 +14,7 @@ TEST_DB_PATH = test_db_path("test_stamind_db.db")
 from stamind.db import (
     Database,
 )
+from stamind import clock
 from stamind.db.objectives import goal_state
 
 test_db = Database(db_path=TEST_DB_PATH)
@@ -243,6 +245,19 @@ class TestDatabase(unittest.TestCase):
         self.assertEqual(tally, {"applied": 0, "skipped": 1})
         self.assertTrue(test_db.restore_learning(lid))
         self.assertEqual(test_db.get_learning(lid)["confidence"], "tentative")
+
+    def test_a_learning_added_late_on_sunday_counts_for_the_athletes_week(self):
+        """23:30 on Sunday 6 September in New York is Monday 03:30 in UTC. Read in UTC,
+        the seeded evidence lands on the week of 7 September, one week late."""
+        lid = test_db.add_learning("Sleeps badly after late rides")
+        with mock.patch.object(clock, "_zone", ZoneInfo("America/New_York")):
+            with test_db._get_connection() as conn:
+                test_db._seed_synthetic_evidence(
+                    conn.cursor(), lid, "tentative", "2026-09-07T03:30:00+00:00", "manual"
+                )
+        weeks = {e["week_commencing"] for e in test_db.get_learning_evidence(lid)}
+        self.assertIn("2026-08-31", weeks)
+        self.assertNotIn("2026-09-07", weeks)
 
     def test_the_merge_counts_what_it_could_not_act_on(self):
         """Skipping a malformed delta is right; hiding the skip is not — a caller has to be

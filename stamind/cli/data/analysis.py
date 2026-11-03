@@ -7,6 +7,7 @@ calling the model again (DESIGN_backward_evaluation.md).
 """
 import argparse
 from stamind import athlete_queue, runtime
+from stamind.clock import local_day
 from stamind.text import (
     bold, cmd, cyan, format_labeled_paragraph, format_labeled_text, gray, green, magenta,
     red, wrap_text, yellow,
@@ -74,7 +75,7 @@ def run_data_show_analysis(args: argparse.Namespace) -> None:
         return
 
     window = f"{cached.get('window_start')} to {cached.get('window_end')}"
-    computed = (cached.get("created_at") or "")[:10]
+    computed = local_day(cached["created_at"])
     print()
     print(gray(wrap_text(f"From {cmd(source)} · window {window} · computed {computed}")))
     _render_analysis_report(cached["reconstruction"], inspect_only=False)

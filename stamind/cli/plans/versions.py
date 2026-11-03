@@ -10,7 +10,7 @@ from stamind.text import (
     bold, cmd, cyan, default_wrap_width, gray, green, magenta, pad_visible, red, yellow,
 )
 from stamind.output import aside, notice
-from stamind.clock import fmt_date, fmt_span
+from stamind.clock import fmt_date, fmt_span, local_day
 from stamind.cli.common import print_hanging, print_plan_cascade, print_segments, report_unhonored
 from stamind.cli.windows import resolve_goal
 
@@ -37,7 +37,7 @@ def run_plan_versions(args: argparse.Namespace) -> None:
     )
     for v in versions:
         active = v.get('status') != 'superseded'
-        created = str(v.get('created_at', ''))[:10]
+        created = local_day(v['created_at'])
         excerpt = " ".join(((v.get('summary') or "").strip() or v.get('strategy') or "").split())
         if len(excerpt) > 70:
             excerpt = excerpt[:69] + "…"
@@ -46,9 +46,11 @@ def run_plan_versions(args: argparse.Namespace) -> None:
         if active:
             status = green("active")
         else:
-            superseded = str(v.get('superseded_at', ''))[:10]
-            status = gray("superseded" + (f" {fmt_date(superseded)}" if superseded else ""))
-        gen = f"generated {fmt_date(created)}" if created else ""
+            superseded = v.get('superseded_at')
+            status = gray(
+                "superseded" + (f" {fmt_date(local_day(superseded))}" if superseded else "")
+            )
+        gen = f"generated {fmt_date(created)}"
         print(
             f"{marker} {pad_visible(id_str, 16)} {pad_visible(status, 28)} {gray(gen)}"
         )
@@ -188,13 +190,15 @@ def _print_thresholds_diff(diff: dict, width: int) -> None:
 def _version_line(tag: str, macro: dict) -> str:
     """'A  Macrocycle 12  generated 2026-07-29 Wed  superseded 2026-07-31 Fri', for a
     diff header."""
-    created = str(macro.get('created_at', ''))[:10]
+    created = local_day(macro['created_at'])
     if macro.get('status') == 'superseded':
-        superseded = str(macro.get('superseded_at', ''))[:10]
-        state = gray("superseded" + (f" {fmt_date(superseded)}" if superseded else ""))
+        superseded = macro.get('superseded_at')
+        state = gray(
+            "superseded" + (f" {fmt_date(local_day(superseded))}" if superseded else "")
+        )
     else:
         state = green("active")
-    gen = f"generated {fmt_date(created)}" if created else ""
+    gen = f"generated {fmt_date(created)}"
     label = pad_visible('Macrocycle ' + str(macro['id']), 16)
     return f"  {bold(tag)}  {label} {gray(gen)}  {state}"
 
@@ -353,7 +357,7 @@ def run_plan_rollback(args: argparse.Namespace) -> None:
 
     if not getattr(args, 'yes', False):
         created = (
-            fmt_date(str(target.get('created_at', ''))[:10])
+            fmt_date(local_day(target['created_at']))
             if target.get('created_at') else '?'
         )
         if not runtime.prompt.confirm(

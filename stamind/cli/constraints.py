@@ -12,7 +12,7 @@ import sys
 from stamind import runtime
 from stamind.text import bold, cmd, cyan, dim, format_labeled_paragraph, gray, green, red
 from stamind.output import notice
-from stamind.clock import fmt_date, shift, today_str as _today_str
+from stamind.clock import fmt_date, local_day, shift, today_str as _today_str
 from stamind.cli.selectors import add_selector_args, parse_single_date
 from stamind.cli.windows import has_selector, resolve_window
 from stamind.cli.common import constraint_line
@@ -164,7 +164,7 @@ def run_constraint_show(args: argparse.Namespace) -> None:
     # scope, which is not the same as the plan having changed.
     if constraint.get('honored_at'):
         print(gray(f"  Coach pass: covered it on "
-                   f"{fmt_date(str(constraint['honored_at'])[:10])}."))
+                   f"{fmt_date(local_day(constraint['honored_at']))}."))
     elif needs_a_pass:
         notice("  Coach pass: none yet — run "
                + cmd("workout generate") + " to build it into the schedule.")

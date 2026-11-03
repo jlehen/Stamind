@@ -12,7 +12,7 @@ from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
 from stamind.types import Workout
-from stamind.clock import today_str as _today_str
+from stamind.clock import local_day, today_str as _today_str
 from stamind.coach.proposals import PlanFingerprints, PlanProposal
 from stamind.db.periodization import repair_mesocycle_contiguity
 from stamind.text import cyan, default_wrap_width, wrap_text
@@ -219,7 +219,7 @@ class PlanningMixin:
             # amendment of an earlier one. Filed notes carry the phase NAME: names
             # survive version churn, IDs do not (DESIGN_plan_feedback.md §7).
             feedback_text = "\n".join(
-                f"- [{str(n['created_at'])[:10]}]"
+                f"- [{local_day(n['created_at'])}]"
                 + (f" (phase: {n['mesocycle_name']})" if n.get('mesocycle_name') else "")
                 + f" \"{n['text']}\""
                 for n in pending_feedback

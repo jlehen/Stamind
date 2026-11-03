@@ -17,6 +17,7 @@ from datetime import datetime
 from typing import Any, List, Optional, Tuple, Dict
 
 from stamind import learning_doubts, runtime
+from stamind.clock import local_day
 from stamind.config import config
 from stamind.types import Objective, Constraint
 from stamind.text import cmd
@@ -291,7 +292,9 @@ class AthleteContextMixin:
         # dormant are a staleness story, not a bootstrap that came back with nothing.
         prior = self._db.get_sync_state("bootstrap")
         if prior and not self._db.get_learnings():
-            ran_on = (prior.get("last_pull_utc") or "")[:10] or "?"
+            ran_on = "?"
+            if prior.get("last_pull_utc"):
+                ran_on = local_day(prior["last_pull_utc"])
             notice(
                 f"No coach learnings yet — bootstrap ran on {ran_on} but seeded none. "
                 "Re-run " + cmd("data bootstrap --force") + " to ask the model again.",

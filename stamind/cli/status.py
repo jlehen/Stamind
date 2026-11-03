@@ -13,7 +13,9 @@ from stamind.text import (
     green, magenta, red, yellow,
 )
 from stamind.output import aside, notice
-from stamind.clock import fmt_date, today_date as _today_date, today_str as _today_str
+from stamind.clock import (
+    fmt_date, local_day, today_date as _today_date, today_str as _today_str,
+)
 from stamind.cli.common import (
     constraint_line, deload_progress, deload_span, ensure_recent_data,
 )
@@ -344,7 +346,7 @@ def run_status(args) -> None:
     reflect_state = runtime.db.get_sync_state("reflect")
     bootstrap_state = runtime.db.get_sync_state("bootstrap")
     if reflect_state and reflect_state.get("last_pull_utc"):
-        line = f"  Last reflect: {fmt_date(reflect_state['last_pull_utc'][:10])}"
+        line = f"  Last reflect: {fmt_date(local_day(reflect_state['last_pull_utc']))}"
         ago = _ago(reflect_state["last_pull_utc"])
         if ago:
             line += gray(f" ({ago})")
@@ -354,7 +356,7 @@ def run_status(args) -> None:
     elif learnings:
         print(gray("  Last reflect: never — run " + cmd("data reflect")))
     if bootstrap_state and bootstrap_state.get("last_pull_utc"):
-        line = f"  Bootstrap:    {fmt_date(bootstrap_state['last_pull_utc'][:10])}"
+        line = f"  Bootstrap:    {fmt_date(local_day(bootstrap_state['last_pull_utc']))}"
         if bootstrap_state.get("through_date"):
             line += gray(f" · through {fmt_date(bootstrap_state['through_date'])}")
         print(gray(line))

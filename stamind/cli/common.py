@@ -15,7 +15,9 @@ from stamind.text import (
     wrap_text, yellow,
 )
 from stamind.output import notice
-from stamind.clock import days_between, fmt_date, fmt_day, today_date, today_str as _today_str
+from stamind.clock import (
+    days_between, fmt_date, fmt_day, local_day, today_date, today_str as _today_str,
+)
 from stamind.strength import comparison, prescription, sets, vocabulary
 
 
@@ -417,7 +419,7 @@ def print_feedback_notes(notes: List[dict], width: int, indent: str = "") -> Non
     shared by the listing, `plan show` and `plan diff` (DESIGN_plan_feedback.md §4)."""
     for n in notes:
         filing = n.get('mesocycle_name') or 'plan-level'
-        date = str(n.get('created_at') or '')[:10]
+        date = local_day(n['created_at'])
         print_hanging(
             f"{indent}{gray('[' + str(n['id']) + ']')} {cyan(fmt_date(date))} "
             f"· {magenta(filing)} · ",

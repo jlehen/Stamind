@@ -10,7 +10,7 @@ from stamind.text import (
     wrap_text, yellow,
 )
 from stamind.output import notice
-from stamind.clock import fmt_date
+from stamind.clock import fmt_date, local_day
 from stamind.cli import staleness
 from stamind.cli.common import (
     deload_line, print_feedback_notes, print_hanging, print_indented, print_mesocycle_head,
@@ -244,10 +244,10 @@ def print_plan(next_goal: dict, macrocycle: dict, args: argparse.Namespace) -> N
 
     is_superseded = macrocycle.get('status') == 'superseded'
     if is_superseded:
-        superseded_on = str(macrocycle.get('superseded_at', ''))[:10]
+        superseded_at = macrocycle.get('superseded_at')
         header = (
             f"=== SUPERSEDED MACROCYCLE STRATEGY [Macrocycle ID: {macrocycle['id']}]"
-            + (f" superseded {fmt_date(superseded_on)}" if superseded_on else "")
+            + (f" superseded {fmt_date(local_day(superseded_at))}" if superseded_at else "")
             + " ==="
         )
         print(bold(yellow("\n" + header)))

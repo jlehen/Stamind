@@ -11,7 +11,6 @@ An answer can start a long run, which goes on in the same command once its item 
 kinds cannot reach them: they are reached from here.
 """
 import argparse
-from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from stamind import athlete_queue, clock, runtime, settings
@@ -69,11 +68,6 @@ GOES_ON = {
     saved.REPLACE_SESSIONS: _plan_them,
     strength_write.KIND: strength_write.fill_queued_loads,
 }
-
-
-def _closed_day(item: Dict[str, Any]) -> str:
-    """The athlete's local day an item closed on, as YYYY-MM-DD."""
-    return clock.to_local(datetime.fromisoformat(item["closed_at"])).strftime("%Y-%m-%d")
 
 
 def terminal_choices(item: Dict[str, Any]) -> List[Choice]:
@@ -154,7 +148,7 @@ def run_queue_list(args: argparse.Namespace) -> None:
         start, end = resolve_window(args)
         items = [
             item for item in runtime.db.closed_queue_items()
-            if start <= _closed_day(item) <= end
+            if start <= clock.local_day(item["closed_at"]) <= end
         ]
         runtime.render.queue_closed_list(items, start, end)
         return

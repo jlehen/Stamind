@@ -10,7 +10,7 @@ from stamind.analytics.load import activity_load
 from stamind.analytics.pmc import load_ratio
 from stamind.text import cmd, cyan
 from stamind.output import notice, step
-from stamind.clock import today_date as _today_date
+from stamind.clock import local_day, today_date as _today_date
 
 # Fallback look-back for `reflect` when no watermark exists yet (bootstrap not run).
 DEFAULT_REFLECT_WEEKS = 4
@@ -167,7 +167,9 @@ class DataAnalysisMixin:
         # and harmless so it's never gated.
         prior = self._db.get_sync_state("bootstrap")
         if prior and not force and not inspect_only:
-            ran_on = (prior.get("last_pull_utc") or "")[:10] or "?"
+            ran_on = "?"
+            if prior.get("last_pull_utc"):
+                ran_on = local_day(prior["last_pull_utc"])
             notice(
                 f"Bootstrap already ran on {ran_on} (through {prior.get('through_date')}). "
                 "For incremental updates use " + cmd("data reflect") + " instead.",

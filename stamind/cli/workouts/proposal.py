@@ -184,7 +184,7 @@ def shown_to_week_planner(item: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     if item is None:
         return {}
     dates = tuple(item["payload"]["dates"])
-    made_on = clock.to_local(made_at(item)).strftime("%Y-%m-%d")
+    made_on = clock.local_day(item["subject"])
     return {
         "open_proposal": (
             f"Proposed on {made_on}. The days it changes: {', '.join(dates)}.\n"

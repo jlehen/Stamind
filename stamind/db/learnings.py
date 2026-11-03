@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
+from stamind import clock
 from stamind.config import config
 from stamind.learning_confidence import (
     RETIRE_PROPOSAL, confidence_rank, derive_confidence,
@@ -189,9 +190,7 @@ class LearningsMixin:
             "moderate": thresholds.get("moderate", 3),
             "tentative": 1,
         }.get(confidence, 1)
-        anchor = _monday_str(anchor_iso) or _monday_str(
-            datetime.now(timezone.utc).isoformat()
-        )
+        anchor = _monday_str(clock.local_day(anchor_iso))
         base = datetime.strptime(anchor, "%Y-%m-%d").date()
         weeks = [(base - timedelta(weeks=i)).strftime("%Y-%m-%d") for i in range(need)]
         self._add_evidence_weeks(cursor, learning_id, weeks, +1, source, anchor_iso)

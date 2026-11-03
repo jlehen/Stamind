@@ -16,6 +16,8 @@ import json
 import re
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+from stamind.clock import local_day
+
 # Abbreviations whose full stop does not end a sentence — the coach's prose is dense
 # with "e.g." / "approx.", and splitting there fragments the diff mid-clause.
 _SENTENCE_SPLIT = re.compile(
@@ -273,7 +275,7 @@ def diff_feedback(
     def note(n: Dict[str, Any]) -> Dict[str, Any]:
         return {
             "id": n.get('id'),
-            "date": str(n.get('created_at') or '')[:10],
+            "date": local_day(n['created_at']),
             "filing": n.get('mesocycle_name'),
             "text": n.get('text'),
         }
