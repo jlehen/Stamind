@@ -17,7 +17,7 @@ from stamind.config import config
 from stamind.output import warn
 from stamind.plan_versions import delta_baseline
 # Which sports get a table, and in which currency: aggregation, not layout, so it lives
-# in `intensity` where the web dashboard reads it from too (ARCHITECTURE.md §8).
+# in `intensity`.
 from stamind.analytics.intensity import (
     ZONE_SPORT_MIN_SHARE, select_zone_sports, window_sport_stats, zone_currency,
 )
@@ -291,8 +291,8 @@ def unknown_sport_preferences(preferences: Sequence[str]) -> List[str]:
     A warning and not an error: `SPORT_MAPPING` has no `swimming` or `rowing` entry and a
     genuinely new sport must still round-trip. Emitted here, where the list is consumed,
     and not in `Config.__init__` — `config.py` has no validation pass and is imported in
-    every process, so a warning there would greet `sm --help`, the Telegram bot and the
-    web app alike, none of which read this list.
+    every process, so a warning there would greet `sm --help` and the Telegram bot alike,
+    neither of which reads this list.
     """
     import difflib
     out = []

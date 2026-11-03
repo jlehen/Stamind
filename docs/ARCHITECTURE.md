@@ -15,7 +15,6 @@ sections point at it. The *why* lives in the `DESIGN_*.md` files, and
 5. [Database Schema](#5-database-schema) — [workouts](#workouts) · [Workout state: three axes](#workout-state--three-orthogonal-axes-not-one-enum) · [other tables](#completed_activities)
 6. [Singletons](#6-singletons)
 7. [CLI Commands Reference](#7-cli-commands-reference)
-8. [Web API Endpoints](#8-web-api-endpoints)
 9. [Configuration (`config.yaml`)](#9-configuration-configyaml)
 10. [Key Data Flows](#10-key-data-flows) — [Plan gen](#plan-generation-plan-generate) · [Workout gen](#workout-generation-workout-generate) · [Adaptation](#daily-adaptation-workout-adapt) · [Data pull](#data-pull-data-pull-and-auto-ensure) · [Analysis](#data-analysis-data-bootstrap--data-reflect)
 11. [Terminology: Plans vs. Workouts](#11-terminology-plans-vs-workouts)
@@ -39,7 +38,6 @@ daily based on Garmin metrics. The sessions can be pushed to Google Calendar.
   +--------------------------------------------------+
   |               User Interface Layer               |
   |  stamind_cli.py (dispatcher) + stamind/cli/  |
-  |  stamind_web.py (Flask)                        |
   |  stamind_bot.py (Telegram → CLI subprocess)    |
   +---------------------------+----------------------+
                               |
@@ -107,9 +105,6 @@ classes themselves.
   turn a note's constraints and signals into rows, and the `session_note`, `constraint` and
   `signal` queue kinds), `staleness` (the changed-input wording) and `runway` (the
   end-of-schedule nudge every daily surface draws, DESIGN_runway_nudge.md §3).
-- **`stamind_web.py`** — Flask REST API behind the dashboard. **Read-only**: GET
-  handlers over `db` and the shared pure modules, no writes, no Garmin, no LLM, no
-  Calendar ([§8](#8-web-api-endpoints)).
 - **`stamind_bot.py`** — the Telegram chat front-end, launched by `./sm-bot`. It builds
   `stamind.chat.app.ChatBot` and calls `run()`; everything else is the `stamind/chat/`
   package, whose `__init__.py` maps its files: `app` (`ChatBot`, the shared state,
@@ -221,9 +216,9 @@ One line per module; the rule each keeps is the part worth knowing before openin
 | `llm_models.py` | — | Which model to query: the `llm.models` menu and the stored choice (`list_models`, `active_model`, `resolve_token`, DESIGN_model_selection.md) |
 | `openrouter.py` | `openrouter_client` | The OpenRouter client: `json_object` replies, the last of two objects wins; prints the wait notice and the flush before every call; `complete(reasoning_effort=)` sends a `reasoning.effort`, which only `bot route` asks for ("low", DESIGN_bot_simple_frontend.md §5.3) |
 | `sports.py` | — | The canonical sport vocabulary (`SPORT_MAPPING`, `canonical_sport`, `STRENGTH_SPORTS`); dependency-free so `db` and adherence share it |
-| `plan_inputs.py` | — | What shapes a plan and how it is fingerprinted and diffed (`plan_profile`, `plan_config_hash`, the goal and constraint cleaners). Flat and pure so the dashboard hashes the config without the coach; the judgment is `coach/service/staleness.py` (DESIGN_plan_staleness.md) |
-| `plan_versions.py` | — | A plan's versions and what changed between two: `plan_lineage` (by macrocycle id, never a date query, DESIGN_plan_rollback.md §6.1), `delta_baseline`, `resolve_versions`, `diff_plans`, `input_snapshots`. Format-free; `plan diff` and `/api/plan/diff` both render it |
-| `workout_state.py` | — | Two of a session's three axes ([§5](#workout-state--three-orthogonal-axes-not-one-enum)): `modification_markers` and `calendar_status`; derived from a row, no database, so the web app can import it |
+| `plan_inputs.py` | — | What shapes a plan and how it is fingerprinted and diffed (`plan_profile`, `plan_config_hash`, the goal and constraint cleaners). Flat and pure; the judgment is `coach/service/staleness.py` (DESIGN_plan_staleness.md) |
+| `plan_versions.py` | — | A plan's versions and what changed between two: `plan_lineage` (by macrocycle id, never a date query, DESIGN_plan_rollback.md §6.1), `delta_baseline`, `resolve_versions`, `diff_plans`, `input_snapshots`. Format-free; `plan diff` renders it |
+| `workout_state.py` | — | Two of a session's three axes ([§5](#workout-state--three-orthogonal-axes-not-one-enum)): `modification_markers` and `calendar_status`; derived from a row, no database |
 | `learning_confidence.py` | — | What a learning's confidence means: the levels, `derive_confidence`, `step_down`, dormancy. Pure rules (DESIGN_evidence_based_confidence.md §3) |
 | `learning_doubts.py` | — | The `learning` queue kind and `settle_doubts`, which every reflect and bootstrap calls (DESIGN_learning_doubt_nudge.md) |
 | `athlete_queue.py` | — | The queue of questions and messages for the athlete: `KINDS`, the line, what is out, the questions a typed message can answer, and the check the scheduler makes on a wake (DESIGN_athlete_queue.md). Rows in `db/queue.py`; shown and sent by `cli/queue.py`; the commands in `cli/queue_commands.py` |
@@ -235,7 +230,7 @@ One line per module; the rule each keeps is the part worth knowing before openin
 | `retrospective_question.py` | — | The `retrospective` queue kind (DESIGN_cycle_retrospective.md §4) |
 | `constraint_ending.py` | — | The `constraint_ending` queue kind, "is that end date still right?", and its `date_check`, which the morning message and `workout adapt` run on today's date: a constraint of `coach.long_constraint_days` or more, ending within 3 days, is asked about once per end date; an extension writes `end_date` and clears `honored_at` (DESIGN_constraint_ending.md §3) |
 | `calendar_days.py` | — | The one list of days the calendar page and `sm calendar` draw: `gather` → a `Calendar` of `Day`s (`signal_metrics` included, DESIGN_calendar_signals.md §4.1; per-day RHR/HRV `recovery` graded via `analytics/baselines.py`), `mesocycles` (full `get_mesocycle_timeline()`, window-sliced by `calendar_page.window_mesocycles` for button snapshots), non-archived `goals`, `called_off_goals` for "Goals & plan" (DESIGN_keep_past_plans.md §4.1–§4.2), and `macrocycles` keyed by `objective_id` for goal strategy (DESIGN_plan_markdown.md §4.1); facts only, reads and never pulls (DESIGN_calendar_miniapp.md §4); each day also held against what `workout generate` wrote: a session's `fill`, the written sessions `dropped`, `changes`, `changed`, and the ended weeks' grades (DESIGN_calendar_as_written.md §6) |
-| `timeline_rows.py` | — | The one row fetch behind `sm progress` and `/api/timeline.png`; outside `analytics/` because it reads the database |
+| `timeline_rows.py` | — | The one row fetch behind `sm progress` and the Progress page; outside `analytics/` because it reads the database |
 | `benchmarks.py` | — | The fitness-test anchor kinds per sport (`SPORT_ANCHORS`, `anchors_for_sport`) ([§5](#benchmark_results)) |
 | `signals.py` | — | The daily-signal vocabulary and its emojis (`SIGNAL_EMOJI`), and `write_signal_days` ([§13](#13-daily-signals-calendar-ingest)) |
 | `science/` | — | Symlink index to every shipped science document (`coach/science/*.md` and `strength/progression.md`) for human reading; nothing in code reads it |
@@ -257,26 +252,26 @@ flow for each lives in [§10](#10-key-data-flows).
 |---|---|
 | Daily adaptation logic | `coach/service/adapt.py:workout_adapt*`, `coach/engine/adapt.py:_workout_adapt_logic`, `coach/formatting.py` ([§10](#daily-adaptation-workout-adapt)) |
 | Plan / strategy generation | `coach/service/planning.py:plan_generate`, `coach/engine/planning.py:_plan_generate_strategy` ([§10](#plan-generation-plan-generate)) |
-| Plan version comparison / display | `stamind/plan_versions.py`, `cli/plans/versions.py`, `/api/plan/diff` in `stamind_web.py`, `static/plan.js` |
+| Plan version comparison / display | `stamind/plan_versions.py`, `cli/plans/versions.py` |
 | Plan feedback (the athlete's notes on the plan) | `db/periodization.py` (`*_plan_feedback`), `cli/plans/feedback.py`, `cli/selectors.py:resolve_meso_atom`, `coach/service/planning.py` (the `plan generate` gate), `coach/engine/planning.py` (the prompt section). DESIGN_plan_feedback.md |
 | What the athlete said about a session | `coach/engine/notes.py:note_session_task`, `cli/workouts/adapt.py:_note_candidates`, `cli/candidates.py:keep_note` (the `session_note` kind), `db/workout_history.py:add_session_note`, `db/workouts.py:_session_note_rows`, `coach/formatting.py:athlete_note_lines`, `coach/engine/sessions.py:athlete_words_task`, `coach/engine/generate.py` (`spoken_workouts`), `strength/history.py:_notes_by_day`, `cli/workouts/listing.py`, `cli/render/session_lines.py:simple_day_lines`. DESIGN_session_notes.md |
 | Workout generation span | `coach/service/generate.py:workout_generate`, `cli/workouts/generate.py:_resolve_span`, `cli/workouts/strength_only.py:_span`, `cli/workouts/parser.py`, `config.workout_generation_span_days` |
 | Commitment window | `settings.commitment_days`/`commitment_end`, `coach/service/standing.py`, `coach/formatting.py:format_standing_workouts`, `gcal/reconcile.py:leaves_trace`, `workout_changes.commitment_end` |
-| A plan-shaping input changed since the plan was built | `plan_inputs.py` (what shapes a plan and its hash), `coach/service/staleness.py` (the judgment, `plan_fingerprints()`, the `plan keep` stamp), `cli/staleness.py` (every wording the athlete reads), and the surfaces: `cli/plans/show.py`, `cli/plans/generate.py`, `cli/workouts/generate.py`, `cli/status.py`, `stamind_web.py` (a banner off `plan_config_hash()`). DESIGN_plan_staleness.md §9 |
+| A plan-shaping input changed since the plan was built | `plan_inputs.py` (what shapes a plan and its hash), `coach/service/staleness.py` (the judgment, `plan_fingerprints()`, the `plan keep` stamp), `cli/staleness.py` (every wording the athlete reads), and the surfaces: `cli/plans/show.py`, `cli/plans/generate.py`, `cli/workouts/generate.py`, `cli/status.py`. DESIGN_plan_staleness.md §9 |
 | The schedule is running out | `analytics/runway.py` (the detector and its four kinds), `cli/runway.py` (every wording, the push button), and the surfaces: `cli/workouts/adapt.py`, `cli/workouts/listing.py`, `cli/status.py`, `cli/bot/morning.py::run_bot_morning`; `config.runway_warning_days`. DESIGN_runway_nudge.md |
 | Generation covering every date of its span | `coach/engine/generate.py` (the TASK sentence), `coach/service/guards.py:_fill_coverage_gaps`. DESIGN_runway_nudge.md §2.1 |
 | Whether the schedule reflects a constraint | `coach/honoring.py` (`honored_at`, `needs_a_pass`), `coach/proposals.py:covered_constraint_ids`, the two stamps in `coach/service/generate.py` and `coach/service/revision_apply.py`, `cli/constraints_plan.py:point_at_honor`, `cli/status.py`, `cli/common.py:constraint_line`/`report_unhonored`, `db/constraints.py` (`mark_honored`, `clear_honored`, `clear_honored_after`). DESIGN_constraint_honoring.md (§5: no command, no SQL copy of the predicate) |
 | Coach learnings / confidence | `db/learnings.py`, `coach/service/athlete_context.py` (`_apply_learning_updates`, `_review_learning_proposals`), `learning_doubts.py`; the model is DESIGN_evidence_based_confidence.md |
 | Backward analysis (bootstrap/reflect) | `coach/service/analysis.py:_run_workout_analysis`, `coach/engine/analysis.py:_data_analyze_logic` ([§10](#data-analysis-data-bootstrap--data-reflect)) |
 | Garmin pull / metrics / load model | `garmin/sync.py` (`pull`, `ensure_data`), `garmin/derived.py`, `analytics/load.py`, `analytics/pmc.py` ([§12](#12-sports-science--coaching-mathematics)) |
-| Progress timeline / PMC projection | `analytics/progression.py`, `analytics/timeline.py`, `stamind/timeline_rows.py`, `analytics/chart.py`, `cli/progress.py` + `cli/progress_load.py`, `/api/timeline.png`. DESIGN_progress_timeline.md; the five views of `sm progress`, DESIGN_progress_page.md §6 |
-| Intensity distribution / time in zone | `analytics/intensity.py` (which sports qualify and in which currency; `judgeable`, `COVERAGE_MIN_BY_SPORT`, keys canonical; `zone_weeks`, the weeks `/api/zones` and the Progress page share), `analytics/zone_tables.py`, `analytics/mesocycle_report.py`, `coach/service/mesocycle_context.py` (`_intensity_mesocycle_context` for adapt, `_mesocycle_progress_context` for `workout generate`, `_planning_zone_currencies`), `coach/service/history_context.py`, `cli/status.py`, `cli/progress_zones.py`, `db/mesocycles.py:get_mesocycle_timeline`, `cli/render/progress_page.py` (the rates per mesocycle), `progression.weekly_aggregates`, `cli/data/show.py` (`--zones`), `/api/zones` + `static/progress.js`. DESIGN_intensity_distribution.md |
+| Progress timeline / PMC projection | `analytics/progression.py`, `analytics/timeline.py`, `stamind/timeline_rows.py`, `analytics/chart.py`, `cli/progress.py` + `cli/progress_load.py`. DESIGN_progress_timeline.md; the five views of `sm progress`, DESIGN_progress_page.md §6 |
+| Intensity distribution / time in zone | `analytics/intensity.py` (which sports qualify and in which currency; `judgeable`, `COVERAGE_MIN_BY_SPORT`, keys canonical; `zone_weeks`, the weeks the Progress page reads), `analytics/zone_tables.py`, `analytics/mesocycle_report.py`, `coach/service/mesocycle_context.py` (`_intensity_mesocycle_context` for adapt, `_mesocycle_progress_context` for `workout generate`, `_planning_zone_currencies`), `coach/service/history_context.py`, `cli/status.py`, `cli/progress_zones.py`, `db/mesocycles.py:get_mesocycle_timeline`, `cli/render/progress_page.py` (the rates per mesocycle), `progression.weekly_aggregates`, `cli/data/show.py` (`--zones`). DESIGN_intensity_distribution.md |
 | Planned time in zone (a session's intensity target) | `db/schema.py` (`planned_zone_currency`, `planned_zone1..7_sec`), `db/workout_change.py:WorkoutChange.append`, `coach/steps.py:zone_seconds` (the only source: worked out from the steps), `intensity.parse_planned_zones`/`format_planned_zones`, `gcal/event.py`, `coach/formatting.py`, `cli/workouts/session_line.py::prescription_lines`. DESIGN_intensity_distribution.md §9.8, DESIGN_endurance_steps.md §5 |
 | A run, a ride or a swim as steps | `coach/steps.py` (`fault`, `finish`, `describe`, `reprint`), `coach/engine/sessions.py` (`endurance_task`, `STEPS_FIELD`, `ask_week_planner`), the `steps` column (`db/workout_change.py:append`), `coach/revisions.py` (the row shape), `coach/formatting.py:_for_the_week_planner`, `cli/benchmarks.py:reprint_sessions`. DESIGN_endurance_steps.md |
 | Calendar push / daily-signal ingest and authoring | `stamind/gcal/`, `stamind/signals.py`, `cli/signals.py`, `cli/render/calendar_page.py:signal_action` ([§13](#13-daily-signals-calendar-ingest), [§17](#17-calendar-telegram-mini-app-and-sm-calendar)) |
 | Workout state (modified/calendar/removed) | `stamind/workout_state.py`, `db/workouts.py` ([§5](#workout-state--three-orthogonal-axes-not-one-enum)) |
 | What "planned" means for a week that has ended, and its grade per sport | `analytics/written_week.py` (`written_week`, `graded_workouts`, `week_grade`, `graded_weeks`, `week_grade_lines`, `changed_line`, `week_line`; `departed` and `calendar_change` for the calendar), `db/workout_history.py:get_slot_history`, the readers (`calendar_days.py`, `timeline_rows.py`, `coach/service/mesocycle_context.py`, `coach/service/history_context.py:_mesocycle_review`, `coach/service/retrospective.py:_retrospective_numbers`), `cli/progress_weeks.py` (`sm progress weeks`). DESIGN_week_as_written.md, DESIGN_progress_page.md §6 |
-| What became of a planned session (the adherence verdict) | `analytics/adherence.py` (`classify_adherence`, `STATUS_LABELS`, `unplanned_kind`, `off_plan_gaps`), `analytics/compare.py` (`adherence_window`, `adherence_verdicts`, `compare_days`, `format_actual`), `gcal/reconcile.py:mark_adherence_range`, `gcal/event.py` (the title tag), `cli/workouts/session_line.py::adherence_marker`, `cli/workouts/listing.py::_list_verdicts`, `/api/workouts` + `static/workouts.js`, `calendar_days.py` ([§5](#workout-state--three-orthogonal-axes-not-one-enum), [§17](#17-calendar-telegram-mini-app-and-sm-calendar)) |
+| What became of a planned session (the adherence verdict) | `analytics/adherence.py` (`classify_adherence`, `STATUS_LABELS`, `unplanned_kind`, `off_plan_gaps`), `analytics/compare.py` (`adherence_window`, `adherence_verdicts`, `compare_days`, `format_actual`), `gcal/reconcile.py:mark_adherence_range`, `gcal/event.py` (the title tag), `cli/workouts/session_line.py::adherence_marker`, `cli/workouts/listing.py::_list_verdicts`, `calendar_days.py` ([§5](#workout-state--three-orthogonal-axes-not-one-enum), [§17](#17-calendar-telegram-mini-app-and-sm-calendar)) |
 | Which timezone dates are read in | `stamind/clock.py`, the push window in `chat/scheduler.py`. DESIGN_user_timezone.md |
 | A preference the athlete can change at runtime | a registry entry in `stamind/settings.py` (not a command), `cli/settings.py`, and the reader that consumes it. DESIGN_settings.md |
 | Cycle retrospectives | `stamind/cycle_records.py`, `db/retrospectives.py`, `coach/service/retrospective.py`, `coach/engine/retrospective.py`, `stamind/retrospective_question.py`, `coach/service/history_context.py` (what `plan generate` reads), `cli/plans/show.py` (`-vv`), `cli/plans/retro.py`, `cli/common.py` (`print_mesocycle_head`, `print_retrospective`). DESIGN_cycle_retrospective.md |
@@ -298,8 +293,6 @@ flow for each lives in [§10](#10-key-data-flows).
 | Recording that something happened | `output.step`/`warn`/`fail` print and journal in one go; `stamind/journal.py` directly only for structured fields (`journal.record`) or what must never reach the athlete (`journal.debug`); event names from `journal.EVENTS`; `runtime.prompt` journals every answer itself. DESIGN_logging.md §2, §4.2, §5 |
 | Reading back what a command did | `sm journal` (`cli/journal/`), `logs/runs/*.jsonl`; a run's prompts are `logs/llm_exchanges/*<run id>*`. DESIGN_logging.md §6, §7 |
 | How long the coach's prose is | `coach/engine/prompt.py` (`## WRITING FOR THE ATHLETE`) + the per-field caps in each `## RESPONSE FORMAT`; a field re-injected into later prompts is not capped (DESIGN_output_verbosity.md §5.1); the short proposal in the chat (`cli/render/proposal_lines.py`, DESIGN_short_messages.md §3) |
-| A web view of existing data | a GET in `stamind_web.py` + a panel under `static/` ([§8](#8-web-api-endpoints)) |
-| A web endpoint that would write | does not go in the web app: add the CLI command ([§8](#8-web-api-endpoints)) |
 | DB schema / a new column | the `db/*.py` mixin + the table in [§5](#5-database-schema) |
 
 ---
@@ -1010,8 +1003,7 @@ exclusion table beside it (its docstring says why they live together).
 The dated fitness-test logbook, the single home of the athlete's trainable thresholds
 (DESIGN_benchmark_workouts.md §3.2); the latest row per `anchor_kind` is what
 `CoachService.effective_thresholds()` feeds the prompts and the staleness snapshot, and
-`benchmarks.with_previous()` supplies each row's delta for the mesocycle report and
-`GET /api/benchmarks`. The vocabulary (kind → label, unit, direction) and
+`benchmarks.with_previous()` supplies each row's delta for the mesocycle report. The vocabulary (kind → label, unit, direction) and
 `SPORT_ANCHORS`/`anchors_for_sport()` live in `stamind/benchmarks.py` (a mismatch warns,
 never refuses; no kind is privileged, DESIGN_benchmark_workouts.md §3.5). CRUD in
 `db/benchmarks.py`, commands in `cli/benchmarks.py`.
@@ -1076,7 +1068,7 @@ DESIGN_evidence_based_confidence.md §5).
 | `config_hash`     | TEXT                  | SHA-256 of the plan-shaping `user_profile` fields, thresholds, `name` and equipment excluded (DESIGN_plan_staleness.md §3) |
 | `config_snapshot` | TEXT                  | JSON of the effective threshold anchors the plan was generated with; staleness only past `coach.threshold_replan_pct` drift; NULL on older plans. Shown by `plan show`, compared by `plan diff` |
 | `profile_snapshot`| TEXT                  | JSON of the plan-shaping profile fields the plan was generated with, so the staleness reason can name the one that moved; NULL on older plans (§5) |
-| `goals_snapshot`  | TEXT                  | JSON of the goals the plan was generated from; NULL on older plans. Shown by `plan show` and the web strategy card |
+| `goals_snapshot`  | TEXT                  | JSON of the goals the plan was generated from; NULL on older plans. Shown by `plan show` |
 | `constraints_snapshot` | TEXT             | JSON of the plan-shaping constraints the plan was generated from; NULL on older plans |
 | `created_at`      | TEXT                  | ISO timestamp                                    |
 | `status`          | TEXT                  | `active` or `superseded`; exactly one active version per objective, and readers filter on it (DESIGN_plan_rollback.md) |
@@ -1216,7 +1208,7 @@ MFA stays outside it (`garmin/client.py`, TTY-gated); every answer is journalled
 
 The **renderer** is `runtime.render`, the same shape one axis over: the broker chooses a
 *transport*, the renderer a *voice*, and they are two objects because the axes are
-independent (the web dashboard is expert-voiced with no TTY). A command body holds no
+independent (a terminal run in the chat's voice has a TTY, a chat run has none). A command body holds no
 `if simple:` branch: it calls `runtime.render.<what happened>(…)`, `CompanionRenderer`'s
 override set is the opted-in list, and the expert table renderers stay in their command
 modules with `ExpertRenderer` delegating. `cli/render/__init__.py` maps the package and
@@ -1303,7 +1295,7 @@ instead (DESIGN_cli_noargs.md §a3).
 | `plan`       | `retro`      | —        | `plan retro redo ID`: one retrospective record written again, the athlete's words kept; `--words TEXT` replaces them first, `--clear-words` drops them, `--show-llm-prompt-only` prints the writer's prompt (`cli/plans/retro.py`, DESIGN_cycle_retrospective.md §9) |
 | `plan`       | `keep`       | —        | Record the current profile/goals/thresholds against the active plan **without** a new `plan generate` (`-g/--goal ID`), clearing the changed-input flag `plan show` raises. The dismiss half of staleness: same write as declining at the `plan generate` prompt, reachable without spending a strategy call (DESIGN_plan_staleness.md §9) |
 | `plan`       | `versions`   | `pl v`   | List a goal's kept plan versions — active + superseded — with IDs and dates (`-g/--goal ID`) |
-| `plan`       | `diff`       | `pl df`  | Compare two plan versions (`[PLAN_ID_A] [PLAN_ID_B]`, `-g/--goal ID`): strategy prose, each version's attached feedback notes, mesocycles added/removed/renamed/re-dated, and snapshotted input deltas. No ID → previous vs active; one ID → that vs active. Prose rewritten wholesale collapses to a note unless `--full`. Comparison logic in `stamind/plan_versions.py`, shared with `/api/plan/diff` |
+| `plan`       | `diff`       | `pl df`  | Compare two plan versions (`[PLAN_ID_A] [PLAN_ID_B]`, `-g/--goal ID`): strategy prose, each version's attached feedback notes, mesocycles added/removed/renamed/re-dated, and snapshotted input deltas. No ID → previous vs active; one ID → that vs active. Prose rewritten wholesale collapses to a note unless `--full`. Comparison logic in `stamind/plan_versions.py` |
 | `plan`       | `rollback`   | `pl rb`  | Restore a superseded plan version + its workouts (`-g/--goal ID`, `-M/--macrocycle ID`, `-y`); defaults to the chronologically previous version. The inverse of eager generation (DESIGN_plan_rollback.md) |
 | `plan`       | `rm`         | `pl rm`  | Delete plan for a goal ID, with the goal's retrospective records, which the inventory it prints before asking counts. The old `pl d` alias is gone — `d` now prefixes `diff` |
 | `plan`       | `feedback`   | `pl f`   | Append a note about the plan to its append-only log — bare text is plan-level, `-m [ATOM]` files it to one mesocycle of any upcoming goal's plan by name-infix / date / mesocycle ID (bare `-m` = the current mesocycle), and that mesocycle picks the plan. Bare run lists what is pending, `--rm ID [-y]` deletes one, `--replan` runs `plan generate` straight away (the same as `plan generate --feedback` for a plan-level note), `-g/--goal ID` targets another goal's plan (and confines `-m` to it). No LLM at capture; the next `plan generate` reads the whole log and must address every note (DESIGN_plan_feedback.md) |
@@ -1351,54 +1343,6 @@ instead (DESIGN_cli_noargs.md §a3).
 | `journal`    | —            | `j`      | The operational record: one row per command run, newest first (id, when, source, command, wall time, model calls · tokens, how it ended), with a line under the table for every run that did not simply finish. Runs that only looked are left out unless `-a`; `-v` prints command lines and reasons in full. Filters: `-n N`, `-d RANGE`, `--source`, `--command`, `--failed`; `--cost` for the token rollup, `--follow` to tail the file (DESIGN_logging.md §7) |
 | `journal`    | `show`       | `j 5a0e` | Everything one run wrote, by id prefix: where it ran, each event as an offset from its start, the LLM exchange files it produced, the traceback if it failed, and the runs it spawned. The bare `journal <id>` form is the same command; an ambiguous prefix lists what it matched |
 | `journal`    | `prune`      | `j p`    | Force the retention sweep now — journal days past `logging.retain_days`, exchange files past `logging.retain_exchange_days`. Otherwise it runs at most once a UTC day, off the first command to finish (DESIGN_logging.md §10) |
-
----
-
-## 8. Web API Endpoints
-
-Flask server at `stamind_web.py`, bound per the `web.*` keys
-([§9](#9-configuration-configyaml)). Static files served from `static/`.
-
-**The dashboard is read-only.** It never writes a row, calls Garmin or the model, or
-touches the Calendar; a `before_request` guard 405s every mutating verb and
-`tests/test_web.py::TestReadOnly` fails on a route registered with one. It opens no
-journal run; only failures are recorded (DESIGN_logging.md §13).
-
-The **front-end** is `static/index.html` plus six scripts in one global scope, no bundler,
-loaded in this order: `common.js`, `dashboard.js`, `plan.js`, `workouts.js`, `progress.js`,
-`records.js`, plus one inline module script importing `renderMarkdownInto` from
-`/miniapp/md_dom.js` for plan prose (DESIGN_plan_markdown.md §5). Two rules: `common.js`
-loads first, because the others read the `const`/`let` names it declares; and a script
-reaches another script's name only from inside a function, since top-level code runs the
-moment its file loads. The six tabs are lazy-loaded on first show.
-
-Endpoints delegate to the functions the CLI uses rather than re-deriving; each row names
-them.
-
-| Method | Path                            | Description                                  |
-|--------|---------------------------------|----------------------------------------------|
-| GET    | `/api/status`                   | Active goal, latest metrics, coach learnings (under `coach_learnings.learnings` + `.summary`), macrocycle+mesocycles, `config_mismatch`, `sync_state` (data freshness) |
-| GET    | `/api/objectives`               | All objectives (`goal list`)                 |
-| GET    | `/api/constraints`              | Active + upcoming constraints — the read view of `constraint list`. Its window is a rolling `metrics_lookback_days` plus everything upcoming, **not** the CLI's active-mesocycle anchor |
-| GET    | `/api/workouts`                 | List workouts (`?start_date=&end_date=&sport_type=&include_removed=`). Rows carry derived `calendar_status` + `modification_markers`, plus `adherence` (`{status, label, reasons, completed}`, null for a row still ahead of us) from `analytics/compare.py::adherence_verdicts` — the same grader the CLI asks, and not through the CLI, which §14's layering rule forbids.. |
-| GET    | `/api/workouts/compare`         | Plan-vs-actual adherence (`workout compare`); no `ensure_data`. `?start_date=&end_date=&sport=` (default 14-day lookback, end capped at today) → `{filters, days[], discrepancies[], informational[]}` |
-| GET    | `/api/workouts/batches`         | Workout changes, newest first (`{batches:[{id, created_at, kind, summary, workouts, held, restorable, first_date, last_date, macrocycle_ids}]}`); undoing one is `workout rollback` |
-| GET    | `/api/plan`                     | Active plan for a goal (`plan show`): `?goal_id=` (default next active) → `{goal, macrocycle, mesocycles}` |
-| GET    | `/api/plan/versions`            | Plan versions for a goal (`?goal_id=`; active + superseded) |
-| GET    | `/api/plan/diff`                | Compare two plan versions (`?goal_id=&from_version=&to_version=`; defaults to previous vs active) → `{goal, diff}`, the same `plan_versions.diff_plans` structure the CLI renders. `{error, code}` + 400/404 when the pair cannot be formed |
-| GET    | `/api/zones`                    | Per-sport, per-zone time in zone (`progress intensity`; its sports and currencies come from `intensity.window_sport_stats`/`select_zone_sports`/`zone_currency`, the CLI tables' own functions, and its weeks from `intensity.zone_weeks`, which the Progress page's file calls too). `?weeks=N\|all` (default 8), `?sport=` (repeatable, overrides the volume filter), `?currency=hr\|power` → `{window, sports[{sport, currency, zone_labels, coverage, weeks[]}], omitted}`. Weeks past today carry the *prescribed* zones (`future: true`); a future week planned in the other currency reports `currency_mismatch` rather than converting (DESIGN_intensity_distribution.md §9.8) |
-| GET    | `/api/benchmarks`               | Benchmark logbook newest first + current thresholds (`benchmark list`). `?sport=&kind=`; each row carries `formatted`, a direction-aware `delta` vs the previous row of its kind, and `improvement` |
-| GET    | `/api/learnings`                | List coach learnings (`?sport=&confidence=&dormant=`) + `summary` |
-| GET    | `/api/learnings/<id>/evidence`  | Per-week evidence basis (supporting/contra)  |
-| GET    | `/api/timeline.png`             | Progress timeline as a PNG image (the same renderer as the bot photo, DESIGN_progress_timeline.md §7.2): merged past/planned load + projected CTL/ATL/TSB. `?weeks=N` (default 8, ≥1 else 400; `all` = full history) re-windows the past half. Not cached. matplotlib absent → 503 with install hint |
-| GET    | `/api/activities`               | Completed activities (`?start_date=&end_date=`) |
-| GET    | `/api/daily-signals`            | Daily-signals (`signal list`; `?start_date=&end_date=&metric=`) |
-| GET    | `/api/daily-signals/metrics`    | Distinct signal metrics with counts + first/last date (`signal list-metrics`) |
-| GET    | `/api/metrics`                  | Cached metrics (range, else last 30 days)    |
-| GET    | `/api/models`                   | Configured LLM menu with the active entry marked (`settings list thinking-model`) → `{models, active, source, set_at}` |
-| GET    | `/miniapp/<filename>`           | Allow-listed shared browser Markdown ES modules (`science_logic.js`, `md_dom.js`, DESIGN_plan_markdown.md §5) |
-
-Every other verb on every path returns **405** `{error, method, path}`.
 
 ---
 
@@ -1454,7 +1398,6 @@ but the credentials is optional and falls back to the default shown:
 | `telegram.send_retry_seconds` | float | How long a call Telegram failed to answer is tried again before the bot gives up and journals one warning (default 180; 0 = off). The poll is not affected. DESIGN_telegram_send_retry.md §3 |
 | `telegram.change_delay_minutes` | int | How long a change to one of today's sessions waits before the athlete is told, measured from the newest waiting change so a second run restarts it (default: 20; 0 sends on the bot's next wake). Also a setting (`settings set change-delay N`). DESIGN_change_heads_up.md §4 |
 | `telegram.confirmation_days` | int | On how many mornings after the day it was asked a question about what the athlete just wrote, such as "Shall I pass it to your coach?", is sent again after the morning message; on the next one it closes (default: 3). Also a setting (`settings set confirmation-days N`). DESIGN_chat_questions.md §2 |
-| `web.host` / `web.port` / `web.debug` | — | Where the dashboard binds (`127.0.0.1` / 5000 / false) |
 | `coach.metrics_lookback_days` | int | Rolling window for adaptation (default: 15)                  |
 | `coach.signal_days_lookahead` / `coach.signal_days_min_days` | int | The look-ahead that groups signal days into one episode (default: 3) and the fewest signal days worth showing (default: 1) (DESIGN_quantitative_signal_impact.md) |
 | `learning_staleness_days` | map | Days a learning may go unreinforced, per confidence level, before it is dormant and steps down one level (DESIGN_evidence_based_confidence.md §3) |
@@ -1659,8 +1602,7 @@ recent, prints a copy-pastable `data pull` for a large backfill and continues on
 data, and always pulls a warm-up gap lying before the requested window. It also rides
 along the Calendar daily-signal sync (`gcal.client.sync_calendar_signals`) under the same
 `data_refresh_minutes` throttle; `--no-pull` and `--force-pull` override it. Dates are the
-athlete's (`clock.today_date`, DESIGN_user_timezone.md §1); stored instants stay UTC. The
-web app never calls this.
+athlete's (`clock.today_date`, DESIGN_user_timezone.md §1); stored instants stay UTC.
 
 ### Data Analysis (`data bootstrap` / `data reflect`)
 
@@ -1838,15 +1780,8 @@ written. The third is written down here and nowhere else.
 **Nothing under `stamind/analytics/` loads `stamind.db`.** It is training maths
 over rows the caller fetched. A module there may still *take* a database handle —
 `adherence_window` does — because being handed one is not the same as importing the
-storage layer. The rule is what lets the coach, the CLI and the web app share one
-load model without three of them paying for a package they are not using.
-
-**Importing `stamind_web` loads no `stamind.cli`, no `stamind.coach`, no
-`stamind.openrouter`, no `stamind.gcal` and no `googleapiclient`.**
-The dashboard reads and writes nothing (§8), and that is a claim about capability,
-not intent: a reader that has imported the coach service is one call away from
-writing, and the operator reading a chart did not ask for either. It also means the
-web process starts without a service-account file or an OpenRouter key.
+storage layer. The rule is what lets the coach, the CLI and the bot share one
+load model without each of them paying for a package it is not using.
 
 **The model client stays off the CLI's startup path**, and so does any package a command
 only sometimes needs (`garmin/`, the Google libraries). `stamind/openrouter.py` imports
@@ -1856,7 +1791,7 @@ that calls it; a module only the coach service reaches (`coach/engine/`,
 `strength/questions.py`, which `athlete_queue.py` imports and every `cli/` module that
 imports the queue reaches through it, and `cli/bot/`, whose `__init__.py` lists its four
 deferred imports. No test holds this rule: `tests/test_layering.py` covers the analytics
-package, the web app and the chat package only.
+package and the chat package only.
 
 Each test file's module docstring says what it covers. `tests/test_cli_*.py` is one file
 per command family, output and argument handling with the service mocked, and
@@ -1961,7 +1896,7 @@ the listing itself, today included: an untrained session on an unfinished day re
 Nothing new grades anything. `analytics/compare.py::adherence_window` is the single
 DB-backed pairing, handed the handle rather than opening one —
 `analyze_adherence` over a window — and `adherence_verdicts` keys `classify_adherence`'s
-answer by workout id; the Calendar marker, the terminal marker and the web badge are three
+answer by workout id; the Calendar marker and the terminal marker are two
 renderings of that one map. The wording is shared too (`adherence.STATUS_LABELS`): the
 Calendar tag map was the only place a verdict had ever been given a word, so a second
 surface would have invented a second wording, which is exactly how `[Partial]` on a
@@ -2045,7 +1980,7 @@ The answer persists in `activity_match_decisions`, keyed by `(activity_id, sport
 than by workout id — workout rows are replaced on every revision, so a workout id would go
 stale the next time the day is adapted and the athlete would be asked again. Every
 adherence surface passes `db.get_rejected_matches()` into `analyze_adherence`, so the
-terminal listing, the web badge and the coach cannot disagree about what counts as done. A
+terminal listing, the calendar page and the coach cannot disagree about what counts as done. A
 rejected activity is passed over for that session and stays available to the rest of the
 day's pairing, which is what makes it fall through to the unplanned/informational path
 rather than vanishing.
@@ -2093,7 +2028,7 @@ Four layout decisions with no design doc and no other home in this document.
   the only file that calls the API. `reconcile.py` imports `client.py` inside the one
   function that needs it, and `gcal/__init__.py` re-exports nothing: either would put
   `googleapiclient` and the credentials read back into every importer of `reconcile`, and
-  the read-only web app reaches `reconcile` through `runtime._build_db`. No test guards
+  every command reaches `reconcile` through `runtime._build_db`. No test guards
   the deferred import; this is the only place the rule is written.
 - **`freshness.py` is one answer to "is what we have fresh enough?"** for Garmin and the
   Calendar: the age of the last pull and the cache-hit sentence. A file of its own
@@ -2207,8 +2142,8 @@ tab, DESIGN_science_page.md §4.2, DESIGN_plan_markdown.md §4.1),
 pages are `miniapp/calendar.html` (with `calendar_list_logic.js` and `calendar_list.js` for the
 List tab, DESIGN_calendar_list_view.md §6, and clickable mesocycles on Grid and List linking into
 `plan.html`, DESIGN_calendar_clickable_meso.md), `plan.html` (with `science_logic.js` and
-shared `md_dom.js` for Markdown sheets and Guidelines, also reused by `progress.js` and the Web
-Dashboard, DESIGN_plan_markdown.md §4–§5), `details.html` (a proposal or day in full,
+shared `md_dom.js` for Markdown sheets and Guidelines, also reused by `progress.js`,
+DESIGN_plan_markdown.md §4), `details.html` (a proposal or day in full,
 DESIGN_short_messages.md §6) and `progress.html`, and their `*_logic.js` under node tests,
 with `storage.js` the bucket read they share. `page_files/sync.py` adds the bucket parameters
 to the buttons and uploads the files that changed after every command (`after_command`, from

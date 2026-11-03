@@ -14,8 +14,7 @@ PARTIAL = "partial"
 # What an activity nothing planned turns out to be. MINOR is a stroll or a warm-up
 # too light to count against the plan; UNPLANNED is real training on a day a
 # mesocycle governs; OFF_PLAN is real training on a day no mesocycle covers — before
-# the athlete adopted Stamind, or an off-season stretch. The dashboard reads these
-# three strings, so they are the vocabulary, not internal names (static/workouts.js).
+# the athlete adopted Stamind, or an off-season stretch.
 MINOR = "minor"
 UNPLANNED = "unplanned"
 OFF_PLAN = "off_plan"
@@ -30,7 +29,7 @@ class Discrepancy:
     """One way the week departed from the plan.
 
     Analysis returns these rather than sentences. The prose used to be built in here
-    and shipped verbatim as JSON, so the dashboard spoke in the CLI's voice ("Complete
+    and shipped verbatim, so every surface spoke in the CLI's voice ("Complete
     Miss!") and no consumer could filter, count or restyle by kind without parsing
     English. `format_discrepancy` composes the wording at the edge that needs it.
     """
@@ -118,8 +117,8 @@ def unplanned_kind(
     """What an activity that matched no planned session is: MINOR, UNPLANNED or OFF_PLAN.
 
     The twin of `classify_adherence`, which answers the same question from the planned
-    side. Three surfaces asked it independently — the analysis, the compare table and the
-    dashboard — and one of them would have been the one to drift.
+    side. Two surfaces asked it independently — the analysis and the compare table — and one
+    of them would have been the one to drift.
 
     The threshold is a parameter rather than read from config, because `analyze_adherence`
     already takes it as one and its tests set it.
@@ -234,7 +233,7 @@ def _discrepancy_reasons(
 
 
 # The athlete-facing name of each `classify_adherence` status: one vocabulary for the
-# Calendar title tag, the `workout list` marker and the web badge
+# Calendar title tag and the `workout list` marker
 # (ARCHITECTURE.md §15 "A session already behind us carries its verdict").
 STATUS_LABELS = {
     "done": "Done",

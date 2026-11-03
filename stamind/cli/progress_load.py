@@ -180,7 +180,7 @@ def format_plan_gap_banner(
 
 
 def warning_line(w: Dict[str, Any]) -> str:
-    """One footer warning in yellow. The payload stays ANSI-free for the web, so a
+    """One footer warning in yellow. The payload stays ANSI-free for the chart, so a
     warning that names a command carries it in `command` and gets it styled here —
     rather than this end guessing from the prose (§6.0)."""
     text = w["text"]

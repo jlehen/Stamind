@@ -85,8 +85,8 @@ def _week(mon="2026-06-01", rows=(), seconds=None, judged=None, planned=()):
 
 
 class TestWeekZoneState(unittest.TestCase):
-    """The CLI table and /api/zones re-derived this rule from the same design section,
-    and already read different fields for "trained"."""
+    """Two surfaces re-derived this rule from the same design section, and already read
+    different fields for "trained"."""
 
     def test_a_recorded_week_reports_its_seconds(self):
         week = _week(rows=[_row("running", "hr", [60, 120, 0, 0, 0])],
@@ -178,8 +178,8 @@ def _statuses_the_classifier_can_return():
 
 
 class TestAdherenceVocabulary(unittest.TestCase):
-    """One word per verdict for every surface that shows one: the `workout list` marker,
-    the web badge and the Calendar title tag.
+    """One word per verdict for every surface that shows one: the `workout list` marker
+    and the Calendar title tag.
 
     Only the Calendar tag was ever written down, so the listing that came later had
     nothing to read and would have invented its own wording."""

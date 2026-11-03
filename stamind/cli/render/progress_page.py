@@ -91,7 +91,7 @@ def _zone_sports(weeks: List[Dict[str, Any]]) -> List[str]:
 def _zones(
     dbh, weeks: List[Dict[str, Any]], today: str, mesocycles: List[Dict[str, Any]],
 ) -> List[Dict[str, Any]]:
-    """Each sport's weeks as `/api/zones` gives them, over every week, its zones chosen over
+    """Each sport's weeks as `intensity.zone_weeks` gives them, over every week, its zones chosen over
     the 8 weeks either side of today (§3.4); then each timeline mesocycle's average week in
     each zone over its completed weeks, as `sm progress intensity --mesocycles` reports it,
     from one read of the activities (§10)."""

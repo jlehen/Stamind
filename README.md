@@ -33,9 +33,8 @@ Fitness Thresholds:
 - Max Heart Rate: 178 bpm (config)
 ```
 
-Three ways in: a command line for the operator, a read-only web dashboard, and
-a Telegram bot that talks like a coach, so an athlete who never wants to learn a
-command can still use it.
+Two ways in: a command line for the operator, and a Telegram bot that talks like
+a coach, so an athlete who never wants to learn a command can still use it.
 
 ## Contents
 
@@ -44,7 +43,7 @@ command can still use it.
 - [The words Stamind uses](#the-words-stamind-uses)
 - [A week with Stamind](#a-week-with-stamind)
 - [Features](#features)
-- [The three interfaces](#the-three-interfaces)
+- [The two interfaces](#the-two-interfaces)
 - [Setup in detail](#setup-in-detail)
 - [The science directory: your coaching philosophy](#the-science-directory-your-coaching-philosophy)
 - [Steering the plan](#steering-the-plan)
@@ -360,7 +359,7 @@ Sat 15 · 🚴 Long Easy Ride — 150 min
   sport, next to what the plan prescribed.
 - **Adherence tracking.** Planned versus completed, with misses, load and
   duration mismatches, and rest-day violations, graded once and shown in the
-  CLI, the dashboard and the Calendar event alike.
+  CLI, the chat and the Calendar event alike.
 - **Backward evaluation.** `data bootstrap` reverse-engineers the mesocycles you
   actually trained from your Garmin history and seeds coach learnings, so a new
   install starts warm. `data show-analysis` prints that reconstruction back.
@@ -385,19 +384,13 @@ Sat 15 · 🚴 Long Easy Ride — 150 min
 - **Runway warnings.** When the generated schedule is about to run out, every
   daily surface says so and names the command that extends it.
 
-## The three interfaces
+## The two interfaces
 
-All three sit on the same coaching logic and the same database.
+Both sit on the same coaching logic and the same database.
 
 **The CLI** (`./sm`) is where everything that changes state lives. `./sm --help`
 lists the everyday commands; `./sm help --all` also shows the rarely-used
 maintenance ones such as `wipe`, `workout push` and `data backfill-tss`.
-
-**The web dashboard** (`venv/bin/python stamind_web.py`, then
-`http://127.0.0.1:5000`) is read-only. It never writes a row, pulls from Garmin,
-calls the LLM or touches your calendar, so it is safe to leave running beside
-the CLI and the bot. Six tabs: Dashboard, Workouts, Progress, Benchmarks,
-Learnings and History. Each panel names the CLI command that would change it.
 
 **The Telegram bot** (`./sm-bot`) runs every message through the CLI as a
 subprocess, so it supports exactly what the CLI does. It is made for an athlete

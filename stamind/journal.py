@@ -50,8 +50,8 @@ _TRACEBACK_TAIL_BYTES = 3072
 _ELISION = "\n  ... [elided] ...\n"
 _CUT = "…[cut]"
 
-# The run id a record carries when there is no open run — the web app's error-only
-# records (§13), and anything written before the bracket opens.
+# The run id a record carries when there is no open run — the bot's own records, and
+# anything written before the bracket opens.
 NO_RUN = "-"
 
 _DAY_FILE = re.compile(r"^(\d{4}-\d{2}-\d{2})\.jsonl$")

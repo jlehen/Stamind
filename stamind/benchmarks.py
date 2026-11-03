@@ -143,8 +143,8 @@ def with_previous(rows: Sequence[Dict[str, Any]]) -> List[Tuple[Dict[str, Any], 
     the comparison every per-row delta is against (§3.2/§6). Expects `rows` newest-first,
     as `get_benchmark_results` returns them, and preserves that order.
 
-    Shared so `benchmark list` and the web logbook cannot disagree about what a row is
-    being compared to."""
+    Shared so `benchmark list` and the mesocycle report cannot disagree about what a row
+    is being compared to."""
     by_kind: Dict[str, List[Dict[str, Any]]] = {}
     for row in rows:
         by_kind.setdefault(row["anchor_kind"], []).append(row)

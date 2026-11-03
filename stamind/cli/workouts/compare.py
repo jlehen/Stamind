@@ -1,9 +1,8 @@
 """`workout compare`: what was planned beside what Garmin recorded, day by day. The weeks
 are `sm progress weeks` (DESIGN_progress_page.md §6).
 
-The pairing itself is `analytics/compare.py`, which this command, the dashboard's compare
-tab and the Calendar's verdict stamping all read; this file only asks it for a window and
-draws the answer.
+The pairing itself is `analytics/compare.py`, which this command and the Calendar's verdict
+stamping both read; this file only asks it for a window and draws the answer.
 """
 import argparse
 from typing import Optional

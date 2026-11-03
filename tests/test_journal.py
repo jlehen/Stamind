@@ -333,7 +333,7 @@ class TestNoSilentSwallows(unittest.TestCase):
     """
 
     ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    ENTRY_POINTS = ("stamind_cli.py", "stamind_bot.py", "stamind_web.py")
+    ENTRY_POINTS = ("stamind_cli.py", "stamind_bot.py")
 
     def _sources(self):
         for name in self.ENTRY_POINTS:

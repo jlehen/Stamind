@@ -5,7 +5,7 @@
 # the four credential sections below are real.
 #
 # Every remaining knob — Garmin pull behaviour, load and zone thresholds, coaching
-# lookbacks, replan triggers, logging, the web UI — is documented at length in
+# lookbacks, replan triggers, logging — is documented at length in
 # config_template_full.yaml. Copy a section over from there when you want to change it.
 # config.sample.yaml shows a realistic filled-in config to imitate.
 

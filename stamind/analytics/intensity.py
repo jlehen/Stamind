@@ -423,8 +423,6 @@ def week_zone_state(
 ) -> WeekZoneState:
     """The one derivation of a week's zone state, for every surface that shows it.
 
-    The CLI table and /api/zones each used to derive this, citing the same design
-    sections — and had already drifted on which duration answers "trained".
     """
     rows_key = "planned_zone_rows" if is_future else "zone_rows"
     rows = week.get(rows_key) or []
@@ -456,8 +454,8 @@ def zone_weeks(
     weeks: List[Dict[str, Any]], sports: Sequence[str], today: str,
     forced: Optional[str] = None, choose_from: Optional[List[Dict[str, Any]]] = None,
 ) -> List[Dict[str, Any]]:
-    """Each sport's time in zone, week by week over `weeks`, as `/api/zones` serves it and the
-    Progress page draws it, so the two cannot disagree (DESIGN_progress_page.md §3.4, §10).
+    """Each sport's time in zone, week by week over `weeks`, as the Progress page draws it
+    (DESIGN_progress_page.md §3.4, §10).
     Measured behind today, prescribed ahead of it (§9.8).
 
     A sport's currency is chosen over `choose_from`, else over `weeks`; a sport with no zone

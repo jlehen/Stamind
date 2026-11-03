@@ -226,7 +226,7 @@ def print_progress_report(
         emit_chart(
             chart_arg,
             timeline.clip_payload_for_weeks(
-                payload, weeks_window, today, cap_future=True
+                payload, weeks_window, today
             ),
             lines[0] if lines else "",
         )
@@ -235,7 +235,7 @@ def print_progress_report(
 def _weeks_arg(raw: str):
     """`--weeks N` must be a whole number >= 1, or the literal `all`
     (DESIGN_progress_timeline.md §7.1) — rejected at argparse, so a `0` can't silently
-    fall through to the default. `all` matches the web endpoint's `?weeks=all`."""
+    fall through to the default."""
     if raw == "all":
         return "all"
     try:

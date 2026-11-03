@@ -1,9 +1,8 @@
 """Which activity was which session, over a window of days.
 
-Three surfaces ask this question — `workout compare` on the terminal, the compare tab of
-the dashboard, and the Calendar marking pass — and each used to answer it with its own
-copy of the same four steps: fetch the window's rows, pair them, walk the days, and say
-what an unpaired activity was. A fix to one copy reached neither of the others.
+Two surfaces ask this question — `workout compare` on the terminal and the Calendar marking
+pass — and each used to answer it with its own copy of the same four steps: fetch the
+window's rows, pair them, walk the days, and say what an unpaired activity was.
 
 `adherence_window` is now the one step that reads the database, and it is handed the
 handle rather than importing one, so this module stays pure of the storage layer. What
@@ -43,9 +42,9 @@ def adherence_window(dbh, start_date: str, end_date: str, today: str) -> Adheren
     """The planned-vs-actual pairing over [start_date, end_date], read from `dbh`.
 
     This never pulls from Garmin and never clamps the window: freshening the data and
-    deciding which days to ask about belong to the caller, because the three callers
-    disagree about both (the dashboard is read-only, `workout compare` pulls, the
-    Calendar pass runs after a pull has already landed).
+    deciding which days to ask about belong to the caller, because the callers disagree
+    about both (`workout compare` pulls, the Calendar pass runs after a pull has already
+    landed).
 
     It is fed **every** planned session in the window rather than the ones a caller means
     to show, so a narrowed listing is still graded against the whole day
@@ -103,7 +102,7 @@ def compare_days(
 ) -> list:
     """The window day by day, keeping only days with something to say: a list of
     ``(date, matched results, unmatched activities)`` with the sport filter applied.
-    Both personas and the dashboard walk this list, so the pairing is decided once
+    Both personas walk this list, so the pairing is decided once
     (DESIGN_render_persona.md §3).
 
     The sport filter is deliberately lopsided: a planned session matches on its exact

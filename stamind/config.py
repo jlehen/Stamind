@@ -582,25 +582,6 @@ class Config:
         name = str(self.get("telegram", {}).get("operator_name", "") or "").strip()
         return name or "the person who set this up for you"
 
-    # --- Web front-end (stamind_web.py) ---
-    @property
-    def web_host(self) -> str:
-        """Interface the Flask web UI binds to. Defaults to loopback (127.0.0.1)
-        so the dev server isn't exposed on all interfaces; set to 0.0.0.0 under
-        `web:` to serve the LAN. Under `web:`."""
-        return self.get("web", {}).get("host", "127.0.0.1")
-
-    @property
-    def web_port(self) -> int:
-        """TCP port the web UI listens on. Under `web:`. Default 5000."""
-        return int(self.get("web", {}).get("port", 5000))
-
-    @property
-    def web_debug(self) -> bool:
-        """Whether Flask runs with the Werkzeug debugger/reloader. Defaults to
-        False — the interactive debugger is a remote-code-execution vector on any
-        traceback and must never be on for a reachable bind. Under `web:`."""
-        return bool(self.get("web", {}).get("debug", False))
 
 # Singleton instance
 config = Config()

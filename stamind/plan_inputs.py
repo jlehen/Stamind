@@ -11,9 +11,6 @@ lived at the foot of `config.py`, the goal and constraint cleaners were methods 
 engine that the engine never called, and the diff text sat in the coach service. What is
 *not* here is the judgment — whether a difference is worth flagging, and what to do about
 it — which is `coach/service/staleness.py`.
-
-It stays flat and pure so the read-only web app can hash the config without importing the
-coach (§4.4).
 """
 import difflib
 import hashlib
@@ -132,13 +129,7 @@ def changed_science_documents(old_docs: Dict[str, str]) -> List[str]:
 
 
 def plan_config_hash() -> str:
-    """Hash of the plan-shaping user config (see `plan_profile`).
-
-    Lives here, beside the config it fingerprints, rather than on the coaching engine:
-    the read-only web dashboard shows a "config changed since this plan" banner, and
-    reaching the engine for it would drag the LLM client and the Google Calendar
-    service-account credentials into a surface that writes to neither (ARCHITECTURE.md §8).
-    """
+    """Hash of the plan-shaping user config (see `plan_profile`)."""
     serialized = json.dumps({'user_profile': plan_profile()}, sort_keys=True)
     return hashlib.sha256(serialized.encode('utf-8')).hexdigest()
 

@@ -10,8 +10,8 @@ from stamind.sentinels import emit_flush
 
 
 # How long a connection waits for a writer to finish before raising "database is
-# locked". The CLI, the web app and the Telegram bot are concurrent surfaces against one
-# file, so a pull that overlaps a dashboard refresh is ordinary, not exceptional.
+# locked". The CLI and the Telegram bot are concurrent surfaces against one file, so a
+# pull that overlaps a chat command is ordinary, not exceptional.
 BUSY_TIMEOUT_SECONDS = 5.0
 
 # What a run is told when it has to wait for the week (DESIGN_long_runs_beside_chat.md §3).
@@ -128,7 +128,7 @@ class BaseDB:
         conn = sqlite3.connect(self.db_path, timeout=BUSY_TIMEOUT_SECONDS)
         conn.execute("PRAGMA foreign_keys = ON")
         # WAL lets a reader carry on while a writer commits, which is the normal case
-        # here: the dashboard polls while `data pull` writes. It is a property of the
+        # here: the bot reads while `data pull` writes. It is a property of the
         # database file, so this takes effect once and persists.
         conn.execute("PRAGMA journal_mode = WAL")
         conn.row_factory = sqlite3.Row

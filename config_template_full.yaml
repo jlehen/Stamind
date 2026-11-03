@@ -155,17 +155,6 @@ learning_confidence_thresholds:
   moderate: 3
   established: 5
 
-# Flask web front-end (run stamind_web.py directly). Optional — omitting the section
-# behaves exactly as shown.
-web:
-  # Interface to bind. Loopback by default so the dev server isn't exposed on every
-  # interface; set to 0.0.0.0 to serve the LAN.
-  host: "127.0.0.1"
-  port: 5000
-  # Werkzeug's debugger/reloader. Leave off: its interactive debugger hands a remote
-  # visitor code execution on any traceback, so it must never be on for a reachable bind.
-  debug: false
-
 # Telegram chat front-end (run with ./sm-bot). Optional — it is off as shown, because the
 # token is empty, and omitting the whole section does the same. Create a bot with
 # @BotFather to get the token; message the bot once and check the logs (or @userinfobot)

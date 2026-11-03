@@ -6,7 +6,7 @@ body and then pushes. Inbound, the same class pulls tagged signal events into
 `daily_signals` (DESIGN_calendar_signal_ingest.md).
 
 No instance is built here. The constructor reads the service-account credentials file, so
-building one at import made every CLI command and the web app need that file even on an
+building one at import made every CLI command need that file even on an
 instance with no Calendar configured. `runtime.calendar_syncer` builds it on first use
 instead (ARCHITECTURE.md §6).
 """

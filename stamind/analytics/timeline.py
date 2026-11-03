@@ -1,7 +1,7 @@
 """The progress payload: mesocycle bands, the warnings, the assembly and the clipping.
 
 `progression.py` computes the series; this module turns them into the one §6.0 payload
-every front-end draws, so `sm progress`, the chart and `/api/timeline.png` cannot
+every front-end draws, so `sm progress` and the chart cannot
 disagree about the same day (DESIGN_progress_timeline.md §6.0). Row-in, row-out: the
 fetch that feeds it is `stamind/timeline_rows.py`, which is outside
 `stamind/analytics/` because it reads the database.
@@ -115,9 +115,8 @@ def assemble_timeline(
 ) -> Dict[str, Any]:
     """The ENTIRE §6.0 timeline payload — days, weeks, meso_bands, objectives,
     plan_gap, warnings — built here and ONLY here, from the §5 helpers plus the §6.1
-    layered lookup. Callers do db reads and hand rows in; neither the CLI handler nor
-    the web endpoint owns any assembly or warning-wording logic, so the two surfaces
-    render one payload (the fix for the rev-4 divergence, CODE_REVIEW #5).
+    layered lookup. Callers do db reads and hand rows in, and own no assembly or
+    warning-wording logic, so the table and the chart render one payload.
 
     `objectives` are ALL active AND completed objectives, unfiltered — a race weeks
     ago still gets its flag; renderers clip to their window. Stays row-in/row-out.
@@ -249,15 +248,11 @@ def select_weeks(
 
 
 def clip_payload_for_weeks(
-    payload: Dict[str, Any], weeks: Any, today: str, *, cap_future: bool = False
+    payload: Dict[str, Any], weeks: Any, today: str
 ) -> Dict[str, Any]:
     """A payload windowed to what `select_weeks` shows (§6.0/§7.1) — the date form of
-    the same decision, for the chart and the web endpoint.
-
-    `cap_future` cuts the projection to the last projected week shown. The CLI passes
-    it so `--chart` frames the same span its text table does; the web endpoint leaves
-    it off — an `<img>` has no accompanying table to agree with, and the whole
-    projection is what that panel is for (§7.3)."""
+    the same decision, so `--chart` frames the same span the text table does, its
+    projection cut at the last projected week shown."""
     past, future, _ = select_weeks(payload["weeks"], weeks, today)
     start_date = past[0]["week_commencing"] if past else (
         future[0]["week_commencing"] if future else today
@@ -265,7 +260,7 @@ def clip_payload_for_weeks(
     end_date = payload["plan_end"] or today
     if end_date < today:
         end_date = today
-    if cap_future and future:
+    if future:
         last_sunday = parse_date(future[-1]["week_commencing"]) + timedelta(days=6)
         end_date = min(end_date, day_str(last_sunday))
     return clip_payload(payload, start_date, end_date)

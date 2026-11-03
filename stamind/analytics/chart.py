@@ -2,9 +2,7 @@
 two-panel picture (DESIGN_progress_timeline.md §7.2).
 
 `render_timeline_png(payload)` takes the `timeline.assemble_timeline` payload
-(§6.0) and returns PNG bytes. It is the one drawing shared by the Telegram
-`--chart` photo (§7.2) and the web `GET /api/timeline.png` endpoint (§6), so the
-picture has exactly one implementation.
+(§6.0) and returns PNG bytes: the `--chart` photo the Telegram bot sends (§7.2).
 
 matplotlib is an optional dependency (`requirements.txt`, optional tier), imported
 lazily inside the function: a missing install raises `ImportError`, which callers
