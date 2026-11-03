@@ -8,10 +8,10 @@ This report names two companions: `ledger.md` and the files under `raw/`. Both l
 `~/stamind_review/`, outside the repository.
 
 **Status on 3 November.** The worktree `code-review-2026-10` is rebased onto `main` at
-`bc46305`. Bugs 1, 2 and 8 of section 6 are fixed and committed there, one commit each. The
-web dashboard (row 1 of section 3) is cut, in a fourth commit; that also closes bugs 4 and 5
-and three rows of section 5. Nothing is on `main` yet. Every other finding is still open. A
-finding that is done says so where it is listed.
+`bc46305`. Bugs 1, 2, 3, 7, 8 and 9 of section 6 are fixed and committed there. The web
+dashboard (row 1 of section 3) is cut, which also closes bugs 4 and 5 and three rows of
+section 5. Fixing bug 7 turned up bug 13, which is open. Nothing is on `main` yet. Every other
+finding is still open. A finding that is done says so where it is listed.
 
 Three things were done: tools that measure without reading (option 1), a ledger of every
 feature with its cost and its real use (option 2), and seven reviewers who each followed one
@@ -275,6 +275,9 @@ every site and I did not repeat it.
    is told the session was eased "TODAY". In Paris the same slip needs a run between midnight
    and 02:00. `clock.local_day` exists for this and has 2 callers. I checked
    `coach/formatting.py:82`; the other sites are the reviewer's.
+   **Fixed on 3 November.** Each site now converts the stored time to the athlete's day with
+   `clock.local_day`, and the two copies of that conversion written out by hand are gone. A
+   test pins the easing tag in New York.
 4. **The dashboard and `sm status` can disagree about the same morning.** With a resting heart
    rate baseline of 50 and today at 53, the dashboard says "Stressed". `sm status` prints
    it as normal, because Python uses a different margin. I checked both rules.
@@ -289,6 +292,9 @@ every site and I did not repeat it.
    returns two same-sport sessions on one date, an earlier pass keeps the first. If the ordinary
    ride is listed before the test, the test is the one dropped. The guard written for this case
    runs later and never sees two. Reviewer's finding; the second half is inferred, not run.
+   **Fixed on 3 November.** A test reproduced it. The pass that keeps one session per day and
+   sport now puts the fitness test first, so the test is kept and the ordinary ride is dropped.
+   The guard that could never run is deleted.
 8. **The `workout adapt` prompt names a tag that no longer exists.** It tells the week planner
    that eased sessions are tagged "[ALREADY EASED by a prior adaptation ...]"
    (`coach/engine/adapt.py:68`). The formatter now writes "[first prescribed as 90m … eased
@@ -298,6 +304,8 @@ every site and I did not repeat it.
    3 November.
 9. **A learning's evidence week can land a week off.** `db/learnings.py:192-194` takes the
    Monday of the UTC day. Reviewer's finding.
+   **Fixed on 3 November**, with bug 3. A test adds a learning at 23:30 on a Sunday in New York
+   and checks that its evidence lands in that week.
 10. **`workout push -f` over past days can lose the planned-versus-done mark on an event**, and
    `workout compare --mark` then cannot restore it. Reviewer's finding, inferred.
 11. **The morning run skips one check that a chat run makes**: whether a session was written
@@ -306,6 +314,12 @@ every site and I did not repeat it.
 12. **A fragile spot.** `calendar_page._done_lines` removes a day prefix by rebuilding the same
     date format that `simple_compare_lines` writes. A format change in one breaks the other
     silently. Reviewer's finding.
+13. **`workout adapt` can also lose a fitness test to an ordinary session.** Found on
+    3 November while fixing bug 7. It is Wednesday. `workout adapt` returns Saturday's FTP test
+    first, then an easy ride, both cycling. `workout adapt` does not share the pass that fixes
+    bug 7: it writes every session it gets, in order, so the later one stands. Saturday shows
+    the easy ride. The easy ride may also inherit the test's flag, because each revision carries
+    the flag forward. Read, not run.
 
 ## 7. Prose: docstrings and docs
 
