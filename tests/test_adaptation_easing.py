@@ -73,7 +73,7 @@ class TestAdaptEasing(unittest.TestCase):
         """Rewriting only the description is a real change the week planner makes deliberately —
         the athlete reads it — so it is applied, not suppressed. And it is cheap: `_eased`
         counts a revision only when duration or TSS FELL, so a reworded session never
-        renders the `ALREADY EASED` tag that raises the bar for the next adapt (§9.1)."""
+        renders the easing tag that raises the bar for the next adapt (§9.1)."""
         with patch.dict(stamind.config.config.data, {
             "user_profile": {"lthr": 165, "max_hr": 185},
             "coach": {

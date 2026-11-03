@@ -201,24 +201,27 @@ class TestRevisionBehaviour(unittest.TestCase):
 
     def test_an_adapt_undone_by_rollback_stops_counting(self):
         """The `restored_from` jump: an adapt rolled back a minute later must not leave
-        the guard shouting ALREADY EASED at a session running at full prescription (§7)."""
+        the easing tag on a session running at full prescription (§7)."""
         self._generate(("2026-09-01", "cycling", "Long ride", 90))
         with self.db.workout_change(kind="adapt", summary="HRV down") as change:
             change.append(date="2026-09-01", sport_type="cycling", title="Long ride",
                           description="65 min", duration_minutes=65, tss=65,
                           reason="Eased")
         adapt_change = self.db.get_workout_changes()[0]["id"]
-        self.assertEqual(
-            self.db.get_workout("2026-09-01", "cycling")["adaptation_count"], 1
-        )
+        eased = self.db.get_workout("2026-09-01", "cycling")
+        self.assertEqual(eased["adaptation_count"], 1)
+        self.assertIn("eased once", format_planned_workouts_detailed(
+            [eased], eval_date="2026-09-01"
+        ))
 
         self.db.rollback_to_change(adapt_change, "2026-09-01")
 
         back = self.db.get_workout("2026-09-01", "cycling")
         self.assertEqual(back["duration_minutes"], 90)
         self.assertEqual(back["adaptation_count"], 0)
-        self.assertEqual(format_planned_workouts_detailed([back], eval_date="2026-09-01")
-                         .count("ALREADY EASED"), 0)
+        self.assertNotIn("eased", format_planned_workouts_detailed(
+            [back], eval_date="2026-09-01"
+        ))
 
     def test_rollback_is_point_in_time(self):
         """Undoing a change reverts it AND everything after it. Undoing one change in

@@ -66,15 +66,16 @@ genuinely hard days, with no lifestyle signal to explain it). When a hard day AN
 lifestyle signal coincide, both may contribute — weigh them rather than blaming training.
 
 ### DO NOT COMPOUND A PRIOR ADAPTATION
-Sessions tagged "[ALREADY EASED by a prior adaptation ...]" are NOT the original plan —
-their numbers are the reduced form a previous adaptation already produced. Rule 5 again:
-the morning after an easing still looks depressed from the very fatigue you already acted
-on, and reading that as "still too hard" spirals the load down without ever letting it
-rebound. Default to HOLDING the already-eased form. Cut further only if the metrics have
-clearly WORSENED since it was eased, or a genuinely NEW signal (a hard completed session, a
-fresh constraint/signal event) warrants it — and the more recently and more times it was
-already eased (see the tag), the higher your bar. Restoring load toward the original as the
-athlete recovers is encouraged; deepening an already-fresh cut is not.
+A session already eased by an adaptation ends with a tag in brackets: how often and how recently
+it was eased, and what it was FIRST prescribed as when that is known. Its numbers are NOT the
+original plan — they are the reduced form a previous adaptation already produced. Rule 5 again:
+the morning after an easing still looks depressed from the very fatigue you already acted on, and
+reading that as "still too hard" spirals the load down without ever letting it rebound. Default to
+HOLDING the already-eased form. Cut further only if the metrics have clearly WORSENED since it was
+eased, or a genuinely NEW signal (a hard completed session, a fresh constraint/signal event)
+warrants it — and the more recently and more times it was already eased (see the tag), the higher
+your bar. Restoring load toward the original as the athlete recovers is encouraged; deepening an
+already-fresh cut is not.
 """
 
 
