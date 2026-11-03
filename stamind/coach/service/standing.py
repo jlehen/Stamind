@@ -100,6 +100,10 @@ class StandingMixin:
                 )
                 continue
             entries.append(cls._dropped_rest(w, source))
+        # Sessions are keyed on (date, sport) and the first entry claims its slot, so a
+        # fitness test goes first: it wins over any other session of its sport that day
+        # (DESIGN_benchmark_workouts.md §4.1).
+        entries.sort(key=lambda e: not e.get('benchmark_type'))
 
         def source_of(entry: Dict[str, Any]) -> Optional[Tuple[str, str]]:
             """The standing slot an entry takes a session out of, or None."""
@@ -152,8 +156,8 @@ class StandingMixin:
             source = source_of(entry)
             if slot in taken:
                 notice(
-                    f"Two sessions came back for {slot[0]} ({entry.get('sport_type', '')})"
-                    f" — keeping the first and dropping the rest.",
+                    f"Two {entry.get('sport_type', '')} sessions came back for {slot[0]}"
+                    f" — dropping \"{entry.get('title', '')}\".",
                 )
                 # Two sessions on one date, both dropped: the second rest day has nowhere
                 # to land, but the session it stood for is still gone.

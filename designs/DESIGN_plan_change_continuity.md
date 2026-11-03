@@ -557,7 +557,6 @@ replace, now promoted from a database column to the athlete's phone:
 | pass | what it writes |
 |---|---|
 | `_enforce_rest_windows_generate` | the rest row takes the lineage of the first session already on that date, reason the constraint's own title; any further session on the date gets a void with the same reason and a `[Cancelled]` marker |
-| `_drop_benchmark_collisions` | nothing: it drops a *proposed* row, and the standing session it protects is the test |
 | a `replaces` displacing an occupant the model dropped | the occupant's void carries the occupant's own `change_reason` |
 
 The fallback for anything else becomes "your coach replaced this day", which at least

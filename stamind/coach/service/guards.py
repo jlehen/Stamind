@@ -2,8 +2,7 @@
 
 A `rest` constraint is the one edge that never reaches the model, so its days are forced
 to rest here (DESIGN_constraints.md §5, §6). Every date of a generated span must carry a
-row, so an empty one is backfilled (DESIGN_runway_nudge.md §2.1). A benchmark the athlete
-scheduled is not displaced by an ordinary session on its date, and a mesocycle boundary
+row, so an empty one is backfilled (DESIGN_runway_nudge.md §2.1). A mesocycle boundary
 that ended up with no benchmark is warned about rather than filled in
 (DESIGN_benchmark_workouts.md §4.1). An entry dated outside the days a run writes is dropped
 with a notice (DESIGN_mesocycle_boundary.md §7). `workout generate` and `workout adapt` both
@@ -220,37 +219,6 @@ class GuardsMixin:
         for day, title in sorted(forced_rest.items()):
             cleaned.append(cls._rest_workout(day, f"constraint '{title}'"))
         return cleaned
-
-    @staticmethod
-    def _drop_benchmark_collisions(
-        workouts: List[Dict[str, Any]]
-    ) -> List[Dict[str, Any]]:
-        """Same-day collision rule (§4.1): save_workout keys on (date, sport), so a second
-        same-sport session on a benchmark's date would silently overwrite the test. On a
-        date holding a benchmark of sport X, drop any OTHER proposed sport-X session and
-        warn. The benchmark is identified by its flag — no guessing."""
-        # date -> {canonical sport with a benchmark that day}
-        bench_sports: Dict[str, set] = {}
-        for w in workouts:
-            if w.get('benchmark_type'):
-                bench_sports.setdefault(w.get('date', ''), set()).add(
-                    canonical_sport(w.get('sport_type', ''))
-                )
-        if not bench_sports:
-            return workouts
-        out: List[Dict[str, Any]] = []
-        for w in workouts:
-            day = w.get('date', '')
-            sport = canonical_sport(w.get('sport_type', ''))
-            if (not w.get('benchmark_type')
-                    and sport in bench_sports.get(day, set())):
-                notice(
-                    f"Dropping {w.get('sport_type', '')} session on {day}: it collides "
-                    f"with a scheduled benchmark of the same sport.",
-                )
-                continue
-            out.append(w)
-        return out
 
     def _event_date_for_macrocycle(self, macrocycle_id: int) -> Optional[date]:
         """The event date a macrocycle's boundary tests must keep clear of — None when

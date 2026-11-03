@@ -226,11 +226,6 @@ class WorkoutGenMixin:
 
         workouts = self._keep_inside(workouts, gen_start_str, gen_end_str)
 
-        # Same-day collision guard (§4.1): drop any non-benchmark session that shares a
-        # date+sport with a scheduled benchmark, before the (date, sport)-keyed save can
-        # let it overwrite the test.
-        workouts = self._drop_benchmark_collisions(workouts)
-
         # Deterministic rest-window pre-pass (DESIGN_constraints.md §6): a `rest`
         # constraint forces its dates to rest regardless of what the LLM produced. Every
         # other constraint is advisory and left to the model. Applied after generation so

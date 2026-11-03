@@ -370,7 +370,7 @@ class TestBenchmarkCLI(unittest.TestCase):
 
 
 class TestBenchmarkPlacementGuards(unittest.TestCase):
-    """The two deterministic passes around generation (§4.1)."""
+    """The boundary-week check after generation (§4.1)."""
 
     @classmethod
     def setUpClass(cls):
@@ -400,33 +400,6 @@ class TestBenchmarkPlacementGuards(unittest.TestCase):
         with patch("sys.stdout", out):
             result = fn(*args)
         return result, out.getvalue()
-
-    def test_collision_drops_the_same_sport_session_not_the_benchmark(self):
-        workouts = [
-            {"date": "2026-08-05", "sport_type": "cycling", "title": "FTP Test",
-             "benchmark_type": "ftp_20min"},
-            {"date": "2026-08-05", "sport_type": "road_biking", "title": "Z2 spin"},
-            {"date": "2026-08-05", "sport_type": "running", "title": "Easy run"},
-            {"date": "2026-08-06", "sport_type": "cycling", "title": "Intervals"},
-        ]
-        kept, out = self._capture(
-            coach_service._drop_benchmark_collisions, workouts
-        )
-        titles = [w["title"] for w in kept]
-        # The alias-spelled ride collides and goes; the other sport and the next day stay.
-        self.assertEqual(titles, ["FTP Test", "Easy run", "Intervals"])
-        self.assertIn("Dropping road_biking session on 2026-08-05", out)
-
-    def test_collision_pass_is_a_no_op_without_benchmarks(self):
-        workouts = [
-            {"date": "2026-08-05", "sport_type": "cycling", "title": "Z2 spin"},
-            {"date": "2026-08-05", "sport_type": "cycling", "title": "Openers"},
-        ]
-        kept, out = self._capture(
-            coach_service._drop_benchmark_collisions, workouts
-        )
-        self.assertEqual(len(kept), 2)
-        self.assertEqual(out, "")
 
     def _macrocycle_with_boundary(self):
         obj_id = test_db.add_objective(

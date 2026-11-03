@@ -467,9 +467,10 @@ not the logbook, so a test performed but never recorded still counts.
 
 **Same-day collision.** `save_workout` keys on (date, sport), so a second
 same-sport session on a benchmark date would overwrite the test. Deterministic
-rule, in `_drop_benchmark_collisions()` (`coach/service/guards.py`, called from
-`workout_generate` before the rest pass and before any save): on a date holding a benchmark of
-sport X, drop any other proposed sport-X session and warn. The benchmark is identified
+rule, in `_resolve_standing()` (`coach/service/standing.py`, the first pass `workout_generate`
+runs on the week planner's answer, where two entries on one date and sport are reduced to
+one): the entry that carries `benchmark_type` wins, so on a date holding a benchmark of
+sport X any other proposed sport-X session is dropped with a notice naming it. The benchmark is identified
 by its flag — no guessing needed. Sports are compared canonically, so a `road_biking`
 session cannot slip past a `cycling` benchmark on a spelling.
 
@@ -528,7 +529,7 @@ social ride. The prompt now says the flag travels with the test and that any oth
 on that date carries `null`, and names what a mislabel costs: `benchmark record` and the
 adherence matcher read the ride as the completed test, `_mesocycle_benchmark_lines` tells the
 next generate run the mesocycle already tested (DESIGN_mesocycle_progress.md §4.1), and
-`_drop_benchmark_collisions` starts protecting a group ride's date.
+the same-day collision rule (§4.1) starts protecting a group ride's date.
 
 The app-side half is not a guard on the model's judgement but the absence of one: with
 `benchmark_type` COALESCE-preserved on UPDATE (§3.1), a proposal that correctly emitted
