@@ -323,9 +323,9 @@ a choice.
 - If choice 7 stands: the week under way has no per-sport line in `workout generate`'s prompt,
   so a Sunday run reads only the blended figure, the case of 30 August
   (DESIGN_mesocycle_progress.md §3.3).
-- A session re-recorded under another sport after it was written reads as dropped. The
-  kettlebell circuit of 30 October was written as a gym session and re-recorded as hiit the next
-  day, so the week of 26 October reads gym 1 of 2.
+- A session re-recorded under another sport after it was written reads as dropped. It is
+  Friday. The coach turns the day's gym session into a kettlebell hiit circuit, and the athlete
+  does it. The week reads gym 1 of 2, with the circuit listed as what replaced the gym session.
 - A session `workout generate` keeps as it stands gets no new version
   (DESIGN_workout_revisions.md §7.1), so an easing that a later `workout generate` kept still
   reads as a cut.
