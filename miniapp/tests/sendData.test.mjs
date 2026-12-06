@@ -156,6 +156,13 @@ test("the Order sheet's Move above puts the first tapped exercise above the seco
     const moved = await names();
     assert.equal(moved[moved.length - 1], before[3]);
 
+    // The last line put at the end again moves nothing, and stays picked.
+    await rows.last().click();
+    await page.locator("#order-end").click();
+    assert.deepEqual(await names(), moved);
+    assert.equal(await page.locator("#order-rows .picked").count(), 1);
+    assert.equal(await page.locator("#order-rows .swapped").count(), 0);
+
     // A reopened sheet is back on Trade places.
     await page.locator("#order-close").click();
     await page.locator("#undo").click();
@@ -286,6 +293,7 @@ test("a gym log opens from the calendar locked, and Edit lets it be sent again",
     assert.match(await page.locator("#opened-note").textContent(), /Tap Edit/);
     assert.equal(await page.locator(".step").first().isVisible(), false);
     assert.equal(await page.locator("#reset").isVisible(), false);
+    assert.equal(await page.locator("#order").isVisible(), false);
     assert.equal(await page.evaluate(() => window.__mainButton), false);
     await page.locator(".tick").first().click({ force: true });
     assert.equal(await page.locator("#tally").textContent(), "· 3 sets done");
@@ -293,6 +301,7 @@ test("a gym log opens from the calendar locked, and Edit lets it be sent again",
     // Edit unlocks the cards and brings the bottom button back; the log keeps its day.
     await page.locator("#edit").click();
     assert.equal(await page.evaluate(() => window.__mainButton), true);
+    assert.equal(await page.locator("#order").isVisible(), true);
     await page.locator(".card").first().locator(".set").first().locator(".step")
       .last()
       .click();
@@ -358,9 +367,13 @@ test("a reopened page shows the running clock before the exercises arrive", asyn
     assert.equal(await page.locator("#start-clock").isVisible(), false);
     assert.equal(await page.locator("#rest-label").textContent(), "since start");
     assert.equal(await page.locator(".card").count(), 0);
+    // Order and Add wait for the exercises' words.
+    assert.equal(await page.locator("#order").isVisible(), false);
+    assert.equal(await page.locator("#add-exercise").isVisible(), false);
 
     release();
     await page.waitForSelector(".card");
+    assert.equal(await page.locator("#order").isVisible(), true);
   });
 });
 

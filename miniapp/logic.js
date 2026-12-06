@@ -359,7 +359,12 @@ export function addWarmup(state, xi) {
   const after = next(state);
   const sets = after.x[xi].sets;
   const at = sets.findLastIndex((set) => set.w);
-  const model = at < 0 ? { ...sets[0], p: null } : sets[at];
+  let model;
+  if (at < 0) {
+    model = { ...sets[0], p: null };
+  } else {
+    model = sets[at];
+  }
   sets.splice(at + 1, 0, { ...model, done: false, t: null, w: true });
   return after;
 }

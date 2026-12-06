@@ -271,6 +271,9 @@ function render() {
   }
   setFinishLabel(finished ? "Send again" : "Finish");
   ui.undo.disabled = !history.length;
+  // Hidden until the first drawing, which has the state and the exercises' words.
+  ui.order.hidden = false;
+  ui.addExercise.hidden = false;
   renderOrder();
   renderOpened();
   tick();
@@ -691,9 +694,16 @@ function orderRow(exercise, xi) {
 function onOrderTap(xi) {
   const id = state.x[xi].id;
   const from = state.x.findIndex((exercise) => exercise.id === orderPicked);
-  if (from < 0 || from === xi) {
-    // The first tap picks the line, and a second tap on it lets it go.
-    orderPicked = from === xi ? null : id;
+  if (from === xi) {
+    // A second tap on the picked line lets it go.
+    orderPicked = null;
+    orderSwapped = [];
+    renderOrder();
+    return;
+  }
+  if (from < 0) {
+    // The first tap picks the line.
+    orderPicked = id;
     orderSwapped = [];
     renderOrder();
     return;
@@ -709,9 +719,14 @@ function onOrderTap(xi) {
 
 // "Move above": the picked card goes right above the card at `before`, or to the end.
 function placePicked(from, before) {
+  const after = logic.moveExerciseAbove(state, from, before);
+  if (after === state) {
+    // It already sits right there: nothing moved, and the line stays picked.
+    return;
+  }
   orderSwapped = [orderPicked];
   orderPicked = null;
-  apply(logic.moveExerciseAbove(state, from, before));
+  apply(after);
 }
 
 function onOrderEnd() {
@@ -945,6 +960,8 @@ function logFromUrl() {
 // The page on a past log (§8): Back and Edit in the header, and no Start over.
 function showOpened() {
   locked = true;
+  // Locked from the first moment, not from the first `render` after the download.
+  document.body.classList.add("locked");
   ui.back.hidden = false;
   ui.edit.hidden = false;
   ui.openedNote.hidden = false;

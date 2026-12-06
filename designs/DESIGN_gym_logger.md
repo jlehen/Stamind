@@ -355,6 +355,12 @@ Not handled:
   has no button. It is Thursday. The athlete logs from a button built before a
   `workout adapt` run rewrote the session. The log's positions point at lines the calendar's
   session does not have, so the page would have nothing to hang the cards on.
+- A skipped warm-up on a replaced exercise. It is Thursday. The belt squat's card holds its
+  warm-up line and its main sets. The athlete replaces the belt squat by the leg press, skips
+  the warm-up row, ticks the main sets and finishes. The log holds no warm-up row, so nothing
+  in it says the warm-up was replaced too. Opened from the calendar, the page shows the leg
+  press card, and the unticked warm-up as a card of its own under "Belt squat", after the
+  last logged exercise.
 - A log in a month the calendar's window no longer touches. A send from there is stored,
   but that month's file is built again only by `sm data publish`
   (DESIGN_miniapp_storage.md §4), so the calendar keeps showing the earlier log.

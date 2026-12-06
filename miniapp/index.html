@@ -31,7 +31,9 @@
          timer nor Start over (§8). -->
     <button class="act" id="back" type="button" hidden>‹ Calendar</button>
     <button class="act" id="undo" type="button">↶ Undo</button>
-    <button class="act" id="order" type="button">⇅ Order</button>
+    <!-- Order, like "Add an exercise" below, is hidden until the first drawing, which has
+         the state and the exercises' words. -->
+    <button class="act" id="order" type="button" hidden>⇅ Order</button>
     <button class="act" id="reset-clock" type="button" hidden>Reset timer</button>
     <!-- After Finish, Resume timer takes Reset timer's place (§1). -->
     <button class="act" id="resume-clock" type="button" hidden>Resume timer</button>
@@ -48,7 +50,7 @@
 
 <section class="foot">
   <input class="note" id="session-note" type="text" placeholder="Session note">
-  <button class="wide" id="add-exercise" type="button">+ Add an exercise</button>
+  <button class="wide" id="add-exercise" type="button" hidden>+ Add an exercise</button>
   <button class="wide" id="export-md" type="button">Export to Markdown</button>
   <button class="wide primary" id="finish" type="button">Finish</button>
   <!-- After the first Finish the clock stands still and a second send replaces the log (§4). -->
