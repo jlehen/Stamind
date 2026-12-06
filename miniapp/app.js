@@ -119,40 +119,59 @@ function deviceStore() {
     return null;
   }
   return {
-    get: (key) => new Promise((resolve) => {
-      try {
-        tg.DeviceStorage.getItem(key, (error, value) => resolve(error ? null : value));
-      } catch (problem) {
-        console.warn("DeviceStorage.getItem failed", problem);
-        resolve(null);
-      }
+    // A refused read rejects, so a caller can tell it from a key the phone does not hold.
+    get: (key) => new Promise((resolve, reject) => {
+      tg.DeviceStorage.getItem(key, (error, value) => {
+        if (error) {
+          reject(error);
+          return;
+        }
+        resolve(value);
+      });
     }),
     set: (key, value) => {
       try {
-        tg.DeviceStorage.setItem(key, value, () => {});
+        tg.DeviceStorage.setItem(key, value, warnOnError("setItem"));
       } catch (problem) {
         console.warn("DeviceStorage.setItem failed", problem);
       }
     },
     remove: (key) => {
       try {
-        tg.DeviceStorage.removeItem(key, () => {});
+        tg.DeviceStorage.removeItem(key, warnOnError("removeItem"));
       } catch (problem) {
         console.warn("DeviceStorage.removeItem failed", problem);
       }
     },
+    // Every key this bot saved on the phone, and only this page saves any.
+    clear: () => new Promise((resolve) => {
+      try {
+        tg.DeviceStorage.clear((error) => {
+          if (error) {
+            console.warn("DeviceStorage.clear failed", error);
+          }
+          resolve();
+        });
+      } catch (problem) {
+        console.warn("DeviceStorage.clear failed", problem);
+        resolve();
+      }
+    }),
+  };
+}
+
+// The callback of a DeviceStorage write: it says in the console when the phone refused the
+// write, as it does once the bot's 5 MB are full (§1).
+function warnOnError(method) {
+  return (error) => {
+    if (error) {
+      console.warn(`DeviceStorage.${method} failed`, error);
+    }
   };
 }
 
 const browserStore = {
-  get: (key) => new Promise((resolve) => {
-    try {
-      resolve(window.localStorage.getItem(key));
-    } catch (problem) {
-      console.warn("localStorage.getItem failed", problem);
-      resolve(null);
-    }
-  }),
+  get: async (key) => window.localStorage.getItem(key),
   set: (key, value) => {
     try {
       window.localStorage.setItem(key, value);
@@ -167,9 +186,21 @@ const browserStore = {
       console.warn("localStorage.removeItem failed", problem);
     }
   },
+  // The page's own keys only: the browser's storage is shared with other pages of the site.
+  clear: () => {
+    try {
+      Object.keys(window.localStorage)
+        .filter((key) => key.startsWith("stamind-gym-"))
+        .forEach((key) => window.localStorage.removeItem(key));
+    } catch (problem) {
+      console.warn("localStorage could not be cleared", problem);
+    }
+  },
 };
 
 const store = deviceStore() || browserStore;
+// The state keys the page saved, since DeviceStorage cannot list its keys (§1).
+const DAYS_KEY = "stamind-gym-days";
 
 function persist() {
   if (opened) {
@@ -982,11 +1013,11 @@ async function loadCatalog() {
 // The state saved for this day when it wins over the URL, so a reopened app carries on (§1);
 // null when the page starts from the session.
 async function restore(session) {
-  const saved = await store.get(storeKey);
-  if (!saved) {
-    return null;
-  }
   try {
+    const saved = await store.get(storeKey);
+    if (!saved) {
+      return null;
+    }
     const parsed = JSON.parse(saved);
     if (parsed && parsed.v === logic.STATE_VERSION && Array.isArray(parsed.x)
         && logic.keepsSaved(parsed, session)) {
@@ -1068,6 +1099,36 @@ async function restoreHistory() {
   }
 }
 
+// Removes the days older than a week, and their undo history, from the phone (§1). With no
+// list of the saved days yet, their keys are unknown, so the page's storage is wiped once;
+// today's state is already in memory, and `persist` writes it back.
+async function forgetOldDays() {
+  let saved;
+  try {
+    saved = await store.get(DAYS_KEY);
+  } catch (problem) {
+    // The list may still be there, and a wipe would lose the other days: wait for next time.
+    console.warn("the list of saved days could not be read", problem);
+    return;
+  }
+  let index = null;
+  try {
+    index = JSON.parse(saved);
+  } catch (problem) {
+    console.warn("the list of saved days is damaged", problem);
+  }
+  if (!Array.isArray(index)) {
+    await store.clear();
+    index = [];
+  }
+  const days = logic.savedDays(index, storeKey, logic.localDate(Date.now()));
+  for (const key of days.drop) {
+    store.remove(key);
+    store.remove(`${key}-undo`);
+  }
+  store.set(DAYS_KEY, JSON.stringify(days.keep));
+}
+
 // Back to the calendar from a past log (§8).
 function backToCalendar() {
   // The bottom button is Telegram's own, so it would stay up over the calendar.
@@ -1118,6 +1179,7 @@ async function start() {
     state = saved || logic.newState(session);
     // A fresh state takes no undo history: what is saved undid another revision's cards.
     history = saved ? await restoreHistory() : [];
+    await forgetOldDays();
     persist();
   }
   // The clock is back as soon as the phone answers, not after the download: a reopened page

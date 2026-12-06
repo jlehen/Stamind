@@ -234,6 +234,20 @@ export function storageKey(day) {
   return `stamind-gym-v${STATE_VERSION}-d${day}`;
 }
 
+// Which of the state keys in `index` start-up keeps on the phone, and which it removes (§1):
+// it keeps `todayKey` and this version's days from 7 days before `today` on.
+export function savedDays(index, todayKey, today) {
+  const [year, month, day] = today.split("-").map(Number);
+  const oldest = localDate(new Date(year, month - 1, day - 7).getTime());
+  const prefix = storageKey("");
+  const others = index.filter((key) => key !== todayKey);
+  const recent = (key) => key.startsWith(prefix) && key.slice(prefix.length) >= oldest;
+  return {
+    keep: [todayKey, ...others.filter(recent)],
+    drop: others.filter((key) => !recent(key)),
+  };
+}
+
 // A state saved for the day wins once the athlete has started logging it, even when the
 // button now carries another revision; an untouched one gives way to the coach's new session.
 export function keepsSaved(saved, session) {

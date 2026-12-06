@@ -427,6 +427,24 @@ test("the saved state is keyed by its version and the session's date", () => {
   assert.equal(logic.newState(logic.demoSession()).v, logic.STATE_VERSION);
 });
 
+// It is Wednesday 25 November, and the athlete opens Friday 20 November's button, late.
+test("start-up keeps the day it opens on and the last week's days, and drops the rest", () => {
+  const key = logic.storageKey;
+  const today = key("2026-11-20");
+  // An earlier state version's key.
+  const earlier = "stamind-gym-v0-d2026-11-24";
+  const index = [key("2026-11-17"), key("2026-11-18"), key("2026-11-11"), earlier, today];
+  assert.deepEqual(logic.savedDays(index, today, "2026-11-25"), {
+    keep: [today, key("2026-11-18")],
+    drop: [key("2026-11-17"), key("2026-11-11"), earlier],
+  });
+  // An old day it opens on is kept, and a week back crosses the month.
+  const old = key("2026-09-24");
+  assert.deepEqual(logic.savedDays([], old, "2026-12-03"), { keep: [old], drop: [] });
+  assert.deepEqual(logic.savedDays([key("2026-11-26")], old, "2026-12-03").keep,
+                   [old, key("2026-11-26")]);
+});
+
 test("a day's saved state wins over a newer revision once the athlete has started it", () => {
   // It is Monday. The athlete logs revision 1019, the coach has since written 1022, and the
   // button rebuilt after the send carries 1022.

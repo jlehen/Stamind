@@ -69,6 +69,15 @@ unticks the set and leaves the pull-up weight alone. A removed card has no ↶ l
 the header's Undo brings it back.
 Undo never takes back a Finish: once a log is sent, the fix is an edit and "Send again".
 The undo history is saved on the phone with the rest, so a reopened page can still undo.
+Telegram gives a bot about 5 MB on each phone, and one day with its undo history can take
+300 KB, so the saves would fail after a few weeks if nothing were removed. Each time the page
+opens from a session's button, it keeps the sessions dated a week ago or later, and the session
+it opens on whatever its date. It removes the older sessions and their undo history.
+Telegram cannot list what a bot saved, so the page keeps its own list of the days it saved.
+The first time it opens with no list, for instance just after this change ships, it wipes
+everything it saved on the phone and writes back the session it opens on. A session of
+another day, logged and not sent, is lost then; a sent one is still in the bot and opens from
+the calendar. When the phone fails to read the list, the page removes nothing that time.
 
 A card's ↑ and ↓ move it one place. A card is a third of a screen tall, so a longer move
 goes through the header's "Order" button. It opens a sheet with one short line per card: its
