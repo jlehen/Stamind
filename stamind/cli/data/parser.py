@@ -274,13 +274,15 @@ def add_data_parser(subparsers, pull_bypass_parser, llm_debug_parser):
 
     d_backup = data_subparsers.add_parser(
         "backup", advanced=True,
-        help="Upload a snapshot of the database and the config file to the backup bucket",
+        help="Upload this instance's database, config, keys and science/ to the backup bucket",
         description=(
-            "Upload a consistent snapshot of this instance's database, compressed, and its "
-            "config file to google.backup_bucket, in a folder named after the athlete "
-            "(user_profile.name, else the instance's directory). Each upload replaces the "
-            "file of the same name; the bucket's version history keeps the older ones. The "
-            "bot runs it every night (README, \"Backups\")."
+            "Upload a consistent snapshot of this instance's database, compressed, along with "
+            "its config file, service account key, Garmin token directory "
+            "(garminconnect.tar.gz) and science/ directory (science.tar.gz, excluding .git) to "
+            "google.backup_bucket, in a folder named after the athlete (user_profile.name, else "
+            "the instance's directory). A missing directory is skipped. Each upload "
+            "replaces the file of the same name; the bucket's version history keeps the older "
+            "ones. The bot runs it every night (README, \"Backups\")."
         ),
     )
     d_backup.set_defaults(func=run_data_backup)

@@ -562,18 +562,22 @@ two service accounts, each gets the role of step 3.
 
 ### Backups
 
-This is optional. Once a backup bucket is set, the bot uploads two files to it
-every night from 3 a.m. on the athlete's clock: a snapshot of the database,
-compressed, and the config file. The snapshot is safe to take while the bot is
-running. Each run replaces the two files, and the bucket keeps the older copies
-in its version history. `./sm data backup` does the same by hand. The files go
-in a folder named after the athlete (`user_profile.name`), so two instances can
-share the bucket.
+This is optional. Once a backup bucket is set, the bot uploads up to five files
+to it every night from 3 a.m. on the athlete's clock: a compressed snapshot of
+the database (`stamind.db.gz`), the config file, the Google service account key
+(`service_account.json`), the Garmin token directory (`garminconnect.tar.gz`)
+and the `science/` directory (`science.tar.gz`, without `.git`). A missing
+`.garminconnect/` or `science/` directory is skipped. The database snapshot is
+safe to take while the bot is running. Each run replaces those files, and the
+bucket keeps the older copies in its version history. `./sm data backup` does
+the same by hand. The files go in a folder named after the athlete
+(`user_profile.name`, else the instance directory's name), so two instances can
+share the bucket as long as those names differ.
 
 1. In the Cloud Console, create a second bucket, separate from the pages'
    bucket. Its name is public, so put nothing personal in it. This time keep
-   **"Enforce public access prevention on this bucket"** ticked: the config
-   file holds your keys and the bot token.
+   **"Enforce public access prevention on this bucket"** ticked: the bucket
+   holds your keys, bot token, service account key and Garmin session tokens.
 2. In the bucket's "Protection" tab, turn on **Object versioning**. In its
    "Lifecycle" tab, add a rule: action "Delete object", condition "Days since
    becoming noncurrent" = 30. Each replaced copy is then kept 30 days, however
@@ -589,17 +593,19 @@ share the bucket.
    backup is listed by `./sm journal --command "data backup"`, with its exit
    code.
 
-To restore, stop the bot. Download the copy you want from the bucket's
-"Version history". Unzip it with `gunzip`, put it in place of `stamind.db`, and
-delete the `stamind.db-wal` and `stamind.db-shm` files beside it. Then start the
-bot and run `./sm data publish --force`, so the pages match the restored
-database. Then run `./sm workout prune-calendar` and `./sm workout push -f`, so
-Google Calendar drops the events written since the copy and shows the restored
-sessions.
-
-The service account's file, the Garmin session (`.garminconnect`) and the
-`science/` folder are not backed up. Google gives you a new key in the Console,
-and the next `./sm data pull` at a terminal signs in to Garmin again.
+To restore, stop the bot. Download the copies you want from the bucket's
+"Version history" into the instance directory. Unzip the database with `gunzip`,
+put it in place of `stamind.db`, and delete the `stamind.db-wal` and
+`stamind.db-shm` files beside it. Put the config file and `service_account.json`
+back. Remove any existing `.garminconnect/` and `science/` folders, then unpack
+`garminconnect.tar.gz` and `science.tar.gz` with `tar -xzf` (pass `-C <parent>`
+if a folder is nested or absolute; each restores its basename and permissions).
+Run `chmod 600` on the config file and key, and delete the `.tar.gz` files. If
+the saved Garmin session has expired, the next `./sm data pull` at a terminal
+signs in again. Then start the bot and run `./sm data publish --force`, so the
+pages match the restored database. Then run `./sm workout prune-calendar` and
+`./sm workout push -f`, so Google Calendar drops the events written since the
+copy and shows the restored sessions.
 
 ### One-time Garmin settings
 
