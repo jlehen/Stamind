@@ -322,7 +322,7 @@ starts from her last circuit that was not light, not from the short one of 9 Dec
 - Setting an aim by hand. A wrong aim is refused at the `plan generate` preview, or corrected
   by a `plan feedback` note and the next `plan generate`.
 - An athlete who does no strength training gets an aim anyway. The preview and `plan show`
-  print it, and it changes no session.
+  print it, and the plan page too when it is hold or taper. It changes no session.
 - The jump check is unchanged (choice 18). It reads the last day lifted, light or not; this
   design makes no day that trips it, since a taper holds the load and a light day takes a
   tenth off.
@@ -387,7 +387,8 @@ Made by Claude without asking:
 14. The staleness verdict counts a changed strength aim as reshaping. Objection from the
     second design review: the verdict only sets the default of the question the athlete still
     answers (`cli/staleness.py::confirm_regenerate`), so this buys a default and costs a soft
-    item in a strict rubric. The pragmatic review supports it. Not applied: the author rules.
+    item in a strict rubric. The pragmatic review supports the objection. Not applied: the
+    author rules.
 15. A value other than the three is stored as NULL with a printed note.
 16. The page key goes in the plan page's snapshot only. Moot if choice 9's objection is
     taken.
