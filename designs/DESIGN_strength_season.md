@@ -1,12 +1,10 @@
 # Design: Strength that knows the season
 
 > **Written by Claude (Opus 5.5) on 2026-12-06**, from a brainstorm with the author in a
-> Claude Code session. Revised twice the same day: after a Fable 5.2 sub-agent compared it
-> with `DESIGN_strength_season_phase_gemini.md` (revision 2), and after a second Fable 5.2
-> sub-agent checked `strength_season_gemini_catches.md` against revision 2 (revision 3). §10
-> lists what came from each. Both Gemini files stay in `~/Stamind_scratchpad`, outside the
-> repository. Not built. The author ruled five choices (§9); the others are Claude's, made
-> without asking, and are his to rule.
+> Claude Code session, then compared with a design by Gemini and reviewed by Fable 5.2
+> sub-agents (the git history of this file holds each pass). Not built. The author ruled five
+> choices (§9); the others are Claude's or a reviewer's, made without asking, and are his to
+> rule.
 
 **Status:** Draft, revision 3 · **Date:** 2026-12-06 · **Lives in:** `designs/`, imported from
 `~/Stamind_scratchpad/DESIGN_strength_season_claude.md`
@@ -96,8 +94,7 @@ shipped science file says anything on strength across a season.
 **The response.** Each mesocycle gains one field, beside `deload_start`:
 
 ```
-"strength_aim": "build", "hold" or "taper", as the TASK says, or null when the athlete does
-no strength training
+"strength_aim": "build", "hold" or "taper", as the TASK says
 ```
 
 **A goal whose date is a training horizon.** The TASK already says, for such a goal, "Do NOT
@@ -105,15 +102,16 @@ plan a peak, taper, or race-day realization phase pinned to that date". It gains
 mesocycle the strength_aim taper". Alpe du Zwift is a horizon, so its last mesocycle may hold
 at most. The Silvesterlauf is an event, so its race week may taper.
 
-**The mesocycle already under way.** "THE MESOCYCLE ALREADY UNDER WAY" shows the kept
-mesocycle's aim on a line of its own, written as it must come back: `strength_aim: hold`, or
-`strength_aim: not stated` when it has none. The prompt's keep rule gains: "Its strength aim
-stays as it is, unless a note under ATHLETE FEEDBACK or the change that flagged the plan asks
-for another. If it has none, give it one." Without the second sentence, a plan written before
-this design would leave the mesocycle the athlete is in without an aim until it ends. Without
-the exception, an athlete who got a wrong first aim could not change it with `plan feedback`
-until the mesocycle ends. This is asked of the model, not held in code as the started deload
-is (`coach/service/planning.py::_keep_started_deload`): a changed aim rewrites nothing the
+**The mesocycle already under way.** The keep rule of "THE MESOCYCLE ALREADY UNDER WAY"
+says to emit the kept mesocycle with "its name and its focus, all otherwise unchanged". It
+becomes "its name, its focus and its strength aim (give it one if it has none), all otherwise
+unchanged". The aim is already in the prompt: a mesocycle is offered for keeping only when
+the plan it belongs to is shown as the previous plan, whose lines end with the aim
+(`mesocycle_text`, §4). Without "give it one", a plan written before this design would leave
+the mesocycle the athlete is in without an aim until it ends. A `plan feedback` note asking
+for another aim wins, as every note does today ("You MUST address every note"). This is
+asked of the model, not held in code as the started deload is
+(`coach/service/planning.py::_keep_started_deload`): a changed aim rewrites nothing the
 athlete has already done.
 
 **The check, where the plan is saved.** `db/periodization.py::repair_mesocycle_contiguity`
@@ -161,16 +159,12 @@ planner sees it beside the focus, and the next `plan generate` sees it in the pr
 **The week planner.** Its instruction for a strength day (`coach/engine/sessions.py::
 _STRENGTH_BRIEF_TASK`) already says "When the week is a light one, say so in the brief". Read
 beside "Strength holds.", that invites it to call every week of a hold light, which would take
-a tenth off every week. It also sets a strength day's duration from how long the athlete's
-recent sessions of that kind took, so a taper's short sessions would make the next ones
-short: 20 minutes, then 12, then 8, and 12 again in the first week that builds. It gains
-three sentences:
+a tenth off every week. It gains two sentences:
 
 ```
 A mesocycle whose strength holds is not a light one: write its strength days as usual, its
 deload apart. In a mesocycle whose strength tapers, write the strength days shorter than the
-athlete's usual ones. A session done in a taper or in a light week was short on purpose:
-never set a later session's duration from it.
+athlete's usual ones.
 ```
 
 How much shorter is the athlete's guidelines' to say, or the week planner's judgment. No
@@ -224,10 +218,9 @@ builds.
 
 **Strength holds.** The plan wants the strength already built kept, not added to. The load
 holds at what the athlete lifted, even when every working set reached the top of the range.
-Everything else above still applies: a working set under the range holds the load, a second
-such day in a row takes a step off, a light week takes a tenth off and one set, and the week
-after resumes at the load of the last day that was not light, with no step. A load the athlete
-chose in the gym is the new basis.
+Only the step is switched off. Every rule above that holds or lowers a load applies as
+written. Where a rule adds a step, it adds none. A load the athlete chose in the gym is still
+the new basis.
 
 **Strength tapers.** The plan is bringing the athlete fresh to an event, and the week planner
 writes the sessions shorter. Size each session to its duration as always, and leave the
@@ -235,19 +228,17 @@ accessories out first. The load holds at the load of the last day that was not l
 that calls the day light takes a tenth off that load, not off the last taper day's. The
 duration alone decides the sets.
 
-**After a hold or a taper.** The first session in a mesocycle where strength builds again
-resumes like the week after a light week: from the last day that was not light, at that day's
-load, plus a step if that day's working sets all reached the top of the range.
+**After a hold or a taper.** The first session where strength builds again follows the rules
+above; a taper's sessions are light days.
 ```
 
 **Code marks a taper light, not the model.** Every answer that carries rows for a session in
 a mesocycle that tapers has all its rows marked light, whatever the answer said. A function
-in `planner_checks.py` does it, called once from `planner.py::run` (§4), before the answers
-are compared with the rows already stored. So a difference in the mark alone counts as a
-change and is written. An answer of "keep" carries no rows: the stored rows stand, marked or
-not (§8). Every path that writes exercise rows goes through `run`: `workout generate`,
-`--strength-only`, `workout adapt` and `workout tweak`. The mark is a fact the code knows, so
-it does not wait on the model to repeat it.
+in `planner_checks.py` does it, called once from `planner.py::run` on the answers (§4). An
+answer of "keep" carries no rows: the stored rows stand, marked or not (§8). Every path that
+writes exercise rows goes through `run`: `workout generate`, `--strength-only`, `workout
+adapt` and `workout tweak`. The mark is a fact the code knows, so it does not wait on the
+model to repeat it.
 
 **Why a taper is marked light.** The mark already means "do not step up from this day": the
 strength history shows an exercise's last three days that were not light, plus every light
@@ -320,37 +311,20 @@ starts from her last circuit that was not light, not from the short one of 9 Dec
 
 - An athlete who starts lifting inside a mesocycle that holds stays at the starting load
   until a mesocycle that builds. A plan for an athlete new to lifting would normally build.
-- A comeback after a layoff keeps today's handling: the brief says "light re-entry", and the
-  existing rules hold or lower the load.
 - Which exercises fill a session in each phase. That is the strength rotation design's
   subject (branch `worktree-strength-rotation`, not built). This design does not touch it.
-- A session already written when its mesocycle turns to taper. It keeps its length, its sets
-  and no light mark until its rows are written again: by `workout generate` outside the
-  committed days (the next 7 days, where standing sessions are kept,
-  DESIGN_plan_change_continuity.md), by a shorter duration inside them, or at once by
-  `workout generate --strength-only`. The reverse, a short session marked light whose
-  mesocycle turns back to build, stays short and light the same way.
-- After a taper under a new plan, the week planner is not shown the old plan's mesocycles; it
-  tells the taper's sessions from their dates and the goal.
-- Where the athlete's preferences fix a session's content (the second athlete's circuits A,
-  B and C), they win as today. A taper then shortens it only through the duration.
-- A follow-along circuit (sport `hiit`) never reaches the strength planner and is not touched
-  by the aim; its mesocycle's focus still decides it.
-- `sm status` and the morning message show no aim.
+- A session already written when its mesocycle turns to taper keeps its length, its sets and
+  no light mark until the week planner shortens it or `workout generate --strength-only`
+  writes it again. Unmarked at full length, it is a full session, and stepping up from it is
+  right.
 - Setting an aim by hand. A wrong aim is refused at the `plan generate` preview, or corrected
   by a `plan feedback` note and the next `plan generate`.
-- A light or taper day the athlete lifts at under two thirds of their usual load, by their
-  own choice. The jump check refuses a load more than half again, and more than 2 kg, above
-  the last one lifted (DESIGN_strength_tracking.md §9). It reads the last day lifted, light
-  or not, so the next session is held at that load until the athlete lifts more. This design
-  makes no such day: a taper holds the load, and a light day takes a tenth off. The live data
-  has three, all the first athlete's choice: the farmer's carry from 72 to 36 kg on a light
-  21 September, the Russian twist from 35 to 20 kg on a light 24 September, and the cable flye
-  from 60 to 20 kg on the deload of 2 November. Gemini's fix, the jump check also reading the
-  last day that was not light, would be a change to today's light weeks, apart from this
-  design.
-- The web dashboard's plan page shows no aim, as it shows no deload: DESIGN_deload_weeks.md
-  §11 kept it out when it made the deload visible everywhere else.
+- An athlete who does no strength training gets an aim anyway. Nothing reads it.
+- The jump check is unchanged (choice 18). It reads the last day lifted, light or not; this
+  design makes no day that trips it, since a taper holds the load and a light day takes a
+  tenth off.
+- `sm status`, the morning message and the web dashboard's plan page show no aim, as they
+  show no deload (DESIGN_deload_weeks.md §11).
 
 ## 9. Choices
 
@@ -379,23 +353,39 @@ Made by Claude without asking:
    left is the session already written of §8.
 8. The words: the column `strength_aim`, the values `build`, `hold`, `taper`, and the athlete
    reads "Strength: holds".
-9. The plan page shows hold and taper in words, not build, and no emoji.
+9. The plan page shows hold and taper in words, not build, and no emoji. Objection from the
+   pragmatic review (with choices 16 and 19): drop the plan page's aim. It is the costliest
+   of the four places the athlete sees it (`plan_page.py`, `plan_logic.js`, `plan.js`, the
+   CSS, two tests and a Pages deploy). The preview, `plan show` and the notes sentence each
+   do a job; without the page, an athlete who opens "Goals & plan" on a Sunday learns of a
+   taper at Wednesday's session instead. Not applied: the author rules.
 10. A new session in a mesocycle that holds or tapers says so in its notes, in one sentence.
     Objection from the first design review: a four-week hold at two sessions a week repeats
     the sentence eight times; say it in the mesocycle's first week only, which the mesocycle
-    line already gives ("week N of M"). Not applied: the author rules. The review dropped the
-    example's second half, "lift what you lifted last week", which is wrong after a missed
-    week.
+    line already gives ("week N of M"). Not applied: the author rules. The pragmatic review
+    would keep it as written: "first week only" is one more condition for the model to get
+    wrong. The review dropped the example's second half, "lift what you lifted last week",
+    which is wrong after a missed week.
 11. Code marks a taper session light; the model is not trusted to.
-12. A kept mesocycle under way keeps its aim, and one with none is given one. The first
-    design review added the exception: a `plan feedback` note or the flagging change may ask
-    for another aim (§3), so a wrong first aim is not stuck until the mesocycle ends.
+12. A kept mesocycle under way keeps its aim, and one with none is given one. The review
+    made it three words of the keep rule, and said that a `plan feedback` note asking for
+    another aim wins, as every note does (§3), so a wrong first aim is not stuck until the
+    mesocycle ends.
 13. A session's head line in the history says "(light)", only on the activity that attempted
     the prescription when the watch split the day, and a light session is not the comparable
-    session for a full one.
+    session for a full one. Objection from the pragmatic review: move it to a change of its
+    own. The kilograms are already safe without it: the per-exercise lines carry "(light)" and
+    the load resumes from the last day that was not light. It guards only which session's
+    content is copied, and CHOOSING THE EXERCISES already asks for one "of about the same
+    length", with minutes and sets on each head line. It mends today's light weeks as much as
+    a taper, which is why Gemini's jump-check fix was kept apart (choice 18). Without it, on the
+    Monday after a deload, a 70-minute session may copy a 48-minute light one and get a set
+    fewer per exercise, at the right kilograms; that can happen today. Not applied: the
+    author rules.
 14. The staleness verdict counts a changed strength aim as reshaping.
 15. A value other than the three is stored as NULL with a printed note.
-16. The page key goes in the plan page's snapshot only.
+16. The page key goes in the plan page's snapshot only. Moot if choice 9's objection is
+    taken.
 17. `planner_prompt.py`'s output checks move to `planner_checks.py`, and `planner.py` gets
     calls and no logic, to stay at or under 500 lines.
 18. The jump check after a light day stays as it is (§8). Gemini's fix, reading the last day
@@ -411,33 +401,13 @@ Made by Claude without asking:
 Two choices of the first draft fell with ruling 5: "in a taper, a brief that calls the day
 light takes nothing more off", and the halving as a number shipped in `progression.md`.
 
-## 10. What came from where
+## 10. Alternatives not taken
 
-From the Gemini design (`DESIGN_strength_season_phase_gemini.md`), as the review recommended:
-the check with a note where the plan is saved (§3), the aim in the `plan generate` preview
-(§3), the page key in the plan page's snapshot only (§6), the `planner_checks.py` split (§4),
-the `types.py` field (§4), and "(light)" on the history's session heads (§5).
-
-From the review, gaps both designs had: the mesocycle under way with no aim (§3), the
-staleness verdict that cannot see a changed aim (§3), and the week planner reading hold as
-light (§4). Its fourth gap, kept sessions after a change of aim, is choice 7. It also found
-three wrong examples in the first draft, now gone: the hip thrust (lifted 3×5 at 170 kg, the
-athlete's own load, not a step), the companion's race week (her focus already asks for a
-lighter circuit), and a hold given to a mesocycle already under way.
-
-Not taken from the Gemini design: a fourth aim ("ramp"), rep ranges that shift between
-mesocycles, the mesocycle's focus and the goal's date in every session block, a "(deload
-week)" tag from the deload date, the aim stored on every prescribed set and every check, the
-looser jump check, and a layoff read from gaps between history dates.
-
-Revision 3 comes from `strength_season_gemini_catches.md`, five catches taken from the
-comparison, as a second Fable 5.2 review checked them against revision 2. Four were already
-in revision 2. Taken from it: the split-day rule and the heading sentence for "(light)"
-(§5). Turned down by the review, and written under §8 instead: the jump check reading the
-last day that was not light (catch 2, whose story needs Gemini's taper, which ruling 5
-excludes), and the aim on the web dashboard (catch 4). Found by the review itself: the note
-prefix and the preview line for an aim not stated (§3), and `planner.py`'s room, where the
-taper mark is called from, and the two docstrings (§4).
+From a design by Gemini (`~/Stamind_scratchpad/DESIGN_strength_season_phase_gemini.md`): a
+fourth aim ("ramp"), rep ranges that shift between mesocycles, the mesocycle's focus and the
+goal's date in every session block, a "(deload week)" tag from the deload date, the aim
+stored on every prescribed set and every check, the looser jump check, and a layoff read
+from gaps between history dates.
 
 ## 11. Amendments to other documents
 
@@ -458,12 +428,15 @@ taper mark is called from, and the two docstrings (§4).
 1. This design, in `designs/`, committed alone and read before any code. Done.
 2. The `planner_prompt.py` split, with its three docstrings, on its own, behaviour unchanged.
 3. The column, the INSERT, the migration entry, the plan's field, check and preview, the
-   mesocycle under way, the staleness verdict, `mesocycle_text`, the week planner's three
+   mesocycle under way, the staleness verdict, `mesocycle_text`, the week planner's two
    sentences, `plan diff` and the display, as one commit. The week planner's sentences come
    here, with `mesocycle_text`, so it never reads "Strength holds." without them.
 4. The strength planner's line, TASK sentences and NOTES sentence, `progression.md`'s
    section, the taper's light mark and the "(light)" head line, as one commit.
 5. The amendments of §11, each inside the commit whose code it describes.
+
+Steps 3 and 4 land the same day: alone, step 3 would show "Strength: holds" while the next
+Monday still steps up.
 
 ## 13. Tests
 
@@ -472,21 +445,16 @@ A new `tests/test_strength_aim.py`, after `tests/test_deload_weeks.py`:
 - A plan's `strength_aim` survives parsing and saving. A value other than the three is stored
   as NULL, and the note names it under "Note: plan repaired —".
 - The preview prints `Strength: not stated` for a mesocycle with no aim or a dropped one.
-- The prompt of a kept mesocycle under way shows its aim, keeps it unless a note asks for
-  another, and asks for one when it has none.
 - `mesocycle_text` ends with the aim, and with nothing when it is NULL.
-- The horizon paragraph forbids a taper.
-- The strength planner's mesocycle line carries the aim, and its system prompt carries the
-  NOTES sentence.
+- The strength planner's mesocycle line carries the aim.
 - Every row of an answer for a session in a taper is marked light, whatever the answer's
-  `light` says. An answer with the same exercises as the stored rows is written with the
-  mark. An answer of "keep" leaves the stored rows as they are.
+  `light` says.
 - A session's head line in the history says "(light)". On a day the watch split in two, only
   the attempt's head line does.
 - `plan diff` names a changed aim.
 - The plan page's snapshot carries `a` only for hold and taper.
 
-`tests/test_prompt_gates.py` pins the week planner's strength region; its three new sentences
+`tests/test_prompt_gates.py` pins the week planner's strength region; its two new sentences
 go in there. `test_db_lifecycle.py` already fails on an unbumped schema. Run the suite under
 the memory cap (AGENTS.md).
 
@@ -494,4 +462,4 @@ Live, the operator's call: run the migration on both instances before landing, s
 `plan generate` fails at the save on a missing column. Deploy Pages for the plan page. Then
 `plan generate --force`. The preview prints the aims. After it is applied, `plan show` shows
 them, and `workout generate --strength-only` previews a mesocycle that holds at the load
-lifted, not a step above it, and writes the taper's sessions again with the light mark.
+lifted, not a step above it.
