@@ -1,0 +1,147 @@
+"""What the strength planner accepts back (DESIGN_strength_tracking.md §9): the checks a
+returned exercise passes, the answer they make, and the load-jump check.
+"""
+from dataclasses import dataclass
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+from stamind.strength import sets, vocabulary
+
+def _known_key(said: str) -> Optional[str]:
+    """The key a returned name stands for, or None when it fails the check. A Garmin name of
+    the table that is not a key is taken as the key of its class (DESIGN_exercise_table.md
+    §7). A chain's movements are each resolved so, and must share an implement unless the
+    athlete has done that chain (DESIGN_strength_combos.md §4)."""
+    resolved = [vocabulary.key_of(part.strip()) for part in vocabulary.parts(said)]
+    if None in resolved:
+        return None
+    key = vocabulary.CHAIN_JOINER.join(resolved)
+    if vocabulary.shared_load(resolved) or key in sets.own_exercises():
+        return key
+    return None
+
+
+def _clean_exercise(raw: Any) -> Optional[Dict[str, Any]]:
+    """One returned exercise as a row, or None when it fails a check (§9)."""
+    if not isinstance(raw, dict):
+        return None
+    name = _known_key(str(raw.get("exercise") or "").strip().upper())
+    if name is None:
+        return None
+    try:
+        count = int(raw.get("sets"))
+        low = int(raw.get("reps_low"))
+        high = int(raw.get("reps_high", raw.get("reps_low")))
+    except (TypeError, ValueError):
+        return None
+    if count < 1 or low < 1 or high < low:
+        return None
+    load = raw.get("load_kg")
+    if load is not None:
+        try:
+            load = float(load)
+        except (TypeError, ValueError):
+            return None
+        if load < 0:
+            return None
+    return {"exercise": name, "sets": count, "reps_low": low, "reps_high": high,
+            "load_kg": load}
+
+
+@dataclass
+class Answer:
+    """One returned session, checked (§9)."""
+    rows: List[Dict[str, Any]]
+    keep: bool
+    reason: str
+    notes: str
+    summary: str = ""   # the short line (DESIGN_short_messages.md §7)
+    change: str = ""    # what changes, in at most 8 words, on a checked session (§7)
+
+
+def clean_session(raw: Dict[str, Any], dropped: List[str]) -> Answer:
+    """One returned session as an answer, the exercises that fail a check left out with a
+    line for the preview (§9)."""
+    rows = []
+    for entry in raw.get("exercises") or []:
+        cleaned = _clean_exercise(entry)
+        if cleaned is None:
+            name = (entry or {}).get("exercise") if isinstance(entry, dict) else entry
+            dropped.append(
+                f"{raw.get('date')}: '{name}' is not an exercise Stamind knows or a chain it "
+                "accepts, left out"
+            )
+            continue
+        rows.append(cleaned)
+    if raw.get("light"):
+        for row in rows:
+            row["light"] = True
+    return Answer(
+        rows=rows, keep=bool(raw.get("keep")),
+        reason=str(raw.get("reason") or "").strip(),
+        notes=str(raw.get("notes") or "").strip(),
+        summary=str(raw.get("summary") or "").strip(),
+        change=str(raw.get("change") or "").strip(),
+    )
+
+
+def same_rows(written: Sequence[Dict[str, Any]], stored: Sequence[Dict[str, Any]]) -> bool:
+    """Whether an answer prescribes exactly what the session already holds. Read from the
+    sets and not from the words, so wording alone never touches the kilograms (§9)."""
+    def key(row):
+        return (row["exercise"], row["sets"], row["reps_low"], row["reps_high"],
+                row.get("load_kg"), bool(row.get("light")))
+    return [key(r) for r in written] == [key(r) for r in stored]
+
+
+# A load is a jump when it is more than half again, and more than 2 kg, above the heaviest
+# the athlete lifted on the last day they did the exercise (§9, "Checking the output").
+JUMP_RATIO = 1.5
+JUMP_KG = 2.0
+
+REFUSED_HEADING = (
+    "## LOADS REFUSED\n"
+    "Your last answer was refused for the loads below: each is more than half again what the\n"
+    "athlete last lifted. A step starts from the load they lifted, not from the one that was\n"
+    "written (HOW TO PROGRESS). Answer again, every session in full."
+)
+
+
+@dataclass
+class Jump:
+    """A returned row whose load is a jump over what the athlete last lifted."""
+    day: str
+    row: Dict[str, Any]
+    lifted_on: str
+    lifted_kg: float
+
+    def refused(self) -> str:
+        return (f"- {self.day}: {self.row['exercise']} at {self.row['load_kg']:g} kg; "
+                f"lifted {self.lifted_kg:g} kg on {self.lifted_on}")
+
+    def hold(self) -> str:
+        """Puts the row back at the load lifted, and says so for the preview."""
+        line = (f"{self.day}: '{self.row['exercise']}' at {self.row['load_kg']:g} kg is more "
+                f"than half again the {self.lifted_kg:g} kg lifted on {self.lifted_on}, held "
+                f"at {self.lifted_kg:g} kg")
+        self.row["load_kg"] = self.lifted_kg
+        return line
+
+
+def jumps(answers: Dict[str, Answer], lifted: Dict[str, Tuple[str, float]]) -> List[Jump]:
+    """Every row of the answers whose load is a jump. A "keep" has no rows that count."""
+    found = []
+    for day, answer in answers.items():
+        if answer.keep:
+            continue
+        for row in answer.rows:
+            load = row.get("load_kg")
+            if load is None or row["exercise"] not in lifted:
+                continue
+            on, kg = lifted[row["exercise"]]
+            if load > kg * JUMP_RATIO and load - kg > JUMP_KG:
+                found.append(Jump(day, row, on, kg))
+    return found
+
+
+def refused_section(found: Sequence[Jump]) -> str:
+    return "\n\n" + "\n".join([REFUSED_HEADING] + [jump.refused() for jump in found])

@@ -9,7 +9,7 @@ proposal is built, so every path that writes strength sessions gets it.
 
 This file is the pass: which sessions the call is about, the call itself, folding the
 answers into the proposal, and writing them. `planner_prompt.py` holds what the model is
-told and the checks on what it says back.
+told, `planner_checks.py` the checks on what it says back.
 """
 import hashlib
 import json
@@ -22,10 +22,10 @@ from stamind.config import config
 from stamind.openrouter import openrouter_client
 from stamind.sports import canonical_sport
 from stamind.strength import history, prescription
-from stamind.strength.planner_prompt import (
-    Answer, Session, clean_session, jumps, refused_section, same_rows, system_prompt,
-    user_content,
+from stamind.strength.planner_checks import (
+    Answer, clean_session, jumps, refused_section, same_rows,
 )
+from stamind.strength.planner_prompt import Session, system_prompt, user_content
 from stamind.text import cyan
 from stamind.output import step
 

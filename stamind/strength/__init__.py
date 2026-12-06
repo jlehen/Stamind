@@ -10,6 +10,7 @@ next session asks them to lift.
 - `prescription.py` — a strength session's description, built from its prescribed sets.
 - `planner.py` — the strength planner: the sessions the call is about, the call, and what is
   done with the answers.
-- `planner_prompt.py` — what that call tells the model, and the checks on what comes back.
-  `progression.md` beside it is the shipped science only this call reads.
+- `planner_prompt.py` — what that call tells the model. `progression.md` beside it is the
+  shipped science only this call reads.
+- `planner_checks.py` — the checks on what comes back.
 """

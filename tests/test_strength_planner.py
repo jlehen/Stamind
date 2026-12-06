@@ -21,7 +21,7 @@ import stamind_cli  # noqa: F401 — the CLI binds its handles at import, before
 from stamind import runtime, settings
 from stamind.config import config
 from stamind.coach.service import coach_service
-from stamind.strength import planner, planner_prompt, prescription, sets, vocabulary
+from stamind.strength import planner, planner_checks, planner_prompt, prescription, sets, vocabulary
 
 if os.path.exists(TEST_DB_PATH):
     os.remove(TEST_DB_PATH)
@@ -426,7 +426,7 @@ class OutputChecksTest(_PlannerCase):
             {"exercise": "SQUAT/BELT_SQUAT", "sets": 3, "reps_low": 4, "reps_high": 6,
              "load_kg": -5},
         ):
-            self.assertIsNone(planner_prompt._clean_exercise(bad), bad)
+            self.assertIsNone(planner_checks._clean_exercise(bad), bad)
 
     def test_a_chain_of_known_movements_sharing_an_implement_is_one_row(self):
         """DESIGN_strength_combos.md §2: a one-arm kettlebell swing, a one-arm dumbbell clean
@@ -447,7 +447,7 @@ class OutputChecksTest(_PlannerCase):
         self.assertIn("One arm swing → single arm dumbbell clean → goblet squat 3×5–8/side @ 8 kg",
                       result.added[0]["description"])
         self.assertEqual(
-            planner_prompt._clean_exercise(
+            planner_checks._clean_exercise(
                 row("PULL_UP/PULL_UP>PULL_UP/WEIGHTED_PULL_UP", 3, 5, 5))["exercise"],
             "PULL_UP/PULL_UP>PULL_UP/PULL_UP")
 
@@ -455,11 +455,11 @@ class OutputChecksTest(_PlannerCase):
         """A barbell clean into a kettlebell swing needs two implements. What the athlete did
         is the proof, so the same chain on her record passes (D10)."""
         chain = "OLYMPIC_LIFT/BARBELL_POWER_CLEAN>HIP_RAISE/KETTLEBELL_SWING"
-        self.assertIsNone(planner_prompt._clean_exercise(row(chain, 3, 5, 5, 40.0)))
-        self.assertIsNone(planner_prompt._clean_exercise(
+        self.assertIsNone(planner_checks._clean_exercise(row(chain, 3, 5, 5, 40.0)))
+        self.assertIsNone(planner_checks._clean_exercise(
             row("HIP_RAISE/KETTLEBELL_SWING>SQUAT/MOON_SQUAT", 3, 5, 5, 8.0)))
         with patch.object(sets, "own_exercises", return_value={chain}):
-            self.assertEqual(planner_prompt._clean_exercise(row(chain, 3, 5, 5, 40.0))["exercise"],
+            self.assertEqual(planner_checks._clean_exercise(row(chain, 3, 5, 5, 40.0))["exercise"],
                              chain)
         self.gym("2026-09-17")
         self.replies = [{"sessions": [answer("2026-09-17", row(chain, 3, 5, 5, 40.0),
