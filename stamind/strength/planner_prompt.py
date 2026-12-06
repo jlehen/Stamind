@@ -45,7 +45,10 @@ part of the session — write it too. The brief says what the session is for and
 asks of it; the duration says how long it lasts; the equipment says what the athlete can
 reach that day. The mesocycle names the phase of the plan the session falls in, its span and
 which week of it the session is; week 1 opens a new mesocycle, where the plan's character
-changes. The athlete's habits decide the rest (CHOOSING THE EXERCISES).
+changes. It ends with what the plan wants of strength in that mesocycle; HOW TO PROGRESS says
+what each aim does to the numbers. The aim is the plan's decision, already made from the
+athlete's guidelines: a guideline about progressing in general does not undo it. The
+athlete's habits decide the rest (CHOOSING THE EXERCISES).
 
 When the user message holds ATHLETE'S PREFERENCES, it is what the athlete asked for in their
 own words: an exercise to have in every session, one to leave out, a load to stay above. Do
@@ -75,7 +78,8 @@ the same equipment, of about the same length and the same character. A day of be
 and pulldowns is a gym day, and a day of goblet squats and swings is a day at home. Take its
 exercises, their order, which ones were alternated and how many sets each got. Then change
 only what the brief, the duration, the day's equipment or HOW TO PROGRESS asks for. Write
-alternated exercises one after the other, and name them in the notes.
+alternated exercises one after the other, and name them in the notes. A light session is not
+the comparable session for one that is not light.
 
 Size the session to what the athlete fits in the time: the head line of each session as done
 gives its length and how many sets it held. Do not size it by adding up rests. Alternating
@@ -145,7 +149,8 @@ is new, why, and what it replaces: "Step-ups are new. The plan wants single-leg 
 skiing. They take the place of the leg press." Do not restate the exercises — they are
 printed above your notes from the data you return. Do not restate the brief either — it is
 printed above the exercises. Where the brief already gives the warm-up, the RPE target or
-what is left out, leave it out of the notes.
+what is left out, leave it out of the notes. In a mesocycle whose strength holds or tapers,
+say so in one sentence: "The plan holds your loads in this mesocycle."
 
 {science}
 
@@ -277,8 +282,9 @@ def _constraints_for(day: str, constraints: Sequence[Dict[str, Any]]) -> str:
 
 
 def _mesocycle_for(day: str, mesocycles: Dict[str, Any]) -> str:
-    """Which mesocycle the day falls in, its span, and which week of it the day is, read
-    from the plan's own table (§9)."""
+    """Which mesocycle the day falls in, its span, which week of it the day is, and what the
+    plan wants of strength in it, read from the plan's own table (§9,
+    DESIGN_strength_season.md §4)."""
     meso = mesocycles.get(day)
     if not meso:
         return ""
@@ -286,8 +292,10 @@ def _mesocycle_for(day: str, mesocycles: Dict[str, Any]) -> str:
     end = date.fromisoformat(meso["end_date"])
     week = (date.fromisoformat(day) - start).days // 7 + 1
     total = (end - start).days // 7 + 1
-    return (f"{meso['name']} ({meso['start_date']} to {meso['end_date']}), "
-            f"week {week} of {total}")
+    line = f"{meso['name']} ({meso['start_date']} to {meso['end_date']}), week {week} of {total}"
+    if meso.get("strength_aim"):
+        line += f", strength {meso['strength_aim']}s"
+    return line
 
 
 def system_prompt() -> str:

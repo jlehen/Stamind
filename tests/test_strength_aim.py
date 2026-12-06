@@ -14,6 +14,8 @@ from stamind.coach.formatting import mesocycle_text
 from stamind.coach.service import coach_service
 from stamind.db import Database
 from stamind.db.periodization import repair_mesocycle_contiguity
+from stamind.strength.planner_checks import Answer, mark_taper_light
+from stamind.strength.planner_prompt import _mesocycle_for
 
 TEST_DB_PATH = test_db_path("test_strength_aim.db")
 test_db = Database(db_path=TEST_DB_PATH)
@@ -150,6 +152,30 @@ class PlanViewTest(unittest.TestCase):
         cal = calendar_days.gather(test_db, "2026-11-23", "2026-12-27", "2026-11-29")
         meso = plan_page.snapshot(cal, datetime(2026, 11, 29, 7, 0))["meso"]
         self.assertEqual([m["a"] for m in meso], ["build", "hold"])
+
+
+class StrengthPlannerTest(unittest.TestCase):
+
+    def test_the_mesocycle_line_ends_with_the_aim(self):
+        meso = _meso(ALPE, "2026-11-30", "2026-12-27", aim="hold")
+        self.assertEqual(_mesocycle_for("2026-12-07", {"2026-12-07": meso}),
+                         f"{ALPE} (2026-11-30 to 2026-12-27), week 2 of 4, strength holds")
+        meso.pop("strength_aim")
+        self.assertTrue(_mesocycle_for("2026-12-07", {"2026-12-07": meso}).endswith("of 4"))
+
+    def test_every_row_of_a_taper_session_is_marked_light(self):
+        """It is Wednesday 9 December, in the race-week taper; the answer did not say light."""
+        def answer():
+            return Answer([{"exercise": "SQUAT/GOBLET_SQUAT", "light": False},
+                           {"exercise": "HIP_SWING/ONE_ARM_SWING"}], False, "", "")
+        answers = {"2026-12-09": answer(), "2026-12-05": answer()}
+        mark_taper_light(answers, {
+            "2026-12-09": _meso("Race Week Taper & Race", "2026-12-07", "2026-12-13",
+                                aim="taper"),
+            "2026-12-05": _meso("Specific", "2026-11-23", "2026-12-06", aim="build"),
+        })
+        self.assertEqual([r["light"] for r in answers["2026-12-09"].rows], [True, True])
+        self.assertEqual([r.get("light") for r in answers["2026-12-05"].rows], [False, None])
 
 
 if __name__ == "__main__":

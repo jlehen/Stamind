@@ -2,11 +2,11 @@
 
 > **Written by Claude (Opus 5.5) on 2026-12-06**, from a brainstorm with the author in a
 > Claude Code session, then compared with a design by Gemini and reviewed by Fable 5.2
-> sub-agents (the git history of this file holds each pass). Not built. The author ruled five
-> choices (§9); the others are Claude's or a reviewer's, made without asking, and are his to
-> rule.
+> sub-agents (the git history of this file holds each pass). Built on 2026-12-06 as written.
+> The author ruled choices 1–5, 9 and 14 (§9); the others are Claude's or a reviewer's, made
+> without asking, and are his to rule.
 
-**Status:** Draft, revision 3 · **Date:** 2026-12-06 · **Lives in:** `designs/`, imported from
+**Status:** Built, revision 3 · **Date:** 2026-12-06 · **Lives in:** `designs/`, imported from
 `~/Stamind_scratchpad/DESIGN_strength_season_claude.md`
 
 The **strength planner** is the model call that writes a strength session's exercises, sets,

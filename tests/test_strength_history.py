@@ -318,6 +318,21 @@ class SessionsAsDoneTest(_HistoryCase):
             "    HIP_SWING/ONE_ARM_SWING 1×20/side @ 16",
         ])
 
+    def test_a_light_session_says_so_on_its_head_line(self):
+        """So the strength planner does not copy a short session (DESIGN_strength_season.md
+        §5)."""
+        self.planned("2026-09-15", row("SQUAT/BELT_SQUAT", 2, 4, 6, 125.0, light=True))
+        self.lifted("2026-09-15", lift(*self.BELT, 5, 125), start="09:00:00")
+        self.assertEqual(self.sessions()[0], "  Tue Sep 15, 60 min, 1 set, RPE 6 (light)")
+
+    def test_on_a_split_day_only_the_attempt_says_light(self):
+        self.planned("2026-09-15", row("SQUAT/BELT_SQUAT", 2, 4, 6, 125.0, light=True))
+        self.lifted("2026-09-15", lift(*self.BELT, 5, 125), start="09:00:00", rpe=6)
+        self.lifted("2026-09-15", lift(*self.SWING, 20, 16), start="20:10:00", rpe=2)
+        heads = [line for line in self.sessions() if not line.startswith("    ")]
+        self.assertEqual(heads, ["  Tue Sep 15, 09:00, 60 min, 1 set, RPE 6 (light)",
+                                 "  Tue Sep 15, 20:10, 60 min, 1 set, RPE 2"])
+
     def test_the_recent_days_key_decides_how_many_days_are_shown(self):
         for day in ("2026-09-11", "2026-09-14", "2026-09-15"):
             self.lifted(day, lift(*self.BELT, 5, 140))

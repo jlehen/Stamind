@@ -84,6 +84,17 @@ def clean_session(raw: Dict[str, Any], dropped: List[str]) -> Answer:
     )
 
 
+def mark_taper_light(answers: Dict[str, Answer], mesocycles: Dict[str, Any]) -> None:
+    """Marks light every row of an answer for a session in a mesocycle whose strength tapers,
+    whatever the answer said, so nothing steps up from it (DESIGN_strength_season.md §5). A
+    "keep" carries no rows: the stored rows stand."""
+    for day, answer in answers.items():
+        if (mesocycles.get(day) or {}).get("strength_aim") != "taper":
+            continue
+        for row in answer.rows:
+            row["light"] = True
+
+
 def same_rows(written: Sequence[Dict[str, Any]], stored: Sequence[Dict[str, Any]]) -> bool:
     """Whether an answer prescribes exactly what the session already holds. Read from the
     sets and not from the words, so wording alone never touches the kilograms (§9)."""

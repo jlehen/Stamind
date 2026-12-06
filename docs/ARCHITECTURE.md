@@ -282,7 +282,7 @@ flow for each lives in [§10](#10-key-data-flows).
 | The Progress page (the chat's "📈 Progress") | `cli/render/progress_page.py` (the file, the address), `page_files/sync.py` (`PROGRESS`), `miniapp/progress.html` + `progress.js` + `progress_logic.js`, `chat/keyboards.py` (`PROGRESS_LABEL`), `chat/app.py:_page_buttons`, `chat/routing.py:PUBLISHED_PAGE_REPLIES`; the terminal's views are `cli/progress*.py`. DESIGN_progress_page.md |
 | A gym session logged on the phone | `miniapp/`, `strength/logger.py`, `cli/strength_ingest.py`, `strength/sets.py::take_over_logs`, `db/strength.py` (`gym_logs`, `upsert_logged_activity`, `save_gym_log`, `gym_log_for_day`, `garmin_activity_with_log`, `move_gym_log`). DESIGN_gym_logger.md ([§16](#16-gym-logger-telegram-mini-app)) |
 | A past strength session against its planned lines | `strength/comparison.py`, `db/strength.py::attach_lifted`, `analytics/adherence.py` (`_discrepancy_reasons`, `_pairing_order`, `is_ambiguous_match`), `cli/common.py` (`strength_table`, `simple_comparison_lines`), `strength/sets.py::done_text`. DESIGN_strength_planned_vs_done.md |
-| What a strength session prescribes | `strength/planner.py`, `strength/planner_prompt.py`, `strength/planner_checks.py`, `strength/progression.md`, `strength/history.py`, `strength/prescription.py`, `prescribed_sets` + `strength_checks` in `db/schema.py`, `db/workout_change.py::WorkoutChange`, the pass's place in `coach/service/generate.py` and `coach/service/adapt.py`. DESIGN_strength_tracking.md §9 |
+| What a strength session prescribes | `strength/planner.py`, `strength/planner_prompt.py`, `strength/planner_checks.py` (`mark_taper_light`), `strength/progression.md` (build, hold or taper: `mesocycles.strength_aim`, DESIGN_strength_season.md), `strength/history.py`, `strength/prescription.py`, `prescribed_sets` + `strength_checks` in `db/schema.py`, `db/workout_change.py::WorkoutChange`, the pass's place in `coach/service/generate.py` and `coach/service/adapt.py`. DESIGN_strength_tracking.md §9 |
 | A chain: several movements done as one set, one key joined with `>` | `strength/vocabulary.py` (`parts`, `words`, `side_mark`, `shared_load`, `shared_names`), `strength/logger.py::parse_log`, `strength/planner_checks.py::_known_key` + the prompt's chain paragraph, `strength/progression.md` ("A chain"), `miniapp/logic.js` (`partsOf`, `chipsOf`, `replacePart`, `removePart`, `chainAfter`), `miniapp/app.js::cardTitle`. Everything else keys on the string. DESIGN_strength_combos.md |
 | A CLI command | `stamind/cli/<family>.py` (`run_*`), the dispatcher in `stamind_cli.py` ([§7](#7-cli-commands-reference)) |
 | A message telling the athlete to run something | `text.cmd()` inside the line's colour call, emitted with `output.aside` |
@@ -797,7 +797,7 @@ cascaded away with their `workouts` row.
 | `sets`       | INTEGER |                                                              |
 | `reps_low` / `reps_high` | INTEGER | The rep range, equal for a fixed count. The reps are the athlete's dial, the load the strength planner's (§10) |
 | `load_kg`    | REAL    | NULL for a bodyweight exercise with nothing added            |
-| `light`      | INTEGER | 1 on every row of a light week's session, which the history marks "(light)" |
+| `light`      | INTEGER | 1 on every row of a light week's or a taper's session, which the history marks "(light)" (DESIGN_strength_season.md §5) |
 
 ### strength_checks
 Which evidence each strength session's kilograms were last weighed against

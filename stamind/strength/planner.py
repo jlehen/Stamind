@@ -23,7 +23,7 @@ from stamind.openrouter import openrouter_client
 from stamind.sports import canonical_sport
 from stamind.strength import history, prescription
 from stamind.strength.planner_checks import (
-    Answer, clean_session, jumps, refused_section, same_rows,
+    Answer, clean_session, jumps, mark_taper_light, refused_section, same_rows,
 )
 from stamind.strength.planner_prompt import Session, system_prompt, user_content
 from stamind.text import cyan
@@ -324,6 +324,7 @@ def run(
     if asked is None:
         return _all_kept(to_check)
     answers, dropped = asked
+    mark_taper_light(answers, mesocycles)
     return _fold_in(answers, dropped, to_write, to_check, stamp, checks, reason_key)
 
 

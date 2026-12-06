@@ -34,8 +34,9 @@ SESSIONS_HEADING = (
     "The same {days} strength days, each activity as a whole: its length, how many sets were\n"
     "lifted in it, named or not, and its RPE, then its named exercises in the order they first\n"
     "came. Exercises joined by \"+\" were alternated. \"(not prescribed)\" marks an exercise the\n"
-    "session planned for that day did not hold. \"The athlete said\" is their own words about\n"
-    "that day's session, typed into the chat."
+    "session planned for that day did not hold. \"(light)\" marks a session written as a light\n"
+    "one, short on purpose. \"The athlete said\" is their own words about that day's session,\n"
+    "typed into the chat."
 )
 NOT_PRESCRIBED = " (not prescribed)"
 
@@ -269,9 +270,10 @@ def _attempt(
     )
 
 
-def _session_head(day: str, activity: _Activity, split: bool) -> str:
+def _session_head(day: str, activity: _Activity, split: bool, light: bool = False) -> str:
     """'Thu Sep 17, 53 min, 23 sets, RPE 7', with the start time on a day the watch split
-    into two activities (§8)."""
+    into two activities (§8), and "(light)" on the attempt at a light session
+    (DESIGN_strength_season.md §5)."""
     parts = [_day_words(day)]
     if split:
         parts.append(activity.start)
@@ -280,7 +282,7 @@ def _session_head(day: str, activity: _Activity, split: bool) -> str:
     parts.append(f"{activity.set_count} set{'' if activity.set_count == 1 else 's'}")
     if activity.rpe is not None:
         parts.append(f"RPE {activity.rpe:g}")
-    return "  " + ", ".join(parts)
+    return "  " + ", ".join(parts) + (" (light)" if light else "")
 
 
 def _session_lines(
@@ -296,8 +298,9 @@ def _session_lines(
         prescribed = prescriptions.get(day)
         attempt = _attempt(activities, prescribed)
         for activity in activities:
-            lines.append(_session_head(day, activity, split=len(activities) > 1))
             marked = prescribed if activity is attempt else None
+            light = marked is not None and marked.light
+            lines.append(_session_head(day, activity, len(activities) > 1, light))
             for group in _alternated(activity):
                 lines.append("    " + " + ".join(_done(activity, name, marked) for name in group))
         lines.extend(notes.get(day, []))
