@@ -323,7 +323,7 @@ class PlanningMixin:
         # write boundary re-applies the same repair as a no-op (DOMAIN_MODEL.md §4).
         mesocycles, repair_notes = repair_mesocycle_contiguity(mesocycles)
         for note in repair_notes:
-            notice(f"Note: mesocycle dates repaired — {note}.")
+            notice(f"Note: plan repaired — {note}.")
 
         if fingerprints is None:
             fingerprints = self.plan_fingerprints(

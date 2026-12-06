@@ -309,6 +309,13 @@ def deload_line(mesocycle: Dict[str, Any]) -> str:
     return f"{deload_span(mesocycle)} ({days} day{'s' if days != 1 else ''})"
 
 
+def strength_line(mesocycle: Dict[str, Any]) -> str:
+    """'Strength: holds', or 'Strength: not stated' when the plan gave the mesocycle no aim
+    (DESIGN_strength_season.md §3)."""
+    aim = mesocycle.get('strength_aim')
+    return f"Strength: {aim}s" if aim else "Strength: not stated"
+
+
 def in_deload(mesocycle: Dict[str, Any], day: str) -> bool:
     """Whether `day` falls from the mesocycle's `deload_start` to its `end_date`."""
     start = mesocycle.get('deload_start')

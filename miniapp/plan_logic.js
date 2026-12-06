@@ -9,7 +9,7 @@ export function planRows(snapshot) {
   (snapshot.meso || []).forEach((meso, index) => {
     rows.push({ kind: "meso", date: meso.s, index, name: meso.n,
                 span: `${shortDay(meso.s)} – ${shortDay(meso.e)}`, summary: meso.m || "",
-                long: meso.f || "", done: meso.e < snapshot.today });
+                long: meso.f || "", aim: meso.a || "", done: meso.e < snapshot.today });
     // Pushed right after its mesocycle, so the stable sort below keeps it there when the
     // deload starts on the mesocycle's first day (DESIGN_deload_weeks.md §11.1).
     if (meso.d) {

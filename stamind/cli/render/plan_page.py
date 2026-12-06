@@ -21,11 +21,13 @@ BUDGET_BYTES = 2 * 1024
 
 
 def snapshot(cal: Calendar, at: datetime) -> Dict[str, Any]:
-    """The mesocycles with their summary, and the goals with their description; a completed
-    goal is marked `k` (§3.7)."""
+    """The mesocycles with their summary and their strength aim as `a`, `build` when the plan
+    gave none (DESIGN_strength_season.md §6), and the goals with their description; a
+    completed goal is marked `k` (§3.7)."""
     meso = []
     for m in cal.mesocycles:
         row = meso_entry(m)
+        row["a"] = m.get("strength_aim") or "build"
         if (m.get("summary") or "").strip():
             row["m"] = m["summary"].strip()
         meso.append(row)

@@ -182,6 +182,9 @@ no rep count and no load into it. Stamind's strength planner writes those, from 
 the athlete has actually lifted; you are not shown them, so a rep count written here would
 fix a number only that call can read. When the week is a light one, say so in the brief — the
 plan's mesocycle is where that is decided, and the brief is how it travels.
+A mesocycle whose strength holds is not a light one: write its strength days as usual, its
+deload apart. In a mesocycle whose strength tapers, write the strength days shorter than the
+athlete's usual ones.
 The date, the duration, the RPE and the load stay yours: they are the week's budget and the
 fit against the endurance days.
 Set the duration from how long the athlete's own sessions of that kind took, under ACTUAL

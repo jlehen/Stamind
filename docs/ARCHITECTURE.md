@@ -1070,6 +1070,7 @@ A new `plan generate` **supersedes** the prior version (kept) rather than deleti
 | `focus`         | TEXT                    | E.g. "Zone 2 aerobic base, high volume" |
 | `summary`       | TEXT                    | One sentence on what the mesocycle is for, written by `plan generate` for the "Goals & plan" page; NULL when the model leaves it out (DESIGN_calendar_miniapp.md §3.7) |
 | `deload_start`  | TEXT                    | YYYY-MM-DD, the first day of the deload that closes the mesocycle; it runs to `end_date`. NULL when it has none. Only `plan generate` writes it; `repair_mesocycle_contiguity` moves or drops a first day that does not fit (DESIGN_deload_weeks.md) |
+| `strength_aim`  | TEXT                    | `build`, `hold` or `taper`: what its strength sessions are for. NULL when the plan did not say, read as `build`. Only `plan generate` writes it; `repair_mesocycle_contiguity` stores any other value as NULL with a note (DESIGN_strength_season.md) |
 
 ### plan_feedback
 The plan's feedback log — an append-only list of notes the athlete addressed to the

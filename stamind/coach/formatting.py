@@ -14,14 +14,17 @@ from stamind.strength.prescription import body_of, brief_of, title_line
 
 def mesocycle_text(mesocycle: Dict[str, Any]) -> str:
     """A mesocycle as every prompt that lists the plan writes it, with its deload when it has
-    one (DESIGN_deload_weeks.md §4.2)."""
+    one (DESIGN_deload_weeks.md §4.2) and its strength aim when it has one
+    (DESIGN_strength_season.md §4)."""
     line = (
         f"{mesocycle['name']} ({mesocycle['start_date']} to {mesocycle['end_date']}): "
         f"{mesocycle['focus']}"
     )
-    if not mesocycle.get('deload_start'):
-        return line
-    return f"{line} Deload {mesocycle['deload_start']} to {mesocycle['end_date']}."
+    if mesocycle.get('deload_start'):
+        line += f" Deload {mesocycle['deload_start']} to {mesocycle['end_date']}."
+    if mesocycle.get('strength_aim'):
+        line += f" Strength {mesocycle['strength_aim']}s."
+    return line
 
 
 def _for_the_week_planner(workout: Workout) -> str:

@@ -420,6 +420,12 @@ h1 {
   flex: 1;
 }
 
+.plan-aim {
+  display: block;
+  color: var(--hint);
+  font-size: 13px;
+}
+
 .goal-name {
   font-weight: 600;
 }

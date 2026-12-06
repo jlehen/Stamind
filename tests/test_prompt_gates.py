@@ -64,6 +64,8 @@ SPOKEN_DATA = "## RECENT SESSIONS THE ATHLETE SPOKE ABOUT"
 STRENGTH_BRIEF_INSTRUCTIONS = "### WRITING A STRENGTH DAY"
 STRENGTH_KEEP_THE_REQUEST = "A brief names an exercise in one case only"
 STRENGTH_HIIT_IS_NOT_A_BRIEF = 'is\nsport "hiit", not a strength session'
+STRENGTH_HOLD_IS_NOT_LIGHT = "A mesocycle whose strength holds is not a light one"
+STRENGTH_TAPER_IS_SHORTER = "In a mesocycle whose strength tapers, write the strength days shorter"
 
 STRENGTH_REQUEST_INSTRUCTIONS = "asks for something INSIDE a strength session"
 
@@ -168,6 +170,9 @@ class TestStrengthBriefRegion(unittest.TestCase):
                 # A follow-along circuit is sport hiit and gets no brief
                 # (DESIGN_strength_tracking.md §12).
                 self.assertIn(STRENGTH_HIIT_IS_NOT_A_BRIEF, prompt)
+                # A hold is not a light week; a taper is shorter (DESIGN_strength_season.md §4).
+                self.assertIn(STRENGTH_HOLD_IS_NOT_LIGHT, prompt)
+                self.assertIn(STRENGTH_TAPER_IS_SHORTER, prompt)
 
     def test_the_rule_for_a_request_comes_with_the_message(self):
         """Only a run with a message has a request to write into a brief (§4)."""
