@@ -314,17 +314,22 @@ starts from her last circuit that was not light, not from the short one of 9 Dec
 - Which exercises fill a session in each phase. That is the strength rotation design's
   subject (branch `worktree-strength-rotation`, not built). This design does not touch it.
 - A session already written when its mesocycle turns to taper keeps its length, its sets and
-  no light mark until the week planner shortens it or `workout generate --strength-only`
-  writes it again. Unmarked at full length, it is a full session, and stepping up from it is
-  right.
+  no light mark until the week planner shortens it. Unmarked at full length, it is a full
+  session, and stepping up from it is right.
+- After a taper of two weeks or more, the 15 days of activities the week planner reads hold
+  only short strength sessions, and it sets a strength day's duration from them. Nothing it
+  is shown says they were a taper's. It may write the next plan's first strength days short;
+  the `workout generate` preview shows the minutes. A done session that says it was light,
+  for the week planner as for the strength planner, belongs with choice 13's change.
 - Setting an aim by hand. A wrong aim is refused at the `plan generate` preview, or corrected
   by a `plan feedback` note and the next `plan generate`.
-- An athlete who does no strength training gets an aim anyway. Nothing reads it.
+- An athlete who does no strength training gets an aim anyway. The preview, `plan show` and
+  the plan page print it, and it changes no session.
 - The jump check is unchanged (choice 18). It reads the last day lifted, light or not; this
   design makes no day that trips it, since a taper holds the load and a light day takes a
   tenth off.
-- `sm status`, the morning message and the web dashboard's plan page show no aim, as they
-  show no deload (DESIGN_deload_weeks.md §11).
+- `sm status` and the morning message show no aim. Nor does the web dashboard's plan page,
+  as it shows no deload (DESIGN_deload_weeks.md §11).
 
 ## 9. Choices
 
@@ -358,14 +363,14 @@ Made by Claude without asking:
    of the four places the athlete sees it (`plan_page.py`, `plan_logic.js`, `plan.js`, the
    CSS, two tests and a Pages deploy). The preview, `plan show` and the notes sentence each
    do a job; without the page, an athlete who opens "Goals & plan" on a Sunday learns of a
-   taper at Wednesday's session instead. Not applied: the author rules.
+   taper at Wednesday's session instead. The second athlete sees neither the preview nor
+   `plan show`, which are terminal commands; without the page, the notes sentence is her only
+   sight of the aim. Not applied: the author rules.
 10. A new session in a mesocycle that holds or tapers says so in its notes, in one sentence.
-    Objection from the first design review: a four-week hold at two sessions a week repeats
-    the sentence eight times; say it in the mesocycle's first week only, which the mesocycle
-    line already gives ("week N of M"). Not applied: the author rules. The pragmatic review
-    would keep it as written: "first week only" is one more condition for the model to get
-    wrong. The review dropped the example's second half, "lift what you lifted last week",
-    which is wrong after a missed week.
+    The first design review objected (say it in the mesocycle's first week only), then
+    withdrew: a withheld step is a "keep", so the session is not rewritten, and the sentence
+    must already be on it. The review dropped the example's second half, "lift what you lifted
+    last week", which is wrong after a missed week.
 11. Code marks a taper session light; the model is not trusted to.
 12. A kept mesocycle under way keeps its aim, and one with none is given one. The review
     made it three words of the keep rule, and said that a `plan feedback` note asking for
@@ -382,7 +387,10 @@ Made by Claude without asking:
     Monday after a deload, a 70-minute session may copy a 48-minute light one and get a set
     fewer per exercise, at the right kilograms; that can happen today. Not applied: the
     author rules.
-14. The staleness verdict counts a changed strength aim as reshaping.
+14. The staleness verdict counts a changed strength aim as reshaping. Objection from the
+    second design review: the verdict only sets the default of the question the athlete still
+    answers (`cli/staleness.py::confirm_regenerate`), so this buys a default and costs a soft
+    item in a strict rubric. Not applied: the author rules.
 15. A value other than the three is stored as NULL with a printed note.
 16. The page key goes in the plan page's snapshot only. Moot if choice 9's objection is
     taken.
@@ -432,7 +440,10 @@ from gaps between history dates.
    sentences, `plan diff` and the display, as one commit. The week planner's sentences come
    here, with `mesocycle_text`, so it never reads "Strength holds." without them.
 4. The strength planner's line, TASK sentences and NOTES sentence, `progression.md`'s
-   section, the taper's light mark and the "(light)" head line, as one commit.
+   section, the taper's light mark and the "(light)" head line, as one commit. The docstring
+   of `db/workout_change.py::WorkoutChange._write`, which calls a dropped revision "always
+   right, because the description is rendered from them", gains a clause: a light mark can now
+   differ under the same description (§8).
 5. The amendments of §11, each inside the commit whose code it describes.
 
 Steps 3 and 4 land the same day: alone, step 3 would show "Strength: holds" while the next
