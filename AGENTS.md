@@ -52,6 +52,7 @@
     (DESIGN_chat_questions.md §2).
 
 # Code
+- If `AGENTS.local.md` exists beside this file, read it too (machine-local environment notes).
 - Read docs/ARCHITECTURE.md first, and update it when a change touches what it records.
   Every task reads it in full, so every line costs every task. It holds what an agent needs
   before its first grep: one line per module, per table column and per command flag; the
