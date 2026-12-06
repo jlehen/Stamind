@@ -275,12 +275,13 @@ rep range does not change with the aim (§9, ruling 4).
   line (§3).
 - **`plan show`** prints the same line under each mesocycle that has an aim.
 - **The "Goals & plan" page.** `cli/render/plan_page.py::snapshot` adds the key `a` to each
-  mesocycle it sends, only for hold and taper. `miniapp/plan_logic.js::planRows` carries it
-  into the mesocycle's row, and `miniapp/plan.js` writes "strength holds" or "strength
-  tapers" under the mesocycle's name. The key goes in the plan page's snapshot only:
-  `meso_entry` also feeds the calendar page, which has no use for it. A mesocycle that builds
-  shows nothing, since building is what the athlete expects. No emoji: 💪 already marks
-  upper-body exercises (`strength/vocabulary.py::REGION_MARKS`).
+  mesocycle it sends: its aim, or `build` when it has none (choice 6).
+  `miniapp/plan_logic.js::planRows` carries it into the mesocycle's row, and
+  `miniapp/plan.js` writes "🏋️ strength builds", "🏋️ strength holds" or "🏋️ strength
+  tapers" under the mesocycle's name, for every mesocycle. 🏋️ already means strength in the
+  app (the calendar's "🏋️ Open the gym log"); 💪 is taken by upper-body exercises
+  (`strength/vocabulary.py::REGION_MARKS`). The key goes in the plan page's snapshot only:
+  `meso_entry` also feeds the calendar page, which has no use for it.
 - **The notes of a new session.** A session the strength planner writes in a mesocycle that
   holds or tapers says so in its notes, in one sentence: "The plan holds your loads in this
   mesocycle." THE NOTES asks for it (§4).
@@ -321,8 +322,8 @@ starts from her last circuit that was not light, not from the short one of 9 Dec
   taper sessions, and nothing marks them. The `workout generate` preview shows the minutes.
 - Setting an aim by hand. A wrong aim is refused at the `plan generate` preview, or corrected
   by a `plan feedback` note and the next `plan generate`.
-- An athlete who does no strength training gets an aim anyway. The preview and `plan show`
-  print it, and the plan page too when it is hold or taper. It changes no session.
+- An athlete who does no strength training gets an aim anyway. The preview, `plan show`
+  and the plan page print it, and it changes no session.
 - The jump check is unchanged (choice 18). It reads the last day lifted, light or not; this
   design makes no day that trips it, since a taper holds the load and a light day takes a
   tenth off.
@@ -356,14 +357,10 @@ Made by Claude without asking:
    left is the session already written of §8.
 8. The words: the column `strength_aim`, the values `build`, `hold`, `taper`, and the athlete
    reads "Strength: holds".
-9. The plan page shows hold and taper in words, not build, and no emoji. Objection from the
-   pragmatic review (with choices 16 and 19): drop the plan page's aim. It is the costliest
-   of the four places the athlete sees it (`plan_page.py`, `plan_logic.js`, `plan.js`, the
-   CSS, two tests and a Pages deploy). The preview, `plan show` and the notes sentence each
-   do a job; without the page, an athlete who opens "Goals & plan" on a Sunday learns of a
-   taper at Wednesday's session instead. The second athlete sees neither the preview nor
-   `plan show`, which are terminal commands; without the page, the notes sentence is her only
-   sight of the aim. Not applied: the author rules.
+9. The plan page shows every mesocycle's aim, build included, with 🏋️ before it (§6).
+   Ruled by the author on 2026-12-06, replacing Claude's "hold and taper only, no emoji" and
+   rejecting the pragmatic review's objection (drop the aim from the page). 🏋️ is Claude's
+   pick within the ruling.
 10. A new session in a mesocycle that holds or tapers says so in its notes, in one sentence.
     The first design review objected (say it in the mesocycle's first week only), then
     withdrew: a withheld step is a "keep", so the session is not rewritten, and the sentence
@@ -387,11 +384,10 @@ Made by Claude without asking:
 14. The staleness verdict counts a changed strength aim as reshaping. Objection from the
     second design review: the verdict only sets the default of the question the athlete still
     answers (`cli/staleness.py::confirm_regenerate`), so this buys a default and costs a soft
-    item in a strict rubric. The pragmatic review supports the objection. Not applied: the
-    author rules.
+    item in a strict rubric. The pragmatic review supports the objection. The author kept the
+    choice on 2026-12-06.
 15. A value other than the three is stored as NULL with a printed note.
-16. The page key goes in the plan page's snapshot only. Moot if choice 9's objection is
-    taken.
+16. The page key goes in the plan page's snapshot only.
 17. `planner_prompt.py`'s output checks move to `planner_checks.py`, and `planner.py` gets
     calls and no logic, to stay at or under 500 lines.
 18. The jump check after a light day stays as it is (§8). Gemini's fix, reading the last day
@@ -460,7 +456,7 @@ A new `tests/test_strength_aim.py`, after `tests/test_deload_weeks.py`:
 - A session's head line in the history says "(light)". On a day the watch split in two, only
   the attempt's head line does.
 - `plan diff` names a changed aim.
-- The plan page's snapshot carries `a` only for hold and taper.
+- The plan page's snapshot carries `a` on every mesocycle, `build` for one with no aim.
 
 `tests/test_prompt_gates.py` pins the week planner's strength region; its two new sentences
 go in there. `test_db_lifecycle.py` already fails on an unbumped schema. Run the suite under
