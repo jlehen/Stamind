@@ -316,15 +316,13 @@ starts from her last circuit that was not light, not from the short one of 9 Dec
 - A session already written when its mesocycle turns to taper keeps its length, its sets and
   no light mark until the week planner shortens it. Unmarked at full length, it is a full
   session, and stepping up from it is right.
-- After a taper of two weeks or more, the 15 days of activities the week planner reads hold
-  only short strength sessions, and it sets a strength day's duration from them. Nothing it
-  is shown says they were a taper's. It may write the next plan's first strength days short;
-  the `workout generate` preview shows the minutes. A done session that says it was light,
-  for the week planner as for the strength planner, belongs with choice 13's change.
+- After a taper of two weeks or more, the week planner may write the next plan's first
+  strength days short. The 15 days of activities it sets a duration from then hold only
+  taper sessions, and nothing marks them. The `workout generate` preview shows the minutes.
 - Setting an aim by hand. A wrong aim is refused at the `plan generate` preview, or corrected
   by a `plan feedback` note and the next `plan generate`.
-- An athlete who does no strength training gets an aim anyway. The preview, `plan show` and
-  the plan page print it, and it changes no session.
+- An athlete who does no strength training gets an aim anyway. The preview and `plan show`
+  print it, and it changes no session.
 - The jump check is unchanged (choice 18). It reads the last day lifted, light or not; this
   design makes no day that trips it, since a taper holds the load and a light day takes a
   tenth off.
@@ -373,9 +371,8 @@ Made by Claude without asking:
     last week", which is wrong after a missed week.
 11. Code marks a taper session light; the model is not trusted to.
 12. A kept mesocycle under way keeps its aim, and one with none is given one. The review
-    made it three words of the keep rule, and said that a `plan feedback` note asking for
-    another aim wins, as every note does (§3), so a wrong first aim is not stuck until the
-    mesocycle ends.
+    folded both into the keep rule (§3). A `plan feedback` note asking for another aim wins,
+    as every note does, so a wrong first aim is not stuck until the mesocycle ends.
 13. A session's head line in the history says "(light)", only on the activity that attempted
     the prescription when the watch split the day, and a light session is not the comparable
     session for a full one. Objection from the pragmatic review: move it to a change of its
@@ -390,7 +387,7 @@ Made by Claude without asking:
 14. The staleness verdict counts a changed strength aim as reshaping. Objection from the
     second design review: the verdict only sets the default of the question the athlete still
     answers (`cli/staleness.py::confirm_regenerate`), so this buys a default and costs a soft
-    item in a strict rubric. Not applied: the author rules.
+    item in a strict rubric. The pragmatic review supports it. Not applied: the author rules.
 15. A value other than the three is stored as NULL with a printed note.
 16. The page key goes in the plan page's snapshot only. Moot if choice 9's objection is
     taken.
@@ -440,10 +437,9 @@ from gaps between history dates.
    sentences, `plan diff` and the display, as one commit. The week planner's sentences come
    here, with `mesocycle_text`, so it never reads "Strength holds." without them.
 4. The strength planner's line, TASK sentences and NOTES sentence, `progression.md`'s
-   section, the taper's light mark and the "(light)" head line, as one commit. The docstring
-   of `db/workout_change.py::WorkoutChange._write`, which calls a dropped revision "always
-   right, because the description is rendered from them", gains a clause: a light mark can now
-   differ under the same description (§8).
+   section, the taper's light mark and the "(light)" head line, as one commit.
+   `WorkoutChange._write`'s docstring gains a clause: a light mark can differ under the
+   same description (§8).
 5. The amendments of §11, each inside the commit whose code it describes.
 
 Steps 3 and 4 land the same day: alone, step 3 would show "Strength: holds" while the next
