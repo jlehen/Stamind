@@ -196,7 +196,7 @@ class ClassTest(unittest.TestCase):
         self.assertTrue(step_down.added)
         self.assertEqual(vocabulary.key_of("SQUAT/STEP_DOWN"), "SQUAT/STEP_DOWN")
         self.assertIsNone(vocabulary.get("+SQUAT/STEP_DOWN"))
-        self.assertEqual(sum(1 for one in vocabulary.all_exercises() if one.added), 47)
+        self.assertEqual(sum(1 for one in vocabulary.all_exercises() if one.added), 55)
 
     def test_a_double_is_searched_but_not_a_twin_or_a_general_name(self):
         """§3.2: "military press" finds the barbell shoulder press. The weighted twin and the
