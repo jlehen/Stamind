@@ -48,6 +48,9 @@ class ExpertRenderer:
     def adapt_reason(self, reason: str) -> None:
         print(f"\n{bold('Decision Summary')}:\n{wrap_text(reason)}")
 
+    def adapt_strength_update(self, proposal: RevisionProposal) -> None:
+        self.adapt_reason(proposal.reason)
+
     def adapt_no_change(self) -> None:
         print(green(
             "\nAll metrics are green and the schedule is on track. "

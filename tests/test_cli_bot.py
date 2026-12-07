@@ -472,6 +472,67 @@ class MorningPushTest(unittest.TestCase):
         coach.workout_revision_apply.assert_called_once_with(proposal)
         self.assertIn("Belt squat goes up 5 kg.", out)
 
+    def test_adapt_first_separates_strength_update_with_dated_short_change_lines(self):
+        """Strength-only changes go out after today's message and buttons, as dated short
+        `change` lines instead of concatenated full `reason` sentences."""
+        today = today_str()
+        first = shift(today, 3)
+        second = shift(today, 6)
+        save_workout(test_db, today, "cycling", "Easy Ride", duration_minutes=50)
+        proposal = MagicMock(
+            workouts=[
+                {
+                    "date": second,
+                    "change": "Belt squat 140 → 155, hip thrust 170",
+                    "modification_reason": "Long repeated reason two.",
+                },
+                {
+                    "date": first,
+                    "change": "Single-arm pulldown in, carry out",
+                    "modification_reason": "Long repeated reason one.",
+                },
+            ],
+            reason="Long repeated reason one. Long repeated reason two.",
+            strength_notice=None, week_planner_changed=False,
+        )
+        coach = MagicMock()
+        coach.workout_adapt.return_value = proposal
+        cfg, svc, pull = self._adapt_first_env(coach)
+        with cfg, svc, pull, patch.dict(os.environ, {"STAMIND_FRONTEND": "json"}):
+            code, out, _ = run_cli(["bot", "morning"])
+        self.assertEqual(code, 0)
+        coach.workout_revision_apply.assert_called_once_with(proposal)
+        before_flush, after_flush = out.split(FLUSH_SENTINEL, 1)
+        self.assertIn("Easy Ride", before_flush)
+        self.assertIn(BUTTONS_SENTINEL, before_flush)
+        self.assertNotIn("Strength updated", before_flush)
+        first_day = datetime.strptime(first, "%Y-%m-%d").strftime("%a %d")
+        second_day = datetime.strptime(second, "%Y-%m-%d").strftime("%a %d")
+        self.assertIn(
+            "🏋️ Strength updated:\n"
+            f"{first_day} · Single-arm pulldown in, carry out\n"
+            f"{second_day} · Belt squat 140 → 155, hip thrust 170",
+            after_flush,
+        )
+        self.assertNotIn("Long repeated reason", out)
+
+    def test_adapt_first_flushes_strength_recheck_notice_separately(self):
+        """When the strength planner failed twice and changed nothing, its notice still goes
+        out as a separate message after today's session."""
+        save_workout(test_db, today_str(), "cycling", "Easy Ride", duration_minutes=50)
+        notice = "I could not recheck Thursday's kilograms this morning."
+        proposal = MagicMock(workouts=[], reason="All green.", strength_notice=notice)
+        coach = MagicMock()
+        coach.workout_adapt.return_value = proposal
+        cfg, svc, pull = self._adapt_first_env(coach)
+        with cfg, svc, pull, patch.dict(os.environ, {"STAMIND_FRONTEND": "json"}):
+            code, out, _ = run_cli(["bot", "morning"])
+        self.assertEqual(code, 0)
+        before_flush, after_flush = out.split(FLUSH_SENTINEL, 1)
+        self.assertIn("Easy Ride", before_flush)
+        self.assertNotIn(notice, before_flush)
+        self.assertIn(notice, after_flush)
+
     def test_adapt_first_no_change_records_and_adds_no_reason(self):
         proposal = MagicMock(workouts=[], reason="All green.", strength_notice=None)
         coach = MagicMock()

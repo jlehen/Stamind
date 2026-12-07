@@ -17,7 +17,7 @@ from stamind.db.base import WeekHold
 from stamind.prompt import Choice, athlete_watching
 from stamind.sports import canonical_sport
 from stamind.types import Workout
-from stamind.text import red, wrap_text
+from stamind.text import red
 from stamind.output import notice, step, warn
 from stamind.clock import fmt_date, today_str as _today_str
 from stamind.cli.candidates import (
@@ -126,7 +126,8 @@ def _settle(
         saved_proposal.save(proposal, written_upto, replaces=replaces)
         return
 
-    runtime.render.adapt_reason(proposal.reason)
+    if not (saves and proposal.workouts):
+        runtime.render.adapt_reason(proposal.reason)
 
     if not proposal.workouts and tweak:
         runtime.render.tweak_no_change()
@@ -140,12 +141,7 @@ def _settle(
         return
     print_send_notice(revision_dates(proposal))
 
-    if saves:
-        # Only the kilograms moved: written at once, with the strength planner's
-        # sentences as the reason above (DESIGN_waiting_proposal.md §7).
-        if proposal.strength_notice:
-            print(f"\n{wrap_text(proposal.strength_notice)}")
-    else:
+    if not saves:
         # The renderer draws the preview, the prompt asks the question: voice and
         # transport are two objects and neither calls the other
         # (DESIGN_render_persona.md §4).
@@ -162,6 +158,10 @@ def _settle(
             return
         step("\nApplying adaptations...")
         runtime.coach_service.workout_revision_apply(proposal)
+    if saves:
+        # Only the kilograms moved: written at once, shown as dated short change lines
+        # (DESIGN_waiting_proposal.md §7).
+        runtime.render.adapt_strength_update(proposal)
     runtime.render.adapt_applied()
 
 

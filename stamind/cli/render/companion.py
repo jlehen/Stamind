@@ -22,7 +22,7 @@ from stamind.cli.render.plan_lines import (
     simple_goal_line, simple_plan_setup_line, simple_plan_shaping_line,
     simple_plan_wrapped_line, simple_preference_words, simple_runway_lines,
 )
-from stamind.cli.render.proposal_lines import simple_revision_lines
+from stamind.cli.render.proposal_lines import simple_revision_lines, strength_update_text
 from stamind.cli.render.session_lines import (
     SIMPLE_SESSION_RULE, simple_benchmark_question, simple_compare_lines, simple_day_lines,
     simple_day_word, simple_span_words, simple_week_lines,
@@ -67,6 +67,9 @@ class CompanionRenderer(ExpertRenderer):
     def adapt_reason(self, reason: str) -> None:
         # No report header: the reason is already prose.
         print(f"\n{wrap_text(reason)}")
+
+    def adapt_strength_update(self, proposal: RevisionProposal) -> None:
+        self.adapt_reason(strength_update_text(proposal))
 
     def adapt_no_change(self) -> None:
         print(green("\nAll clear — the plan stands as it is. 💪"))

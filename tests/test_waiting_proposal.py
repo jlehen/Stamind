@@ -379,6 +379,25 @@ class ShortProposalTest(_Case):
         self.assertEqual(len(item["payload"]["page"]["cards"]), 3)
         self.assertIn("Here's what I'd change:", item["payload"]["text"])
 
+    def test_strength_update_text_fallbacks_and_stamped_batch_reason(self):
+        batch = "Reason one. Reason two."
+        proposal = RevisionProposal(
+            reason=batch, range_start=THURSDAY, range_end=SATURDAY,
+            workouts=[
+                {"date": THURSDAY, "change": "Belt squat 140 → 145",
+                 "modification_reason": "Reason one."},
+                {"date": FRIDAY, "change": None, "modification_reason": "Reason two."},
+                {"date": SATURDAY, "change": None, "modification_reason": batch},
+            ],
+        )
+        self.assertEqual(
+            proposal_lines.strength_update_text(proposal),
+            "🏋️ Strength updated:\n"
+            "Today · Belt squat 140 → 145\n"
+            "Fri 09 · Reason two.\n"
+            "Sat 10 · updated",
+        )
+
     def sent(self, published):
         """`send_alone` in the chat, with the pages published or not."""
         params = "&k=KEY&b=pages&f=123" if published else ""
@@ -945,10 +964,12 @@ class ChatRunTest(_Case):
 
     def test_kilograms_that_moved_alone_are_written_at_once(self):
         proposal = self.eased(title="Intervals", minutes=90, week_planner_changed=False)
+        proposal.workouts[0]["change"] = "Belt squat 140 → 145"
         coach, prompt, out = self.coach_run(proposal)
         prompt.confirm.assert_not_called()
         coach.workout_revision_apply.assert_called_once_with(proposal)
-        self.assertIn("Rough night.", out)
+        self.assertIn("🏋️ Strength updated:\nToday · Belt squat 140 → 145", out)
+        self.assertNotIn("Rough night.", out)
         self.assertEqual(saved_proposal.waiting(), [])
 
     def test_a_run_with_a_proposal_open_is_shown_it_and_replaces_it(self):

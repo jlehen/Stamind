@@ -17,6 +17,7 @@ from stamind.cli.common import deload_progress, ensure_recent_data, in_deload
 # The companion surfaces are companion-only by definition, so they call the line
 # builders directly rather than through `runtime.render` (DESIGN_render_persona.md §3).
 from stamind.cli.render.plan_lines import SIMPLE_PASSED_LINE, simple_runway_lines
+from stamind.cli.render.proposal_lines import strength_update_text
 from stamind.cli.render.session_lines import SIMPLE_DONE_STATUSES, simple_day_lines
 from stamind.cli.queue import send_alone, send_next
 from stamind.cli.runway import current_runway, runway_buttons, schedule_exhausted
@@ -96,12 +97,12 @@ def _asks(date_str: str) -> bool:
 
 def _morning_adaptation(date_str: str) -> Tuple[Optional[str], Optional[Dict[str, Any]]]:
     """Asks the week planner about today when something is new or a night is not normal
-    (DESIGN_quiet_morning.md §2), and returns (the line for the briefing, the saved
-    proposal's item); a quiet morning returns neither. A session that would change is saved
-    as a proposal, and kilograms that moved alone are written at once
+    (DESIGN_quiet_morning.md §2), and returns (the follow-up message after the briefing,
+    the saved proposal's item); a quiet morning returns neither. A session that would
+    change is saved as a proposal, and kilograms that moved alone are written at once
     (DESIGN_waiting_proposal.md §5, §7). With nothing changed, the strength planner's notice
-    is the line (DESIGN_strength_tracking.md §9). A failure renders the stored schedule and
-    stays out of the athlete's chat."""
+    is the follow-up (DESIGN_strength_tracking.md §9). A failure renders the stored schedule
+    and stays out of the athlete's chat."""
     try:
         # A pull that found no sleep score yet leaves a row for today that the refresh
         # throttle would keep; the night is what this morning is about, so fetch again,
@@ -138,8 +139,7 @@ def _ask_week_planner(date_str: str) -> Tuple[Optional[str], Optional[Dict[str, 
         item = saved_proposal.save(proposal, written_upto, replaces=still_open is not None)
         return None, item
     runtime.coach_service.workout_revision_apply(proposal)
-    note = " ".join(part for part in (proposal.reason, proposal.strength_notice) if part)
-    return note, None
+    return strength_update_text(proposal) or None, None
 
 
 def _refresh_garmin(date_str: str) -> None:
@@ -344,8 +344,6 @@ def _morning_message(today: str, runway: Optional[Dict[str, Any]]) -> None:
         for line in simple_day_lines(workouts, today, verdicts, short=short):
             print(line)
         page = page_files.day_button(runtime.db, workouts, today)
-    if adapt_note:
-        print(wrap_text(adapt_note))
     if runway:
         for line in simple_runway_lines(runway, today):
             print(wrap_text(line))
@@ -368,6 +366,11 @@ def _morning_message(today: str, runway: Optional[Dict[str, Any]]) -> None:
         # A page button asks nothing and is no live row, so the briefing keeps it on a
         # morning with a proposal (DESIGN_short_messages.md §5, D8).
         emit_buttons([], page=page)
+    # Strength-only updates and recheck notices go out in their own message after today's
+    # briefing so they never blend into today's session.
+    if adapt_note:
+        emit_flush()
+        print(f"\n{wrap_text(adapt_note)}")
     # The last act is the queue's step: the first item of the line, unless an item is
     # out (DESIGN_athlete_queue.md §13.2). What the week planner would change goes first,
     # as a message of its own. It is then out, so the line starts when the athlete answers

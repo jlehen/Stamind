@@ -243,6 +243,21 @@ def simple_change_lines(proposal: RevisionProposal) -> List[str]:
     return [lines for _, lines, _ in _day_entries(proposal)]
 
 
+def strength_update_text(proposal: RevisionProposal) -> str:
+    """Short dated summary for a strength-only update written without asking
+    (DESIGN_waiting_proposal.md §7): each session's short `change` line, falling back to
+    its own reason, then 'updated', or `proposal.reason` when no row has one."""
+    today = _today_str()
+    rows = [
+        (w["date"], (w.get("change") or "").strip() or _own_reason(w, proposal))
+        for w in sorted(proposal.workouts, key=lambda w: w["date"])
+    ]
+    if not any(detail for _, detail in rows):
+        return (proposal.reason or "").strip()
+    lines = [f"{_list_day(day, today)} · {detail or 'updated'}" for day, detail in rows]
+    return "\n".join([f"{sport_emoji('strength_training')} Strength updated:", *lines])
+
+
 def short_text(proposal: RevisionProposal, opening: Optional[str] = None) -> str:
     """The proposal as the chat reads it above its question: the opening line when there is
     one ("This replaces my earlier proposal."), the reason, the short list, and the
