@@ -209,18 +209,18 @@ test("the split pills' halves add and remove main and warm-up rows", async (t) =
       const x = side === "left" ? box.width * 0.4 : box.width * 0.6;
       await cell.click({ position: { x, y: box.height / 2 } });
     };
-    assert.deepEqual(await card.locator(".split").allTextContents(), ["−+Set", "−+W Set"]);
-    await tap(0, "right");
-    assert.deepEqual(await marks(), ["W", "1", "2", "3", "4"]);
-    await tap(0, "left");
-    assert.deepEqual(await marks(), ["W", "1", "2", "3"]);
+    assert.deepEqual(await card.locator(".split").allTextContents(), ["−+Warm-up", "−+Set"]);
     await tap(1, "right");
+    assert.deepEqual(await marks(), ["W", "1", "2", "3", "4"]);
+    await tap(1, "left");
+    assert.deepEqual(await marks(), ["W", "1", "2", "3"]);
+    await tap(0, "right");
     assert.deepEqual(await marks(), ["W", "W", "1", "2", "3"]);
-    await tap(1, "left");
-    await tap(1, "left");
+    await tap(0, "left");
+    await tap(0, "left");
     assert.deepEqual(await marks(), ["1", "2", "3"]);
     // With no warm-up row left, the left half of the warm-up pill does nothing.
-    await tap(1, "left");
+    await tap(0, "left");
     assert.deepEqual(await marks(), ["1", "2", "3"]);
   });
 });

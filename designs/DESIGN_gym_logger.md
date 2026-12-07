@@ -33,9 +33,10 @@ right: ↑ and ↓ on top, ⇆ (Replace) and a red ✕ (Delete) under them, and 
 on the left of ↑ when the exercise has photos. ⇆ puts another exercise in the card's place.
 Its search keeps the card's movement pattern as a filter, and says so beside the "Search
 every exercise" box that lifts it ("— only single leg"); Insert and Add search everything.
-Under the sets, one row holds four cells: ↶, "Set", "W Set" and "⤵ Insert". "Set" and
-"W Set" are split pills: a tap on the left half, "−", takes a row away, and a tap on the
-right half, "+", adds one. Each number box says what it holds, "reps" or "kg", under the
+Under the sets, one row holds four cells: ↶, "Warm-up", "Set" and "⤵ Insert". "Warm-up" and
+"Set" are split pills: a tap on the left half, "−", takes a row away, and a tap on the
+right half, "+", adds one. "Warm-up" is spelled out, in the amber of the rows marked W, so the
+pill says what the W stands for. Each number box says what it holds, "reps" or "kg", under the
 number.
 
 ✕ takes two taps, because a mistaken tap must not delete a card. It is Tuesday, between two
@@ -53,7 +54,7 @@ leg press at 200 kg. The belt squat is one card, "1×5 @ 120 kg, 3×4–6 @ 140 
 its four rows marked W, 1, 2 and 3. A row opens as a warm-up when its line has a load and the
 session writes a heavier one for the same exercise. A warm-up row is tinted amber, and a tap on
 a row's mark switches it between warm-up and main. The athlete wants a warm-up on the leg press
-too. They tap the "+" of its "W Set" pill: a row marked W appears on top at 200 kg, and they
+too. They tap the "+" of its "Warm-up" pill: a row marked W appears on top at 200 kg, and they
 lower it to 100 kg. That "+" puts a copy of the last warm-up row after it, or a copy of the
 first set on top when there is none, and the "−" removes the last warm-up row. The "Set" pill
 does the same at the end of the main rows, and neither "−" removes a card's last set. The marks

@@ -464,11 +464,11 @@ h1 {
   border-color: color-mix(in srgb, var(--warm) 70%, var(--bg));
 }
 
-/* ----- the buttons under an exercise, one row of four ----- */
+/* ----- the buttons under an exercise, one row of four: ↶ narrow, so "Warm-up" fits ----- */
 
 .tools {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: var(--tap) 1.3fr 1fr 1fr;
   gap: 6px;
   margin-top: 10px;
 }

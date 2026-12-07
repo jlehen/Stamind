@@ -367,7 +367,7 @@ export function addSet(state, xi) {
   return after;
 }
 
-// The "W Set" pill's "+": an unticked warm-up row after the card's last one, a copy of it; with
+// The "Warm-up" pill's "+": an unticked warm-up row after the card's last one, a copy of it; with
 // none, at the top, a copy of the first set that stands for no line (§1).
 export function addWarmup(state, xi) {
   const after = next(state);

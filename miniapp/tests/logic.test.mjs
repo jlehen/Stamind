@@ -547,7 +547,7 @@ test("a warm-up row goes after the last warm-up row, or on top when there is non
                     [10, 200, 4, false]]);
 });
 
-test("the Set pill adds and removes main rows, the W Set pill warm-up rows", () => {
+test("the Set pill adds and removes main rows, the Warm-up pill warm-up rows", () => {
   let state = logic.newState(THURSDAY);
   // The belt squat's last row is made a warm-up: a new main row copies the last main row.
   state = logic.setKg(logic.toggleWarmup(state, 0, 3), 0, 2, 145);
@@ -555,14 +555,14 @@ test("the Set pill adds and removes main rows, the W Set pill warm-up rows", () 
   assert.deepEqual(state.x[0].sets.map((set) => [set.kg, set.p, set.w]),
                    [[120, 1, true], [140, 2, false], [145, 2, false], [140, 2, true],
                     [145, 2, false]]);
-  // The Set pill's "−" takes the last main row, the W Set pill's the last warm-up row.
+  // The Set pill's "−" takes the last main row, the Warm-up pill's the last warm-up row.
   state = logic.removeSet(logic.removeSet(state, 0), 0);
   state = logic.removeWarmup(state, 0);
   assert.deepEqual(state.x[0].sets.map((set) => [set.kg, set.w]), [[120, true], [140, false]]);
   // A card with no main row: a new main row copies its last row.
   state = logic.removeSet(state, 0);
   assert.deepEqual(state.x[0].sets.map((set) => set.w), [true]);
-  // Neither "−" takes the last set, and the W Set pill's does nothing with no warm-up row.
+  // Neither "−" takes the last set, and the Warm-up pill's does nothing with no warm-up row.
   assert.equal(logic.removeWarmup(state, 0), state);
   assert.equal(logic.removeSet(state, 0), state);
   assert.equal(logic.removeWarmup(state, 1), state);

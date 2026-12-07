@@ -481,15 +481,16 @@ function letGoOfDel(event) {
   disarm();
 }
 
-// The card's set buttons, two split pills: a main row and a warm-up row, each taken away by
+// The card's set buttons, two split pills: a warm-up row and a main row, each taken away by
 // the pill's left half and added by its right half (§1).
 function setButtons(xi, id) {
   const act = (change) => () => apply(change(state, xi), id);
   return [
+    splitPill("Warm-up", "split warmup",
+              ["Remove the last warm-up set", act(logic.removeWarmup)],
+              ["Add a warm-up set", act(logic.addWarmup)]),
     splitPill("Set", "split", ["Remove the last main set", act(logic.removeSet)],
               ["Add a main set", act(logic.addSet)]),
-    splitPill("W Set", "split warmup", ["Remove the last warm-up set", act(logic.removeWarmup)],
-              ["Add a warm-up set", act(logic.addWarmup)]),
   ];
 }
 
