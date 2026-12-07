@@ -149,8 +149,9 @@ is new, why, and what it replaces: "Step-ups are new. The plan wants single-leg 
 skiing. They take the place of the leg press." Do not restate the exercises — they are
 printed above your notes from the data you return. Do not restate the brief either — it is
 printed above the exercises. Where the brief already gives the warm-up, the RPE target or
-what is left out, leave it out of the notes. In a mesocycle whose strength holds or tapers,
-say so in one sentence: "The plan holds your loads in this mesocycle."
+what is left out, leave it out of the notes. In a mesocycle whose strength holds, say so in
+one sentence: "The plan holds your loads in this mesocycle." In one whose strength tapers:
+"The plan tapers your strength before the event: a shorter session."
 
 {science}
 

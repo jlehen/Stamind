@@ -3,7 +3,7 @@
 > **Written by Claude (Opus 5.5) on 2026-12-06**, from a brainstorm with the author in a
 > Claude Code session, then compared with a design by Gemini and reviewed by Fable 5.2
 > sub-agents (the git history of this file holds each pass). Built on 2026-12-06 as written.
-> The author ruled choices 1–5, 9 and 14 (§9); the others are Claude's or a reviewer's, made
+> The author ruled choices 1–5, 9, 10 and 14 (§9); the others are Claude's or a reviewer's, made
 > without asking, and are his to rule.
 
 **Status:** Built, revision 3 · **Date:** 2026-12-06 · **Lives in:** `designs/`, imported from
@@ -184,8 +184,9 @@ already made from the athlete's guidelines: a guideline about progressing in gen
 undo it." Without the last sentence, a guideline such as "add load when every set reaches the
 top", which today outranks HOW TO PROGRESS, would beat a hold.
 
-THE NOTES gains, for choice 10: "In a mesocycle whose strength holds or tapers, say so in one
-sentence: 'The plan holds your loads in this mesocycle.'"
+THE NOTES gains, for choice 10: "In a mesocycle whose strength holds, say so in one sentence:
+'The plan holds your loads in this mesocycle.' In one whose strength tapers: 'The plan tapers
+your strength before the event: a shorter session.'"
 
 `strength/planner_prompt.py` stands at 498 lines, and these lines take it past 500. Its
 second half, the checks a returned exercise passes, moves to `strength/planner_checks.py` at
@@ -284,7 +285,8 @@ rep range does not change with the aim (§9, ruling 4).
   `meso_entry` also feeds the calendar page, which has no use for it.
 - **The notes of a new session.** A session the strength planner writes in a mesocycle that
   holds or tapers says so in its notes, in one sentence: "The plan holds your loads in this
-  mesocycle." THE NOTES asks for it (§4).
+  mesocycle.", or in a taper "The plan tapers your strength before the event: a shorter
+  session." THE NOTES asks for it (§4).
 
 ## 7. The same weeks, after the change
 
@@ -367,7 +369,10 @@ Made by Claude without asking:
     The first design review objected (say it in the mesocycle's first week only), then
     withdrew: a withheld step is a "keep", so the session is not rewritten, and the sentence
     must already be on it. The review dropped the example's second half, "lift what you lifted
-    last week", which is wrong after a missed week.
+    last week", which is wrong after a missed week. Ruled by the author on 2026-12-07, after
+    the code review found the hold's sentence false on a taper day the brief calls light,
+    whose load drops a tenth: a taper gets its own sentence, "The plan tapers your strength
+    before the event: a shorter session."
 11. Code marks a taper session light; the model is not trusted to.
 12. A kept mesocycle under way keeps its aim, and one with none is given one. The review
     folded both into the keep rule (§3). A `plan feedback` note asking for another aim wins,
