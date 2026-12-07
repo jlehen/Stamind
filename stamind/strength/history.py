@@ -270,7 +270,7 @@ def _attempt(
     )
 
 
-def _session_head(day: str, activity: _Activity, split: bool, light: bool = False) -> str:
+def _session_head(day: str, activity: _Activity, split: bool, light: bool) -> str:
     """'Thu Sep 17, 53 min, 23 sets, RPE 7', with the start time on a day the watch split
     into two activities (§8), and "(light)" on the attempt at a light session
     (DESIGN_strength_season.md §5)."""

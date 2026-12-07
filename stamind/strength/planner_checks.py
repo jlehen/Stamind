@@ -6,6 +6,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from stamind.strength import sets, vocabulary
 
+
 def _known_key(said: str) -> Optional[str]:
     """The key a returned name stands for, or None when it fails the check. A Garmin name of
     the table that is not a key is taken as the key of its class (DESIGN_exercise_table.md

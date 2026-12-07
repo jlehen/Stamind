@@ -396,6 +396,24 @@ class OutputChecksTest(_PlannerCase):
         ])
         self.assertIn("Squat: belt squat 3×4–6 @ 140 kg", result.added[0]["description"])
 
+    def test_a_taper_session_is_marked_light_whatever_the_answer_says(self):
+        """The mesocycle tapers; the answer does not say light, and code marks every row
+        (DESIGN_strength_season.md §5)."""
+        goal = test_db.add_objective(title="Race", target_date=MESO_END, sport_type="running")
+        test_db.save_macrocycle(
+            objective_id=goal, strategy="s", goals_hash="g", constraints_hash="c",
+            mesocycles=[{"name": "Taper", "start_date": TODAY, "end_date": MESO_END,
+                         "focus": "f", "strength_aim": "taper"}],
+        )
+        self.gym("2026-09-17")
+        self.replies = [{"sessions": [
+            answer("2026-09-17", row("SQUAT/BELT_SQUAT", 2, 4, 6, 140.0)),
+        ]}]
+        result = self.strength_pass([])
+        self.assertIn(f"Mesocycle: Taper ({TODAY} to {MESO_END}), week 1 of 4, strength tapers\n",
+                      self.asked[0][1])
+        self.assertEqual([r["light"] for r in result.added[0]["prescribed_sets"]], [True])
+
     def test_a_garmin_name_that_is_not_a_key_is_taken_as_the_key_of_its_class(self):
         """The strength planner answers the weighted twin of the pull-up: the row is the
         pull-up's, and its load says the rest (DESIGN_exercise_table.md §7)."""

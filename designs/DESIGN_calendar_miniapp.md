@@ -259,8 +259,9 @@ and dates, and still offers the chat.
 
 **The snapshot.** The same list of days the calendar is built from (§4) gives the page its
 payload, packed the same way into its own button's address (`cli/render/plan_page.py`):
-`meso` with `n`, `s`, `e`, the deload's first day `d` (§5), the plan's id `p` and the summary
-`m`; `goals` with `t` (`simple_goal_line`), `d`,
+`meso` with `n`, `s`, `e`, the deload's first day `d` (§5), the plan's id `p`, the summary
+`m` and `a`, what the plan wants of strength, `build` when it said nothing
+(DESIGN_strength_season.md §6); `goals` with `t` (`simple_goal_line`), `d`,
 the description `x`, and `k` for a completed goal; `at` and `today`. On the author's
 database it is about 1 KB. Its budget is 2 KB: past it the summaries and the descriptions
 go, the timeline and the deloads stay, and the chat still answers.

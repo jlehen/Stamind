@@ -310,10 +310,8 @@ def deload_line(mesocycle: Dict[str, Any]) -> str:
 
 
 def strength_line(mesocycle: Dict[str, Any]) -> str:
-    """'Strength: holds', or 'Strength: not stated' when the plan gave the mesocycle no aim
-    (DESIGN_strength_season.md §3)."""
-    aim = mesocycle.get('strength_aim')
-    return f"Strength: {aim}s" if aim else "Strength: not stated"
+    """'Strength: holds' (DESIGN_strength_season.md §6)."""
+    return f"Strength: {mesocycle['strength_aim']}s"
 
 
 def in_deload(mesocycle: Dict[str, Any], day: str) -> bool:

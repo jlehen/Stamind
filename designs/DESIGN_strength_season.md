@@ -314,9 +314,11 @@ starts from her last circuit that was not light, not from the short one of 9 Dec
   until a mesocycle that builds. A plan for an athlete new to lifting would normally build.
 - Which exercises fill a session in each phase. That is the strength rotation design's
   subject (branch `worktree-strength-rotation`, not built). This design does not touch it.
-- A session already written when its mesocycle turns to taper keeps its length, its sets and
-  no light mark until the week planner shortens it. Unmarked at full length, it is a full
-  session, and stepping up from it is right.
+- A session already written when its mesocycle turns to taper keeps its length and its sets
+  until the week planner shortens it. The next time the strength planner weighs it on new
+  grounds and returns its rows, code marks them light at whatever length, and the session is
+  written again with the new answer's notes, even when its kilograms did not move. The next
+  build resumes from the day before it, a step later at most.
 - After a taper of two weeks or more, the week planner may write the next plan's first
   strength days short. The 15 days of activities it sets a duration from then hold only
   taper sessions, and nothing marks them. The `workout generate` preview shows the minutes.

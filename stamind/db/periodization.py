@@ -48,10 +48,6 @@ def _with_checked_aim(mesocycle: Dict[str, Any], notes: List[str]) -> Dict[str, 
     return dict(mesocycle, strength_aim=aim)
 
 
-def _checked(mesocycle: Dict[str, Any], notes: List[str]) -> Dict[str, Any]:
-    return _with_checked_aim(_with_checked_deload(mesocycle, notes), notes)
-
-
 def repair_mesocycle_contiguity(
     mesocycles: List[Dict[str, Any]]
 ) -> Tuple[List[Dict[str, Any]], List[str]]:
@@ -71,7 +67,7 @@ def repair_mesocycle_contiguity(
     notes: List[str] = []
     for mesocycle in ordered:
         if not repaired:
-            repaired.append(_checked(mesocycle, notes))
+            repaired.append(_with_checked_deload(mesocycle, notes))
             continue
         prev = repaired[-1]
         expected = (
@@ -98,8 +94,8 @@ def repair_mesocycle_contiguity(
             mesocycle = dict(mesocycle, start_date=expected)
             if overtaken:
                 mesocycle['deload_start'] = expected
-        repaired.append(_checked(mesocycle, notes))
-    return repaired, notes
+        repaired.append(_with_checked_deload(mesocycle, notes))
+    return [_with_checked_aim(m, notes) for m in repaired], notes
 
 
 class PeriodizationMixin:

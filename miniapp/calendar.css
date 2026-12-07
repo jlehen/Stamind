@@ -422,8 +422,6 @@ h1 {
 
 .plan-aim {
   display: block;
-  color: var(--hint);
-  font-size: 13px;
 }
 
 .goal-name {
@@ -434,7 +432,7 @@ h1 {
   font-weight: 400;
 }
 
-.plan-when {
+.plan-when, .plan-aim {
   color: var(--hint);
   font-size: 13px;
 }

@@ -158,8 +158,9 @@ def print_new_strategy(
             f"- {m['name']} ({m['start_date']} to {m['end_date']})", width
         )
         deload = deload_line(m) if m.get('deload_start') else "Deload: none"
+        strength = strength_line(m) if m.get('strength_aim') else "Strength: not stated"
         print(format_labeled_paragraph(
-            f"{bold(mesocycle_head)}\n  {deload}\n  {strength_line(m)}", m['focus'], width,
+            f"{bold(mesocycle_head)}\n  {deload}\n  {strength}", m['focus'], width,
         ))
     print(cyan(bold(f"{rule}\n")))
 

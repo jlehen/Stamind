@@ -108,6 +108,8 @@ class TestGoalDateType(unittest.TestCase):
         plan_user = mock_client.complete.call_args_list[0][0][1]
         self.assertIn("TRAINING HORIZON, not a scheduled event", plan_prompt)
         self.assertIn("Do NOT plan a peak, taper, or race-day realization", plan_prompt)
+        self.assertIn("give no mesocycle the strength_aim taper", plan_prompt)
+        self.assertIn('"strength_aim"', plan_prompt)
         self.assertNotIn("Race/Event", plan_prompt)
         self.assertIn(f"around {GOAL_DATE} (a training horizon", plan_prompt)
         self.assertIn(f"training toward a horizon of {GOAL_DATE}", plan_user)

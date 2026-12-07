@@ -149,8 +149,7 @@ class WorkoutChange:
         no-op writes none of them either, and the live row's sets stand — which is always
         right, because the description is rendered from them, so different kilograms make a
         different description (DESIGN_strength_tracking.md §9). Only a light mark can differ
-        under the same description, and then the live row's mark stands
-        (DESIGN_strength_season.md §8)."""
+        under the same description, and then the live row's mark stands."""
         if live is not None and live["lineage_id"] is not None:
             self.touched_lineages.add(live["lineage_id"])
         if lineage_id is not None:

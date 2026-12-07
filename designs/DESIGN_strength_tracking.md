@@ -1508,9 +1508,9 @@ under its range, and it holds the load. A light
 week is not a step: the week after resumes from the last day that was not light, at its
 load, plus a step if that day's sets all reached the top. The file never counts weeks: the
 strength planner sees one proposal and three days per exercise, and the plan's mesocycles
-are where a light week is decided. A mesocycle whose strength holds or tapers is
-DESIGN_strength_season.md: a hold switches the step off, and every session of a taper is
-marked light by code.
+are where a light week is decided. A mesocycle whose strength holds or tapers follows
+DESIGN_strength_season.md: a hold switches the step off, and code marks every session of a
+taper light, whatever the answer said.
 
 **Reps in reserve are reps not done.** The athlete's own science says how many reps to keep
 in reserve, and the week planner's prose no longer carries it, so the file states how it
