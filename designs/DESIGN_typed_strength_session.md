@@ -34,8 +34,8 @@ The chat answers:
 > This replaces “Full-Body Strength (Heavy, Non-Failure)” (10 exercises).
 > Shall I make this Monday's session?
 
-Under it are three answers: "Yes", "No", and "Yes, and ask the strength planner for the
-loads". The athlete taps Yes, and the chat says "Done. Monday's gym session is the one you
+Under it are three answers: "Yes", "No", and "Yes, and let the coach pick the
+missing loads". The athlete taps Yes, and the chat says "Done. Monday's gym session is the one you
 wrote." Monday's session now holds these lines, and the 🏋️ button opens it. At the gym the
 page shows six cards, the wall ball's kg box empty, and the log is graded against them.
 
@@ -68,7 +68,7 @@ loads.
   added, so nothing is filled: the ab wheel needs no kilograms.
 - **An exercise with no load on record, and no load typed**, has nothing to fill from. The
   read-back says "No load for wall balls: I have none on record." and adds a third answer,
-  "Yes, and ask the strength planner for the loads" (§4). A plain "Yes" writes the session with
+  "Yes, and let the coach pick the missing loads" (§4). A plain "Yes" writes the session with
   the kg box empty.
 - **The notes**: what the message says about the session beyond the lines, such as "superset
   the row and the split squats", copied in the athlete's own words. They go under the lines,
@@ -99,7 +99,7 @@ instructions.
 
 **In the chat** the command queues the read-back as a confirmation and sends it (the
 `typed_session` kind, DESIGN_chat_questions.md §2). Its answers are "Yes", "No", and, when §2
-says so, "Yes, and ask the strength planner for the loads" last. A second message for the same
+says so, "Yes, and let the coach pick the missing loads" last. A second message for the same
 day replaces a read-back still waiting (`queue_replacing`). **In a terminal** the same
 read-back is asked on the spot.
 
@@ -131,7 +131,7 @@ prints the line alone.
 coach, send it again without the “3x5” numbers." It asks nothing. A terminal prints the first
 sentence alone.
 
-**"Yes, and ask the strength planner for the loads"** is the last answer, because a kind names
+**"Yes, and let the coach pick the missing loads"** is the last answer, because a kind names
 its long-run answer by position (`Kind.long_run = (2, COACH_RUN)`), and a read-back with two
 answers must hold nothing there. The tap first writes the session exactly as a plain "Yes"
 does, so the lines are safe whatever the call does. It then goes on in the same command
@@ -248,8 +248,9 @@ The author ruled on every choice on 2026-12-08: each stands as written.
    squat at 140 kg, split squats at 28 kg."); the athlete who typed the session needs neither.
    The alternatives: the reading call writes the line in the strength planner's style, at no
    extra call; or no short line, and the chat shows the whole description in its place.
-9. "Yes, and ask the strength planner for the loads" runs beside the chat, as the coach's run
-   (§4). A plain "Yes" writes in the tap: it calls no model.
+9. "Yes, and let the coach pick the missing loads" runs beside the chat, as the coach's run
+   (§4). A plain "Yes" writes in the tap: it calls no model. The button says
+   "the coach", never "the strength planner" (AGENTS.md, vocabulary).
 10. In the chat, three or more set counts send a message to `strength write` without the
    router (§6). The router is left as it is: no intent and no rule for a typed session. A
    pasted session the router sends to `tweak_session` costs the week planner (17 to 59
@@ -319,5 +320,5 @@ The author ruled on every choice on 2026-12-08: each stands as written.
    loads from the last sets lifted, the read-back with "Yes" and "No", the write, the
    `_collect` skip and the set-count check. An exercise with no load on record gets an empty kg
    box. This ships alone.
-2. The third answer, "Yes, and ask the strength planner for the loads" (§4): `Kind.long_run`,
+2. The third answer, "Yes, and let the coach pick the missing loads" (§4): `Kind.long_run`,
    the `GOES_ON` entry, `planner.fill_loads`, the merge and the second change.
