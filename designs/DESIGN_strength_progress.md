@@ -174,7 +174,8 @@ single arm pulldown at 65 kg per side is never "less" than a lat pulldown at 120
   rounded, nothing when it rounds to 0%. A bodyweight exercise counts reps, whatever is added:
   the added load is the kg mark's (D13). A day with a set timed in seconds rather than counted in
   reps (a hold the watch timed), or a set of a loaded lift whose load was not entered, has no
-  marks, and neither has the day compared with it. A day has one previous time, for both marks.
+  kg or vol mark, and neither has the day compared with it. A day has one previous time, for both
+  marks.
 - **new:** the exercise has no previous time.
 - **light:** the strength planner's `light` flag on the day's prescription: a light week's
   session, or any session of a taper (DESIGN_strength_tracking.md §10,
