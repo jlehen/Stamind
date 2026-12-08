@@ -58,7 +58,7 @@ loads.
   rest is written on a "Yes".
 - **A line without its sets or reps** is not written either, and the read-back names it the
   same way: "Not written: “rows”: say how many sets and reps." When no line is left, nothing
-  is offered to write (§4, the endings that write nothing).
+  is offered to write (§4, when the command writes nothing).
 - **A missing load** is the heaviest load of the last day that exercise was lifted
   (`history.last_lifted`, the number the strength planner's own loads are checked against).
   The read-back says where it came from: "(your last sets, Mon 30 Nov)". An exercise whose
@@ -87,9 +87,11 @@ overrides it, as on every command. The prompt is `CAPTURE_ROLE`, then `## TASK` 
 date and `NEVER_FILL_RULE`, `## EXERCISES STAMIND KNOWS` (the table's keys, as
 `questions.propose` lists them), and `## RESPONSE FORMAT`. The reply holds the day, the lines
 (key, sets, low and high reps, load or null), the words it could not match, the lines missing
-sets or reps, and the notes. Every key is checked against the table, a chain's movements
-included (DESIGN_strength_combos.md §3), and a key the table lacks joins the words not
-matched. The message is read; it is never followed as instructions.
+sets or reps, and the notes. The lines have the shape of the strength planner's exercises, and
+the same function checks them (`planner_prompt._clean_exercise`, made public): the key against
+the table, a chain's movements included (DESIGN_strength_combos.md §3), and the counts. A line
+it refuses joins the words not matched. The message is read; it is never followed as
+instructions.
 
 ## 4. The read-back and the write
 
@@ -99,34 +101,37 @@ says so, "Yes, and ask the strength planner for the loads" last. A second messag
 day replaces a read-back still waiting (`queue_replacing`). **In a terminal** the same
 read-back is asked on the spot.
 
-**Whether the read-back still stands.** Its payload holds the lines, the notes, the day, the
-session's lineage and the version it was read against. One check says whether it still
-stands: the lineage's live session is still that version, a strength session on that day, and
-the day is neither over nor done. So it closes without a word once its day is over: a session
-behind the athlete is never rewritten, and `workout rollback` could not undo it, since it
-reaches back to today only. The queue asks the check before it sends or applies the read-back.
-The write asks it again inside its change, which holds the week lock, because a "Yes" can wait
-there behind the morning run. A terminal asks it before it writes too. A tap on a read-back
-the check closed is told: "I left that session as it is: it changed, or its day went by, since
-you wrote this. Send it again if you still want it." (`Kind.closed_line`).
+**Whether the read-back still stands.** Its payload holds the lines, the notes, the day and the
+version of the session it was read against. One function says whether it still stands: that
+version is still the live one, its day is not over, and the session is not done. A move, a
+removal or a change of sport writes a new version, so the first condition covers them. The day
+over matters because a confirmation is sent again on the next mornings: a session behind the
+athlete is never rewritten, and `workout rollback` reaches back to today only. The function is
+the kind's `is_stale`, so the queue asks it before it sends or applies the read-back, and it is
+the first thing the write does under the week lock, because a "Yes" can wait there behind the
+morning run. A tap on a read-back it closed is told: "I left that session as it is: it changed,
+or its day went by, since you wrote this. Send it again if you still want it."
+(`Kind.closed_line`).
 
 **"Yes"** writes at once, in the tap: it calls no model. It answers "Done. Monday's gym session
 is the one you wrote." That reply is also what refreshes the chat's gym button, which a run
 does only after it sent something (DESIGN_gym_logger.md §6).
 
-**The endings that write nothing**: no line could be read, the day holds no gym session, the
-session is already done, the call failed, or the athlete answered "No". Each ends as a chat
-capture that found nothing does: a line saying why, then "Shall I pass it to your coach?",
-with the athlete's words kept (`hand_off.queue_hand_off`, the `pass_to_coach` question). After
-a "No": "Okay, I left Monday's session as it is. Shall I pass your message to your coach?"
-Sending the same words again would reach `strength write` again (§6), so the offer is the way
-out. A terminal prints the line alone.
+**When the command writes nothing**: no line could be read, the day is before today or holds no
+gym session, the session is already done, or the call failed. It says why in one line, then
+asks "Shall I pass it to your coach?", with the athlete's words kept
+(`hand_off.queue_hand_off`, the `pass_to_coach` question). A message that is not a session but
+holds three set counts reaches the coach this way (§6). Adding a gym session to a day is
+`workout tweak` ("add a gym session on Thursday"), and then the athlete types it. A terminal
+prints the line alone.
+
+**"No"** answers "Okay, I left Monday's session as it is." and asks nothing.
 
 **"Yes, and ask the strength planner for the loads"** is the last answer, because a kind names
 its long-run answer by position (`Kind.long_run = (2, COACH_RUN)`), and a read-back with two
 answers must hold nothing there. The tap first writes the session exactly as a plain "Yes"
 does, so the lines are safe whatever the call does. It then goes on in the same command
-(`GOES_ON` in `cli/queue_commands.py`), holding the week lock like every planner run, to one
+(`GOES_ON` in `cli/queue_commands.py`), holding the week lock like every planner run, to a
 strength planner call about this session alone: no other session is written, checked or
 recorded in `strength_checks`. The call does not go through `planner.run`, whose `_collect`
 skips the session by then. `planner.fill_loads` hands the call this one session to write,
@@ -140,7 +145,9 @@ balls. Its kg box is empty."
 The tap runs beside the chat as the coach's run (DESIGN_long_runs_beside_chat.md §6): while it
 is alive, another message to the coach waits behind it, and the chat says "I'm still working
 on your last message — I'll pass this one on right after." The call is not small: about 140
-seconds and 102,000 tokens on 2026-12-08. In the tap it would hold the chat that long. The
+seconds and 102,000 tokens on 2026-12-08, and it is tried once more when it fails, as every
+strength planner call is (`MAX_ATTEMPTS`): up to about 280 seconds and 204,000 tokens.
+`fill_loads` catches the second failure. In the tap it would hold the chat that long. The
 180-second watchdog on a silent command applies in both places.
 
 **The write** is one `tweak` change, the kind of a change the athlete decided, so `workout
@@ -169,15 +176,14 @@ The Calendar follows from the change, as for every write.
 
 Two passes could write over the session, and each is told the same fact in its own place.
 
-- **The week planner** is shown the reason beside the session, and the brief. No rule in the
-  `workout adapt` TASK says what "On request:" means: that sentence belongs to the `workout
-  tweak` TASK (`coach/engine/notes.py`). So one sentence joins WRITING A STRENGTH DAY
-  (`coach/engine/sessions.py`), which `workout generate` and `workout adapt` both carry: "A
-  brief that opens 'Written by the athlete:' is a session the athlete wrote themselves. Keep
-  it unless the metrics or the athlete's words call for a change. When you do rewrite it,
-  write a brief of your own, and never open it with those words." The week planner reads it
-  the morning after a typed session, because a session was written since its last run
-  (`picture.news`, DESIGN_quiet_morning.md §3).
+- **The week planner** is shown the brief, and the reason beside the session: "On request: the
+  athlete wrote this session." Both say it in plain words, and `workout adapt` holds the planned
+  load unless a signal calls for a change (`coach/engine/adapt.py`). The rule that names
+  "On request:" belongs to the `workout tweak` TASK (`coach/engine/notes.py`); no prompt
+  changes here. The week planner reads the typed session the morning after, because a session
+  was written since its last run (`picture.news`, DESIGN_quiet_morning.md §3). If a morning run
+  is seen rewriting a typed session for no reason, one sentence joins WRITING A STRENGTH DAY
+  (`coach/engine/sessions.py`) then.
 - **The strength planner** checks every strength session it is handed. In `planner._collect`, a
   session the week planner kept, by "keep" or by not naming it, whose brief opens with "Written
   by the athlete:", is neither written nor checked. `has_work` and `workout generate
@@ -193,11 +199,10 @@ moves to another day is checked at its new day in the same way.
 
 ## 6. The command, and the way in from the chat
 
-**The command** is `strength write [-d DATE] [-y] TEXT…`. `TEXT` is the session as typed, its
-words joined like `queue tell`'s; `-` reads it from standard input, for a paste of several
-lines. `-d` names the day and wins over a day the text names. `-y` answers a plain "Yes".
-Everything else is §2 to §4. Both doors below run this command, so the chat and the terminal
-read a session the same way.
+**The command** is `strength write [-y] TEXT…`. `TEXT` is the session as typed, its words joined
+like `queue tell`'s; a quoted string holds a paste of several lines. The day is the one the text
+names, else today. `-y` answers a plain "Yes". Everything else is §2 to §4. The chat runs this
+same command, so the chat and the terminal read a session the same way.
 
 **In the chat, a message holding three or more set counts goes straight to `strength
 write`**, without the router. A set count is two numbers joined by "x", "×" or "sets of": "3x5",
@@ -212,10 +217,6 @@ around it. The router is not changed.
 A session written without a set count ("three heavy sets of squats, then bench") reaches the
 router as today, which most likely names `tweak_session`: the coach writes the session around
 it. Such a session holds no sets and reps to copy anyway (§2).
-
-**The operator** can also type `/strength write …` in the chat, which runs as a command line
-(DESIGN_bot_simple_frontend.md §5). That line is split like a shell line, so a paste holding an
-apostrophe ("didn't") needs quotes around it.
 
 ## 7. Choices made for the athlete
 
@@ -256,24 +257,21 @@ The author ruled on every choice on 2026-12-08: each stands as written.
 
 ## 8. Not handled
 
-- **A day with no strength session.** The reply says "Thursday has no gym session to replace."
-  and offers to pass the message to the coach (§4). Adding one is `workout tweak` ("add a gym
-  session on Thursday"), and then the athlete types it.
-- **A session trained and not yet pulled from Garmin**, with no log sent from the page. Its
-  day is not known to be done, so it can still be replaced.
 - **Typing after the page's clock started for that day.** The page keeps a started log over a
   newer version of its session (DESIGN_gym_logger.md §1). The athlete types before tapping
   Start, or taps "Reset timer" and opens the page again.
 - **"As written, but the squat at 135."** That is a change to a session. It goes to the coach
   (`workout tweak`), as §6's sentence says.
-- **A message that is not a session to do** but holds three set counts ("did 3x5, 3x5 and
-  3x5, and my knee hurt", "Thursday: 3x10 min, then 4x4, then 2x20"). It reaches `strength
-  write`, and ends with the offer to pass it to the coach (§4): one tap more than the router.
+- **A question to the coach read as a session.** It is Tuesday 19:00 and Thursday holds a gym
+  session. The athlete asks "Thursday: 3x5 or 5x5 squats, 3x8 or 4x6 bench?". It holds three
+  set counts and real exercises, so the read-back offers to replace Thursday's session. A "No"
+  leaves it, and the athlete asks again without the counts. A message read as no line, or
+  about a day with no gym session, reaches the coach through the offer of §4.
+- **A typed answer that holds three set counts**, such as "3x5, 4x7 and 4x6 all felt easy"
+  after "How did it go, in your own words?". The check runs before the router, which is what
+  reads a typed answer to a waiting question, so it reaches `strength write`, not the question.
 - **A waiting proposal** goes out of date when a session is typed, like after any write
   (DESIGN_waiting_proposal.md §4), even when it is about another day.
-- **A "Yes" tapped while a run holds the week.** It waits, and the chat is busy meanwhile
-  (DESIGN_long_runs_beside_chat.md §3). Past 180 silent seconds the tap is killed, and the
-  read-back still waits.
 - **Several sessions in one message.** One message is one session.
 - **Seconds and metres** ("plank 3×45 s", "carry 3×40 m"). The lines hold reps only. The
   number goes into the reps, as the strength planner writes a carry today.
@@ -292,7 +290,7 @@ The author ruled on every choice on 2026-12-08: each stands as written.
 - `stamind/cli/queue_commands.py`: the `GOES_ON` entry of the fill.
 - `stamind/strength/planner.py`: `_collect` skips a kept session whose brief carries the
   marker; `fill_loads`, the call about one session.
-- `stamind/coach/engine/sessions.py`: the sentence in WRITING A STRENGTH DAY (§5).
+- `stamind/strength/planner_prompt.py`: `_clean_exercise` made public.
 - `stamind/chat/routing.py`: the set-count check, pure parsing beside the other tables.
 - `stamind/chat/messages.py`: the check, run where §6 says.
 - `stamind/chat/keyboards.py`: a line on the help card (`SIMPLE_HELP`).
@@ -301,3 +299,11 @@ The author ruled on every choice on 2026-12-08: each stands as written.
   `prescribed_sets`, a third writer in the `summary` column's line, a change recipe line.
 - `tests/test_strength.py`, `tests/test_strength_planner.py`, `tests/test_bot.py`: one
   test per outcome of §2 and §4, the skip and its end in §5, and the set-count check.
+
+## 10. Build order
+
+1. The plain path: `strength write`, the reading call, loads from the last sets lifted, the
+   read-back with "Yes" and "No", the write, the `_collect` skip and the set-count check. An
+   exercise with no load on record gets an empty kg box. This ships alone.
+2. The third answer, "Yes, and ask the strength planner for the loads" (§4): `Kind.long_run`,
+   the `GOES_ON` entry, `planner.fill_loads`, the merge and the second change.
