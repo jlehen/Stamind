@@ -1,6 +1,6 @@
 # Design: A strength session the athlete types
 
-**Status:** Proposed, not built · **Date:** 2026-12-08
+**Status:** Designed, every choice ruled, not built · **Date:** 2026-12-08
 
 The strength planner writes every gym session: its exercises, sets, reps and kilograms
 (DESIGN_strength_tracking.md §9). Sometimes the athlete decides on another session
@@ -177,12 +177,12 @@ apostrophe ("didn't") needs quotes around it.
 
 ## 7. Choices made for the athlete
 
-The author has ruled on 1 to 3 and 11. Every other choice is open for a ruling.
+The author ruled on every choice on 2026-12-08: each stands as written.
 
-1. **Any day from today on**, not today only (ruled). §5 is the cost.
+1. **Any day from today on**, not today only. §5 is the cost.
 2. **A missing load** is the last load lifted, and the strength planner is offered when there
-   is none (ruled). §2.
-3. **An unknown exercise name** is left out and named; the rest is written (ruled). §2.
+   is none. §2.
+3. **An unknown exercise name** is left out and named; the rest is written. §2.
 4. A line without sets or reps is left out and named, like an unknown name. The alternative
    is to copy them from the last time the exercise was lifted.
 5. The change is a `tweak`, not a new change kind. A new kind would have to be taught to every
@@ -208,7 +208,7 @@ The author has ruled on 1 to 3 and 11. Every other choice is open for a ruling.
    (about 140 seconds and 102,000 tokens), then a proposal to decline. The set-count check
    cannot send a paste there. The alternative is a router intent with one rule, which
    reaches a session written without set counts but trusts the router with the paste.
-11. **A command of its own**, `strength write` (ruled). Both doors of §6 run it.
+11. **A command of its own**, `strength write`. Both doors of §6 run it.
 12. The read-back closes when the session it would replace has a newer version, rather than
    being re-read against the new one.
 
