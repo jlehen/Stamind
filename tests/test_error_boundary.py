@@ -9,6 +9,7 @@ whose shape no longer matched, because the net swallowed the AttributeError.
 import ast
 import os
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from tests.helpers import bind_test_db, run_cli
@@ -96,7 +97,7 @@ class TestNoNetEnclosesAPrompt(unittest.TestCase):
                 if not name.endswith(".py"):
                     continue
                 path = os.path.join(root, name)
-                tree = ast.parse(open(path).read())
+                tree = ast.parse(Path(path).read_text())
                 for node in ast.walk(tree):
                     if not isinstance(node, ast.Try):
                         continue

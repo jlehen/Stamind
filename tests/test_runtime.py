@@ -9,6 +9,7 @@ import os
 import subprocess
 import sys
 import unittest
+from pathlib import Path
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -51,7 +52,7 @@ class TestLibraryDoesNotImportTheCli(unittest.TestCase):
                 if not name.endswith(".py"):
                     continue
                 path = os.path.join(root, name)
-                tree = ast.parse(open(path).read())
+                tree = ast.parse(Path(path).read_text())
                 for node in ast.walk(tree):
                     imported = ()
                     if isinstance(node, ast.Import):

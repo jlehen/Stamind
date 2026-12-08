@@ -126,10 +126,12 @@
 
   ```
   systemd-run --user --scope -q -p MemoryMax=1G -p MemorySwapMax=0 \
-      venv/bin/python -m unittest discover -s tests -p "test_*.py"
+      venv/bin/python -m unittest discover -b -s tests -p "test_*.py"
   ```
 
-  For one file, put its name after `-p`, for example `-p "test_bot.py"`.
+  For one file, put its name after `-p`, for example `-p "test_bot.py"`. `-b` hides what a
+  passing test prints and shows a failing test's output under its traceback. Drop it to see
+  a `print()` or a `breakpoint()` in a passing test.
 - Green means every test passes. A test never reads the operator's live `config.yaml`: pin
   what it needs with `patch.dict` on `config.data`. A test that depends on where a run
   started (the terminal or the athlete's chat) pins it with `started_from` from

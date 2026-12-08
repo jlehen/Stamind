@@ -839,7 +839,7 @@ command without storing anything.
 Tests run from the repo's virtualenv with the standard library's runner:
 
 ```bash
-venv/bin/python -m unittest discover -s tests -p "test_*.py"
+venv/bin/python -m unittest discover -b -s tests -p "test_*.py"
 ```
 
 The suite installs two guards before anything else is imported: no test may

@@ -4,6 +4,7 @@ import io
 import logging
 import os
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from stamind import output as output_module
@@ -183,7 +184,7 @@ class TestWarningTierWraps(unittest.TestCase):
                 path = os.path.join(dirpath, name)
                 if os.path.samefile(path, output_module.__file__):
                     continue        # where `notice`, `warn` and `fail` are defined
-                tree = ast.parse(open(path).read())
+                tree = ast.parse(Path(path).read_text())
                 for node in ast.walk(tree):
                     if not isinstance(node, ast.Call) or node.keywords:
                         continue
@@ -226,7 +227,7 @@ class TestWarningTierWraps(unittest.TestCase):
                 if not name.endswith(".py") or name in exempt:
                     continue
                 path = os.path.join(dirpath, name)
-                for node in ast.walk(ast.parse(open(path).read())):
+                for node in ast.walk(ast.parse(Path(path).read_text())):
                     if not isinstance(node, ast.Call) or not node.args:
                         continue
                     if getattr(node.func, "id", None) not in ("print", "notice"):

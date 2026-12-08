@@ -10,7 +10,6 @@ import shutil
 import socket
 import sqlite3
 import tempfile
-from unittest import mock
 
 
 _PRODUCTION_DB = os.path.join(os.path.dirname(os.path.dirname(__file__)), "stamind.db")
@@ -59,15 +58,13 @@ def test_db_path(name: str) -> str:
 
 # The Calendar ride-along inside ensure_data ran against the real account: it created
 # events and consumed the incremental sync token that `data pull` needs
-# (DESIGN_calendar_signal_ingest.md §6). Stub the bridge, not the callers.
-mock.patch("stamind.garmin.sync._sync_calendar_signals", lambda *a, **k: None).start()
+# (DESIGN_calendar_signal_ingest.md §6). Stub the bridge, not the callers. A plain
+# assignment, not a started patcher, so a test's `patch.stopall()` cannot undo it.
+import stamind.garmin.sync as _garmin_sync  # noqa: E402 -- after the db guard
 
-# Every workout write reconciles the Calendar and steps "Google Calendar updated: 1
-# event(s) pushed." (DESIGN_workout_revisions.md §8), several hundred times a run. That
-# line is the module's only step; a failed push prints through `output.fail` and still shows.
-mock.patch("stamind.gcal.reconcile.step").start()
+_garmin_sync._sync_calendar_signals = lambda *a, **k: None
 
-# Third seam, same idea: every command a test runs opens a journal run
+# Second seam, same idea: every command a test runs opens a journal run
 # (DESIGN_logging.md §3), so a suite left pointing at the real logging.dir appends
 # several hundred KB of `test` runs to the operator's own journal. Redirect the whole
 # directory — the LLM exchange files hang off it too — and sweep it at exit.

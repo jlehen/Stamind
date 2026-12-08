@@ -94,13 +94,14 @@ class _Case(unittest.TestCase):
         rebind_test_db(self.db)
         clear_all_tables(self.db)
         pin_clock(self, TODAY)
-        self.addCleanup(patch.stopall)
         self.client = MagicMock()
-        patch.object(runtime.garmin, "connect", return_value=self.client).start()
-        self.pull = patch.object(runtime.garmin, "pull", return_value="pulled").start()
-        patch.dict(config.data, {"garmin": {"min_activity_minutes": 15}}).start()
-        patch.object(type(config), "garmin_email", "a").start()
-        patch.object(type(config), "garmin_password", "b").start()
+        self.enterContext(patch.object(runtime.garmin, "connect", return_value=self.client))
+        self.pull = self.enterContext(
+            patch.object(runtime.garmin, "pull", return_value="pulled")
+        )
+        self.enterContext(patch.dict(config.data, {"garmin": {"min_activity_minutes": 15}}))
+        self.enterContext(patch.object(type(config), "garmin_email", "a"))
+        self.enterContext(patch.object(type(config), "garmin_password", "b"))
 
 
 class TheCheckTest(_Case):
