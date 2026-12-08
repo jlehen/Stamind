@@ -21,7 +21,7 @@ import stamind_cli  # noqa: F401 — the CLI binds its handles at import, before
 from stamind import runtime, settings
 from stamind.config import config
 from stamind.coach.service import coach_service
-from stamind.strength import planner, planner_prompt, prescription, sets, vocabulary
+from stamind.strength import planner, planner_checks, planner_prompt, prescription, sets, vocabulary
 
 if os.path.exists(TEST_DB_PATH):
     os.remove(TEST_DB_PATH)
@@ -63,6 +63,16 @@ def answer(day, *exercises, keep=False, reason="", notes="2–3 min rests.", lig
     if change:
         body["change"] = change
     return body
+
+
+def taper_mesocycle():
+    """A plan whose one mesocycle, from TODAY to MESO_END, tapers."""
+    goal = test_db.add_objective(title="Race", target_date=MESO_END, sport_type="running")
+    test_db.save_macrocycle(
+        objective_id=goal, strategy="s", goals_hash="g", constraints_hash="c",
+        mesocycles=[{"name": "Taper", "start_date": TODAY, "end_date": MESO_END,
+                     "focus": "f", "strength_aim": "taper"}],
+    )
 
 
 class _PlannerCase(unittest.TestCase):
@@ -298,6 +308,24 @@ class CheckingTest(_PlannerCase):
         self.assertEqual(result.added, [])
         self.assertEqual(result.checked, [("2026-09-17", "strength_training")])
 
+    def test_in_a_taper_a_kept_session_stands_unmarked(self):
+        """A "keep" carries no rows for code to mark (DESIGN_strength_season.md §5)."""
+        taper_mesocycle()
+        self.replies = [{"sessions": [answer("2026-09-17", keep=True)]}]
+        result = self.strength_pass([])
+        self.assertEqual(result.added, [])
+        self.assertEqual(result.checked, [("2026-09-17", "strength_training")])
+
+    def test_in_a_taper_the_same_sets_back_are_marked_light_and_written(self):
+        """Code marks the answer's rows, so they no longer match the stored ones
+        (DESIGN_strength_season.md §8)."""
+        taper_mesocycle()
+        self.replies = [{"sessions": [
+            answer("2026-09-17", row("SQUAT/BELT_SQUAT", 3, 4, 6, 140.0), reason="Taper."),
+        ]}]
+        [added] = self.strength_pass([]).added
+        self.assertEqual([r["light"] for r in added["prescribed_sets"]], [True])
+
     def test_a_shorter_session_is_rewritten_even_with_the_brief_unchanged(self):
         """The duration counts, with the brief, as what a session's sets were written
         under: Thursday cut from 70 to 40 minutes gets four exercises, not seven (§9)."""
@@ -396,6 +424,19 @@ class OutputChecksTest(_PlannerCase):
         ])
         self.assertIn("Squat: belt squat 3×4–6 @ 140 kg", result.added[0]["description"])
 
+    def test_a_taper_session_is_marked_light_whatever_the_answer_says(self):
+        """The mesocycle tapers; the answer does not say light, and code marks every row
+        (DESIGN_strength_season.md §5)."""
+        taper_mesocycle()
+        self.gym("2026-09-17")
+        self.replies = [{"sessions": [
+            answer("2026-09-17", row("SQUAT/BELT_SQUAT", 2, 4, 6, 140.0)),
+        ]}]
+        result = self.strength_pass([])
+        self.assertIn(f"Mesocycle: Taper ({TODAY} to {MESO_END}), week 1 of 4, strength tapers\n",
+                      self.asked[0][1])
+        self.assertEqual([r["light"] for r in result.added[0]["prescribed_sets"]], [True])
+
     def test_a_garmin_name_that_is_not_a_key_is_taken_as_the_key_of_its_class(self):
         """The strength planner answers the weighted twin of the pull-up: the row is the
         pull-up's, and its load says the rest (DESIGN_exercise_table.md §7)."""
@@ -426,7 +467,7 @@ class OutputChecksTest(_PlannerCase):
             {"exercise": "SQUAT/BELT_SQUAT", "sets": 3, "reps_low": 4, "reps_high": 6,
              "load_kg": -5},
         ):
-            self.assertIsNone(planner_prompt._clean_exercise(bad), bad)
+            self.assertIsNone(planner_checks._clean_exercise(bad), bad)
 
     def test_a_chain_of_known_movements_sharing_an_implement_is_one_row(self):
         """DESIGN_strength_combos.md §2: a one-arm kettlebell swing, a one-arm dumbbell clean
@@ -447,7 +488,7 @@ class OutputChecksTest(_PlannerCase):
         self.assertIn("One arm swing → single arm dumbbell clean → goblet squat 3×5–8/side @ 8 kg",
                       result.added[0]["description"])
         self.assertEqual(
-            planner_prompt._clean_exercise(
+            planner_checks._clean_exercise(
                 row("PULL_UP/PULL_UP>PULL_UP/WEIGHTED_PULL_UP", 3, 5, 5))["exercise"],
             "PULL_UP/PULL_UP>PULL_UP/PULL_UP")
 
@@ -455,11 +496,11 @@ class OutputChecksTest(_PlannerCase):
         """A barbell clean into a kettlebell swing needs two implements. What the athlete did
         is the proof, so the same chain on her record passes (D10)."""
         chain = "OLYMPIC_LIFT/BARBELL_POWER_CLEAN>HIP_RAISE/KETTLEBELL_SWING"
-        self.assertIsNone(planner_prompt._clean_exercise(row(chain, 3, 5, 5, 40.0)))
-        self.assertIsNone(planner_prompt._clean_exercise(
+        self.assertIsNone(planner_checks._clean_exercise(row(chain, 3, 5, 5, 40.0)))
+        self.assertIsNone(planner_checks._clean_exercise(
             row("HIP_RAISE/KETTLEBELL_SWING>SQUAT/MOON_SQUAT", 3, 5, 5, 8.0)))
         with patch.object(sets, "own_exercises", return_value={chain}):
-            self.assertEqual(planner_prompt._clean_exercise(row(chain, 3, 5, 5, 40.0))["exercise"],
+            self.assertEqual(planner_checks._clean_exercise(row(chain, 3, 5, 5, 40.0))["exercise"],
                              chain)
         self.gym("2026-09-17")
         self.replies = [{"sessions": [answer("2026-09-17", row(chain, 3, 5, 5, 40.0),

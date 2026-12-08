@@ -101,3 +101,10 @@ test("a deload on its mesocycle's first day still comes after the mesocycle", ()
   });
   assert.deepEqual(rows.map((row) => row.kind), ["today", "meso", "deload", "goal"]);
 });
+
+test("a mesocycle carries what the plan wants of strength", () => {
+  const rows = logic.planRows({ ...SNAPSHOT, meso: [{ ...SNAPSHOT.meso[0], a: "hold" },
+                                                    SNAPSHOT.meso[1]] });
+  assert.equal(rows[0].aim, "hold");
+  assert.equal(rows[2].aim, "");
+});

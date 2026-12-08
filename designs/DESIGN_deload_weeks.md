@@ -175,7 +175,7 @@ The pass then drops a deload whose first day is not a `YYYY-MM-DD` date inside i
 and prints a note in the same form:
 
 ```
-Note: mesocycle dates repaired — dropped the deload of 'HIIT Block 1' (from 2026-11-10): it
+Note: plan repaired — dropped the deload of 'HIIT Block 1' (from 2026-11-10): it
 starts after the mesocycle, which ends 2026-11-08.
 ```
 
@@ -215,8 +215,9 @@ travels with that version's mesocycles.
 
 Four places write a mesocycle into a prompt with the same line, "name (start to end):
 focus". One function in `coach/formatting.py`, `mesocycle_text(m)`, writes that line and
-ends it with `Deload 2026-11-02 to 2026-11-08.` when the mesocycle has one. The four places
-call it:
+ends it with `Deload 2026-11-02 to 2026-11-08.` when the mesocycle has one, then with the
+plan's strength aim, `Strength holds.`, when it has one (DESIGN_strength_season.md §4). The
+four places call it:
 
 - `coach/service/athlete_context.py`, twice: the plan `workout generate` is shown, built from
   the mesocycles its span falls in, and the plan of the goal ahead, which `workout adapt`

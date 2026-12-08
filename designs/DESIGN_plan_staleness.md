@@ -207,7 +207,8 @@ periodization? It answers `{"reshaping": bool, "why": str}` and the line prints 
   athlete's state would add is already baked into the plan being judged. First run on a
   real instance: ~5k prompt tokens.
 - *Strict on purpose.* A model told to look for a reason to regenerate finds one. The
-  rubric names the three things that count, lists what does not (wording, tone,
+  rubric names the four things that count (the fourth, a mesocycle's strength aim, is
+  DESIGN_strength_season.md §3), lists what does not (wording, tone,
   motivation, what to listen to, which days), and demands the concrete structural change
   it would make — "cannot name one" is keep.
 - *On the thinking model, not the fast model.* The verdict predicts what `plan generate`

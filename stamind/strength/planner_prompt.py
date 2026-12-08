@@ -1,20 +1,19 @@
-"""What the strength planner tells the model, and what it accepts back
-(DESIGN_strength_tracking.md §9).
+"""What the strength planner tells the model (DESIGN_strength_tracking.md §9).
 
-`planner.py` is the other half: which sessions the call is about, the call, and what is done
-with the answers. Here: the system prompt, the user message's blocks, `Session` (the prompt
-is written from it), and the checks a returned exercise passes.
+`planner.py` is the pass: which sessions the call is about, the call, and what is done with
+the answers; `planner_checks.py` checks what comes back. Here: the system prompt, the user
+message's blocks, and `Session` (the prompt is written from it).
 """
 import os
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence
 
 from stamind import runtime
 from stamind.clock import fmt_date
 from stamind.coach.formatting import BANNER_RULE, preferences_text, science_section
 from stamind.config import config
-from stamind.strength import prescription, sets, vocabulary
+from stamind.strength import prescription, vocabulary
 
 SCIENCE_PATH = os.path.join(os.path.dirname(__file__), "progression.md")
 
@@ -46,7 +45,10 @@ part of the session — write it too. The brief says what the session is for and
 asks of it; the duration says how long it lasts; the equipment says what the athlete can
 reach that day. The mesocycle names the phase of the plan the session falls in, its span and
 which week of it the session is; week 1 opens a new mesocycle, where the plan's character
-changes. The athlete's habits decide the rest (CHOOSING THE EXERCISES).
+changes. It ends with what the plan wants of strength in that mesocycle; HOW TO PROGRESS says
+what each aim does to the numbers. The aim is the plan's decision, already made from the
+athlete's guidelines: a guideline about progressing in general does not undo it. The
+athlete's habits decide the rest (CHOOSING THE EXERCISES).
 
 When the user message holds ATHLETE'S PREFERENCES, it is what the athlete asked for in their
 own words: an exercise to have in every session, one to leave out, a load to stay above. Do
@@ -76,7 +78,8 @@ the same equipment, of about the same length and the same character. A day of be
 and pulldowns is a gym day, and a day of goblet squats and swings is a day at home. Take its
 exercises, their order, which ones were alternated and how many sets each got. Then change
 only what the brief, the duration, the day's equipment or HOW TO PROGRESS asks for. Write
-alternated exercises one after the other, and name them in the notes.
+alternated exercises one after the other, and name them in the notes. A light session is not
+the comparable session for one that is not light.
 
 Size the session to what the athlete fits in the time: the head line of each session as done
 gives its length and how many sets it held. Do not size it by adding up rests. Alternating
@@ -146,7 +149,9 @@ is new, why, and what it replaces: "Step-ups are new. The plan wants single-leg 
 skiing. They take the place of the leg press." Do not restate the exercises — they are
 printed above your notes from the data you return. Do not restate the brief either — it is
 printed above the exercises. Where the brief already gives the warm-up, the RPE target or
-what is left out, leave it out of the notes.
+what is left out, leave it out of the notes. In a mesocycle whose strength holds, say so in
+one sentence: "The plan holds your loads in this mesocycle." In one whose strength tapers:
+"The plan tapers your strength before the event: a shorter session."
 
 {science}
 
@@ -278,8 +283,9 @@ def _constraints_for(day: str, constraints: Sequence[Dict[str, Any]]) -> str:
 
 
 def _mesocycle_for(day: str, mesocycles: Dict[str, Any]) -> str:
-    """Which mesocycle the day falls in, its span, and which week of it the day is, read
-    from the plan's own table (§9)."""
+    """Which mesocycle the day falls in, its span, which week of it the day is, and what the
+    plan wants of strength in it, read from the plan's own table (§9,
+    DESIGN_strength_season.md §4)."""
     meso = mesocycles.get(day)
     if not meso:
         return ""
@@ -287,8 +293,10 @@ def _mesocycle_for(day: str, mesocycles: Dict[str, Any]) -> str:
     end = date.fromisoformat(meso["end_date"])
     week = (date.fromisoformat(day) - start).days // 7 + 1
     total = (end - start).days // 7 + 1
-    return (f"{meso['name']} ({meso['start_date']} to {meso['end_date']}), "
-            f"week {week} of {total}")
+    line = f"{meso['name']} ({meso['start_date']} to {meso['end_date']}), week {week} of {total}"
+    if meso.get("strength_aim"):
+        line += f", strength {meso['strength_aim']}s"
+    return line
 
 
 def system_prompt() -> str:
@@ -353,146 +361,3 @@ def user_content(
             + "\n\n".join(_session_block(s, profile, constraints, mesocycles) for s in to_check)
         )
     return "\n\n".join(parts)
-
-
-# --- checking what comes back ---
-
-def _known_key(said: str) -> Optional[str]:
-    """The key a returned name stands for, or None when it fails the check. A Garmin name of
-    the table that is not a key is taken as the key of its class (DESIGN_exercise_table.md
-    §7). A chain's movements are each resolved so, and must share an implement unless the
-    athlete has done that chain (DESIGN_strength_combos.md §4)."""
-    resolved = [vocabulary.key_of(part.strip()) for part in vocabulary.parts(said)]
-    if None in resolved:
-        return None
-    key = vocabulary.CHAIN_JOINER.join(resolved)
-    if vocabulary.shared_load(resolved) or key in sets.own_exercises():
-        return key
-    return None
-
-
-def _clean_exercise(raw: Any) -> Optional[Dict[str, Any]]:
-    """One returned exercise as a row, or None when it fails a check (§9)."""
-    if not isinstance(raw, dict):
-        return None
-    name = _known_key(str(raw.get("exercise") or "").strip().upper())
-    if name is None:
-        return None
-    try:
-        count = int(raw.get("sets"))
-        low = int(raw.get("reps_low"))
-        high = int(raw.get("reps_high", raw.get("reps_low")))
-    except (TypeError, ValueError):
-        return None
-    if count < 1 or low < 1 or high < low:
-        return None
-    load = raw.get("load_kg")
-    if load is not None:
-        try:
-            load = float(load)
-        except (TypeError, ValueError):
-            return None
-        if load < 0:
-            return None
-    return {"exercise": name, "sets": count, "reps_low": low, "reps_high": high,
-            "load_kg": load}
-
-
-@dataclass
-class Answer:
-    """One returned session, checked (§9)."""
-    rows: List[Dict[str, Any]]
-    keep: bool
-    reason: str
-    notes: str
-    summary: str = ""   # the short line (DESIGN_short_messages.md §7)
-    change: str = ""    # what changes, in at most 8 words, on a checked session (§7)
-
-
-def clean_session(raw: Dict[str, Any], dropped: List[str]) -> Answer:
-    """One returned session as an answer, the exercises that fail a check left out with a
-    line for the preview (§9)."""
-    rows = []
-    for entry in raw.get("exercises") or []:
-        cleaned = _clean_exercise(entry)
-        if cleaned is None:
-            name = (entry or {}).get("exercise") if isinstance(entry, dict) else entry
-            dropped.append(
-                f"{raw.get('date')}: '{name}' is not an exercise Stamind knows or a chain it "
-                "accepts, left out"
-            )
-            continue
-        rows.append(cleaned)
-    if raw.get("light"):
-        for row in rows:
-            row["light"] = True
-    return Answer(
-        rows=rows, keep=bool(raw.get("keep")),
-        reason=str(raw.get("reason") or "").strip(),
-        notes=str(raw.get("notes") or "").strip(),
-        summary=str(raw.get("summary") or "").strip(),
-        change=str(raw.get("change") or "").strip(),
-    )
-
-
-def same_rows(written: Sequence[Dict[str, Any]], stored: Sequence[Dict[str, Any]]) -> bool:
-    """Whether an answer prescribes exactly what the session already holds. Read from the
-    sets and not from the words, so wording alone never touches the kilograms (§9)."""
-    def key(row):
-        return (row["exercise"], row["sets"], row["reps_low"], row["reps_high"],
-                row.get("load_kg"), bool(row.get("light")))
-    return [key(r) for r in written] == [key(r) for r in stored]
-
-
-# A load is a jump when it is more than half again, and more than 2 kg, above the heaviest
-# the athlete lifted on the last day they did the exercise (§9, "Checking the output").
-JUMP_RATIO = 1.5
-JUMP_KG = 2.0
-
-REFUSED_HEADING = (
-    "## LOADS REFUSED\n"
-    "Your last answer was refused for the loads below: each is more than half again what the\n"
-    "athlete last lifted. A step starts from the load they lifted, not from the one that was\n"
-    "written (HOW TO PROGRESS). Answer again, every session in full."
-)
-
-
-@dataclass
-class Jump:
-    """A returned row whose load is a jump over what the athlete last lifted."""
-    day: str
-    row: Dict[str, Any]
-    lifted_on: str
-    lifted_kg: float
-
-    def refused(self) -> str:
-        return (f"- {self.day}: {self.row['exercise']} at {self.row['load_kg']:g} kg; "
-                f"lifted {self.lifted_kg:g} kg on {self.lifted_on}")
-
-    def hold(self) -> str:
-        """Puts the row back at the load lifted, and says so for the preview."""
-        line = (f"{self.day}: '{self.row['exercise']}' at {self.row['load_kg']:g} kg is more "
-                f"than half again the {self.lifted_kg:g} kg lifted on {self.lifted_on}, held "
-                f"at {self.lifted_kg:g} kg")
-        self.row["load_kg"] = self.lifted_kg
-        return line
-
-
-def jumps(answers: Dict[str, Answer], lifted: Dict[str, Tuple[str, float]]) -> List[Jump]:
-    """Every row of the answers whose load is a jump. A "keep" has no rows that count."""
-    found = []
-    for day, answer in answers.items():
-        if answer.keep:
-            continue
-        for row in answer.rows:
-            load = row.get("load_kg")
-            if load is None or row["exercise"] not in lifted:
-                continue
-            on, kg = lifted[row["exercise"]]
-            if load > kg * JUMP_RATIO and load - kg > JUMP_KG:
-                found.append(Jump(day, row, on, kg))
-    return found
-
-
-def refused_section(found: Sequence[Jump]) -> str:
-    return "\n\n" + "\n".join([REFUSED_HEADING] + [jump.refused() for jump in found])

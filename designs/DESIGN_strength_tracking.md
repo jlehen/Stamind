@@ -1021,6 +1021,10 @@ prints, is the strength planner's reasons, one sentence per session it changed, 
   reword of the week planner's prompt cannot move it. The strength planner is the reader
   that needs it: the athlete's own guidelines are where a rule keyed on the boundary lives,
   such as changing which exercise fills a movement pattern when a new mesocycle opens (§10).
+  The line ends with what the plan wants of strength in that mesocycle, `strength holds`,
+  when the plan says (DESIGN_strength_season.md §4). CHOOSING THE EXERCISES never takes a
+  light session as the comparable one for a session that is not light, and the head line of
+  a session as done says "(light)" (DESIGN_strength_season.md §5).
 - The sessions to write: every strength session in the span that has no prescribed sets,
   with its date and weekday, title, duration, RPE and brief. The weekday is printed because
   a preference may tie a session's content to the weekend, and a model does not always get a
@@ -1504,7 +1508,9 @@ under its range, and it holds the load. A light
 week is not a step: the week after resumes from the last day that was not light, at its
 load, plus a step if that day's sets all reached the top. The file never counts weeks: the
 strength planner sees one proposal and three days per exercise, and the plan's mesocycles
-are where a light week is decided.
+are where a light week is decided. A mesocycle whose strength holds or tapers follows
+DESIGN_strength_season.md: a hold switches the step off, and code marks every session of a
+taper light, whatever the answer said.
 
 **Reps in reserve are reps not done.** The athlete's own science says how many reps to keep
 in reserve, and the week planner's prose no longer carries it, so the file states how it

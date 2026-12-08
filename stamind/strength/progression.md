@@ -104,6 +104,29 @@ Never count weeks yourself: you see one proposal and a few days per exercise, an
 mesocycles are where a light week is decided. A day the athlete simply did fewer reps or sets
 on their own is not a light day — it is a day under its range, and the load holds.
 
+## Build, hold or taper
+
+The plan says what each mesocycle's strength sessions are for. The "Mesocycle:" line of each
+session ends with it: strength builds, holds or tapers. A line that says nothing, or no line,
+builds.
+
+**Strength builds.** Everything above applies as written.
+
+**Strength holds.** The plan wants the strength already built kept, not added to. The load
+holds at what the athlete lifted, even when every working set reached the top of the range.
+Only the step is switched off. Every rule above that holds or lowers a load applies as
+written. Where a rule adds a step, it adds none. A load the athlete chose in the gym is still
+the new basis.
+
+**Strength tapers.** The plan is bringing the athlete fresh to an event, and the week planner
+writes the sessions shorter. Size each session to its duration as always, and leave the
+accessories out first. The load holds at the load of the last day that was not light. A brief
+that calls the day light takes a tenth off that load, not off the last taper day's. The
+duration alone decides the sets.
+
+**After a hold or a taper.** The first session where strength builds again follows the rules
+above; a taper's sessions are light days.
+
 ## Accessories
 
 Curls, lateral raises, triceps work, leg curls and the rest carry volume and fatigue, and

@@ -420,6 +420,10 @@ h1 {
   flex: 1;
 }
 
+.plan-aim {
+  display: block;
+}
+
 .goal-name {
   font-weight: 600;
 }
@@ -428,7 +432,7 @@ h1 {
   font-weight: 400;
 }
 
-.plan-when {
+.plan-when, .plan-aim {
   color: var(--hint);
   font-size: 13px;
 }

@@ -1,8 +1,9 @@
 """The one-off migration that adds `workouts.short_name`, `mesocycles.summary`
-(DESIGN_calendar_miniapp.md §3.6, §3.7), `workouts.summary` (DESIGN_short_messages.md §4) and
-`mesocycles.deload_start` (DESIGN_deload_weeks.md §4.1).
+(DESIGN_calendar_miniapp.md §3.6, §3.7), `workouts.summary` (DESIGN_short_messages.md §4),
+`mesocycles.deload_start` (DESIGN_deload_weeks.md §4.1) and `mesocycles.strength_aim`
+(DESIGN_strength_season.md §4).
 
-The fixture is a database made by the current code with the four columns dropped again and
+The fixture is a database made by the current code with those columns dropped again and
 the stamp put back to 20: the oldest shape a live database can have.
 """
 import importlib.util
@@ -54,6 +55,7 @@ class AddColumnsTest(unittest.TestCase):
         conn.execute("ALTER TABLE mesocycles DROP COLUMN summary")
         conn.execute("ALTER TABLE workouts DROP COLUMN summary")
         conn.execute("ALTER TABLE mesocycles DROP COLUMN deload_start")
+        conn.execute("ALTER TABLE mesocycles DROP COLUMN strength_aim")
         conn.execute("DELETE FROM schema_version")
         conn.execute(
             "INSERT INTO schema_version (version, applied_at) VALUES (20, '2026-09-26')"
@@ -68,7 +70,7 @@ class AddColumnsTest(unittest.TestCase):
 
         self.assertEqual(migrate.add_columns(self.path),
                          ["workouts.short_name", "mesocycles.summary", "workouts.summary",
-                          "mesocycles.deload_start"])
+                          "mesocycles.deload_start", "mesocycles.strength_aim"])
         self.assertEqual(migrate.add_columns(self.path), [])
 
         self.assertEqual(_columns(self.path, "workouts").count("short_name"), 1)
@@ -101,10 +103,11 @@ class AddColumnsTest(unittest.TestCase):
         db.save_macrocycle(
             objective_id=goal, strategy="s", goals_hash="g2", constraints_hash="c",
             mesocycles=[{"name": "Base", "start_date": "2026-10-19", "end_date": "2026-11-15",
-                         "focus": "f", "summary": "Easy volume back"}],
+                         "focus": "f", "summary": "Easy volume back", "strength_aim": "hold"}],
         )
         mesocycles, _ = db.get_governing_mesocycles("2026-07-01", "2026-12-13")
         self.assertIn("Easy volume back", [m["summary"] for m in mesocycles])
+        self.assertIn("hold", [m["strength_aim"] for m in mesocycles])
 
 
 if __name__ == "__main__":

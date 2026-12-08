@@ -13,7 +13,9 @@ from stamind.text import (
 from stamind.output import aside, notice, step, warn
 from stamind.clock import fmt_date, fmt_day, today_str
 from stamind.cli import staleness
-from stamind.cli.common import add_feedback_note, deload_line, ensure_recent_data
+from stamind.cli.common import (
+    add_feedback_note, deload_line, ensure_recent_data, strength_line,
+)
 from stamind.cli.runway import schedule_coverage
 from stamind.cli.windows import goal_span_start, resolve_goal
 from stamind.db.periodization import repair_mesocycle_contiguity
@@ -149,13 +151,17 @@ def print_new_strategy(
     print()
     print(bold("Mesocycles:"))
     # Repaired as `plan_apply` will repair them, so a deload that does not fit reads as none
-    # here (DESIGN_deload_weeks.md §5.2). `plan_apply` prints the notes.
+    # here (DESIGN_deload_weeks.md §5.2) and an aim that is not one of the three as not stated
+    # (DESIGN_strength_season.md §3). `plan_apply` prints the notes.
     for m in repair_mesocycle_contiguity(mesocycles)[0]:
         mesocycle_head = wrap_text(
             f"- {m['name']} ({m['start_date']} to {m['end_date']})", width
         )
         deload = deload_line(m) if m.get('deload_start') else "Deload: none"
-        print(format_labeled_paragraph(f"{bold(mesocycle_head)}\n  {deload}", m['focus'], width))
+        strength = strength_line(m) if m.get('strength_aim') else "Strength: not stated"
+        print(format_labeled_paragraph(
+            f"{bold(mesocycle_head)}\n  {deload}\n  {strength}", m['focus'], width,
+        ))
     print(cyan(bold(f"{rule}\n")))
 
 

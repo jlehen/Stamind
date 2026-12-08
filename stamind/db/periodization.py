@@ -31,6 +31,23 @@ def _with_checked_deload(mesocycle: Dict[str, Any], notes: List[str]) -> Dict[st
     return dict(mesocycle, deload_start=None)
 
 
+STRENGTH_AIMS = ('build', 'hold', 'taper')
+
+
+def _with_checked_aim(mesocycle: Dict[str, Any], notes: List[str]) -> Dict[str, Any]:
+    """A copy of the mesocycle with its strength aim lower-cased, or None and a note when it is
+    not one of the three (DESIGN_strength_season.md §3)."""
+    said = mesocycle.get('strength_aim')
+    if said is None:
+        return dict(mesocycle)
+    aim = str(said).strip().lower() or None
+    if aim is not None and aim not in STRENGTH_AIMS:
+        notes.append(f"{mesocycle['name']}: strength aim '{said}' is not build, hold or taper; "
+                     "left unstated")
+        aim = None
+    return dict(mesocycle, strength_aim=aim)
+
+
 def repair_mesocycle_contiguity(
     mesocycles: List[Dict[str, Any]]
 ) -> Tuple[List[Dict[str, Any]], List[str]]:
@@ -41,7 +58,8 @@ def repair_mesocycle_contiguity(
     start is not the day after its predecessor's end is re-dated to start there, and a
     mesocycle ending inside its predecessor is dropped. A deload's first day that a moved
     start overtook moves with it, and one that does not fit is dropped
-    (DESIGN_deload_weeks.md §3.4). Returns (mesocycles, notes), the notes
+    (DESIGN_deload_weeks.md §3.4), and so is a strength aim that is not one of the three
+    (DESIGN_strength_season.md §3). Returns (mesocycles, notes), the notes
     naming each repair — empty when nothing needed one. Idempotent, so the write
     boundary re-applies it as a no-op after `plan_apply` has surfaced the notes."""
     ordered = sorted(mesocycles, key=lambda b: (b['start_date'], b['end_date']))
@@ -77,7 +95,7 @@ def repair_mesocycle_contiguity(
             if overtaken:
                 mesocycle['deload_start'] = expected
         repaired.append(_with_checked_deload(mesocycle, notes))
-    return repaired, notes
+    return [_with_checked_aim(m, notes) for m in repaired], notes
 
 
 class PeriodizationMixin:
@@ -339,10 +357,12 @@ class PeriodizationMixin:
             for meso in mesocycles:
                 cursor.execute("""
                     INSERT INTO mesocycles (
-                        macrocycle_id, name, start_date, end_date, focus, summary, deload_start
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                        macrocycle_id, name, start_date, end_date, focus, summary, deload_start,
+                        strength_aim
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """, (macrocycle_id, meso['name'], meso['start_date'], meso['end_date'],
-                      meso['focus'], meso.get('summary'), meso.get('deload_start')))
+                      meso['focus'], meso.get('summary'), meso.get('deload_start'),
+                      meso.get('strength_aim')))
 
             conn.commit()
             return int(macrocycle_id)

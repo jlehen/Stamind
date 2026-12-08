@@ -14,6 +14,7 @@ from stamind.cli import staleness
 from stamind.cli.common import (
     deload_line, print_feedback_notes, print_hanging, print_indented, print_mesocycle_head,
     print_mesocycle_rule, print_no_plan_yet, print_plan_goal, print_retrospective, print_segments,
+    strength_line,
 )
 from stamind.cli.windows import resolve_goal
 from stamind.db.objectives import GOAL_UPCOMING, goal_state
@@ -286,6 +287,8 @@ def print_plan(next_goal: dict, macrocycle: dict, args: argparse.Namespace) -> N
         pad = print_mesocycle_head(m, f"[Mesocycle ID: {m['id']}]", width)
         if m.get('deload_start'):
             print(pad + deload_line(m))
+        if m.get('strength_aim'):
+            print(pad + strength_line(m))
         _print_mesocycle_workouts(m, workouts, pad, width, show_workouts)
         detail = m['focus'] if verbose else m.get('summary')
         if detail:
