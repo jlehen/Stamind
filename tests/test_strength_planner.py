@@ -65,6 +65,16 @@ def answer(day, *exercises, keep=False, reason="", notes="2–3 min rests.", lig
     return body
 
 
+def taper_mesocycle():
+    """A plan whose one mesocycle, from TODAY to MESO_END, tapers."""
+    goal = test_db.add_objective(title="Race", target_date=MESO_END, sport_type="running")
+    test_db.save_macrocycle(
+        objective_id=goal, strategy="s", goals_hash="g", constraints_hash="c",
+        mesocycles=[{"name": "Taper", "start_date": TODAY, "end_date": MESO_END,
+                     "focus": "f", "strength_aim": "taper"}],
+    )
+
+
 class _PlannerCase(unittest.TestCase):
     def setUp(self):
         rebind_test_db(test_db)
@@ -298,6 +308,24 @@ class CheckingTest(_PlannerCase):
         self.assertEqual(result.added, [])
         self.assertEqual(result.checked, [("2026-09-17", "strength_training")])
 
+    def test_in_a_taper_a_kept_session_stands_unmarked(self):
+        """A "keep" carries no rows for code to mark (DESIGN_strength_season.md §5)."""
+        taper_mesocycle()
+        self.replies = [{"sessions": [answer("2026-09-17", keep=True)]}]
+        result = self.strength_pass([])
+        self.assertEqual(result.added, [])
+        self.assertEqual(result.checked, [("2026-09-17", "strength_training")])
+
+    def test_in_a_taper_the_same_sets_back_are_marked_light_and_written(self):
+        """Code marks the answer's rows, so they no longer match the stored ones
+        (DESIGN_strength_season.md §8)."""
+        taper_mesocycle()
+        self.replies = [{"sessions": [
+            answer("2026-09-17", row("SQUAT/BELT_SQUAT", 3, 4, 6, 140.0), reason="Taper."),
+        ]}]
+        [added] = self.strength_pass([]).added
+        self.assertEqual([r["light"] for r in added["prescribed_sets"]], [True])
+
     def test_a_shorter_session_is_rewritten_even_with_the_brief_unchanged(self):
         """The duration counts, with the brief, as what a session's sets were written
         under: Thursday cut from 70 to 40 minutes gets four exercises, not seven (§9)."""
@@ -399,12 +427,7 @@ class OutputChecksTest(_PlannerCase):
     def test_a_taper_session_is_marked_light_whatever_the_answer_says(self):
         """The mesocycle tapers; the answer does not say light, and code marks every row
         (DESIGN_strength_season.md §5)."""
-        goal = test_db.add_objective(title="Race", target_date=MESO_END, sport_type="running")
-        test_db.save_macrocycle(
-            objective_id=goal, strategy="s", goals_hash="g", constraints_hash="c",
-            mesocycles=[{"name": "Taper", "start_date": TODAY, "end_date": MESO_END,
-                         "focus": "f", "strength_aim": "taper"}],
-        )
+        taper_mesocycle()
         self.gym("2026-09-17")
         self.replies = [{"sessions": [
             answer("2026-09-17", row("SQUAT/BELT_SQUAT", 2, 4, 6, 140.0)),
