@@ -124,7 +124,8 @@ opens a bottom sheet titled with the exercise's words and "· last 4 weeks", the
 its group ("In Vertical pull."), then the group's days over the last 4 weeks, as the Strength
 tab shows them. A card in several groups has a section per group: two main muscles under By
 muscle (the belt squat: Glutes, then Quads), an isolation lift's muscles under By movement, a
-chain's movements under either. ✕ closes it.
+chain's movements under either. ✕ closes it. The tab, this sheet and Replace's Done before (§4.3)
+draw a lift's line with one shared module, so a mark looks the same in all three.
 
 The sheet uses the grouping last picked on the Strength tab among By movement and By muscle; By
 movement until one of the two is picked. The span is always 4 weeks: the Progress page remembers
@@ -139,15 +140,13 @@ keyboard drawn before this change, an instance whose pages are not published (D1
 
 The card's Replace (DESIGN_gym_logger.md §1) filters by the card's group, not only its pattern:
 
-- **By movement:** a main lift's pattern, as today (the lat pulldown: the 27 vertical pulls). An
-  isolation lift: the isolation exercises sharing at least one main muscle with it (the flye: 37
-  chest exercises, where today it is all 389 isolation lines).
-- **By muscle:** the exercises sharing at least one main muscle with the card, the groups the
-  🕘 sheet puts it in. A lat pulldown lists every lats exercise, rows included; a reverse grip
-  pulldown (lats, biceps) lists every lats and every biceps exercise, so the lat pulldowns already
-  tried are there, and the curls too (D14).
-- A card whose exercise has no main muscle (388 lines of the table, the band face pull among
-  them) keeps today's pattern filter under both.
+Replace lists the exercises that share a group with the card, in the grouping in force (§8 gives
+each exercise its groups): under By movement, the lat pulldown lists the 27 vertical pulls and
+the flye the 37 isolation exercises for the chest, where today it is all 389 isolation lines;
+under By muscle, the reverse grip pulldown (lats, biceps) lists every lats and every biceps
+exercise, so the lat pulldowns already tried are there, and the curls too (D14). A card in Other
+(388 lines of the table have no main muscle, the band face pull among them) keeps today's pattern
+filter.
 
 "Search every exercise" stays and lifts the filter, as today, and the line beside it names the
 filter in force ("— only vertical pull", "— only lats, biceps").
@@ -172,10 +171,10 @@ single arm pulldown at 65 kg per side is never "less" than a lat pulldown at 120
   no kg mark.
 - **vol:** reps × kg over the day's main sets (§6), against the previous day's: "▲ 12% vol",
   rounded, nothing when it rounds to 0%. A bodyweight exercise counts reps, whatever is added:
-  the added load is the kg mark's (D13). A timed exercise counts seconds. Two days are compared
-  only when both count in the same unit: a plank is timed on a day read from Garmin and in reps
-  on a logged day. A loaded exercise with a set whose load was not entered (a watch day) gets no
-  vol mark that day, and that day's volume is never compared.
+  the added load is the kg mark's (D13). A day whose volume cannot be counted has no vol mark,
+  and neither has the day compared with it: a day with a set counted in seconds rather than reps
+  (a hold the watch timed), or with a set of a loaded lift whose load was not entered. A day has
+  one previous time, for both marks.
 - **new:** the exercise was never done before.
 - **light:** the strength planner's `light` flag on the session's prescribed sets: a light
   week's session, or any session of a taper (DESIGN_strength_tracking.md §10,
@@ -183,10 +182,9 @@ single arm pulldown at 65 kg per side is never "less" than a lat pulldown at 120
   looks for its previous time; the strength history likewise leaves light days out of its count
   of three. A logged day is light when the session its log names (`gym_logs.revision_id`) is
   light, so a light session done a day early is still light; a day with no log is read by its
-  date, as today (D12). The strength history reads light in three places, all by date today: its
-  count of three, "(light)" after a day's prescribed line, and "(light)" on a session's head
-  line (`strength/history.py`). There, a logged day takes its prescription from the revision its
-  log names, else from its date, so the three follow it together.
+  date, as today (D12). One function gives each day its prescription: the revision its log names
+  on a logged day, else the session of its date. The strength history reads it too, so its count
+  of three and both its "(light)" marks follow.
 
 A set whose name only the watch guessed (`named_by = watch`, DESIGN_strength_tracking.md §7)
 shows with "(watch)", as `strength log` prints it today, carries no mark, and is never a lift's
@@ -224,8 +222,9 @@ A logged day's lifts are read from its log, as `attach_lifted` already reads the
 whatever `strength reset` or `strength name` did to the rows of `exercise_sets` since. A day with
 no log is read from `exercise_sets`.
 
-Volume compares like with like: when either day's sets carry no tag (a day with no gym log, or
-a log of three numbers), both days count every set.
+Volume compares like with like: when any set of either day carries no tag (a day with no gym
+log, a log of three numbers, or a day whose second activity was not logged), both days count
+every set.
 
 ## 7. The terminal
 
@@ -244,7 +243,8 @@ page's, the marks as text ("▲ 5 kg ▼ 7% vol"), the card notes under their li
 `sm strength log [EXERCISE] [-p PATTERN]` prints one line, "`strength log` is now `progress
 strength --by movement`.", then runs that with the same exercise, the same pattern and `-w all`
 (D9). Bare, it prints the group rows, close to today's index of lifts. `sm strength exercises`,
-the exercise table read out, stays as it is.
+the exercise table read out, stays; its "•" (on your record) comes from `sets.own_exercises`, so
+a name only the watch guessed is no longer marked.
 
 ## 8. The lifts file
 
@@ -260,11 +260,13 @@ terminal's words, and uploaded after a command when it changed, as the others (D
 | `groups` | Each group's name, icon and order, for both groupings |
 
 A group's id is the word it is named for: a pattern (`pull_vertical`), a Garmin muscle (`LATS`),
-or `other`. The gym page finds a card's groups from the catalog with §3.2's rule: under By
-movement, the pattern when it is one of the eight main ones, else the main muscles; under By
-muscle, the main muscles; `other` when there are none. So a card never done before still has its
-group: on 30 November the single arm lat pulldown's 🕘 shows Vertical pull. A group with no lift
-in the last 4 weeks shows one line in the sheet: "Nothing in Vertical pull in the last 4 weeks."
+or `other`. One Python function gives an exercise's groups under each grouping (§3.2, §3.3). The
+lifts file and `miniapp/build_exercises.py` both call it, so each catalog row carries its groups
+as it carries its region icon (`r`), and `tests/test_miniapp.py` keeps the two in step. The pages
+never work a group out. `groups` lists every group, those with no lift included, so a card never
+done before still has its group: on 30 November the single arm lat pulldown's 🕘 shows Vertical
+pull. A group with no lift in the last 4 weeks shows one line in the sheet: "Nothing in Vertical
+pull in the last 4 weeks."
 
 The label joins `NOT_MONTHS` in `page_files/sync.py`, so its upload does not force the index file
 up, and goes up last, after the progress file. `miniapp/storage.js` names it too: its labels are
@@ -278,7 +280,7 @@ compares its address with the chat's after every command and would otherwise res
 each time. They add about 80 bytes to the keyboard; `calendar_page.BUDGET_BYTES` is lowered by
 128, as the Progress page did for its button (DESIGN_progress_page.md §5), so the keyboard's
 worst case does not grow. The catalog the gym page searches, `miniapp/exercises.json`, gains each
-exercise's main muscles, for the 🕘 sheet's groups and the Replace filter.
+exercise's groups under both groupings, for the 🕘 sheet and the Replace filter.
 
 Estimated on the athlete's record (about 30 strength days and 360 lifts since 3 September): about
 50 KB of JSON, about 10 KB compressed, growing by about 5 KB a month. To be measured when built.
@@ -291,7 +293,7 @@ choice.
 | # | Choice | Why | Chosen over | Review |
 |---|---|---|---|---|
 | 1 | The Strength tab opens on By date the first time, then on the last choice (§4.1) | By date answers "what did I do lately", the first words of the request | Opening on By movement | |
-| 2 | The choice and the open groups are kept in the phone's storage, under one key both pages read, which the gym page's wipe of old days leaves alone (§4.1, §4.2) | The gym page must know the last choice; the storage is the one the gym logger uses | A setting in the database | |
+| 2 | The choice and the open groups are kept in the phone's storage, under one key both pages read, which the gym page's wipe of old days leaves alone (§4.1, §4.2) | The gym page must know the last choice; the storage is the one the gym logger uses | A setting in the database | Objection (pragmatic review): sparing the key in the wipe means reading it and writing it back inside an async wipe that runs only on a phone's first gym page; instead, one "not handled" line (a new phone forgets the grouping once, one tap). And keep only the grouping: open groups that last one visit save a stored list that goes stale when the span changes |
 | 3 | Groups are folded at first; a tap opens one in place, several at once (§3.4) | Fourteen groups open at once is a long scroll | All open | |
 | 4 | Group order: 💪, then 🪵, then 🦵; patterns before isolation muscles (§3.2) | Upper, core, lower reads like a session | Most recent first | |
 | 5 | A lift with no main muscle and no main pattern goes under "Other" (§3.2) | Every lift must be somewhere | Leaving it out | |
@@ -303,10 +305,10 @@ choice.
 | 11 | The previous time skips light days, over the whole record (§5) | A light day is lower by plan; the strength history leaves light days out of its count of three | The day before, light or not | |
 | 12 | kg is the heaviest load; vol is a percentage, rounded; no mark when equal or 0% (§5) | Short marks; one decimal of percent is noise | Differences in kg for volume | |
 | 13 | Orange more, blue less, grey new and light; always with an arrow (§5) | The calendar's colours; never colour alone | Green and red | |
-| 14 | A warm-up is the fourth element `1` of a set; v stays 2 (§6) | The smallest change a strict parser can accept | A list per entry; a new version | Changed (red-team finding 2): every set from the new page carries 0 or 1, so a log with no warm-up is not read as an old one |
+| 14 | A warm-up is the fourth element `1` of a set; v stays 2 (§6) | The smallest change a strict parser can accept | A list per entry; a new version | Changed (red-team finding 2): every set from the new page carries 0 or 1, so a log with no warm-up is not read as an old one. Objection (pragmatic review): carry the tag as a list on each entry instead, `"w": [positions of its warm-up sets]`, `[]` for none, absent on a log sent before the change. Today's `parse_log` and `logged_sets` ignore a key they do not know, so a log from the new page cannot break a bot still running the old code: §13's restart-before-push rule goes, and the readers change only to use the tag |
 | 15 | Volume counts every set on both days when either has no W tags (§6) | Like with like; no false drop the day the tag arrives | Main sets where known | |
 | 16 | The log's session note shows under its day in By date only (§3.1) | It belongs to the day, not to one lift or group | Nowhere (D1 named the card notes) | |
-| 17 | `sm progress strength` defaults to By date and 8 weeks; with an exercise, the whole record (§7) | The tab's default; the other views' window; `strength log` covered all time | One window for both | |
+| 17 | `sm progress strength` defaults to By date and 8 weeks; with an exercise, the whole record (§7) | The tab's default; the other views' window; `strength log` covered all time | One window for both | Objection (pragmatic review): the `strength log` redirect already passes `-w all`, so one window, 8 weeks, with `-w all` for more, drops the view's own default and §7's sentence about the parser |
 | 18 | `sm strength log` passes its exercise and `-p` on, with `-w all` (§7) | The old command keeps working | Dropping its arguments | Extended (red-team finding 12, the author took the designer's pick): By movement and By muscle print the group rows unless an exercise or `-p` narrows them, so bare `strength log` stays short |
 | 19 | A tab with no strength set on record prints `strength log`'s sentence (§4.1) | One wording for one fact | Hiding the tab | Objection (thorough review): those sentences name terminal commands (`settings set strength-sets-since`, `strength name DATE`), which mean nothing on the companion athlete's phone; the tab needs a phone wording, e.g. "No lifts on record yet. They appear the morning after a gym session." |
 | 20 | Both instances get it, nothing to configure (§2) | Designed for athletes in general | A setting | |
@@ -319,46 +321,43 @@ choice.
 - A pain or elbow score: the card note is the athlete's record of how a lift went (D1).
 - A training max or an estimated 1RM: the marks compare like with like and derive no strength
   number (DESIGN_strength_tracking.md §12).
-- Five tabs at 13 px on a 390 px phone: "Mesocycles" only just fits.
-- A day with no gym log has no card notes and no W tags (§6).
 - An instance whose pages are not published has no lifts file: its gym page shows no 🕘 and no
   Done before, and the Strength tab does not exist there, as the Progress page does not (§4.2).
 - A log reopened from the calendar for an edit shows no 🕘 and no Done before: that address
   carries no bucket values (`logic.js::loggedAddress`).
-- A day with two strength activities merges their sets, as `strength log` does; if either
-  carries no W tags, the day counts every set.
-- A logged day is fixed by reopening its log from the calendar and sending it again; `strength
-  name` renames the stored rows, not the log this view reads, so it does not change what it
-  shows.
+- `strength name` does not change a logged day's lines; reopening its log from the calendar and
+  sending it again does.
 
 ## 11. Code
 
 | Where | What |
 |---|---|
 | `stamind/strength/progress.py` (new) | The lifts as lines: the day's sets in words, the two groupings, the previous non-light day, the marks. Reads `strength_activities` through `attach_lifted`, discarded activities left out as in `strength log`, so a logged day comes from its log and any other from `exercise_sets`; the comparison and grouping are pure functions |
-| `stamind/db/strength.py` | `logged_sets` takes three or four numbers and keeps the W tag and the card's note; `exercise_history` is unchanged |
+| `stamind/db/strength.py` | `logged_sets` takes three or four numbers and keeps the W tag and the card's note; `exercise_history` goes, its last reader gone |
+| `stamind/strength/vocabulary.py` | One function: an exercise's groups under each grouping (§8) |
 | `stamind/strength/logger.py` | `parse_log`: a set of three or four numbers, the fourth 0 or 1; `session_url` takes the bucket parameters |
 | `stamind/strength/history.py` | The light reader: a logged day from the session its log names, else by date; shared with `strength/progress.py` (§5) |
 | `stamind/cli/progress_strength.py` (new) | `sm progress strength` |
 | `stamind/cli/progress.py` | The `strength` view word, with a window default of its own |
-| `stamind/cli/strength_log.py` | `strength log` redirects (§7); `_log_index`, `_sessions_block` and the set lines of `sets.logbook` go; `strength exercises` unchanged |
+| `stamind/cli/strength_log.py`, `stamind/strength/sets.py` | `strength log` redirects (§7); `_log_index`, `_sessions_block`, `sets.logbook` and `sets.Logged` go; `strength exercises` marks its "•" from `sets.own_exercises` |
 | `stamind/cli/render/strength_page.py` (new), `stamind/page_files/sync.py`, `miniapp/storage.js` | The lifts file and its `strength` label, in `NOT_MONTHS`, uploaded last (§8) |
 | `stamind/cli/render/calendar_page.py` | `BUDGET_BYTES` lowered by 128 (§8) |
 | `stamind/chat/app.py` | Both callers of `session_url` pass the bucket parameters |
 | `miniapp/progress.html`, `progress.js`, `progress_logic.js` | The Strength tab, reading the lifts file |
 | `miniapp/app.js`, `logic.js`, `index.html`, `style.css` | 0 or 1 on every set of the log; `stateFromLog` keeps a logged W; 🕘 in the three-column grid and its sheet; the Replace filter and its two lists; the lifts file read without waiting |
 | `miniapp/device_storage.js` (new) | The phone's storage, moved out of `app.js`, read and written by both pages (§4.1) |
-| `miniapp/build_exercises.py`, `exercises.json` | Main muscles in the catalog |
+| `miniapp/strength_lines.js` (new) | A group's days over a span, a lift's line with its marks and note, an exercise's last time: drawn for the Strength tab, the 🕘 sheet and Done before |
+| `miniapp/build_exercises.py`, `exercises.json` | Each exercise's groups in the catalog, from `vocabulary.py`'s function |
 | `docs/ARCHITECTURE.md` | The module map, the commands table, the change recipes, the log payload, the `page_files` labels |
 
 ## 12. Tests
 
 - `tests/test_strength_progress.py`: the groupings (a main lift, an isolation lift, a lift with
   two muscles, a chain, no muscle); the marks (kg up and down, vol, new, light, a light previous
-  day skipped, a bodyweight lift gaining load, a timed one, a plank timed one day and counted in
-  reps the next, a set with no load entered, W tags on one day only, a set the watch named);
-  light from the logged session when it was done a day early, in the marks and in the strength
-  history's three places.
+  day skipped, a bodyweight lift gaining load, a day whose volume cannot be counted, W tags on
+  one day only, a set the watch named); the prescription function on a light session logged a
+  day early, and the strength history once through it.
+- `tests/test_miniapp.py`: the catalog's groups agree with `vocabulary.py`'s function.
 - `tests/test_strength_logger.py`: a set of three and of four numbers; a fourth other than 0 or 1
   refused.
 - `tests/test_db_strength.py` (or the file that covers `attach_lifted`): a stored four-number log
@@ -366,14 +365,14 @@ choice.
 - `tests/test_cli_progress.py`: `progress strength` in each grouping, with an exercise, empty.
 - `tests/test_cli_strength.py`: `strength log` prints its line and the group rows.
 - The chat: `_refresh_gym_button` sends nothing after a command when the button is current.
-- `miniapp/tests/`: the tab's switch and its memory, the sheet's groups and sections from the
-  catalog (a card never done, an isolation card with two muscles, a chain), the Replace filter by
-  movement and by muscle and a card with no muscle, 0 or 1 on every set, a reopened log keeping
-  its W, the page drawing with no lifts file, the Strength tab alone failing without it.
+- `miniapp/tests/`: the tab's switch and its memory, the sheet's sections (a card never done, a
+  card in several groups), Replace by shared group and a card in Other, 0 or 1 on every set, a
+  reopened log keeping its W, the gym page drawing with no lifts file, the Strength tab alone
+  failing without it.
 
 ## 13. After landing
 
-The three landings of the build order each run these steps, in this order:
+The four landings of the build order each run these steps, in this order:
 
 1. Land on main. Each log is ingested by a fresh `sm strength ingest` run from the checkout
    (`chat/runner.py`), so the ingest takes four numbers as soon as main has them.
