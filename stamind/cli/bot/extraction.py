@@ -34,16 +34,19 @@ CAPTURE_NO_FIND_LINE = (
 )
 
 
-def use_fast_model(args: argparse.Namespace) -> None:
+def use_fast_model(args: argparse.Namespace) -> bool:
     """Pins this process's OpenRouter client to the fast model (§5.4). Both the
     classifier and the §12.2 extraction calls run on it: extraction is transcription,
     not coaching judgement, so the cheap model is the right default and the escape
     hatch is a setting. The per-invocation --llm-model override (applied by the
-    dispatcher before any handler runs) outranks the role."""
+    dispatcher before any handler runs) outranks the role. Returns True when it pinned
+    the fast model."""
     from stamind.openrouter import openrouter_client
     fast_model = settings.fast_model()
     if fast_model and not getattr(args, "llm_model", None):
         openrouter_client.model = fast_model
+        return True
+    return False
 
 
 def dated_context(today: str) -> str:

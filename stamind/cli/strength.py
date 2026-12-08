@@ -320,10 +320,11 @@ def add_strength_parser(subparsers):
             "day from today on."
         ),
     )
+    # Keep bare "y" and "yes" in unquoted session text from becoming `--yes`.
     s_write.add_argument(
         "-y", "--yes", action="store_true",
         help="Write the session without asking (plain Yes, leaving unknown loads blank)",
-    )
+    ).dashless = False
     s_write.add_argument("text", metavar="TEXT", nargs="+", help="The session as typed")
     s_write.set_defaults(func=run_strength_write)
 

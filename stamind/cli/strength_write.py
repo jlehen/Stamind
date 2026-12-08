@@ -6,9 +6,10 @@ Never imports `cli/queue.py` (the queue imports this kind; `queue_kind.py` docst
 (ARCHITECTURE.md §14).
 """
 import argparse
+import itertools
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from stamind import clock, runtime, settings
+from stamind import clock, runtime
 from stamind.chat.routing import COACH_RUN
 from stamind.cli.bot import hand_off
 from stamind.cli.bot.extraction import (
@@ -108,7 +109,7 @@ def _session_done(day: str) -> bool:
     return runtime.coach_service._today_workout_completed(day, activities, sport=STRENGTH)
 
 
-def _live_if_standing(day: str, revision_id: int) -> Optional[Dict[str, Any]]:
+def _live_if_standing(day: str, revision_id: Optional[int]) -> Optional[Dict[str, Any]]:
     """The live strength session when the read-back still stands, else None: its day is not
     over, `revision_id` is still live, and the session is not done (§4)."""
     if day < today_str():
@@ -176,23 +177,22 @@ def _read_back(
     """Builds the read-back shown before writing (§1, §2, §4)."""
     poss = f"{_day_label(day, today)}'s"
     lines = [f"{poss} gym session, as you wrote it:"]
-    run: List[Dict[str, Any]] = []
-    for row in list(rows) + [None]:
-        if run and (row is None or row["exercise"] != run[0]["exercise"]):
-            line = prescription.exercise_lines(run)[0]
-            on_day = filled_from.get(run[0]["exercise"])
-            if on_day:
-                line += f" (your last sets, {fmt_day(on_day)})"
-            lines.append(line)
-            run = []
-        if row is not None:
-            run.append(row)
+    keys = [ex for ex, _ in itertools.groupby(row["exercise"] for row in rows)]
+    for key, line in zip(keys, prescription.exercise_lines(rows)):
+        if key in filled_from:
+            line += f" (your last sets, {fmt_day(filled_from[key])})"
+        lines.append(line)
     if notes:
         lines.append(f"“{notes}”")
     lines.extend(not_written)
-    lines.extend(f"No load for {_short_name(ex)}: I have none on record." for ex in missing)
+    lines.extend(_no_load_line(ex) for ex in missing)
     count = len({row["exercise"] for row in workout.get("prescribed_sets") or []})
-    suffix = f" ({count} {'exercise' if count == 1 else 'exercises'})" if count else ""
+    if count == 1:
+        suffix = " (1 exercise)"
+    elif count:
+        suffix = f" ({count} exercises)"
+    else:
+        suffix = ""
     lines.append(f"This replaces “{workout['title']}”{suffix}.")
     lines.append(f"Shall I make this {poss} session?")
     return "\n".join(lines)
@@ -239,6 +239,14 @@ def _left_line(day: str) -> str:
     return base + CHAT_NO_HINT if athlete_watching() else base
 
 
+def _done_line(day: str, today: str) -> str:
+    return f"Done. {_day_label(day, today)}'s gym session is the one you wrote."
+
+
+def _no_load_line(exercise: str) -> str:
+    return f"No load for {_short_name(exercise)}: I have none on record."
+
+
 def _fill_missing_loads(
     day: str, expected_rev: Optional[int], rows: Sequence[Dict[str, Any]], notes: str,
     missing: Sequence[str],
@@ -248,19 +256,11 @@ def _fill_missing_loads(
     from stamind.strength import planner
 
     with runtime.db.week_lock():
+        workout = _live_if_standing(day, expected_rev)
+        if workout is None:
+            print(wrap_text(CLOSED_LINE))
+            return
         today = today_str()
-        workout = _strength_workout(day)
-        if day < today or workout is None or _session_done(day):
-            print(wrap_text(CLOSED_LINE))
-            return
-        if expected_rev is not None and workout["revision_id"] != expected_rev:
-            print(wrap_text(CLOSED_LINE))
-            return
-        if expected_rev is None and not prescription.brief_of(
-            workout.get("description")
-        ).startswith(prescription.ATHLETE_WRITTEN_MARKER):
-            print(wrap_text(CLOSED_LINE))
-            return
         loads = planner.fill_loads(
             workout, rows, today, runtime.coach_service._effective_profile(),
             runtime.db.get_constraints(day, day),
@@ -269,9 +269,7 @@ def _fill_missing_loads(
         still_missing = [ex for ex in missing if ex not in loads]
         if filled:
             updated = [
-                {**row, "load_kg": filled[row["exercise"]]}
-                if row["exercise"] in filled and row.get("load_kg") is None
-                else dict(row)
+                {**row, "load_kg": filled.get(row["exercise"], row.get("load_kg"))}
                 for row in rows
             ]
             picked = ", ".join(
@@ -312,9 +310,7 @@ def _read_message(text: str, today: str, llm_model: Optional[str]) -> Optional[d
     """
     from stamind.openrouter import openrouter_client
 
-    pinned_fast = bool(settings.fast_model() and not llm_model)
-    if pinned_fast:
-        use_fast_model(argparse.Namespace(llm_model=llm_model))
+    pinned_fast = use_fast_model(argparse.Namespace(llm_model=llm_model))
     prompt = READ_PROMPT.format(dated=dated_context(today), names="\n".join(vocabulary.keys()))
     try:
         return capture_call(prompt, text, LABEL)
@@ -343,10 +339,10 @@ def write_session(text: str, auto: bool = False, llm_model: Optional[str] = None
             return
     rows, not_written, notes = _parse_reply(data)
     if not rows:
-        reason = (
-            "\n".join(not_written + ["No complete exercise line was left to write."])
-            if not_written else "I could not read any exercise lines from that message."
-        )
+        if not_written:
+            reason = "\n".join(not_written + ["No complete exercise line was left to write."])
+        else:
+            reason = "I could not read any exercise lines from that message."
         _nothing_written(reason, text)
         return
     if day < today:
@@ -365,12 +361,12 @@ def write_session(text: str, auto: bool = False, llm_model: Optional[str] = None
 
     filled_from, missing = _fill_from_history(rows)
     readback = _read_back(day, today, workout, rows, notes, filled_from, not_written, missing)
-    done = f"Done. {_day_label(day, today)}'s gym session is the one you wrote."
+    done = _done_line(day, today)
     if auto:
         for line in not_written:
             print(wrap_text(line))
         for ex in missing:
-            print(wrap_text(f"No load for {_short_name(ex)}: I have none on record."))
+            print(wrap_text(_no_load_line(ex)))
         written = _write_if_standing(day, workout["revision_id"], rows, notes)
         print(wrap_text(CLOSED_LINE if written is None else done))
         return
@@ -385,7 +381,7 @@ def write_session(text: str, auto: bool = False, llm_model: Optional[str] = None
         picked = runtime.prompt.choose(
             wrap_text(readback),
             [Choice("yes", "Yes"), Choice("no", "No"), Choice("fill", FILL_LABEL)],
-            default="yes",
+            default="no",
         )
     else:
         picked = "yes" if runtime.prompt.confirm(wrap_text(readback)) else "no"
@@ -417,8 +413,9 @@ def _apply(item: Dict[str, Any], index: int, text: Optional[str]) -> str:
         # `GOES_ON` when the third answer lost a race on the week lock.
         runtime.db.close_queue_item(item["id"], STALE, clock.now())
         return CLOSED_LINE
+    # Mutating `payload` hands the written revision id to `GOES_ON` in the same process.
     payload["written_revision_id"] = written_rev
-    return f"Done. {_day_label(day, today_str())}'s gym session is the one you wrote."
+    return _done_line(day, today_str())
 
 
 TYPED_SESSION_KIND = Kind(

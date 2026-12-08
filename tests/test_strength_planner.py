@@ -464,6 +464,7 @@ class OutputChecksTest(_PlannerCase):
         for bad in (
             {"exercise": "SQUAT/BELT_SQUAT", "sets": 0, "reps_low": 4, "reps_high": 6},
             {"exercise": "SQUAT/BELT_SQUAT", "sets": 3, "reps_low": 6, "reps_high": 4},
+            {"exercise": "SQUAT/BELT_SQUAT", "sets": 3, "reps_low": 5, "reps_high": None},
             {"exercise": "SQUAT/BELT_SQUAT", "sets": 3, "reps_low": 4, "reps_high": 6,
              "load_kg": -5},
         ):
@@ -1069,17 +1070,6 @@ class TypedSessionPlannerTest(_PlannerCase):
             brief=self.TYPED_BRIEF,
         )
 
-    def test_clean_exercise_is_public(self):
-        cleaned = planner_checks.clean_exercise({
-            "exercise": "SQUAT/BELT_SQUAT", "sets": 3, "reps_low": 5, "reps_high": 5,
-            "load_kg": None,
-        })
-        self.assertEqual(cleaned["exercise"], "SQUAT/BELT_SQUAT")
-        self.assertIsNone(cleaned["load_kg"])
-        self.assertIsNone(planner_checks.clean_exercise({
-            "exercise": "SQUAT/BELT_SQUAT", "sets": 3, "reps_low": 5, "reps_high": None,
-        }))
-
     def test_collect_has_work_and_strength_only_skip_kept_typed_session(self):
         live = self._typed_gym()
         test_db.bump_strength_history()
@@ -1119,7 +1109,16 @@ class TypedSessionPlannerTest(_PlannerCase):
         self.assertEqual(to_write, [])
         self.assertEqual([s.date for s in to_check], [self.FRI])
 
-    def test_fill_loads_returns_last_line_for_unloaded_skips_jump_check_and_catches_failure(self):
+    def test_fill_loads_returns_last_positive_load_skips_jump_check_and_catches_failure(self):
+        test_db.save_completed_activity(
+            "act_prev", "2026-09-14", "2026-09-14 18:00:00", "Gym", "strength_training",
+            3600.0, 0.0, None, None, None, 7, None,
+        )
+        test_db.store_exercise_sets("act_prev", [{
+            "seq": 1, "set_type": "active", "exercise": "SQUAT/BELT_SQUAT",
+            "garmin_name": "SQUAT/BELT_SQUAT", "reps": 5, "load_kg": 100.0,
+            "duration_sec": None, "named_by": "athlete",
+        }], TUESDAY_8AM, TUESDAY_8AM)
         live = self.gym(
             self.THU,
             row("SQUAT/BELT_SQUAT", 3, 5, 5, 140.0),
@@ -1131,16 +1130,16 @@ class TypedSessionPlannerTest(_PlannerCase):
             row("SQUAT/WALL_BALL", 2, 45, 45, None),
             row("ROW/SINGLE_ARM_CABLE_ROW", 3, 8, 8, None),
         ]
-        # Huge load on wall ball would trip jump check if last_lifted were passed.
+        # Belt squat lifted at 100 kg; 160 kg (> 1.5x) trips jump check if last_lifted() is passed.
         self.replies = [{"sessions": [answer(
             self.THU,
-            row("SQUAT/BELT_SQUAT", 3, 5, 5, 150.0),
+            row("SQUAT/BELT_SQUAT", 3, 5, 5, 160.0),
             row("SQUAT/WALL_BALL", 1, 15, 15, 6.0),
             row("SQUAT/WALL_BALL", 2, 45, 45, 99.0),
             row("ROW/SINGLE_ARM_CABLE_ROW", 3, 8, 8, 0.0),
         )]}]
         loads = planner.fill_loads(live, rows, TODAY, config.user_profile, [])
-        self.assertEqual(loads, {"SQUAT/WALL_BALL": 99.0})
+        self.assertEqual(loads, {"SQUAT/BELT_SQUAT": 160.0, "SQUAT/WALL_BALL": 99.0})
         self.assertEqual(len(self.asked), 1)
         self.assertIn(planner_prompt.FILL_LOADS_BRIEF, self.asked[0][1])
         self.assertIn("SQUAT/WALL_BALL 2×45", self.asked[0][1])

@@ -43,12 +43,18 @@ NOT_RECHECKED = (
 @dataclass
 class StrengthPass:
     """What the strength planner did to a proposal, for the caller to fold in (§9)."""
+    # Sessions to add: a kept session whose kilograms moved that the week planner omitted.
     added: List[Dict[str, Any]] = field(default_factory=list)
+    # One sentence per changed session; the proposal's reason when nothing else changed.
     reasons: List[str] = field(default_factory=list)
+    # Each weighed `(date, sport_type)` and the history stamp read; written on apply (§9).
     checked: List[Tuple[str, str]] = field(default_factory=list)
     stamp: str = ""
+    # Dates whose other sessions adapt must hold, named here without the week planner (§9).
     held_dates: List[str] = field(default_factory=list)
+    # What the preview and morning briefing say when the kilograms were not rechecked.
     notice: Optional[str] = None
+    # Entries the checks dropped, one line each, for the preview.
     dropped: List[str] = field(default_factory=list)
 
 
@@ -64,7 +70,8 @@ def proposal_fields(pass_: Optional["StrengthPass"]) -> Dict[str, Any]:
 
 
 def record_checks(db: Any, proposal: Any) -> None:
-    """Stamps each weighed session with the history stamp read during the pass (§9)."""
+    """Stamps each weighed session on apply or no-change (never on propose) with the history
+    stamp read during the pass (§9)."""
     stamp = getattr(proposal, "strength_stamp", "")
     if not stamp:
         return
@@ -114,7 +121,7 @@ def _collect(
     entries: Sequence[Dict[str, Any]], live_sessions: Sequence[Dict[str, Any]],
     span_start: str, span_end: str, held: Sequence[Tuple[str, str]] = (),
 ) -> Tuple[List[Session], List[Session]]:
-    """Splits strength sessions in the span into `(to_write, to_check)` (§9).
+    """Splits strength sessions in the span into `(to_write, to_check)` (§9, §11.2).
 
     `held` marks slots kept on dates the proposal otherwise rewrites; unmentioned sessions
     on other mentioned dates are being removed and stay out.
@@ -260,9 +267,9 @@ def run(
     profile: Optional[Dict[str, Any]], constraints: Sequence[Dict[str, Any]],
     reason_key: str, held: Sequence[Tuple[str, str]] = (), write_again: bool = False,
 ) -> Optional[StrengthPass]:
-    """Writes and checks the proposal's strength sessions in place, or returns None when
-    there is nothing new (§9). Raises `StrengthPlannerFailed` if a session to write fails
-    twice."""
+    """Mutates `entries` with strength sessions (kept moved ones return in `added`), or
+    returns None when nothing is new; `write_again` serves `--strength-only`/`--fresh` (§9).
+    Raises `StrengthPlannerFailed` if a session to write fails twice."""
     to_write, to_check = _collect(entries, live_sessions, span_start, span_end, held)
     if not to_write and not to_check:
         return None
@@ -299,7 +306,7 @@ def fill_loads(
     profile: Optional[Dict[str, Any]], constraints: Sequence[Dict[str, Any]],
 ) -> Dict[str, float]:
     """Asks the strength planner about one typed session alone, returning the answer's last
-    load per unloaded exercise, or {} on a second failure (DESIGN_typed_strength_session.md §4)."""
+    positive load per exercise, or {} on a second failure (DESIGN_typed_strength_session.md §4)."""
     day = workout["date"]
     session = Session(
         date=day, sport_type=workout["sport_type"], title=workout["title"],
@@ -318,9 +325,8 @@ def fill_loads(
     if asked is None:
         return {}
     answers, _dropped = asked
-    loaded = {row["exercise"] for row in rows if row.get("load_kg") is not None}
     last = {row["exercise"]: row.get("load_kg") for row in answers[day].rows}
-    return {ex: kg for ex, kg in last.items() if ex not in loaded and kg is not None and kg > 0}
+    return {ex: kg for ex, kg in last.items() if kg is not None and kg > 0}
 
 
 def _mesocycles_for(sessions: Sequence[Session]) -> Dict[str, Any]:
