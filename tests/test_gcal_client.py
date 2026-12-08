@@ -14,6 +14,7 @@ from tests import test_db_path
 
 TEST_DB_PATH = test_db_path("test_stamind_gcal_client.db")
 
+from stamind import clock
 from stamind.db import Database
 import stamind.gcal.client
 from stamind.gcal.client import CalendarSyncer, quiet_events
@@ -45,6 +46,11 @@ class TestCalendarSync(unittest.TestCase):
     def setUp(self):
         from tests.helpers import clear_all_tables, rebind_test_db
         clear_all_tables(test_db)
+        # The fixtures stamp UTC instants and expect them back as written, so the athlete's
+        # zone is pinned rather than left to the machine's (DESIGN_user_timezone.md §3).
+        test_db.set_setting(clock.TIMEZONE_SETTING, "UTC")
+        clock.reset_cache()
+        self.addCleanup(clock.reset_cache)
 
     def test_sync_workout_adapted_body_is_the_current_form_only(self):
         """The body states what the session IS now, plus why. Every earlier form is the
