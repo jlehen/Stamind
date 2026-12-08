@@ -180,7 +180,7 @@ class GymLogHandlerTest(unittest.IsolatedAsyncioTestCase):
     """The one message the gym logger's page sends (DESIGN_gym_logger.md §6).
 
     It is Thursday, 19:05, and the athlete has just tapped "Finish" in the gym. The bot
-    keeps the message as a file and hands it to `strength ingest`; it never reads it
+    keeps the message as a file and hands it to `bot strength_ingest`; it never reads it
     itself, because every write goes through the CLI."""
 
     LOG = json.dumps({
@@ -207,7 +207,7 @@ class GymLogHandlerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(started), 1)
         chat_id, argv, quiet, source = started[0]
         self.assertEqual((chat_id, quiet, source), (42, False, "bot"))
-        self.assertEqual(argv[:2], ["strength", "ingest"])
+        self.assertEqual(argv[:2], ["bot", "strength_ingest"])
         self.assertEqual(os.path.dirname(argv[2]), self.gym_logs())
         self.assertTrue(argv[2].endswith(".json"), argv[2])
         self.assertTrue(os.path.basename(argv[2]).startswith(clock.today_str()), argv[2])
@@ -221,7 +221,7 @@ class GymLogHandlerTest(unittest.IsolatedAsyncioTestCase):
         started = record_commands(self, chat_bot)
         update, _replied = message_update(text=self.LOG)
         await chat_bot.on_message(update, SimpleNamespace(bot=chat_bot.bot))
-        self.assertEqual([s[1][:2] for s in started], [["strength", "ingest"]])
+        self.assertEqual([s[1][:2] for s in started], [["bot", "strength_ingest"]])
         with open(started[0][1][2], encoding="utf-8") as handle:
             self.assertEqual(handle.read(), self.LOG)
 

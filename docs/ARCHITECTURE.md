@@ -92,7 +92,8 @@ classes themselves.
   ([§17](#17-calendar-telegram-mini-app-and-sm-calendar)).
 - **`stamind/cli/`** — one module or package per command family, handlers named `run_*()`:
   `status`, `calendar`, `goals`, `constraints`, `benchmarks`, `signals`, `learnings`,
-  `settings`, `strength` (with `strength_log`, `strength_ingest` and `strength_write`),
+  `settings`, `strength` (with `strength_log`, `strength_write`, and `strength_ingest` for the
+  hidden `bot strength_ingest`),
   `queue` (what shows and sends a queued item) with `queue_commands` (the `queue` and
   `bot queue` commands, apart because the commands a tap runs import the queue), `progress`
   (with `progress_load`, `progress_weeks` and `progress_zones`), and the packages `plans/`,
@@ -842,7 +843,7 @@ Garmin's activity when the pull takes the log over. Rows cascade with their
 |---------------|---------|---------------------------------------------------------------|
 | `activity_id` | TEXT PK | The activity the log belongs to, `ON DELETE CASCADE`          |
 | `revision_id` | INTEGER | The `workouts.id` the page was given; NULL when it had none   |
-| `received_at` | TEXT    | When `strength ingest` read the file (UTC ISO)                |
+| `received_at` | TEXT    | When `bot strength_ingest` read the file (UTC ISO)            |
 | `payload`     | TEXT    | The page's message verbatim, as it was sent                   |
 
 ### page_files
@@ -1321,7 +1322,6 @@ instead (DESIGN_cli_noargs.md §a3).
 | `strength`   | `discard`    | `str d`  | `strength discard DATE [--undo]`: keep that day's activity out of the strength history; it still counts as training. The sets stay stored; its waiting questions are settled. On a day with two strength activities it asks which one |
 | `strength`   | `log`        | `str l`  | `strength log [EXERCISE] [-p PATTERN]`: the athlete's own logbook. Bare, the lifts on record grouped by movement pattern with their session count and last day; with an exercise (its exact words, or else a part that matches every lift whose words hold it), a line per session oldest first under a heading that gives the lift's words, its pattern and its gear. Groups by pattern, never merges two lifts into one series; sessions counted by day, discarded sessions and unnamed sets left out, no number derived (DESIGN_strength_tracking.md §7) |
 | `strength`   | `exercises`  | `str e`  | `strength exercises [TEXT] [-p PATTERN]`: the shipped exercise table. Bare, the nine movement patterns and the group with no pattern, and how many exercises each holds; with a pattern or a search term, the exercises themselves in their words, sorted by them, the athlete's own marked, each with its main muscles and its gear on a line under it (§4, DESIGN_exercise_table.md §7) |
-| `strength`   | `ingest`     | `str i`  | `strength ingest FILE`: store the JSON the gym logger page sent as that day's sets, every set named by the athlete, and print what was done beside what was written. Writes the placeholder activity `log:<date>`, so the next morning's pull hands the sets to Garmin's own activity for the day. Ingesting the same day twice replaces the earlier log. Run by the bot, not usually typed ([§16](#16-gym-logger-telegram-mini-app)) |
 | `strength`   | `write`      | `str w`  | `strength write [-y] TEXT…`: replace a gym session from today on with one typed or pasted, read on the fast model, as a `tweak` change after a read-back; in the chat a `typed_session` question (`cli/strength_write.py`, DESIGN_typed_strength_session.md) |
 | `journal`    | —            | `j`      | The operational record: one row per command run, newest first (id, when, source, command, wall time, model calls · tokens, how it ended), with a line under the table for every run that did not simply finish. Runs that only looked are left out unless `-a`; `-v` prints command lines and reasons in full. Filters: `-n N`, `-d RANGE`, `--source`, `--command`, `--failed`; `--cost` for the token rollup, `--follow` to tail the file (DESIGN_logging.md §7) |
 | `journal`    | `show`       | `j 5a0e` | Everything one run wrote, by id prefix: where it ran, each event as an offset from its start, the LLM exchange files it produced, the traceback if it failed, and the runs it spawned. The bare `journal <id>` form is the same command; an ambiguous prefix lists what it matched |
@@ -1416,7 +1416,7 @@ but the credentials is optional and falls back to the default shown:
 | `data_dir`             | str  | Directory every relative path key below resolves against, replacing the config file's directory as the base; itself config-file-relative. Absent → the config file's directory (the pre-`data_dir` rule) |
 | `database`             | str  | SQLite file this instance operates on; a relative value resolves against the config file's directory / `data_dir:` (default: `stamind.db`) |
 | `science_dir`          | str  | Directory whose `*.md` files become the ATHLETE-PROVIDED science section in every coaching prompt (`coach/formatting.py:_load_science_guidelines`); a relative value resolves against the config file's directory (default: `science`). The app's own `stamind/science/` is not configurable |
-| `logging.dir`          | str  | Root of the operator log directories — `runs/` (the journal, read with `sm journal`), `llm_exchanges/` (the full prompts) and `gym_logs/` (each gym logger message, as `strength ingest` was given it). Relative to the config file's directory, like `database:` (default: `logs`). DESIGN_logging.md §6 |
+| `logging.dir`          | str  | Root of the operator log directories — `runs/` (the journal, read with `sm journal`), `llm_exchanges/` (the full prompts) and `gym_logs/` (each gym logger message, as `bot strength_ingest` was given it). Relative to the config file's directory, like `database:` (default: `logs`). DESIGN_logging.md §6 |
 | `logging.level`        | str  | Lowest level that reaches the journal file: `debug`\|`info`\|`warn`\|`error` (default `info`). `debug` turns on the records for exceptions the app deliberately swallows on screen |
 | `logging.retain_days` / `logging.retain_exchange_days` | int | Days each directory keeps (default 90 each). The sweep runs at most once a UTC day, off the first command to finish; `sm journal prune` forces one |
 | `llm.fast_model`       | str  | Cheaper model the bot's free-text router (`sm bot route`) and its capture extractions (`sm bot capture`) use; a role, not a `settings list thinking-model` entry. Absent → the active thinking model (DESIGN_bot_simple_frontend.md §5.4, §12.2) |
@@ -2106,8 +2106,10 @@ its planned lines is DESIGN_strength_planned_vs_done.md.
 `build_exercises.py` (`tests/test_miniapp.py` fails when the two disagree). The region icon
 before a name (DESIGN_exercise_table.md §3.9) is `vocabulary.region_mark`, shipped as the
 catalog's `r`, so the page and the description lines show the same one.
-`strength/logger.py` is the two payloads, pure and strict. `cli/strength_ingest.py` is
-`strength ingest`; `strength/sets.py::read_new_activities` runs the takeover
+`strength/logger.py` is the two payloads, pure and strict. `cli/strength_ingest.py` is the
+hidden `bot strength_ingest FILE` command (writes the placeholder activity `log:<date>`;
+ingesting the same day twice replaces the earlier log). `strength/sets.py::read_new_activities`
+runs the takeover
 (`db/strength.py::move_gym_log`) before any set is read from Garmin. The rows are
 `gym_logs` ([§5](#gym_logs)). On the bot's side: `keyboards.gym_button`,
 `app.ChatBot._keyboard` (built on every send), `app.ChatBot._refresh_gym_button` (after a

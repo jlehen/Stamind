@@ -2,7 +2,7 @@
 
 The companion-voice line builders used to live here too; they moved to `cli/render/`
 with the rest of that voice (DESIGN_render_persona.md §7). The strength comparison's
-companion lines stayed, because `strength ingest` prints them and a command module never
+companion lines stayed, because `bot strength_ingest` prints them and a command module never
 imports `cli/render/`.
 """
 import textwrap
@@ -103,7 +103,7 @@ def simple_comparison_lines(compared: comparison.Comparison, by_sets: bool) -> L
     exercises done as planned on one line, then each one that differed
     (DESIGN_strength_planned_vs_done.md §2). The words hold a colon, so the exercises done as
     planned are joined with semicolons (DESIGN_exercise_table.md §4). Shared by "Done lately"
-    and `strength ingest`."""
+    and `bot strength_ingest`."""
     lines = [comparison.totals_line(compared, by_sets)]
     as_planned = [vocabulary.words(row.exercise) for row in compared.rows
                   if row.mark == comparison.DONE]

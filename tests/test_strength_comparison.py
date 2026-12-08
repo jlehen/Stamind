@@ -337,7 +337,7 @@ class _DatabaseCase(unittest.TestCase):
         path = os.path.join(self.directory, "log.json")
         with open(path, "w", encoding="utf-8") as handle:
             json.dump({**THURSDAY_LOG, "r": self.workout["revision_id"]}, handle)
-        code, out, err = run_cli(["strength", "ingest", path])
+        code, out, err = run_cli(["bot", "strength_ingest", path])
         self.assertEqual(code, 0, err)
         return out
 

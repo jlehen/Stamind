@@ -3,9 +3,9 @@
 `strength name` shows a day's sets and names the ones picked, `strength reset` reads a day's
 sets again from Garmin, and `strength discard` keeps a day's activity out of the strength
 history. On a day with two strength activities, reset and discard ask which one. The other
-four commands of the family are in files of their own: `strength log` and `strength
-exercises` in `strength_log.py`, `strength ingest` in `strength_ingest.py`, and `strength
-write` in `strength_write.py`.
+three commands of the family are in files of their own: `strength log` and `strength
+exercises` in `strength_log.py`, and `strength write` in `strength_write.py`. The hidden `bot
+strength_ingest` handler lives beside them in `strength_ingest.py`.
 """
 import argparse
 from typing import Any, Dict, List
@@ -14,7 +14,6 @@ from stamind import clock, runtime, settings
 from stamind.cli import strength_write
 from stamind.cli.queue import send_own_questions
 from stamind.cli.selectors import parse_single_date
-from stamind.cli.strength_ingest import add_ingest_parser
 from stamind.cli.strength_log import add_log_parsers
 from stamind.db.strength import ACTIVE
 from stamind.prompt import Choice
@@ -257,9 +256,8 @@ def add_strength_parser(subparsers):
         description=(
             "Stamind reads your sets from Garmin the morning after you lift. Anything it "
             "can't name, it asks you about through the queue. `log` and `exercises` read "
-            "your record and the exercise table behind it back, `ingest` stores a session you "
-            "logged on your phone, `write` replaces a gym session with one you type, and the "
-            "other three fix a day by hand."
+            "your record and the exercise table behind it back, `write` replaces a gym "
+            "session with one you type, and the other three fix a day by hand."
         ),
     )
     strength_subparsers = strength_parser.add_subparsers(
@@ -308,7 +306,6 @@ def add_strength_parser(subparsers):
     s_discard.set_defaults(func=run_strength_discard)
     # The family's other commands, in files of their own.
     add_log_parsers(strength_subparsers)
-    add_ingest_parser(strength_subparsers)
 
     s_write = strength_subparsers.add_parser(
         "write",

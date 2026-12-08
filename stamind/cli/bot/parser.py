@@ -11,6 +11,7 @@ from stamind.cli.bot.views import (
     run_bot_changes, run_bot_constraints, run_bot_garmin_check, run_bot_goals,
 )
 from stamind.cli.queue_commands import run_bot_queue
+from stamind.cli.strength_ingest import run_strength_ingest
 
 
 def add_bot_parser(subparsers):
@@ -164,4 +165,19 @@ def add_bot_parser(subparsers):
         help="Send the first item of the line, unless an item is out",
     )
     b_queue.set_defaults(func=run_bot_queue)
+
+    # bot strength_ingest — the handler lives beside the other strength commands
+    # (DESIGN_gym_logger.md §5).
+    b_ingest = bot_subparsers.add_parser(
+        "strength_ingest",
+        help="Store a gym log from the logger page as that day's sets",
+        description=(
+            "Read the JSON the gym logger page sent, store it as the day's sets with every "
+            "set named, and say what was done and where it departed from what was written. "
+            "Ingesting the same day twice replaces the earlier log. The next pull hands "
+            "the sets to Garmin's own activity for that day."
+        ),
+    )
+    b_ingest.add_argument("file", metavar="FILE", help="The log the page sent, as JSON")
+    b_ingest.set_defaults(func=run_strength_ingest)
     return bot_parser

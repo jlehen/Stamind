@@ -143,7 +143,7 @@ def _activity(activity_id, day):
 
 
 def _gym_log(day, log):
-    """A gym log as `strength ingest` stores it, on the day's placeholder activity."""
+    """A gym log as `bot strength_ingest` stores it, on the day's placeholder activity."""
     activity_id = test_db.upsert_logged_activity(day, f"{day} 18:02:00", 3780.0)
     now = datetime(2026, 9, 24, 19, 6).astimezone()
     test_db.store_exercise_sets(activity_id, [], now, now)

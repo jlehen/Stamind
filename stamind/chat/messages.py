@@ -36,7 +36,7 @@ from stamind.sentinels import prompt_answer
 # a typed message, or the Mini App's data message.
 BUSY_NOTICE = "A command is still running. Use the buttons above, or /cancel."
 
-# Where the page's message is kept, under the instance's logging.dir, so `strength ingest`
+# Where the page's message is kept, under the instance's logging.dir, so `bot strength_ingest`
 # reads a file like any other (DESIGN_gym_logger.md §6).
 GYM_LOG_DIR = "gym_logs"
 
@@ -279,7 +279,7 @@ class MessagesMixin:
 
         The calendar's day runs `workout show -d <day>`, which prints one day in full
         (DESIGN_calendar_miniapp.md §6, DESIGN_short_messages.md §4). The log is written to
-        a file and handed to `strength ingest`, whose summary streams back the way every
+        a file and handed to `bot strength_ingest`, whose summary streams back the way every
         command's output does. The bot never reads the log itself: every write goes through
         the CLI (DESIGN_gym_logger.md §6)."""
         message = update.effective_message
@@ -308,7 +308,7 @@ class MessagesMixin:
         await self._ingest_gym_log(chat.id, data)
 
     async def _ingest_gym_log(self, chat_id: int, data: str) -> None:
-        """The gym log, sent by the page or pasted in the chat, handed to `strength ingest`."""
+        """The gym log, sent by the page or pasted in the chat, handed to `bot strength_ingest`."""
         path = self._write_gym_log(data)
         self._log(chat_id, "  ", f"gym log: {path}")
-        await self._start_command(chat_id, ["strength", "ingest", path])
+        await self._start_command(chat_id, ["bot", "strength_ingest", path])

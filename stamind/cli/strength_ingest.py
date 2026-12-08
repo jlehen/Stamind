@@ -1,4 +1,4 @@
-"""`strength ingest`: the gym log the Mini App sent, stored as an activity's sets
+"""`bot strength_ingest`: the gym log the Mini App sent, stored as an activity's sets
 (DESIGN_gym_logger.md §5).
 
 The rows land exactly where Garmin's own would, every set named by the athlete, so the
@@ -129,19 +129,3 @@ def run_strength_ingest(args: argparse.Namespace) -> None:
         notice("The session this log was written against is gone, so the summary cannot "
                "say what it departed from.")
     _summary(log, text, workout, replaced)
-
-
-def add_ingest_parser(strength_subparsers) -> None:
-    """Wires `strength ingest` under the strength command (§5)."""
-    s_ingest = strength_subparsers.add_parser(
-        "ingest",
-        help="Store a gym log from the logger page as that day's sets",
-        description=(
-            "Read the JSON the gym logger page sent, store it as the day's sets with every "
-            "set named, and say what was done and where it departed from what was written. "
-            "Ingesting the same day twice replaces the earlier log. The next pull hands "
-            "the sets to Garmin's own activity for that day."
-        ),
-    )
-    s_ingest.add_argument("file", metavar="FILE", help="The log the page sent, as JSON")
-    s_ingest.set_defaults(func=run_strength_ingest)

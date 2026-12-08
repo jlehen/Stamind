@@ -115,7 +115,7 @@ button back; Undo brings back what it threw away.
 
 After the last set the athlete taps "Finish". The page sends one text message of at most
 4,096 bytes to the bot and closes. The bot writes the text to a file and runs
-`sm strength ingest <file>`. The CLI stores the sets as if Garmin had recorded them with
+`sm bot strength_ingest <file>`. The CLI stores the sets as if Garmin had recorded them with
 every set named, and replies with a summary: what was done, and where it departed from
 what was written.
 
@@ -186,7 +186,8 @@ supplies heart rate, duration and RPE; the log supplies the sets. Nothing is ask
   one is linked by hand when it is wanted.
 - `stamind/strength/logger.py` — the two payloads (§3, §4): the session encoded into the
   button's URL, and the log decoded and validated. Pure functions, no database.
-- `stamind/cli/strength_ingest.py` — `strength ingest FILE`, a file of its own.
+- `stamind/cli/strength_ingest.py` — `bot strength_ingest FILE` (hidden under `bot`), a file
+  of its own.
 - `stamind/chat/` — the keyboard button and the handler for the page's data message.
 - The page's address is built in, as `logger.PAGE_URL`. The `strength-logger` setting, on by
   default, turns the button off for one instance: `sm settings set strength-logger off`.
@@ -246,7 +247,7 @@ the same day's placeholder (§5). Forty-two sets of twelve exercises take about 
 
 ## 5. The ingest
 
-`sm strength ingest FILE` reads the log, refuses a name that is not a key of the exercise
+`sm bot strength_ingest FILE` reads the log, refuses a name that is not a key of the exercise
 table (the page offers keys only, DESIGN_exercise_table.md §8), and then:
 
 1. Upserts a placeholder activity in `completed_activities`: `activity_id = "log:<date>"`,
@@ -297,7 +298,7 @@ activities. The summary opens with "Updated the log of", as for any second send.
   that morning's messages all have buttons: 🏋️ would still open the day just done.
 - A `MessageHandler(filters.StatusUpdate.WEB_APP_DATA, ...)` receives the log. It checks
   the chat is allowed, writes the data to `logs/gym_logs/<date>-<hhmmss>.json`, and
-  runs `strength ingest <file>` through `_start_command`, so the summary reaches the chat
+  runs `bot strength_ingest <file>` through `_start_command`, so the summary reaches the chat
   the way every command's output does.
 - A typed message that starts with `{` is a log the athlete copied from the page and
   pasted (§1). It goes the same way as the page's own message. A broken paste gets the

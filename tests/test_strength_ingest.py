@@ -1,5 +1,5 @@
 """The gym logger's Python side (DESIGN_gym_logger.md): the session encoded into the
-button's address (§3), the log the page sends back (§4), `strength ingest` (§5), and the
+button's address (§3), the log the page sends back (§4), `bot strength_ingest` (§5), and the
 morning pull taking a day's sets from the log instead of from Garmin (§5)."""
 import base64
 import json
@@ -241,7 +241,7 @@ class _IngestCase(unittest.TestCase):
         path = os.path.join(self.directory, "log.json")
         with open(path, "w", encoding="utf-8") as handle:
             json.dump(payload, handle)
-        code, out, err = run_cli(["strength", "ingest", path])
+        code, out, err = run_cli(["bot", "strength_ingest", path])
         self.assertEqual(code, 0, err)
         return out
 
@@ -251,7 +251,15 @@ class _IngestCase(unittest.TestCase):
 
 
 class IngestTest(_IngestCase):
-    """`strength ingest FILE` (§5)."""
+    """`bot strength_ingest FILE` (§5)."""
+
+    def test_it_is_hidden_under_bot_and_gone_from_strength(self):
+        _, strength_help, _ = run_cli(["strength", "--help"])
+        self.assertNotIn("ingest", strength_help)
+        _, bot_help, _ = run_cli(["bot", "--help"])
+        self.assertIn("strength_ingest", bot_help)
+        _, root_help, _ = run_cli(["help"])
+        self.assertNotIn("strength_ingest", root_help)
 
     def test_it_writes_the_placeholder_activity(self):
         self.ingest(self.example_for(a_session()))
@@ -344,7 +352,7 @@ class IngestTest(_IngestCase):
 
     def test_a_file_that_is_not_there_is_reported(self):
         missing = os.path.join(self.directory, "missing.json")
-        code, out, err = run_cli(["strength", "ingest", missing])
+        code, out, err = run_cli(["bot", "strength_ingest", missing])
         self.assertEqual(code, 0)
         self.assertIn("Could not read", out + err)
 
@@ -353,7 +361,7 @@ class IngestTest(_IngestCase):
         with open(path, "w", encoding="utf-8") as handle:
             json.dump({**EXAMPLE_LOG, "x": [{"n": "moon press", "sets": [[5, 20, 60]]}]},
                       handle)
-        code, out, err = run_cli(["strength", "ingest", path])
+        code, out, err = run_cli(["bot", "strength_ingest", path])
         self.assertIn("moon press", out + err)
         self.assertIsNone(test_db.get_completed_activity("log:" + GYM_DAY))
 
