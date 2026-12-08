@@ -226,7 +226,8 @@ it. Such a session holds no sets and reps to copy anyway (§2).
 
 ## 7. Choices made for the athlete
 
-The author ruled on every choice on 2026-12-08: each stands as written.
+The author ruled on every choice on 2026-12-08: each stands as written. After the review he also
+kept the brief's closing sentence (§4) and the fill as it is, missing loads only (§2).
 
 1. **Any day from today on**, not today only. §5 is the cost.
 2. **A missing load** is the last load lifted, and the strength planner is offered when there
