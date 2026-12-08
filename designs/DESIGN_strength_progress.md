@@ -140,11 +140,10 @@ keyboard drawn before this change, an instance whose pages are not published (D1
 
 ### 4.3 The Replace search
 
-The card's Replace (DESIGN_gym_logger.md §1) filters by the card's group, not only its pattern:
-
-Replace lists the exercises that share a group with the card, in the grouping in force (§8 gives
-each exercise its groups): under By movement, the lat pulldown lists the 27 vertical pulls and
-the flye the 37 isolation exercises for the chest, where today it is all 389 isolation lines;
+The card's Replace (DESIGN_gym_logger.md §1) lists the exercises that share a group with the
+card, in the grouping in force (§8 gives each exercise its groups): under By movement, the lat
+pulldown lists the 27 vertical pulls and the flye the 37 isolation exercises for the chest,
+where today it is all 389 isolation lines;
 under By muscle, the reverse grip pulldown (lats, biceps) lists every lats and every biceps
 exercise, so the lat pulldowns already tried are there, and the curls too (D14). A card in Other
 (388 lines of the table have no main muscle, the band face pull among them) keeps today's pattern
@@ -173,21 +172,18 @@ single arm pulldown at 65 kg per side is never "less" than a lat pulldown at 120
   no kg mark.
 - **vol:** reps × kg over the day's main sets (§6), against the previous day's: "▲ 12% vol",
   rounded, nothing when it rounds to 0%. A bodyweight exercise counts reps, whatever is added:
-  the added load is the kg mark's (D13). A day with a set counted in seconds rather than reps (a
-  hold the watch timed) has no vol mark, and neither has the day compared with it. A day with a
-  set of a loaded lift whose load was not entered has neither mark, and neither has the day
-  compared with it. A day has one previous time, for both marks.
-- **new:** the exercise has no previous time: never done before, or only under a name the watch
-  guessed (D11).
-- **light:** the strength planner's `light` flag on the session's prescribed sets: a light
-  week's session, or any session of a taper (DESIGN_strength_tracking.md §10,
-  DESIGN_strength_season.md §5). No arrows: lower is the plan. A later day skips it when it
-  looks for its previous time; the strength history likewise leaves light days out of its count
-  of three. A logged day is light when the session its log names (`gym_logs.revision_id`) is
-  light, so a light session done a day early is still light; a day with no log is read by its
-  date, as today (D12). One function gives each day its prescription: the revision its log names
-  on a logged day, else the session of its date. The strength history reads it too, so its count
-  of three and both its "(light)" marks follow.
+  the added load is the kg mark's (D13). A day with a set timed in seconds rather than counted in
+  reps (a hold the watch timed), or a set of a loaded lift whose load was not entered, has no
+  marks, and neither has the day compared with it. A day has one previous time, for both marks.
+- **new:** the exercise has no previous time.
+- **light:** the strength planner's `light` flag on the day's prescription: a light week's
+  session, or any session of a taper (DESIGN_strength_tracking.md §10,
+  DESIGN_strength_season.md §5). No arrows: lower is the plan, and a later day skips a light day
+  when it looks for its previous time. One function gives each day its prescription: on a logged
+  day, the revision its log names (`gym_logs.revision_id`), so a light session done a day early
+  is still light; on any other day, the session of its date, as today (D12). The strength
+  history reads it too, so its count of three skips the same days and its two "(light)" marks
+  follow.
 
 A set whose name only the watch guessed (`named_by = watch`, DESIGN_strength_tracking.md §7)
 shows with "(watch)", as `strength log` prints it today, carries no mark, and is never a lift's
@@ -296,7 +292,7 @@ choice.
 | # | Choice | Why | Chosen over | Review |
 |---|---|---|---|---|
 | 1 | The Strength tab opens on By date the first time, then on the last choice (§4.1) | By date answers "what did I do lately", the first words of the request | Opening on By movement | |
-| 2 | The choice and the open groups are kept in the phone's storage, under one key both pages read, which the gym page's wipe of old days leaves alone (§4.1, §4.2) | The gym page must know the last choice; the storage is the one the gym logger uses | A setting in the database | Objection (pragmatic review): sparing the key in the wipe means reading it and writing it back inside an async wipe that runs only on a phone's first gym page; instead, one "not handled" line (a new phone forgets the grouping once, one tap). And keep only the grouping: open groups that last one visit save a stored list that goes stale when the span changes |
+| 2 | The choice and the open groups are kept in the phone's storage, under one key both pages read, which the gym page's wipe of old days leaves alone (§4.1, §4.2) | The gym page must know the last choice; the storage is the one the gym logger uses | A setting in the database | Objection (pragmatic review): sparing the key in the wipe means reading it and writing it back inside an async wipe that runs only on a phone's first gym page; instead, one "not handled" line (a new phone forgets the grouping once, one tap). The review withdrew its objection to keeping the open groups: group ids are fixed words, so the stored list never misleads |
 | 3 | Groups are folded at first; a tap opens one in place, several at once (§3.4) | Fourteen groups open at once is a long scroll | All open | |
 | 4 | Group order: 💪, then 🪵, then 🦵; patterns before isolation muscles (§3.2) | Upper, core, lower reads like a session | Most recent first | |
 | 5 | A lift with no main muscle and no main pattern goes under "Other" (§3.2) | Every lift must be somewhere | Leaving it out | |
@@ -330,7 +326,8 @@ choice.
   carries no bucket values (`logic.js::loggedAddress`).
 - `strength name` does not change a logged day's lines; reopening its log from the calendar and
   sending it again does.
-- The strength history's NOT DONE still lists a session done a day early under its own date.
+- The strength history the strength planner reads still lists a session done a day early as not
+  done on its planned date, as it does today.
 
 ## 11. Code
 
