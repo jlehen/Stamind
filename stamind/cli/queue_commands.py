@@ -18,6 +18,7 @@ from stamind import athlete_queue, clock, runtime, settings
 from stamind.athlete_queue import (
     ANSWERED, DROP, MESSAGE, QUEUE_LATER_CHOICES, SKIP,
 )
+from stamind.cli import strength_write
 from stamind.cli.bot import hand_off
 from stamind.cli.common import ensure_recent_data
 from stamind.cli.queue import (
@@ -66,6 +67,7 @@ GOES_ON = {
     hand_off.KIND: _hand_off_to_coach,
     hand_off.ADJUST_WEEK: _hand_off_to_coach,
     saved.REPLACE_SESSIONS: _plan_them,
+    strength_write.KIND: strength_write.fill_queued_loads,
 }
 
 

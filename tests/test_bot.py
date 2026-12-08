@@ -796,5 +796,33 @@ class QueueProtocolTest(unittest.TestCase):
         self.assertIsNone(keyboards.tapped_label(rows, "q:1:a3"))
 
 
+class TypedSessionSetCountTest(unittest.TestCase):
+    """The chat's set-count check before the router (DESIGN_typed_strength_session.md §6)."""
+
+    def test_three_or_more_set_counts_match(self):
+        for text in (
+            "belt squat 1x8 @ 80, 1x5 @ 120, 3x5 @ 140",
+            "Squat 3 sets of 5, bench 4 × 7, row 4X6",
+            "1 set of 8, 3x4-6, 2×45 s",
+            "Thursday: 3x5 or 5x5 squats, 3x8 or 4x6 bench?",
+            "3x5, 4x7 and 4x6 all felt easy",
+        ):
+            self.assertTrue(routing.looks_like_typed_session(text), text)
+
+    def test_fewer_than_three_or_non_set_counts_do_not_match(self):
+        for text in (
+            "",
+            "belt squat 3x5 @ 140, bench 4x7 @ 65",
+            "three heavy sets of squats, then bench, then row",
+            "0x10 0x20 0x30",
+            "do 4x5min, 3x3min, 2x1min on the bike",
+        ):
+            self.assertFalse(routing.looks_like_typed_session(text), text)
+
+    def test_help_card_mentions_writing_a_gym_session(self):
+        self.assertIn("3x5", keyboards.SIMPLE_HELP)
+        self.assertIn("gym session", keyboards.SIMPLE_HELP)
+
+
 if __name__ == "__main__":
     unittest.main()

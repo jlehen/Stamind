@@ -1,16 +1,6 @@
-"""The strength planner (DESIGN_strength_tracking.md §9): the LLM call that writes a
-strength session's exercises, sets, reps and kilograms.
-
-The week planner writes a strength day's brief — what the session is for and what the plan
-asks of it — and this call writes the session from that brief, the athlete's recent sets,
-the shipped and the athlete's own strength science, and the day's equipment. It runs once
-per proposal, in the service, after the week planner's reply is parsed and before the
-proposal is built, so every path that writes strength sessions gets it.
-
-This file is the pass: which sessions the call is about, the call itself, folding the
-answers into the proposal, and writing them. `planner_prompt.py` holds what the model is
-told, `planner_checks.py` the checks on what it says back.
-"""
+"""The strength planner (DESIGN_strength_tracking.md §9): selects sessions, calls the model,
+and folds answers into proposals. `planner_prompt.py` holds the prompt; `planner_checks.py`
+checks replies."""
 import hashlib
 import json
 from dataclasses import dataclass, field
@@ -25,7 +15,9 @@ from stamind.strength import history, prescription
 from stamind.strength.planner_checks import (
     Answer, clean_session, jumps, mark_taper_light, refused_section, same_rows,
 )
-from stamind.strength.planner_prompt import Session, system_prompt, user_content
+from stamind.strength.planner_prompt import (
+    FILL_LOADS_BRIEF, Session, system_prompt, user_content,
+)
 from stamind.text import cyan
 from stamind.output import step
 
@@ -51,22 +43,12 @@ NOT_RECHECKED = (
 @dataclass
 class StrengthPass:
     """What the strength planner did to a proposal, for the caller to fold in (§9)."""
-    # Sessions to add to the proposal: a kept session whose kilograms moved, which the week
-    # planner never mentioned.
     added: List[Dict[str, Any]] = field(default_factory=list)
-    # One sentence per session it changed, which becomes the proposal's reason when the
-    # week planner changed nothing.
     reasons: List[str] = field(default_factory=list)
-    # `(date, sport_type)` of every session it weighed, and the stamp the history it read
-    # was built from. The rows are written when the proposal is applied (§9).
     checked: List[Tuple[str, str]] = field(default_factory=list)
     stamp: str = ""
-    # The dates whose other sessions adapt must hold, because this call named a date the
-    # week planner did not (§9).
     held_dates: List[str] = field(default_factory=list)
-    # What the preview and the morning briefing say when the kilograms were not rechecked.
     notice: Optional[str] = None
-    # Entries the checks dropped, one line each, for the preview.
     dropped: List[str] = field(default_factory=list)
 
 
@@ -82,13 +64,7 @@ def proposal_fields(pass_: Optional["StrengthPass"]) -> Dict[str, Any]:
 
 
 def record_checks(db: Any, proposal: Any) -> None:
-    """Remembers which evidence each strength session's kilograms were weighed against (§9).
-
-    Called when a proposal is applied and when it is recorded as no change, never when it is
-    proposed: a proposal the athlete declined leaves no row, and the next adapt asks again.
-    The value is the stamp the history the call read was built from, not the clock, so sets
-    read while a preview waited are not counted as weighed.
-    """
+    """Stamps each weighed session with the history stamp read during the pass (§9)."""
     stamp = getattr(proposal, "strength_stamp", "")
     if not stamp:
         return
@@ -138,16 +114,10 @@ def _collect(
     entries: Sequence[Dict[str, Any]], live_sessions: Sequence[Dict[str, Any]],
     span_start: str, span_end: str, held: Sequence[Tuple[str, str]] = (),
 ) -> Tuple[List[Session], List[Session]]:
-    """The sessions to write and the sessions to check (§9).
+    """Splits strength sessions in the span into `(to_write, to_check)` (§9).
 
-    A session with prescribed sets is checked, whether the week planner kept it, revised it
-    or it arrived with its lineage. Every other strength session is written.
-
-    `held` are the slots the week planner named only to keep. It matters for the strength
-    session standing on a date the proposal speaks for without naming it: that session is
-    being removed, not kept, so writing kilograms for it would put it back on the calendar.
-    A week planner moving Thursday's gym to Friday for the rain returns Thursday as rest and
-    Friday as a gym day, and Thursday's session must go.
+    `held` marks slots kept on dates the proposal otherwise rewrites; unmentioned sessions
+    on other mentioned dates are being removed and stay out.
     """
     live_by_slot = {
         (w["date"], canonical_sport(w["sport_type"])): w for w in live_sessions
@@ -179,6 +149,9 @@ def _collect(
             _brief_now(live) if kept and live
             else prescription.collapse_brief(entry.get("description"))
         )
+        # DESIGN_typed_strength_session.md §5: leave a kept typed session alone.
+        if kept and live and brief.startswith(prescription.ATHLETE_WRITTEN_MARKER):
+            continue
         session = Session(
             date=day, sport_type=entry.get("sport_type", "strength_training"),
             title=entry.get("title") or (live or {}).get("title") or "Strength",
@@ -198,10 +171,13 @@ def _collect(
             continue
         if day in mentioned and day not in held_here:
             continue
+        brief = _brief_now(live)
+        if brief.startswith(prescription.ATHLETE_WRITTEN_MARKER):
+            continue
         rows = list(live["prescribed_sets"])
         session = Session(
             date=day, sport_type=live["sport_type"], title=live["title"],
-            duration=live.get("duration_minutes"), brief=_brief_now(live), entry=None,
+            duration=live.get("duration_minutes"), brief=brief, entry=None,
             live=live, rows=rows, to_write=not rows,
         )
         (to_check if rows else to_write).append(session)
@@ -284,19 +260,9 @@ def run(
     profile: Optional[Dict[str, Any]], constraints: Sequence[Dict[str, Any]],
     reason_key: str, held: Sequence[Tuple[str, str]] = (), write_again: bool = False,
 ) -> Optional[StrengthPass]:
-    """Writes and checks the proposal's strength sessions, in place (§9).
-
-    `entries` are the proposal's rows, which this mutates: a session to write gets its
-    description and its exercises, and a kept session whose kilograms moved comes back in
-    `StrengthPass.added` for the caller to add. Returns None when there is nothing new to
-    write from, which is what makes a morning adapt in a week with no lifting cost no call.
-
-    `write_again` (`workout generate --strength-only` and `--fresh`) asks for every session to
-    check to be written again, new evidence or not (§9).
-
-    Raises `StrengthPlannerFailed` when the call fails twice with a session to write: a
-    strength day with a brief and no exercises must never exist.
-    """
+    """Writes and checks the proposal's strength sessions in place, or returns None when
+    there is nothing new (§9). Raises `StrengthPlannerFailed` if a session to write fails
+    twice."""
     to_write, to_check = _collect(entries, live_sessions, span_start, span_end, held)
     if not to_write and not to_check:
         return None
@@ -326,6 +292,35 @@ def run(
     answers, dropped = asked
     mark_taper_light(answers, mesocycles)
     return _fold_in(answers, dropped, to_write, to_check, stamp, checks, reason_key)
+
+
+def fill_loads(
+    workout: Dict[str, Any], rows: Sequence[Dict[str, Any]], today: str,
+    profile: Optional[Dict[str, Any]], constraints: Sequence[Dict[str, Any]],
+) -> Dict[str, float]:
+    """Asks the strength planner about one typed session alone, returning the answer's last
+    load per unloaded exercise, or {} on a second failure (DESIGN_typed_strength_session.md §4)."""
+    day = workout["date"]
+    session = Session(
+        date=day, sport_type=workout["sport_type"], title=workout["title"],
+        duration=workout.get("duration_minutes"), brief=FILL_LOADS_BRIEF,
+        entry=None, live=workout, rows=list(rows), to_write=True,
+    )
+    mesocycles = _mesocycles_for([session])
+    user = user_content(
+        [session], [], history.build(today), today, profile, constraints, mesocycles
+    )
+    step(f"Querying OpenRouter to pick missing loads for {day}...", cyan)
+    try:
+        asked = _ask(system_prompt(), user, [session], "Picking the missing loads", {})
+    except StrengthPlannerFailed:
+        return {}
+    if asked is None:
+        return {}
+    answers, _dropped = asked
+    loaded = {row["exercise"] for row in rows if row.get("load_kg") is not None}
+    last = {row["exercise"]: row.get("load_kg") for row in answers[day].rows}
+    return {ex: kg for ex, kg in last.items() if ex not in loaded and kg is not None and kg > 0}
 
 
 def _mesocycles_for(sessions: Sequence[Session]) -> Dict[str, Any]:

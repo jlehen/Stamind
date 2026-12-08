@@ -1,6 +1,6 @@
 # Design: A strength session the athlete types
 
-**Status:** Designed, every choice ruled, not built · **Date:** 2026-12-08
+**Status:** Implemented 2026-12-08 · **Date:** 2026-12-08
 
 The strength planner writes every gym session: its exercises, sets, reps and kilograms
 (DESIGN_strength_tracking.md §9). Sometimes the athlete decides on another session

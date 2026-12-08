@@ -23,6 +23,7 @@ from stamind.cli.bot.hand_off import ADJUST_WEEK_KIND, PASS_TO_COACH_KIND
 from stamind.cli.bot.setting import CHANGE_SETTING_KIND
 from stamind.cli.bot.test_result import TEST_RECORD_KIND, TEST_RESULT_KIND
 from stamind.cli.candidates import CONSTRAINT_KIND, NOTE_KIND, SIGNAL_KIND
+from stamind.cli.strength_write import TYPED_SESSION_KIND
 from stamind.cli.workouts.cut_short import CUT_SHORT_KIND
 from stamind.cli.workouts.proposal import (
     PROPOSAL_KIND, REPLACE_SESSIONS_KIND, SCHEDULE_KIND,
@@ -86,7 +87,7 @@ KINDS: Dict[str, Kind] = {
         PASS_TO_COACH_KIND, SCHEDULE_KIND, REPLACE_SESSIONS_KIND, CUT_SHORT_KIND,
         RPE_REMINDER_KIND,
         NEW_GOAL_KIND, EDIT_KIND, PICK_KIND, CHANGE_SETTING_KIND, TEST_RECORD_KIND,
-        ADJUST_WEEK_KIND,
+        ADJUST_WEEK_KIND, TYPED_SESSION_KIND,
     )
 }
 
