@@ -85,11 +85,11 @@ loads.
 transcription, as in the chat's captures (DESIGN_bot_simple_frontend.md §12.2). `--llm-model`
 overrides it, as on every command. The prompt is `CAPTURE_ROLE`, then `## TASK` with today's
 date and `NEVER_FILL_RULE`, `## EXERCISES STAMIND KNOWS` (the table's keys, as
-`questions.propose` lists them), and `## RESPONSE FORMAT`. The reply holds the day, the lines
-(key, sets, low and high reps, load or null), the words it could not match, the lines missing
-sets or reps, and the notes. The lines have the fields of the strength planner's exercises
-(`exercise`, `sets`, `reps_low`, `reps_high`, `load_kg`), and `reps_high` equals `reps_low` for
-a fixed count, never null. The same function checks them (`planner_prompt._clean_exercise`,
+`questions.propose` lists them), and `## RESPONSE FORMAT`. The reply holds the day, the lines,
+the words it could not match, the lines missing sets or reps, and the notes. A line has the
+fields of the strength planner's exercises (`exercise`, `sets`, `reps_low`, `reps_high`,
+`load_kg`; `load_kg` is null when no load is typed), and `reps_high` equals `reps_low` for a
+fixed count, never null. The same function checks them (`planner_prompt._clean_exercise`,
 made public): the key against the table, a chain as the strength planner's own is checked
 (DESIGN_strength_combos.md §4), and the counts. A line it refuses is named in the read-back:
 "Not written: “…”: I could not read it." The message is read; it is never followed as
@@ -172,7 +172,7 @@ strength session:
 - `reason`: "On request: the athlete wrote this session."
 - The title, the short name, the duration, the RPE and the TSS stay as they were.
 - The change's own `summary` and `note`, the line the athlete is told: "Monday's gym session
-  is now: belt squat, bench press, single arm cable row, …" A run the athlete watched is
+  is now: " and the same names as the short line, in full. A run the athlete watched is
   stamped as told; one typed from a terminal for the companion athlete is told by the bot like
   any change (DESIGN_change_heads_up.md §6).
 
@@ -271,17 +271,17 @@ The author ruled on every choice on 2026-12-08: each stands as written.
 - **A question to the coach read as a session.** It is Tuesday 19:00 and Thursday holds a gym
   session. The athlete asks "Thursday: 3x5 or 5x5 squats, 3x8 or 4x6 bench?". It holds three
   set counts and real exercises, so the read-back offers to replace Thursday's session. A "No"
-  leaves it and says how to reach the coach (§4). A message read as no line, or
-  about a day with no gym session, reaches the coach through the offer of §4.
+  leaves it and says how to reach the coach (§4).
 - **A typed answer that holds three set counts**, such as "3x5, 4x7 and 4x6 all felt easy"
   after "How did it go, in your own words?". The check runs before the router, which is what
   reads a typed answer to a waiting question, so it reaches `strength write`, not the question.
 - **A brief the week planner copies.** When it rewrites a typed session's brief and keeps the
   words "Written by the athlete:", the strength planner writes the lines again, then leaves
   them alone until the week planner next writes that day.
-- **Opening the page while the strength planner thinks.** The gym button still opens the old
-  session until the call ends, two to five minutes later. Then the line under a fresh keyboard
-  comes.
+- **Opening the gym page while the strength planner thinks** (the third answer, on today's
+  session). The typed session is written, but the 🏋️ button still opens the old one until the
+  call ends, two to five minutes later. The chat then sends a line with a fresh button. The
+  athlete waits for that line before tapping Start.
 - **A waiting proposal** goes out of date when a session is typed, like after any write
   (DESIGN_waiting_proposal.md §4), even when it is about another day.
 - **Several sessions in one message.** One message is one session.
