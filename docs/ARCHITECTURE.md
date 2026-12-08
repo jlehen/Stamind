@@ -92,10 +92,10 @@ classes themselves.
   ([§17](#17-calendar-telegram-mini-app-and-sm-calendar)).
 - **`stamind/cli/`** — one module or package per command family, handlers named `run_*()`:
   `status`, `calendar`, `goals`, `constraints`, `benchmarks`, `signals`, `learnings`,
-  `settings`, `strength` (with `strength_log` and `strength_ingest`), `queue` (what shows
-  and sends a queued item) with `queue_commands` (the `queue` and `bot queue` commands,
-  apart because the commands a tap runs import the queue), `progress` (with
-  `progress_load`, `progress_weeks` and `progress_zones`), and the packages `plans/`,
+  `settings`, `strength` (with `strength_log`, `strength_ingest` and `strength_write`),
+  `queue` (what shows and sends a queued item) with `queue_commands` (the `queue` and
+  `bot queue` commands, apart because the commands a tap runs import the queue), `progress`
+  (with `progress_load`, `progress_weeks` and `progress_zones`), and the packages `plans/`,
   `workouts/`, `data/`, `journal/` and `bot/`, the hidden commands the Telegram bot spawns,
   whose `__init__.py` maps its files (DESIGN_bot_simple_frontend.md §12). Shared by several
   families: `common` (the renderers), `selectors` (the range grammar) with `windows` (the
@@ -123,7 +123,9 @@ classes themselves.
   What the bot does, and where each rule is written:
   - **A message is a CLI command line**, run through `stamind_cli.py` as a subprocess
     (`STAMIND_FRONTEND=json`, `STAMIND_RENDER=simple`). A leading `/` is the line as
-    typed, a keyboard label runs fixed argv, and other text is classified by `sm bot
+    typed, a keyboard label runs fixed argv, a non-slash message with three or more set
+    counts (`routing.looks_like_typed_session`) goes straight to `strength write` without
+    the router (DESIGN_typed_strength_session.md §6), and other text is classified by `sm bot
     route` (`routing.ROUTER_INTENTS`; the fast model picks an intent, and the button of a
     live question the message answers, never argv; `ROUTER_PAGE_REPLIES` answers a week,
     goals or plan read with a pointer to its page button instead of spawning a command,
@@ -274,7 +276,7 @@ flow for each lives in [§10](#10-key-data-flows).
 | A preference the athlete can change at runtime | a registry entry in `stamind/settings.py` (not a command), `cli/settings.py`, and the reader that consumes it. DESIGN_settings.md |
 | Cycle retrospectives | `stamind/cycle_records.py`, `db/retrospectives.py`, `coach/service/retrospective.py`, `coach/engine/retrospective.py`, `stamind/retrospective_question.py`, `coach/service/history_context.py` (what `plan generate` reads), `cli/plans/show.py` (`-vv`), `cli/plans/retro.py`, `cli/common.py` (`print_mesocycle_head`, `print_retrospective`). DESIGN_cycle_retrospective.md |
 | A question or message no command waits on | a `Kind` (`stamind/queue_kind.py`) in `KINDS` of `stamind/athlete_queue.py`, and `queue_kind.queue(kind, subject, payload)` from the feature; nothing in the bot. DESIGN_athlete_queue.md §8; `strength/questions.py` is the worked example |
-| A long run beside the chat | `chat/routing.py:long_run`, `chat/runner.py` (`_keep_behind`, `_start_kept`, `KEPT_LINES`), `chat/callbacks.py:tap_long_run`, `queue_kind.Kind.long_run`/`confirmation`, `athlete_queue.long_run_name`/`lived_out`, `cli/queue_commands.py:GOES_ON`, `cli/bot/hand_off.py` (`pass_to_coach`, `adjust_week`), `cli/workouts/proposal.py` (`schedule`, `replace_sessions`), `cli/workouts/generate.py:propose_weeks`, `coach/proposals.py` (`generate_to_json`/`generate_from_json`), `cli/bot/morning.py:_morning_adaptation`. DESIGN_long_runs_beside_chat.md |
+| A long run beside the chat | `chat/routing.py:long_run`, `chat/runner.py` (`_keep_behind`, `_start_kept`, `KEPT_LINES`), `chat/callbacks.py:tap_long_run`, `queue_kind.Kind.long_run`/`confirmation`, `athlete_queue.long_run_name`/`lived_out`, `cli/queue_commands.py:GOES_ON`, `cli/bot/hand_off.py` (`pass_to_coach`, `adjust_week`), `cli/workouts/proposal.py` (`schedule`, `replace_sessions`), `cli/strength_write.py` (`typed_session`), `cli/workouts/generate.py:propose_weeks`, `coach/proposals.py` (`generate_to_json`/`generate_from_json`), `cli/bot/morning.py:_morning_adaptation`. DESIGN_long_runs_beside_chat.md |
 | A proposal that waits for the athlete's answer | `cli/workouts/proposal.py` (the `proposal` kind, `save`, `open_proposal`, `shown_to_week_planner`, `out_of_date`), `coach/proposals.py` (`week_planner_changed`, `revision_to_json`/`revision_from_json`), `coach/engine/notes.py:open_proposal_task`, `cli/queue.py:send_alone`, `cli/workouts/adapt.py:_settle`, `cli/bot/morning.py:_morning_adaptation`. DESIGN_waiting_proposal.md |
 | When the morning message goes out | `stamind/morning_message.py`, `cli/bot/morning.py` (`run_bot_morning`, `run_bot_today`, `_may_wait`, `_night_in`), `garmin/client.py:get_sleep_score`, `chat/scheduler.py` (`scheduler_wake`, `morning_try_due`), `chat/routing.py:TODAY_ARGV` + `chat/messages.py` (a tap during the bot's try), `athlete_queue.py:day_turned_at`. DESIGN_morning_waits_for_night.md |
 | Whether the morning push asks the week planner | `coach/picture.py` (`take`, `news`, `nights`, `remember`), `cli/bot/morning.py:_asks`, `strength/planner.py:has_work`, `db/workout_history.py:newest_change_with_sessions(exclude_kind)`, `RevisionProposal.seen`, the `adapt_last_seen` row of `settings`. DESIGN_quiet_morning.md |
@@ -282,7 +284,7 @@ flow for each lives in [§10](#10-key-data-flows).
 | The Progress page (the chat's "📈 Progress") | `cli/render/progress_page.py` (the file, the address), `page_files/sync.py` (`PROGRESS`), `miniapp/progress.html` + `progress.js` + `progress_logic.js`, `chat/keyboards.py` (`PROGRESS_LABEL`), `chat/app.py:_page_buttons`, `chat/routing.py:PUBLISHED_PAGE_REPLIES`; the terminal's views are `cli/progress*.py`. DESIGN_progress_page.md |
 | A gym session logged on the phone | `miniapp/`, `strength/logger.py`, `cli/strength_ingest.py`, `strength/sets.py::take_over_logs`, `db/strength.py` (`gym_logs`, `upsert_logged_activity`, `save_gym_log`, `gym_log_for_day`, `garmin_activity_with_log`, `move_gym_log`). DESIGN_gym_logger.md ([§16](#16-gym-logger-telegram-mini-app)) |
 | A past strength session against its planned lines | `strength/comparison.py`, `db/strength.py::attach_lifted`, `analytics/adherence.py` (`_discrepancy_reasons`, `_pairing_order`, `is_ambiguous_match`), `cli/common.py` (`strength_table`, `simple_comparison_lines`), `strength/sets.py::done_text`. DESIGN_strength_planned_vs_done.md |
-| What a strength session prescribes | `strength/planner.py`, `strength/planner_prompt.py`, `strength/planner_checks.py` (`mark_taper_light`), `strength/progression.md` (build, hold or taper: `mesocycles.strength_aim`, DESIGN_strength_season.md), `strength/history.py`, `strength/prescription.py`, `prescribed_sets` + `strength_checks` in `db/schema.py`, `db/workout_change.py::WorkoutChange`, the pass's place in `coach/service/generate.py` and `coach/service/adapt.py`. DESIGN_strength_tracking.md §9 |
+| What a strength session prescribes | `strength/planner.py` (`run`, `fill_loads`), `strength/planner_prompt.py`, `strength/planner_checks.py` (`clean_exercise`, `mark_taper_light`), `strength/progression.md` (build, hold or taper: `mesocycles.strength_aim`, DESIGN_strength_season.md), `strength/history.py`, `strength/prescription.py` (`ATHLETE_WRITTEN_MARKER`), `cli/strength_write.py` (`typed_session` kind, DESIGN_typed_strength_session.md), `prescribed_sets` + `strength_checks` in `db/schema.py`, `db/workout_change.py::WorkoutChange`, the pass's place in `coach/service/generate.py` and `coach/service/adapt.py`. DESIGN_strength_tracking.md §9 |
 | A chain: several movements done as one set, one key joined with `>` | `strength/vocabulary.py` (`parts`, `words`, `side_mark`, `shared_load`, `shared_names`), `strength/logger.py::parse_log`, `strength/planner_checks.py::_known_key` + the prompt's chain paragraph, `strength/progression.md` ("A chain"), `miniapp/logic.js` (`partsOf`, `chipsOf`, `replacePart`, `removePart`, `chainAfter`), `miniapp/app.js::cardTitle`. Everything else keys on the string. DESIGN_strength_combos.md |
 | A CLI command | `stamind/cli/<family>.py` (`run_*`), the dispatcher in `stamind_cli.py` ([§7](#7-cli-commands-reference)) |
 | A message telling the athlete to run something | `text.cmd()` inside the line's colour call, emitted with `output.aside` |
@@ -644,7 +646,7 @@ DESIGN_workout_revisions.md.
 | `sport_type`            | TEXT       | The spelling as written.                         |
 | `title`                 | TEXT       |                                                  |
 | `short_name`            | TEXT       | At most five characters naming the kind of session ("Easy", "Hills", "Z2"), shown under the calendar cell's icon. Written with the title by the week planner and taken as given like `title`; not a prescription field (a revision differing only in it is dropped, and Google Calendar never shows it); NULL on a rest day (DESIGN_calendar_miniapp.md §3.6). |
-| `summary`               | TEXT       | The short line the chat shows in place of the description, about 20 words: written by the week planner on every session but a gym day and a rest day, and by the strength planner on a gym day, which copies it with the sets it keeps. Taken as given and not a prescription field, like `short_name`. NULL on a session written before it existed (DESIGN_short_messages.md §4, §7). |
+| `summary`               | TEXT       | The short line the chat shows in place of the description, about 20 words: written by the week planner on every session but a gym day and a rest day, by the strength planner on a gym day (which copies it with the sets it keeps), and by `strength write` on a typed gym session (`"Your own session: …"`, DESIGN_typed_strength_session.md §4). Taken as given and not a prescription field, like `short_name`. NULL on a session written before it existed (DESIGN_short_messages.md §4, §7). |
 | `description`           | TEXT       |                                                  |
 | `duration_minutes`      | INTEGER    |                                                  |
 | `rpe`                   | INTEGER    | Expected RPE 1–10 (excluded from `pushed_signature`) |
@@ -781,8 +783,11 @@ session again. Rows cascade with their `completed_activities` row.
 | `named_by`     | TEXT    | `watch` (the watch's guess), `garmin` (a person's pick in Garmin), `athlete` (an answer in Stamind), NULL while unnamed |
 
 ### prescribed_sets
-What the strength planner wrote for one revision of one strength session
-(DESIGN_strength_tracking.md §9). The session's description is rendered from these rows, so
+What the strength planner — or `strength write` — wrote for one revision of one strength
+session (DESIGN_strength_tracking.md §9, DESIGN_typed_strength_session.md §4). A session the
+athlete typed opens its brief with `Written by the athlete:`
+(`prescription.ATHLETE_WRITTEN_MARKER`), so `planner._collect` skips it while kept until the
+week planner writes a new brief (§5). The session's description is rendered from these rows, so
 the kilograms the athlete reads and the kilograms stored as data cannot disagree. Planned
 sessions are append-only, so the rows belong to a revision and go with it: they are written
 in the same transaction, copied by a rollback, carried to a moved session's new day by
@@ -1317,6 +1322,7 @@ instead (DESIGN_cli_noargs.md §a3).
 | `strength`   | `log`        | `str l`  | `strength log [EXERCISE] [-p PATTERN]`: the athlete's own logbook. Bare, the lifts on record grouped by movement pattern with their session count and last day; with an exercise (its exact words, or else a part that matches every lift whose words hold it), a line per session oldest first under a heading that gives the lift's words, its pattern and its gear. Groups by pattern, never merges two lifts into one series; sessions counted by day, discarded sessions and unnamed sets left out, no number derived (DESIGN_strength_tracking.md §7) |
 | `strength`   | `exercises`  | `str e`  | `strength exercises [TEXT] [-p PATTERN]`: the shipped exercise table. Bare, the nine movement patterns and the group with no pattern, and how many exercises each holds; with a pattern or a search term, the exercises themselves in their words, sorted by them, the athlete's own marked, each with its main muscles and its gear on a line under it (§4, DESIGN_exercise_table.md §7) |
 | `strength`   | `ingest`     | `str i`  | `strength ingest FILE`: store the JSON the gym logger page sent as that day's sets, every set named by the athlete, and print what was done beside what was written. Writes the placeholder activity `log:<date>`, so the next morning's pull hands the sets to Garmin's own activity for the day. Ingesting the same day twice replaces the earlier log. Run by the bot, not usually typed ([§16](#16-gym-logger-telegram-mini-app)) |
+| `strength`   | `write`      | `str w`  | `strength write [-y] TEXT…`: replace a gym session from today on with one typed or pasted, read on the fast model, as a `tweak` change after a read-back; in the chat a `typed_session` question (`cli/strength_write.py`, DESIGN_typed_strength_session.md) |
 | `journal`    | —            | `j`      | The operational record: one row per command run, newest first (id, when, source, command, wall time, model calls · tokens, how it ended), with a line under the table for every run that did not simply finish. Runs that only looked are left out unless `-a`; `-v` prints command lines and reasons in full. Filters: `-n N`, `-d RANGE`, `--source`, `--command`, `--failed`; `--cost` for the token rollup, `--follow` to tail the file (DESIGN_logging.md §7) |
 | `journal`    | `show`       | `j 5a0e` | Everything one run wrote, by id prefix: where it ran, each event as an offset from its start, the LLM exchange files it produced, the traceback if it failed, and the runs it spawned. The bare `journal <id>` form is the same command; an ambiguous prefix lists what it matched |
 | `journal`    | `prune`      | `j p`    | Force the retention sweep now — journal days past `logging.retain_days`, exchange files past `logging.retain_exchange_days`. Otherwise it runs at most once a UTC day, off the first command to finish (DESIGN_logging.md §10) |

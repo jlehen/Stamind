@@ -21,8 +21,9 @@ def _known_key(said: str) -> Optional[str]:
     return None
 
 
-def _clean_exercise(raw: Any) -> Optional[Dict[str, Any]]:
-    """One returned exercise as a row, or None when it fails a check (§9)."""
+def clean_exercise(raw: Any) -> Optional[Dict[str, Any]]:
+    """One returned exercise as a row, or None when it fails a check (§9,
+    DESIGN_typed_strength_session.md §3)."""
     if not isinstance(raw, dict):
         return None
     name = _known_key(str(raw.get("exercise") or "").strip().upper())
@@ -64,7 +65,7 @@ def clean_session(raw: Dict[str, Any], dropped: List[str]) -> Answer:
     line for the preview (§9)."""
     rows = []
     for entry in raw.get("exercises") or []:
-        cleaned = _clean_exercise(entry)
+        cleaned = clean_exercise(entry)
         if cleaned is None:
             name = (entry or {}).get("exercise") if isinstance(entry, dict) else entry
             dropped.append(

@@ -28,6 +28,12 @@ PROFILE_EDITED = (
     "The athlete's preferences or equipment changed since these sets were written: write it "
     "again."
 )
+# Brief given to `planner.fill_loads` when the athlete asks the coach to pick missing loads
+# for a typed session (DESIGN_typed_strength_session.md §4).
+FILL_LOADS_BRIEF = (
+    "The athlete wrote this session. Keep every exercise, set and rep as written, and give "
+    "a load in kilograms where a line has none."
+)
 # The profile's `preferences`, whole. The block is about every sport the athlete does (§9).
 PREFERENCES_HEADING = (
     "## ATHLETE'S PREFERENCES\n"

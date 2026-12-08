@@ -3,13 +3,16 @@
 `strength name` shows a day's sets and names the ones picked, `strength reset` reads a day's
 sets again from Garmin, and `strength discard` keeps a day's activity out of the strength
 history. On a day with two strength activities, reset and discard ask which one. The other
-three commands of the family are in files of their own: `strength log` and `strength
-exercises` in `strength_log.py`, `strength ingest` in `strength_ingest.py`.
+four commands of the family are in files of their own: `strength log` and `strength
+exercises` in `strength_log.py`, `strength ingest` in `strength_ingest.py`, and `strength
+write` in `strength_write.py`.
 """
 import argparse
 from typing import Any, Dict, List
 
 from stamind import clock, runtime, settings
+from stamind.cli import strength_write
+from stamind.cli.queue import send_own_questions
 from stamind.cli.selectors import parse_single_date
 from stamind.cli.strength_ingest import add_ingest_parser
 from stamind.cli.strength_log import add_log_parsers
@@ -236,6 +239,15 @@ def run_strength_discard(args: argparse.Namespace) -> None:
     ))
 
 
+def run_strength_write(args: argparse.Namespace) -> None:
+    """Replaces a planned gym session with one the athlete typed or pasted
+    (DESIGN_typed_strength_session.md §4, §6)."""
+    strength_write.write_session(
+        " ".join(args.text).strip(), auto=args.yes, llm_model=getattr(args, "llm_model", None),
+    )
+    send_own_questions()
+
+
 def add_strength_parser(subparsers):
     # strength command & subparsers — the sets of strength activities
     # (DESIGN_strength_tracking.md §7).
@@ -246,7 +258,8 @@ def add_strength_parser(subparsers):
             "Stamind reads your sets from Garmin the morning after you lift. Anything it "
             "can't name, it asks you about through the queue. `log` and `exercises` read "
             "your record and the exercise table behind it back, `ingest` stores a session you "
-            "logged on your phone, and the other three fix a day by hand."
+            "logged on your phone, `write` replaces a gym session with one you type, and the "
+            "other three fix a day by hand."
         ),
     )
     strength_subparsers = strength_parser.add_subparsers(
@@ -296,5 +309,23 @@ def add_strength_parser(subparsers):
     # The family's other commands, in files of their own.
     add_log_parsers(strength_subparsers)
     add_ingest_parser(strength_subparsers)
+
+    s_write = strength_subparsers.add_parser(
+        "write",
+        help="Replace a gym session with one you type or paste",
+        description=(
+            "Read a gym session in your own words, match each exercise to the table, fill "
+            "missing loads from the last day you lifted them, show the read-back, and replace "
+            "that day's gym session on a yes. Defaults to today unless the text names another "
+            "day from today on."
+        ),
+    )
+    # Keep bare "y" and "yes" in unquoted session text from becoming `--yes`.
+    s_write.add_argument(
+        "-y", "--yes", action="store_true",
+        help="Write the session without asking (plain Yes, leaving unknown loads blank)",
+    ).dashless = False
+    s_write.add_argument("text", metavar="TEXT", nargs="+", help="The session as typed")
+    s_write.set_defaults(func=run_strength_write)
 
     return strength_parser

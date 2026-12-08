@@ -24,7 +24,8 @@ from stamind.chat.keyboards import SIMPLE_HELP, SIMPLE_WELCOME, keyboard_action,
 from stamind.chat.routing import (
     CAPTURE_PROMPT, CAPTURE_RESCUE_ECHO, MORNING_RUN, ROUTER_CAPTURE_INTENTS, ROUTER_ECHO,
     PUBLISHED_PAGE_REPLIES, ROUTER_FALLBACK, ROUTER_INTENT_ARGV, ROUTER_MESSAGE_ARGV,
-    ROUTER_PAGE_REPLIES, TODAY_ARGV, TODAY_VIEW_ARGV, parse_message_to_argv,
+    ROUTER_PAGE_REPLIES, TODAY_ARGV, TODAY_VIEW_ARGV, looks_like_typed_session,
+    parse_message_to_argv,
 )
 from stamind.cli.render import calendar_page
 from stamind.config import config
@@ -220,6 +221,12 @@ class MessagesMixin:
                 return
             if action is not None:
                 argv = list(action[1])
+            elif looks_like_typed_session(text):
+                # Uses up a "💬 Talk to me" tap as the router would
+                # (DESIGN_typed_strength_session.md §6). `--` keeps a bulleted paste starting
+                # with `-` out of argparse option parsing.
+                self._capture_armed(chat.id)
+                argv = ["strength", "write", "--", text]
             else:
                 await context.bot.send_chat_action(chat_id=chat.id, action="typing")
                 # Read the tap here so it is consumed once per message, routed or not.

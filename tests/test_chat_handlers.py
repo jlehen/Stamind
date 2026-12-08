@@ -551,5 +551,50 @@ class SchedulerDriverTest(unittest.IsolatedAsyncioTestCase):
             await chat_bot._tell_changes_first(42)
         self.assertEqual(started, [])
 
+
+class TypedSessionHandlerTest(unittest.IsolatedAsyncioTestCase):
+    """Non-slash messages with 3+ set counts bypass the router (DESIGN_typed_strength_session.md
+    §6)."""
+
+    PASTE = "Today: belt squat 3x5 @ 140. Bench 4x7 @ 65. Row 4x6."
+
+    async def test_three_set_counts_go_to_strength_write_and_consume_armed_tap(self):
+        chat_bot = build_chat_bot(self)
+        started = record_commands(self, chat_bot)
+        chat_bot.armed[42] = 999999999.0
+        order = []
+
+        async def tell_first(chat_id):
+            order.append("heads_up")
+
+        with mock.patch.object(chat_bot, "_tell_changes_first", side_effect=tell_first), \
+                mock.patch.object(chat_bot, "_route_intent") as route:
+            update, _ = message_update(text=self.PASTE)
+            await chat_bot.on_message(update, SimpleNamespace(bot=chat_bot.bot))
+        route.assert_not_called()
+        self.assertEqual(order, ["heads_up"])
+        self.assertNotIn(42, chat_bot.armed)
+        self.assertEqual(started[0][1], ["strength", "write", "--", self.PASTE])
+
+    async def test_slash_command_with_set_counts_stays_a_command(self):
+        chat_bot = build_chat_bot(self)
+        started = record_commands(self, chat_bot)
+        with mock.patch.object(chat_bot, "_tell_changes_first", mock.AsyncMock()):
+            update, _ = message_update(text="/workout tweak '3x5 4x6 3x8'")
+            await chat_bot.on_message(update, SimpleNamespace(bot=chat_bot.bot))
+        self.assertEqual(started[0][1], ["workout", "tweak", "3x5 4x6 3x8"])
+
+    async def test_two_set_counts_still_go_to_router(self):
+        chat_bot = build_chat_bot(self)
+        record_commands(self, chat_bot)
+        with mock.patch.object(chat_bot, "_tell_changes_first", mock.AsyncMock()), \
+                mock.patch.object(
+                    chat_bot, "_route_intent", mock.AsyncMock(return_value={"intent": "unclear"})
+                ) as route:
+            update, _ = message_update(text="squat 3x5 and bench 4x7")
+            await chat_bot.on_message(update, SimpleNamespace(bot=chat_bot.bot))
+        route.assert_awaited_once()
+
+
 if __name__ == "__main__":
     unittest.main()

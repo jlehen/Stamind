@@ -164,7 +164,9 @@ SIMPLE_HELP = SIMPLE_WELCOME + (
     "a test result — I write it down and ask you first.\n"
     "• Something about how you're doing, what's in the way, or a session you'd like "
     "changed — that goes to your coach in your own words, and your week comes back "
-    "adjusted."
+    "adjusted.\n\n"
+    "Write out a gym session with its sets (like 3x5) and I read it as your session, "
+    "asking before replacing the written one."
 )
 
 # The Telegram command menu lists only what the athlete needs; every CLI command still

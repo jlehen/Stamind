@@ -10,6 +10,7 @@ They are one table in one file because they have to agree name for name, and a t
 checks that they do. Pure data and pure parsing: nothing here imports the telegram
 library, and `sm bot route` reads `ROUTER_INTENTS` from here to build its prompt.
 """
+import re
 import shlex
 from typing import List, Optional, Sequence
 
@@ -227,6 +228,20 @@ CAPTURE_RESCUE_ECHO = "noting that for your coach"
 # Seconds a `bot route` classification may take before the tap falls back to
 # 'unclear' — a router that hangs must not wedge the chat.
 ROUTER_TIMEOUT_SECONDS = 30
+
+# A message with at least this many set counts ("3x5", "4 × 7", "3 sets of 8") goes straight
+# to `strength write` without the router (DESIGN_typed_strength_session.md §6).
+SET_COUNT_MIN = 3
+_SET_COUNT = re.compile(
+    r"\b[1-9]\d*(?:\s*[x×]\s*|\s+sets?\s+of\s+)[1-9]\d*\b",
+    re.IGNORECASE,
+)
+
+
+def looks_like_typed_session(text: str) -> bool:
+    """Whether `text` holds three or more set counts and should go to `strength write`
+    (DESIGN_typed_strength_session.md §6)."""
+    return len(_SET_COUNT.findall(text or "")) >= SET_COUNT_MIN
 
 
 def parse_message_to_argv(text: str, bot_username: Optional[str] = None) -> Optional[List[str]]:

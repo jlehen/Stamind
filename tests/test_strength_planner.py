@@ -464,10 +464,11 @@ class OutputChecksTest(_PlannerCase):
         for bad in (
             {"exercise": "SQUAT/BELT_SQUAT", "sets": 0, "reps_low": 4, "reps_high": 6},
             {"exercise": "SQUAT/BELT_SQUAT", "sets": 3, "reps_low": 6, "reps_high": 4},
+            {"exercise": "SQUAT/BELT_SQUAT", "sets": 3, "reps_low": 5, "reps_high": None},
             {"exercise": "SQUAT/BELT_SQUAT", "sets": 3, "reps_low": 4, "reps_high": 6,
              "load_kg": -5},
         ):
-            self.assertIsNone(planner_checks._clean_exercise(bad), bad)
+            self.assertIsNone(planner_checks.clean_exercise(bad), bad)
 
     def test_a_chain_of_known_movements_sharing_an_implement_is_one_row(self):
         """DESIGN_strength_combos.md §2: a one-arm kettlebell swing, a one-arm dumbbell clean
@@ -488,7 +489,7 @@ class OutputChecksTest(_PlannerCase):
         self.assertIn("One arm swing → single arm dumbbell clean → goblet squat 3×5–8/side @ 8 kg",
                       result.added[0]["description"])
         self.assertEqual(
-            planner_checks._clean_exercise(
+            planner_checks.clean_exercise(
                 row("PULL_UP/PULL_UP>PULL_UP/WEIGHTED_PULL_UP", 3, 5, 5))["exercise"],
             "PULL_UP/PULL_UP>PULL_UP/PULL_UP")
 
@@ -496,11 +497,11 @@ class OutputChecksTest(_PlannerCase):
         """A barbell clean into a kettlebell swing needs two implements. What the athlete did
         is the proof, so the same chain on her record passes (D10)."""
         chain = "OLYMPIC_LIFT/BARBELL_POWER_CLEAN>HIP_RAISE/KETTLEBELL_SWING"
-        self.assertIsNone(planner_checks._clean_exercise(row(chain, 3, 5, 5, 40.0)))
-        self.assertIsNone(planner_checks._clean_exercise(
+        self.assertIsNone(planner_checks.clean_exercise(row(chain, 3, 5, 5, 40.0)))
+        self.assertIsNone(planner_checks.clean_exercise(
             row("HIP_RAISE/KETTLEBELL_SWING>SQUAT/MOON_SQUAT", 3, 5, 5, 8.0)))
         with patch.object(sets, "own_exercises", return_value={chain}):
-            self.assertEqual(planner_checks._clean_exercise(row(chain, 3, 5, 5, 40.0))["exercise"],
+            self.assertEqual(planner_checks.clean_exercise(row(chain, 3, 5, 5, 40.0))["exercise"],
                              chain)
         self.gym("2026-09-17")
         self.replies = [{"sessions": [answer("2026-09-17", row(chain, 3, 5, 5, 40.0),
@@ -1049,6 +1050,103 @@ class WaitNoticeTest(unittest.TestCase):
             planner._wait_notice([object(), object()], [object()]),
             "Writing 2 strength sessions and checking 1",
         )
+
+
+class TypedSessionPlannerTest(_PlannerCase):
+    """Typed session protection and `planner.fill_loads` (DESIGN_typed_strength_session.md)."""
+
+    THU = "2026-09-17"
+    FRI = "2026-09-18"
+    TYPED_BRIEF = (
+        f"{prescription.ATHLETE_WRITTEN_MARKER} belt squat, bench press. "
+        "The coach keeps it as written unless the metrics call for a change."
+    )
+
+    def _typed_gym(self, day=THU):
+        return self.gym(
+            day,
+            row("SQUAT/BELT_SQUAT", 3, 5, 5, 140.0),
+            row("BENCH_PRESS/BENCH_PRESS", 4, 7, 7, 65.0),
+            brief=self.TYPED_BRIEF,
+        )
+
+    def test_collect_has_work_and_strength_only_skip_kept_typed_session(self):
+        live = self._typed_gym()
+        test_db.bump_strength_history()
+        # Unmentioned by week planner
+        self.assertEqual(planner._collect([], [live], TODAY, MESO_END), ([], []))
+        # Explicitly kept by `keep: True`
+        kept = [{**live, "keep": True}]
+        self.assertEqual(planner._collect(kept, [live], TODAY, MESO_END), ([], []))
+        # Held beside another session rewritten on the same day
+        self.assertEqual(
+            planner._collect(
+                [{"date": self.THU, "sport_type": "running", "description": "Easy."}],
+                [live], TODAY, MESO_END, held=[(self.THU, "strength_training")],
+            ),
+            ([], []),
+        )
+        self.assertFalse(planner.has_work([live], TODAY, MESO_END))
+        proposal = coach_service.workout_generate_strength(TODAY, MESO_END)
+        self.assertEqual(proposal.workouts, [])
+        self.assertEqual(self.asked, [])
+
+    def test_rewritten_brief_or_move_ends_typed_session_protection(self):
+        live = self._typed_gym()
+        rewrite = [{"date": self.THU, "sport_type": "strength_training",
+                    "title": "Light gym", "duration_minutes": 45,
+                    "description": "Knee sore: go lighter."}]
+        to_write, to_check = planner._collect(rewrite, [live], TODAY, MESO_END)
+        self.assertEqual(to_write, [])
+        self.assertEqual(len(to_check), 1)
+        self.assertTrue(to_check[0].moved_on)
+
+        move = [{"date": self.FRI, "sport_type": "strength_training",
+                 "title": live["title"], "duration_minutes": 70,
+                 "description": "Moved to Friday.",
+                 "replaces": {"date": self.THU, "sport_type": "strength_training"}}]
+        to_write, to_check = planner._collect(move, [live], TODAY, MESO_END)
+        self.assertEqual(to_write, [])
+        self.assertEqual([s.date for s in to_check], [self.FRI])
+
+    def test_fill_loads_returns_last_positive_load_skips_jump_check_and_catches_failure(self):
+        test_db.save_completed_activity(
+            "act_prev", "2026-09-14", "2026-09-14 18:00:00", "Gym", "strength_training",
+            3600.0, 0.0, None, None, None, 7, None,
+        )
+        test_db.store_exercise_sets("act_prev", [{
+            "seq": 1, "set_type": "active", "exercise": "SQUAT/BELT_SQUAT",
+            "garmin_name": "SQUAT/BELT_SQUAT", "reps": 5, "load_kg": 100.0,
+            "duration_sec": None, "named_by": "athlete",
+        }], TUESDAY_8AM, TUESDAY_8AM)
+        live = self.gym(
+            self.THU,
+            row("SQUAT/BELT_SQUAT", 3, 5, 5, 140.0),
+            row("SQUAT/WALL_BALL", 2, 45, 45, None),
+            brief=self.TYPED_BRIEF,
+        )
+        rows = [
+            row("SQUAT/BELT_SQUAT", 3, 5, 5, 140.0),
+            row("SQUAT/WALL_BALL", 2, 45, 45, None),
+            row("ROW/SINGLE_ARM_CABLE_ROW", 3, 8, 8, None),
+        ]
+        # Belt squat lifted at 100 kg; 160 kg (> 1.5x) trips jump check if last_lifted() is passed.
+        self.replies = [{"sessions": [answer(
+            self.THU,
+            row("SQUAT/BELT_SQUAT", 3, 5, 5, 160.0),
+            row("SQUAT/WALL_BALL", 1, 15, 15, 6.0),
+            row("SQUAT/WALL_BALL", 2, 45, 45, 99.0),
+            row("ROW/SINGLE_ARM_CABLE_ROW", 3, 8, 8, 0.0),
+        )]}]
+        loads = planner.fill_loads(live, rows, TODAY, config.user_profile, [])
+        self.assertEqual(loads, {"SQUAT/BELT_SQUAT": 160.0, "SQUAT/WALL_BALL": 99.0})
+        self.assertEqual(len(self.asked), 1)
+        self.assertIn(planner_prompt.FILL_LOADS_BRIEF, self.asked[0][1])
+        self.assertIn("SQUAT/WALL_BALL 2×45", self.asked[0][1])
+
+        # Fails twice -> catches StrengthPlannerFailed and returns {}.
+        self.replies = [RuntimeError("boom"), RuntimeError("boom again")]
+        self.assertEqual(planner.fill_loads(live, rows, TODAY, config.user_profile, []), {})
 
 
 if __name__ == "__main__":

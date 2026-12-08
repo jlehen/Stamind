@@ -11,6 +11,10 @@ from typing import Any, Dict, List, Optional, Sequence
 from stamind.strength import sets, vocabulary
 from stamind.text import capitalized
 
+# Opening words of a brief for a session the athlete typed; the strength planner skips a
+# kept session carrying it (DESIGN_typed_strength_session.md §4, §5).
+ATHLETE_WRITTEN_MARKER = "Written by the athlete:"
+
 
 def collapse_brief(description: Optional[str]) -> str:
     """The week planner's description as a brief, its blank lines taken out, so the first
