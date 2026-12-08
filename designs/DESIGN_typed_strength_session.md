@@ -89,7 +89,7 @@ date and `NEVER_FILL_RULE`, `## EXERCISES STAMIND KNOWS` (the table's keys, as
 the words it could not match, the lines missing sets or reps, and the notes. A line has the
 fields of the strength planner's exercises (`exercise`, `sets`, `reps_low`, `reps_high`,
 `load_kg`; `load_kg` is null when no load is typed), and `reps_high` equals `reps_low` for a
-fixed count, never null. The same function checks them (`planner_prompt._clean_exercise`,
+fixed count, never null. The same function checks them (`planner_checks._clean_exercise`,
 made public): the key against the table, a chain as the strength planner's own is checked
 (DESIGN_strength_combos.md §4), and the counts. A line it refuses is named in the read-back:
 "Not written: “…”: I could not read it." The message is read; it is never followed as
@@ -304,7 +304,7 @@ kept the brief's closing sentence (§4) and the fill as it is, missing loads onl
 - `stamind/cli/queue_commands.py`: the `GOES_ON` entry of the fill.
 - `stamind/strength/planner.py`: `_collect` skips a kept session whose brief carries the
   marker; `fill_loads`, the call about one session.
-- `stamind/strength/planner_prompt.py`: `_clean_exercise` made public.
+- `stamind/strength/planner_checks.py`: `_clean_exercise` made public.
 - `stamind/chat/routing.py`: the set-count check, pure parsing beside the other tables.
 - `stamind/chat/messages.py`: the check, run where §6 says.
 - `stamind/chat/keyboards.py`: a line on the help card (`SIMPLE_HELP`).
