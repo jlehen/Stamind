@@ -64,8 +64,9 @@ decides whether a load may step up, and in a taper it marks every session light.
 The three aims:
 
 - **Build.** The kilograms climb as the lifts allow. This is today's rule, unchanged.
-- **Hold.** The kilograms stay at what the athlete lifted, even after every working set
-  reached the top of the range. The lifting keeps what was built.
+- **Hold** (also commonly called **maintenance**). The kilograms stay at what the athlete
+  lifted, even after every working set reached the top of the range. The lifting keeps what
+  was built.
 - **Taper.** The sessions get shorter. The kilograms stay at what the athlete lifted, unless
   the brief calls the day light. Every session is marked light, so nothing steps up from it
   after the event.
@@ -80,12 +81,12 @@ paragraph:
 
 ```
 For each mesocycle, say what its strength sessions are for, as strength_aim: "build" when
-the loads should climb as the athlete's lifts allow, "hold" when the lifting should keep the
-strength already built rather than add to it, and "taper" when the loads should stay and the
-volume come down, to bring the athlete fresh to an event. Decide from the athlete's own
-guidelines, the science guidelines and the goal. Where the guidelines are silent: build far
-from the goal, hold while the endurance work is hardest, taper only in a mesocycle that ends
-with an event.
+the loads should climb as the athlete's lifts allow, "hold" (also commonly called
+maintenance) when the lifting should keep the strength already built rather than add to it,
+and "taper" when the loads should stay and the volume come down, to bring the athlete fresh
+to an event. Decide from the athlete's own guidelines, the science guidelines and the goal.
+Where the guidelines are silent: build far from the goal, hold while the endurance work is
+hardest, taper only in a mesocycle that ends with an event.
 ```
 
 The last sentence is choice 21: §1's general rule reaches no model otherwise, since no
@@ -136,7 +137,8 @@ documents among them, a small model call decides whether the plan would come out
 (`coach/engine/planning.py::_plan_reshape_verdict`). It counts "exactly three things": the
 mesocycle structure, the phase order and the volume ramp. So an edit to a science file that
 says "keep strength through the race season" gets "keep the plan", and the aims never change.
-The list gains a fourth: a different strength aim for a mesocycle.
+The list gains a fourth: a different strength aim for a mesocycle (build, hold/maintenance
+or taper).
 
 ## 4. Where the aim lives and who reads it
 
@@ -162,9 +164,10 @@ beside "Strength holds.", that invites it to call every week of a hold light, wh
 a tenth off every week. It gains two sentences:
 
 ```
-A mesocycle whose strength holds is not a light one: write its strength days as usual, its
-deload apart. In a mesocycle whose strength tapers, write the strength days shorter than the
-athlete's usual ones.
+A mesocycle whose strength holds is not a light one ("hold" is also commonly called strength
+maintenance): write its strength days as usual, its deload apart.
+In a mesocycle whose strength tapers, write the strength days shorter than the athlete's
+usual ones.
 ```
 
 How much shorter is the athlete's guidelines' to say, or the week planner's judgment. No
@@ -217,11 +220,11 @@ builds.
 
 **Strength builds.** Everything above applies as written.
 
-**Strength holds.** The plan wants the strength already built kept, not added to. The load
-holds at what the athlete lifted, even when every working set reached the top of the range.
-Only the step is switched off. Every rule above that holds or lowers a load applies as
-written. Where a rule adds a step, it adds none. A load the athlete chose in the gym is still
-the new basis.
+**Strength holds.** Also commonly called "maintenance". The plan wants the strength already
+built kept, not added to. The load holds at what the athlete lifted, even when every working
+set reached the top of the range. Only the step is switched off. Every rule above that holds
+or lowers a load applies as written. Where a rule adds a step, it adds none. A load the
+athlete chose in the gym is still the new basis.
 
 **Strength tapers.** The plan is bringing the athlete fresh to an event, and the week planner
 writes the sessions shorter. Size each session to its duration as always, and leave the
@@ -360,7 +363,8 @@ Made by Claude without asking:
    their shorter duration, which already makes the strength planner write them again. The gap
    left is the session already written of §8.
 8. The words: the column `strength_aim`, the values `build`, `hold`, `taper`, and the athlete
-   reads "Strength: holds".
+   reads "Strength: holds". "Maintenance" is also defined as alternative common vocabulary for
+   `hold` in `progression.md` and the prompts, while the stored value stays `hold`.
 9. The plan page shows every mesocycle's aim, build included, with 🏋️ before it (§6).
    Ruled by the author on 2026-12-06, replacing Claude's "hold and taper only, no emoji" and
    rejecting the pragmatic review's objection (drop the aim from the page). 🏋️ is Claude's

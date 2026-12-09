@@ -112,11 +112,11 @@ builds.
 
 **Strength builds.** Everything above applies as written.
 
-**Strength holds.** The plan wants the strength already built kept, not added to. The load
-holds at what the athlete lifted, even when every working set reached the top of the range.
-Only the step is switched off. Every rule above that holds or lowers a load applies as
-written. Where a rule adds a step, it adds none. A load the athlete chose in the gym is still
-the new basis.
+**Strength holds.** Also commonly called "maintenance". The plan wants the strength already
+built kept, not added to. The load holds at what the athlete lifted, even when every working
+set reached the top of the range. Only the step is switched off. Every rule above that holds
+or lowers a load applies as written. Where a rule adds a step, it adds none. A load the
+athlete chose in the gym is still the new basis.
 
 **Strength tapers.** The plan is bringing the athlete fresh to an event, and the week planner
 writes the sessions shorter. Size each session to its duration as always, and leave the
