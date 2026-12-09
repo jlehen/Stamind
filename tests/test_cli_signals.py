@@ -82,11 +82,11 @@ class TestCliSignals(unittest.TestCase):
     def test_signal_add_no_label_uses_metric_value_form(self, mock_calendar):
         mock_calendar.calendar_id = "cal-1"
         mock_calendar.add_signal_event.return_value = "evt-1"
-        # No label + a value → "Metric: value" (matching ingested "Alcohol: 2.0").
+        # No label + a value → "Signal: Metric: value".
         self.run_cli(["signal", "add", "alcohol", "--value", "2",
                       "-d", "2026-06-25"], input_value="")
         rows = test_db.get_daily_signals("2026-06-25", "2026-06-25", metric="alcohol")
-        self.assertEqual(rows[0]["text"], "Alcohol: 2.0")
+        self.assertEqual(rows[0]["text"], "Signal: Alcohol: 2.0")
         # No label passes note=None so Calendar gets the generated title and no description.
         self.assertIsNone(mock_calendar.add_signal_event.call_args.args[3])
 

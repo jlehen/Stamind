@@ -176,12 +176,15 @@ def nearest_known(metric: str, known: List[str], cutoff: float = 0.6) -> Optiona
 
 
 def signal_summary(metric: str, value: Optional[float]) -> str:
-    """Builds the calendar event title: `Metric` or `Metric: value` (e.g. `Illness`,
-    `Disturbed sleep`, `Alcohol: 2.0`) — DESIGN_signal_authoring.md §3."""
+    """Builds the calendar event title: `Signal: Metric` or `Signal: Metric: value`
+    (e.g. `Signal: Illness`, `Signal: Disturbed sleep`, `Signal: Alcohol: 2.0`) —
+    DESIGN_signal_authoring.md §3."""
     base = metric_words(normalize_metric(metric)).capitalize()
+    if not base:
+        return ""
     if value is None:
-        return base
-    return f"{base}: {float(value)}"
+        return f"Signal: {base}"
+    return f"Signal: {base}: {float(value)}"
 
 
 def write_signal_days(

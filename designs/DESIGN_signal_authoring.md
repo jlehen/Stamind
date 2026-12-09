@@ -87,11 +87,12 @@ signal add METRIC [TEXT] [-d RANGE] [--value N] [-l LABEL]
 - `TEXT` (trailing positional) or `-l/--label`: the human/LLM blurb, optional.
   `--label` takes precedence and avoids word-splitting for multi-word labels.
   The event `summary` is always derived from the category (and value when present),
-  matching the ingested-event style: `Metric: value` (e.g. `Alcohol: 2.0`,
-  `Heat: 38.0`) or `Metric` (`Illness`, `Disturbed sleep`). Any provided label is
-  written to the event `description` and mirrored into `daily_signals.text` (falling
-  back to the `summary` when absent). On ingest, `_signal_text` keeps `description`
-  alone when `summary` matches the generated title so a re-pull stays identical.
+  prefixed with `Signal: `: `Signal: Metric: value` (e.g. `Signal: Alcohol: 2.0`,
+  `Signal: Heat: 38.0`) or `Signal: Metric` (`Signal: Illness`,
+  `Signal: Disturbed sleep`). Any provided label is written to the event `description`
+  and mirrored into `daily_signals.text` (falling back to the `summary` when absent).
+  On ingest, `_signal_text` keeps `description` alone when `summary` matches the
+  generated title so a re-pull stays identical.
 - **Idempotent upsert by (date, metric):** if a `stamind-context` event with
   the same metric already exists on a day, **update** it (calendar + row) rather
   than create a duplicate. The schema deliberately doesn't enforce
