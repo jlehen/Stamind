@@ -149,6 +149,19 @@ class TestCaptureMessageSignal(unittest.TestCase):
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["value"], 3)
         self.assertEqual(rows[0]["metric"], "alcohol")
+        self.assertEqual(rows[0]["text"], "three beers")
+        self.assertEqual(self._events[-1][3], "three beers")
+        self.assertEqual(signals.signal_summary("alcohol", 3), "Alcohol: 3.0")
+
+    def test_event_title_uses_category_words_and_passes_note_separately(self):
+        rows = coach_service.capture_message_signal(
+            {"metric": "disturbed_sleep", "date": "2026-11-08",
+             "text": "I slept badly last night again"},
+            "2026-11-08",
+        )
+        self.assertEqual(rows[0]["text"], "I slept badly last night again")
+        self.assertEqual(self._events[-1][3], "I slept badly last night again")
+        self.assertEqual(signals.signal_summary("disturbed_sleep", None), "Disturbed sleep")
 
     def test_a_non_numeric_value_is_dropped_not_coerced(self):
         """The model may only pass a number the note stated; anything else is not a

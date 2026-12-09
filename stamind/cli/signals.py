@@ -36,7 +36,7 @@ def run_signal_add(args: argparse.Namespace) -> None:
 
     start, end = resolve_window(args)
     start = start or _today_str()
-    if end is None:
+    if end is None or start > end:
         notice("A signal needs a bounded range: -d DATE or -d A..B.", red)
         sys.exit(1)
 
@@ -46,7 +46,6 @@ def run_signal_add(args: argparse.Namespace) -> None:
     value = args.value
 
     label = (args.label or " ".join(args.text or [])).strip()
-    text = signals.signal_summary(metric, value, label)
 
     # The vocabulary is a suggestion, never a whitelist (§5): an unlisted category is
     # written, with a nudge in case it is a misspelling of one already in use.
@@ -57,16 +56,18 @@ def run_signal_add(args: argparse.Namespace) -> None:
         notice(f"'{metric}' is a new signal category.{hint}")
 
     days = date_range(start, end)
-    written = signals.write_signal_days(start, end, metric, value, text)
+    written = signals.write_signal_days(start, end, metric, value, label)
     missing = sorted(set(days) - {row["date"] for row in written})
     if missing:
         notice(f"Failed to write signal event for: {', '.join(missing)}.", red)
 
+    if not written:
+        return
     for row in written:
         print(_signal_line(row))
     count = len(written)
     print(green(
-        f"Logged '{text}' as {magenta(metric)} "
+        f"Logged '{written[0]['text']}' as {magenta(metric)} "
         f"({count} day{'s' if count != 1 else ''})."
     ))
 
@@ -179,11 +180,11 @@ def add_signal_parser(subparsers):
         "metric", help="Opaque category, e.g. heat, sleep, stress"
     )
     sig_add.add_argument(
-        "text", nargs="*", help="Human label/summary (e.g. severe heatwave)"
+        "text", nargs="*", help="Human note/label (e.g. severe heatwave)"
     )
     sig_add.add_argument(
         "-l", "--label",
-        help="Human label/summary (alternative to the positional text; takes "
+        help="Human note/label (alternative to the positional text; takes "
              "precedence, and avoids word-splitting for multi-word labels)"
     )
     sig_add.add_argument(

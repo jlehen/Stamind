@@ -198,8 +198,8 @@ class GoalsConstraintsMixin:
         value = candidate.get("value")
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             value = None
-        text = signals.signal_summary(metric, value, str(candidate.get("text") or "").strip())
-        return signals.write_signal_days(start, end, metric, value, text)
+        note = str(candidate.get("text") or "").strip()
+        return signals.write_signal_days(start, end, metric, value, note)
 
     @staticmethod
     def constraint_is_plan_shaping(

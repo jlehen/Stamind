@@ -468,6 +468,52 @@ class TestCalendarSync(unittest.TestCase):
             test_db.get_sync_state(key="calendar_signals")["sync_token"], "fresh-tok"
         )
 
+    def test_add_signal_event_puts_note_in_description_and_round_trips(self):
+        """An authored signal derives `summary` from the category, puts any note in
+        `description`, and re-ingests to the note alone without repeating the title."""
+        mock_service = MagicMock()
+        mock_service.events().insert.return_value.execute.return_value = {"id": "evt-sick"}
+
+        with patch.object(calendar_syncer, "service", mock_service), \
+                patch.object(calendar_syncer, "calendar_id", "cal-test"):
+            eid = calendar_syncer.add_signal_event(
+                "2026-12-08", "illness", None, "I'm a bit sick today",
+            )
+            self.assertEqual(eid, "evt-sick")
+            body = mock_service.events().insert.call_args.kwargs["body"]
+            self.assertEqual(body["summary"], "Illness")
+            self.assertEqual(body["description"], "I'm a bit sick today")
+
+            # Re-pulling the exact event body keeps only the note in daily_signals.text.
+            calendar_syncer._ingest_signal_event({**body, "id": "evt-sick", "status": "confirmed"})
+            row = test_db.get_daily_signals("2026-12-08", "2026-12-08")[0]
+            self.assertEqual(row["metric"], "illness")
+            self.assertEqual(row["text"], "I'm a bit sick today")
+
+            # Valued signal written with an int (as capture_message_signal does) round-trips.
+            mock_service.events().insert.return_value.execute.return_value = {"id": "evt-alc"}
+            calendar_syncer.add_signal_event("2026-12-08", "alcohol", 3, "three beers")
+            body_alc = mock_service.events().insert.call_args.kwargs["body"]
+            self.assertEqual(body_alc["summary"], "Alcohol: 3.0")
+            self.assertEqual(body_alc["description"], "three beers")
+            calendar_syncer._ingest_signal_event(
+                {**body_alc, "id": "evt-alc", "status": "confirmed"}
+            )
+            row_alc = test_db.get_daily_signals("2026-12-08", "2026-12-08", metric="alcohol")[0]
+            self.assertEqual(row_alc["text"], "three beers")
+
+            # Omitting note leaves `description` off the event body and keeps `summary`.
+            calendar_syncer.add_signal_event("2026-12-09", "alcohol", 2.0)
+            body_no_desc = mock_service.events().insert.call_args.kwargs["body"]
+            self.assertEqual(body_no_desc["summary"], "Alcohol: 2.0")
+            self.assertNotIn("description", body_no_desc)
+            calendar_syncer._ingest_signal_event(
+                {**body_no_desc, "id": "evt-2", "status": "confirmed"}
+            )
+            self.assertEqual(
+                test_db.get_daily_signals("2026-12-09", "2026-12-09")[0]["text"], "Alcohol: 2.0",
+            )
+
     def test_list_workout_events_pages_and_filters_by_tag(self):
         """list_workout_events follows nextPageToken and asks the server for the
         workout tag only (the ownership handle a wiped database no longer has)."""

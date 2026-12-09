@@ -18,7 +18,7 @@ from google.oauth2 import service_account
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 
-from stamind import freshness, runtime
+from stamind import freshness, runtime, signals
 from stamind.clock import fmt_date
 from stamind.config import config
 from stamind.gcal.event import WORKOUT_EVENT_TAG, event_body, event_day
@@ -230,12 +230,14 @@ class CalendarSyncer:
         if not date:
             return 0
 
+        metric = private.get('metric') or 'signal'
+        value = self._parse_float(private.get('value'))
         runtime.db.upsert_daily_signal_by_event(
             google_event_id=event_id,
             date=date,
-            metric=private.get('metric') or 'signal',
-            value=self._parse_float(private.get('value')),
-            text=self._signal_text(event),
+            metric=metric,
+            value=value,
+            text=self._signal_text(event, metric, value),
             updated=event.get('updated'),
         )
         return 1
@@ -251,24 +253,35 @@ class CalendarSyncer:
             return None
 
     @staticmethod
-    def _signal_text(event: dict) -> Optional[str]:
-        """The human blurb handed to the coach: summary then description, trimmed."""
-        parts = [event.get('summary'), event.get('description')]
-        text = "\n".join(p.strip() for p in parts if p and p.strip())
+    def _signal_text(
+        event: dict, metric: str, value: Optional[float]
+    ) -> Optional[str]:
+        """The human blurb handed to the coach: summary then description, trimmed.
+
+        When the title matches our own generated `signal_summary` and a note sits in
+        `description`, return the note alone so re-pulling matches `write_signal_days`
+        (DESIGN_signal_authoring.md §3).
+        """
+        summary = (event.get('summary') or '').strip()
+        description = (event.get('description') or '').strip()
+        if description and summary == signals.signal_summary(metric, value):
+            return description
+        text = "\n".join(p for p in (summary, description) if p)
         return text or None
 
     def add_signal_event(
         self, date: str, metric: str, value: Optional[float],
-        text: Optional[str], existing_event_id: Optional[str] = None
+        note: Optional[str] = None, existing_event_id: Optional[str] = None,
     ) -> Optional[str]:
         """Authors (or updates) a tagged signal event for a single day.
 
         Stamind becomes the first-party producer of the same `source=<signal_tag>`
         events the external syncer writes (DESIGN_signal_authoring.md). All-day, end
-        exclusive = start + 1 day, matching workouts. When `existing_event_id` is given
-        the event is updated in place (the idempotent upsert-by-(date,metric) path);
-        otherwise a new one is inserted. Returns the event id, or None if no calendar
-        is configured.
+        exclusive = start + 1 day, matching workouts. The event title comes from
+        `signals.signal_summary(metric, value)` and any non-empty `note` goes into
+        `description`. When `existing_event_id` is given the event is updated in place
+        (the idempotent upsert-by-(date,metric) path); otherwise a new one is inserted.
+        Returns the event id, or None if no calendar is configured.
         """
         if not self.calendar_id:
             return None
@@ -279,12 +292,15 @@ class CalendarSyncer:
         private = {'source': config.calendar_signal_tag, 'metric': metric}
         if value is not None:
             private['value'] = str(value)
-        body = {
-            'summary': text or metric,
+        body: dict = {
+            'summary': signals.signal_summary(metric, value) or metric,
             'start': {'date': date},
             'end': {'date': end_date_str},
             'extendedProperties': {'private': private},
         }
+        description = (note or "").strip()
+        if description:
+            body['description'] = description
 
         if existing_event_id:
             updated = self.service.events().update(

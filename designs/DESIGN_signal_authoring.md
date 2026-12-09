@@ -36,8 +36,9 @@ free text (`"heat"`, `"sleep"`, …); no per-signal logic, no weather lookups.
 
 The calendar stays the **single source of truth** in both directions. `signal`
 writes a tagged event to Google, then mirrors the row locally; the next
-`data pull` re-confirms it idempotently by event id. Nothing in the ingest path
-or schema changes.
+`data pull` re-confirms it idempotently by event id. No schema changes; on
+ingest, `_signal_text` strips a generated category title when a note sits in
+`description` (§3).
 
 ---
 
@@ -85,10 +86,12 @@ signal add METRIC [TEXT] [-d RANGE] [--value N] [-l LABEL]
   the number means.
 - `TEXT` (trailing positional) or `-l/--label`: the human/LLM blurb, optional.
   `--label` takes precedence and avoids word-splitting for multi-word labels.
-  The event `summary` (and the mirrored `text`) is derived to match
-  the ingested-event style: **with a label** → `label (value)` (e.g.
-  `severe heatwave (38.0)`); **without** → `Metric: value` (e.g. `Alcohol: 2.0`).
-  The value is dropped from the rendering when absent.
+  The event `summary` is always derived from the category (and value when present),
+  matching the ingested-event style: `Metric: value` (e.g. `Alcohol: 2.0`,
+  `Heat: 38.0`) or `Metric` (`Illness`, `Disturbed sleep`). Any provided label is
+  written to the event `description` and mirrored into `daily_signals.text` (falling
+  back to the `summary` when absent). On ingest, `_signal_text` keeps `description`
+  alone when `summary` matches the generated title so a re-pull stays identical.
 - **Idempotent upsert by (date, metric):** if a `stamind-context` event with
   the same metric already exists on a day, **update** it (calendar + row) rather
   than create a duplicate. The schema deliberately doesn't enforce
@@ -134,22 +137,24 @@ signal list [METRIC] [-d RANGE] [-m|-M|-g RANGE]
 `stamind_cli.py` next to the other top-level commands; range filtering comes from
 the shared `add_selector_args`/`resolve_window` pair (DESIGN_cli_selectors.md).
 
-**`stamind/gcal/client.py`** — two methods on `CalendarSyncer`:
-- `add_signal_event(date, metric, value, text, existing_event_id=None) -> str`
-  — builds the body with `extendedProperties.private = {source:
-  <calendar_signal_tag>, metric, value?}`, all-day (`end = start + 1 day`);
-  `update` when `existing_event_id` is set, else `insert`. Returns the id.
+**`stamind/gcal/client.py`** — methods on `CalendarSyncer`:
+- `add_signal_event(date, metric, value, note=None, existing_event_id=None) -> str`
+  — builds the body with `summary = signal_summary(metric, value)` (the category title),
+  optional `description` from `note`, `extendedProperties.private = {source:
+  <calendar_signal_tag>, metric, value?}`, all-day (`end = start + 1 day`); `update`
+  when `existing_event_id` is set, else `insert`. Returns the id.
 - reuse/generalize `delete_workout_event` → a plain `delete_event(event_id)`
   (it's already source-agnostic) for `rm`.
+- `_signal_text(event, metric, value)` keeps `description` alone when `summary` matches
+  `signal_summary(metric, value)` (§3).
 
 **`stamind/db/signals.py`** — small read/delete helpers:
 - `get_daily_signals(...)` gains an optional `metric` filter.
 - `get_daily_signal_by_id(id)` and `delete_daily_signal(id)` for `rm`.
 - `list_signal_metrics() -> [{metric, count, first_date, last_date}]` for `lm`.
 
-No table/column changes. No change to `sync_signals`, the analysis prompt, or
-the evidence fingerprint — authored events are indistinguishable from synced
-ones downstream.
+No table/column changes. No change to the analysis prompt or the evidence
+fingerprint — authored events are indistinguishable from synced ones downstream.
 
 **Docs:** add an ARCHITECTURE.md note (per the keep-in-sync rule) and a line in
 `DESIGN_calendar_signal_ingest.md` pointing here as the first-party producer —

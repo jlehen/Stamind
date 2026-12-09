@@ -55,16 +55,17 @@ class TestCliSignals(unittest.TestCase):
         # Each authored day is echoed in the exact 'signal list' rendering.
         for day in ("2026-06-25", "2026-06-26", "2026-06-27"):
             self.assertIn(
-                f"| {fmt_date(day)} | heat = 38.0 — severe heatwave (38.0)", stdout
+                f"| {fmt_date(day)} | heat = 38.0 — severe heatwave", stdout
             )
-        # One tagged event authored per day in the range.
+        # One tagged event authored per day, carrying the label as its optional note.
         self.assertEqual(mock_calendar.add_signal_event.call_count, 3)
+        for call in mock_calendar.add_signal_event.call_args_list:
+            self.assertEqual(call.args[3], "severe heatwave")
         rows = test_db.get_daily_signals("2026-06-25", "2026-06-27", metric="heat")
         self.assertEqual([r["date"] for r in rows],
                          ["2026-06-25", "2026-06-26", "2026-06-27"])
         self.assertTrue(all(r["value"] == 38.0 for r in rows))
-        # A provided label gets the value appended in parentheses.
-        self.assertTrue(all(r["text"] == "severe heatwave (38.0)" for r in rows))
+        self.assertTrue(all(r["text"] == "severe heatwave" for r in rows))
 
         exit_code, stdout, _ = self.run_cli([
             "signal", "list", "-d", "2026-06-25..2026-06-27"
@@ -86,10 +87,8 @@ class TestCliSignals(unittest.TestCase):
                       "-d", "2026-06-25"], input_value="")
         rows = test_db.get_daily_signals("2026-06-25", "2026-06-25", metric="alcohol")
         self.assertEqual(rows[0]["text"], "Alcohol: 2.0")
-        # The calendar summary matches what we mirror locally.
-        self.assertEqual(
-            mock_calendar.add_signal_event.call_args.args[3], "Alcohol: 2.0"
-        )
+        # No label passes note=None so Calendar gets the generated title and no description.
+        self.assertIsNone(mock_calendar.add_signal_event.call_args.args[3])
 
     @patch("stamind.runtime.calendar_syncer")
     def test_signal_add_label_flag(self, mock_calendar):

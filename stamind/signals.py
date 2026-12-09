@@ -175,35 +175,38 @@ def nearest_known(metric: str, known: List[str], cutoff: float = 0.6) -> Optiona
     return matches[0] if matches else None
 
 
-def signal_summary(metric: str, value: Optional[float], label: str) -> str:
-    """Builds the calendar entry / LLM blurb. A provided label gets the value appended in
-    parentheses (`severe heatwave (38.0)`); with no label it's `Metric: value` (matching
-    ingested events like `Alcohol: 2.0`) — DESIGN_signal_authoring.md §3."""
-    if label:
-        return f"{label} ({value})" if value is not None else label
-    base = metric[:1].upper() + metric[1:]
-    return f"{base}: {value}" if value is not None else base
+def signal_summary(metric: str, value: Optional[float]) -> str:
+    """Builds the calendar event title: `Metric` or `Metric: value` (e.g. `Illness`,
+    `Disturbed sleep`, `Alcohol: 2.0`) — DESIGN_signal_authoring.md §3."""
+    base = metric_words(normalize_metric(metric)).capitalize()
+    if value is None:
+        return base
+    return f"{base}: {float(value)}"
 
 
 def write_signal_days(
-    start_date: str, end_date: str, metric: str, value: Optional[float], text: str
+    start_date: str, end_date: str, metric: str, value: Optional[float], note: str = ""
 ) -> List[dict]:
     """Writes one tagged all-day event per day in [start, end] and mirrors each row back.
 
     The calendar is the source of truth — `daily_signals.google_event_id` is NOT NULL — so
-    a signal cannot be stored locally alone (DESIGN_signal_authoring.md §2). Upserts by
-    (date, metric): a day already carrying this category is updated, not duplicated.
-    Returns the rows written; days whose calendar write failed are simply absent.
+    a signal cannot be stored locally alone (DESIGN_signal_authoring.md §2). `add_signal_event`
+    derives the event title from `signal_summary(metric, value)`; any optional `note` goes into
+    the event description and mirrors into `daily_signals.text` (falling back to the title when
+    empty). Upserts by (date, metric): a day already carrying this category is updated, not
+    duplicated. Returns the rows written; days whose calendar write failed are simply absent.
     """
+    description = (note or "").strip() or None
+    stored_text = description or signal_summary(metric, value)
     written: List[dict] = []
     for day in date_range(start_date, end_date):
         existing = runtime.db.get_daily_signals(day, day, metric=metric)
         existing_id = existing[0]["google_event_id"] if existing else None
         event_id = runtime.calendar_syncer.add_signal_event(
-            day, metric, value, text, existing_id
+            day, metric, value, description, existing_id
         )
         if not event_id:
             continue
-        runtime.db.upsert_daily_signal_by_event(event_id, day, metric, value, text)
+        runtime.db.upsert_daily_signal_by_event(event_id, day, metric, value, stored_text)
         written.extend(runtime.db.get_daily_signals(day, day, metric=metric))
     return written
