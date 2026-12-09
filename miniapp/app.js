@@ -697,9 +697,10 @@ function onOrderEnd() {
 }
 
 // ---------------------------------------------------------------------------------------
-// The exercise search: the card's Replace keeps the card's movement pattern as its filter, an
-// added or inserted exercise searches everything (§1). A chip's Replace keeps its movement's
-// pattern, its Chain with searches everything (DESIGN_strength_combos.md §6).
+// The exercise search: the card's Replace keeps the exercises sharing a group with the card
+// (DESIGN_strength_progress.md §4.3), an added or inserted exercise searches everything (§1). A
+// chip's Replace keeps its movement's pattern, its Chain with searches everything
+// (DESIGN_strength_combos.md §6).
 // ---------------------------------------------------------------------------------------
 
 function openSearch(mode, xi = null, part = null) {

@@ -403,7 +403,8 @@ choice.
   a `w` naming a set the entry lacks refused. In `tests/test_strength_comparison.py`
   (`DatabaseTest`, which reads `lifted` through `get_completed_activities`): a stored log with
   `w`, its sets marked and each entry's note on its sets.
-- `tests/test_cli_progress.py`: `progress strength` in each grouping, with an exercise, empty.
+- `tests/test_strength_progress.py` (`CommandTest`): `progress strength` in each grouping,
+  with an exercise, empty; the lifts file built from a real lift.
 - `tests/test_strength.py`: `strength log` prints its line and the group rows.
 - `tests/test_page_files.py`: the `strength` label in `storage.js`, in `build`'s set, in
   `NOT_MONTHS`, uploaded last. `tests/test_miniapp.py`: the group keys in the allowed row keys,
@@ -412,8 +413,9 @@ choice.
 - `miniapp/tests/`: the tab's switch and its memory, the span on entering and on leaving the
   Strength tab (the rule is a function of `progress_logic.js`), the sheet's sections (a card
   never done, a card in several groups), Replace by shared group and a card in Other, `w` on
-  every entry, a reopened log keeping its W, the gym page drawing with no lifts file, the
-  Strength tab alone failing without it.
+  every entry, a reopened log keeping its W. The gym page drawing with no lifts file and the
+  Strength tab alone failing without it live in the DOM layers (`app.js`, `progress.js`), which
+  `node --test` does not load: checked in a browser, not by a test.
 
 ## 13. After landing
 

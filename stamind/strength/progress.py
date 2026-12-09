@@ -26,13 +26,18 @@ class Mark(NamedTuple):
 
 @dataclass
 class Lift:
-    """One exercise on one day: its sets in the order they were done, its card note, and its
-    marks."""
+    """One exercise on one day: its sets in the order they were done, the card notes of its
+    entries, each once, and its marks."""
     date: str
     key: str
     sets: List[Dict[str, Any]]
-    note: str = ""
+    notes: List[str] = field(default_factory=list)
     marks: List[Mark] = field(default_factory=list)
+
+    @property
+    def note(self) -> str:
+        """The card notes joined as the page joins them (`logic.js::mergeAdjacent`, §6)."""
+        return "; ".join(self.notes)
 
     @property
     def watch(self) -> bool:
@@ -85,8 +90,8 @@ def record() -> List[Day]:
                 lift = lifts[one["exercise"]] = Lift(activity["date"], one["exercise"], [])
                 day.lifts.append(lift)
             lift.sets.append(one)
-            if one.get("note") and one["note"] not in lift.note.split("; "):
-                lift.note = "; ".join(filter(None, (lift.note, one["note"])))
+            if one.get("note") and one["note"] not in lift.notes:
+                lift.notes.append(one["note"])
     if not days:
         return []
     asked = history.prescriptions(min(days), max(days))
@@ -136,11 +141,16 @@ def _top(lift: Lift) -> float:
     return max(one["load_kg"] or 0.0 for one in lift.sets)
 
 
+def _counted(lift: Lift, one: Dict[str, Any]) -> float:
+    """A set's volume: its reps on a bodyweight lift, else reps × kg (D13)."""
+    if bodyweight(lift.key):
+        return float(one["reps"])
+    return one["reps"] * one["load_kg"]
+
+
 def _volume(lift: Lift, main_only: bool) -> float:
-    """Reps × kg over the main sets, or every set when `main_only` is off; reps alone on a
-    bodyweight lift (§5, §6, D13)."""
-    weigh = bodyweight(lift.key)
-    return sum(one["reps"] * (1.0 if weigh else one["load_kg"]) for one in lift.sets
+    """The volume of the main sets, or of every set when `main_only` is off (§5, §6)."""
+    return sum(_counted(lift, one) for one in lift.sets
                if not (main_only and one.get("warmup")))
 
 

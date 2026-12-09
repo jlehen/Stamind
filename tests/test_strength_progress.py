@@ -17,7 +17,8 @@ TEST_DB_PATH = test_db_path("test_strength_progress.db")
 from stamind.db import Database
 import stamind_cli  # noqa: F401 — the CLI binds its handles at import, before the rebind
 
-from stamind import settings
+from stamind import clock, settings
+from stamind.cli.render import strength_page
 from stamind.strength import history, progress, vocabulary
 
 if os.path.exists(TEST_DB_PATH):
@@ -239,14 +240,30 @@ class RecordTest(_RecordCase):
         self.ingest("2026-12-07", [
             {"n": BENCH, "p": 1, "sets": [[8, 40, 60]], "w": [0], "note": "slow"},
             {"n": BENCH, "p": 2, "sets": [[7, 65, 300], [7, 65, 400]], "w": [],
-             "note": "elbow sore at the end"},
+             "note": "elbow sore; stop at 65"},
         ], note="tired")
         [only] = progress.record()
         self.assertEqual(only.note, "tired")
         [bench] = only.lifts
-        self.assertEqual(bench.note, "slow; elbow sore at the end")
+        # A note holding "; " shows once, however many sets carry it.
+        self.assertEqual(bench.note, "slow; elbow sore; stop at 65")
         self.assertEqual([one["warmup"] for one in bench.sets], [True, False, False])
         self.assertEqual(bench.done, "1×8 @ 40, 2×7 @ 65")
+
+    def test_the_lifts_file_holds_what_the_pages_read(self):
+        """§8: the keys `strength_lines.js` reads, from a real lift."""
+        self.ingest("2026-12-07", [{"n": BENCH, "p": 1, "sets": [[7, 65, 300]], "w": [],
+                                    "note": "easy"}], note="tired")
+        content = strength_page.strength_file("2026-12-09", clock.now())
+        self.assertEqual(content["lifts"], [{
+            "date": "2026-12-07", "key": BENCH, "words": "bench press", "icon": "💪",
+            "groups": {"movement": ["push_horizontal"], "muscle": ["CHEST"]},
+            "sets": "1×7 @ 65", "watch": False, "marks": [["new", ""]], "note": "easy",
+        }])
+        self.assertEqual(content["days"], [{"date": "2026-12-07", "day": "Mon 7 Dec",
+                                            "light": False, "note": "tired"}])
+        self.assertEqual(content["groups"]["movement"][4], {
+            "id": "BICEPS", "name": "Biceps", "icon": "💪", "isolation": True})
 
     def test_two_activities_of_a_day_are_one_day_and_unnamed_sets_are_left_out(self):
         self.garmin("am", "2026-12-07", [(BENCH, 6, 60.0, "garmin"), (None, 8, 20.0, None)])

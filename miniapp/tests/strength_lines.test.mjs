@@ -113,6 +113,9 @@ test("a lift's line: its words, its sets, its marks and its note", () => {
   // Done before draws no marks (choice 10).
   assert.deepEqual(lines.liftLine(FILE.lifts[3], false).marks, []);
   assert.equal(lines.liftLine(FILE.lifts[1]).note, "elbow fine");
+  // A chain's movement whose bare name is shared keeps its category, as on the gym card.
+  const chain = { ...FILE.lifts[0], icon: "🦵", words: "kettlebell swing → olympic lift: clean" };
+  assert.equal(lines.liftLine(chain).words, "🦵 Kettlebell swing → [Olympic lift] Clean");
 });
 
 // ---------------------------------------------------------------------------------------

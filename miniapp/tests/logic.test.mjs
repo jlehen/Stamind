@@ -302,11 +302,12 @@ test("unticking a set takes it out of the log again", () => {
 });
 
 test("the search filters by movement pattern until the athlete asks for everything", () => {
-  assert.deepEqual(logic.searchExercises(CATALOG, "press", logic.patternFilter("squat")).map((r) => r.k),
+  const SQUATS = logic.patternFilter("squat");
+  assert.deepEqual(logic.searchExercises(CATALOG, "press", SQUATS).map((r) => r.k),
                    ["SQUAT/LEG_PRESS"]);
   assert.deepEqual(logic.searchExercises(CATALOG, "press", null).map((r) => r.k),
                    ["SQUAT/LEG_PRESS"]);
-  assert.deepEqual(logic.searchExercises(CATALOG, "", logic.patternFilter("squat")).map((r) => r.k),
+  assert.deepEqual(logic.searchExercises(CATALOG, "", SQUATS).map((r) => r.k),
                    ["SQUAT/LEG_PRESS", "SQUAT/BELT_SQUAT"]);
   // Adding an exercise has no pattern to filter on, so an empty box offers nothing.
   assert.deepEqual(logic.searchExercises(CATALOG, "", null), []);

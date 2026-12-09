@@ -255,7 +255,7 @@ WEEKS_HELP = ("Weeks to show either side of today, this week counted (default: 8
 
 # Every view's copy of the flags below, and of the pull flags, defaults to SUPPRESS, and the
 # group alone sets the defaults, so a flag typed before the view's word is not overwritten by
-# the view's default.
+# the view's default; except `strength`, which sets its own 4 weeks.
 
 
 def _add_weeks_flag(parser: argparse.ArgumentParser, text: str = WEEKS_HELP) -> argparse.Action:

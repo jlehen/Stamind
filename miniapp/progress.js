@@ -411,7 +411,10 @@ function showStrength() {
     return;
   }
   const row = element("div", "choices");
-  choices(row, lines.BYS, state.view.by, (by) => { keepView(lines.pickBy(state.view, by)); draw(); });
+  choices(row, lines.BYS, state.view.by, (by) => {
+    keepView(lines.pickBy(state.view, by));
+    draw();
+  });
   ui.view.append(row, element("p", "line record-status", lines.VIEW_LINES[state.view.by]));
   const lifts = lines.liftsFrom(state.lifts, logic.strengthFrom(state.file, state.span));
   if (!lifts.length) {

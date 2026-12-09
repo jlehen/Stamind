@@ -43,7 +43,7 @@ the bot: the file holds the whole history (§4). The Strength tab reads a file o
 4 weeks, and sets 3 months back when the athlete leaves it (DESIGN_strength_progress.md §4.1).
 
 ```
-[ Fitness | Weeks | Mesocycles | Intensity ]
+[ Fitness | Weeks | Mesocycles | Intensity | Strength ]
 [ 4 weeks · 3 months · This plan · Everything ]
 ```
 

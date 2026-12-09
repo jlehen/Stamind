@@ -94,10 +94,12 @@ export function groupRows(file, by, lifts) {
 }
 
 export function liftLine(lift, marks = true) {
-  // A lift as one line: its words, its sets, "(watch)" when only the watch named it, its
-  // marks (none for Done before, choice 10), and its card note under it.
+  // A lift as one line: its region icon and its words, each movement of a chain as the gym
+  // card prints it; its sets, "(watch)" when only the watch named it; its marks (none for Done
+  // before, choice 10); and its card note under it.
+  const words = lift.words.split(" → ").map(shown).join(" → ");
   return {
-    words: shown(lift.words),
+    words: `${lift.icon} ${words}`.trim(),
     sets: lift.watch ? `${lift.sets} (watch)` : lift.sets,
     marks: marks ? lift.marks.map(([text, way]) => ({ text, way })) : [],
     note: lift.note,
