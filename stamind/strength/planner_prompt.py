@@ -30,9 +30,10 @@ PROFILE_EDITED = (
     "The athlete's preferences, injuries or equipment changed since these sets were written: "
     "write it again."
 )
-# The sixth ground: the constraints on this day changed since these sets were written (§9).
+# The sixth ground: the constraints on this day changed since these sets were weighed (§9).
 CONSTRAINTS_CHANGED = (
-    "The constraints on this day changed since these sets were written: write it again."
+    "The constraints on this day changed since these sets were weighed: check the session "
+    "against them; keep it if they do not affect it, otherwise write it again."
 )
 # Brief given to `planner.fill_loads` when the athlete asks the coach to pick missing loads
 # for a typed session (DESIGN_typed_strength_session.md §4).
@@ -79,13 +80,16 @@ loads, even where the brief, a habit or HOW TO PROGRESS would load them. Say in 
 an injury changed an exercise or load.
 
 For each session under SESSIONS TO CHECK, the athlete has already been shown it. Answer
-"keep" unless one of these three is true:
+"keep" unless one of these is true:
 - The sets on record since it was written say a load should move.
 - The athlete has made a habit of doing something other than what it holds (CHOOSING THE
   EXERCISES).
-- It says to write it again, because its brief, its duration, the constraints on that day,
-  or the athlete's preferences, injuries or equipment changed, or because the athlete asked
-  for it. Then write it again, the way you write a session under SESSIONS TO WRITE.
+- It says to write it again, because its brief, its duration, or the athlete's preferences,
+  injuries or equipment changed, or because the athlete asked for it. Then write it again,
+  the way you write a session under SESSIONS TO WRITE.
+- It says the constraints on that day changed, and the change affects the session. Check
+  the session against the constraints now active on that day, or their removal. Keep it if
+  they do not affect it; otherwise write it again.
 When you do change it, return the whole session again and say in one sentence why,
 written for the athlete to read: "Monday's sets all reached 6 at 140; add 5."
 
@@ -389,8 +393,8 @@ def user_content(
         parts.append(
             "## SESSIONS TO CHECK\n"
             "The athlete has already been shown these. Keep each unless the sets on record say "
-            "a load\nshould move, the athlete has made a habit of doing something else, or it "
-            "says to write it\nagain.\n"
+            "a load\nshould move, the athlete has made a habit of doing something else, it says "
+            "to write it\nagain, or its day's constraints changed in a way that affects it.\n"
             + "\n\n".join(_session_block(s, profile, constraints, mesocycles) for s in to_check)
         )
     return "\n\n".join(parts)

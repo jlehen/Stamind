@@ -1288,13 +1288,20 @@ is rare and needs `workout generate --strength-only`.
 
 **A constraint change on that day** is a sixth ground, amended 2026-12-09. Each row of
 `strength_checks` also records `constraints_seen`, the active-constraints text on the
-session's day when the strength planner last weighed it (`""` when none). When a constraint is
-added, edited, extended or removed so that a scheduled gym day's constraints no longer match
-what it was weighed under, `has_work` returns true, the session is re-checked even if the week
-planner leaves its brief unchanged, and its block carries a line saying the constraints on
-that day changed: write it again. A constraint on dates with no scheduled gym session leaves
-unrelated gym days untouched. Proposals carry the day constraints read at prompt time so
-applying a waiting proposal never stamps a constraint added after it was built.
+session's day when the strength planner last weighed it (`""` when none, or NULL on rows
+written before deploy, read as `""`). It is Tuesday. Thursday's gym was weighed this morning
+under no constraints and holds barbell work. That afternoon the athlete adds "Tennis elbow —
+avoid heavy gripping" through Friday. On Wednesday morning `has_work` returns true, and
+`workout adapt` re-checks Thursday even if the week planner leaves its brief unchanged.
+Thursday's block carries a line saying its constraints changed since its sets were weighed:
+check the session against them, keep it if they do not affect it, otherwise write it again.
+So a constraint that does not touch the lifts (such as "Parents visiting") is kept without
+redrawing the kilograms, while "Tennis elbow" lets the strength planner swap the exercises.
+Editing, extending or removing a constraint works the same way, so ending "Tennis elbow"
+early triggers a fresh check to restore the barbell lifts. A constraint on dates with no
+scheduled gym session leaves unrelated gym days untouched. Proposals carry the day
+constraints read at prompt time so applying a waiting proposal never stamps a constraint
+added after it was built.
 
 Amended 2026-09-28: `workout generate --strength-only` leaves today out only when today's
 gym is already done. It is Monday September 28. The athlete ran at 07:00 and the gym is at
@@ -1341,7 +1348,8 @@ the strength planner has weighed is remembered per session, in a small table:
 ```sql
 CREATE TABLE strength_checks (
     lineage_id       INTEGER PRIMARY KEY,   -- workouts.lineage_id: the session
-    checked_against  TEXT NOT NULL          -- the stamp when last written or checked
+    checked_against  TEXT NOT NULL,         -- the stamp when last written or checked
+    constraints_seen TEXT                   -- active constraints on that day ("" or NULL)
 );
 ```
 
@@ -1351,18 +1359,22 @@ while a preview waits were not weighed. The rows are written when the proposal i
 and when it is recorded as no change, in the same transaction. Proposing writes nothing, as
 everywhere in Stamind, so a proposal declined at the preview leaves no row and the next
 adapt asks again. A change to a session to check is applied when the stamp is later than its
-row, or when the brief or the duration is not the one its sets were written under: a
-Thursday the week planner cut from 70 to 40 minutes gets its four exercises in place of
-seven even when the brief's words stand. Otherwise the answer is dropped and the sets
+row (from new lifting or an edit to the profile keys the strength planner reads), when the
+day's active constraints no longer match `constraints_seen`, when the athlete asked for it to
+be written again, or when the brief or the duration is not the one its sets were written
+under: a Thursday the week planner cut from 70 to 40 minutes gets its four exercises in place
+of seven even when the brief's words stand. Otherwise the answer is dropped and the sets
 stand. The row is what keeps a "keep" from being asked again: Monday's sets are read on
 Tuesday, Tuesday's adapt weighs Thursday against them and keeps it, and Wednesday's adapt,
 with the stamp where it was, does not ask, so the randomness gets no second draw. A revision
 the week planner made with the brief and the duration unchanged keeps its sets for the same
 reason, and so does a session that arrived with its lineage, which the row follows.
 
-The same stamp says when the strength planner runs at all: when the week planner wrote or
+The same checks say when the strength planner runs at all: when the week planner wrote or
 revised at least one strength session, when a strength session in the span has no prescribed
-sets, or when the stamp is later than the row of a strength session in the span. Otherwise
+sets, when the stamp is later than the row of a strength session in the span (including after
+a profile edit), when a strength session's day constraints no longer match its
+`constraints_seen`, or when the athlete asked for sessions to be written again. Otherwise
 there is nothing new to write from, and a morning adapt in a week with no lifting costs no
 call. An adapt whose week planner changed nothing still becomes a proposal when the strength
 planner updates a kept session. The same test, asked of the database alone
@@ -1445,11 +1457,13 @@ description is rendered from the sets: different kilograms make a different desc
 revision, copies the sets of the revision it restores. It leaves the session's
 `strength_checks` row alone, so the restored kilograms stand until new lifting is on record:
 an athlete who brings back Sunday's 140 over Tuesday's 145 does not find 145 again on
-Wednesday morning, from lifting already weighed. A move, which appends a copy of the session
-on another date, copies the sets with it, or the moved session would carry kilograms in its
-text with no rows behind them. A void has none. The cascade is there for the wipes, the
-only code that deletes planned sessions. Revision 7 also stored the pattern; the vocabulary
-gives it from the exercise, so the column is gone.
+Wednesday morning, from lifting already weighed. Not handled: rolling back past a constraint
+rewrite leaves `constraints_seen` stamped with that constraint, so `has_work` stays false
+until the constraint changes or the athlete runs `workout generate --strength-only`. A move,
+which appends a copy of the session on another date, copies the sets with it, or the moved
+session would carry kilograms in its text with no rows behind them. A void has none. The
+cascade is there for the wipes, the only code that deletes planned sessions. Revision 7 also
+stored the pattern; the vocabulary gives it from the exercise, so the column is gone.
 
 **The preview shows the kilograms.** `workout generate`'s preview prints one line per
 session today, without the description, so kilograms written before it would be accepted
@@ -1870,9 +1884,11 @@ Decided:
   to be written; when sessions were only to be checked they are kept, the week planner's
   changes apply, and the preview and the morning briefing say the kilograms were not
   rechecked. A session's sets change only when the returned sets differ and only on new
-  evidence, the `strength.history_changed_at` stamp being later than the session's last
-  check in `strength_checks`, or when its brief or duration changed. The sets follow the
-  lineage: a session moved to another date keeps them.
+  evidence: the `strength.history_changed_at` stamp being later than the session's last
+  check in `strength_checks` (from new lifting or a profile edit), its day's constraints no
+  longer matching `constraints_seen`, its brief or duration changing, or the athlete asking
+  for it to be written again. The sets follow the lineage: a session moved to another date
+  keeps them.
 - The strength science ships beside the strength planner, read by that call only: double
   progression over a rep range at one load, the reps the athlete's dial and the load the
   strength planner's, with reps in reserve read as reps not done; every session of an

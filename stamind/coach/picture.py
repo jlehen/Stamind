@@ -125,7 +125,8 @@ def _missed(db: Any, since: str, today: str, verdicts: Dict[int, Dict[str, Any]]
 
 def _strength_work(db: Any, now: Dict[str, Any]) -> bool:
     """The strength planner's own work test, asked live: a gym session ahead with no sets, or
-    one whose kilograms were checked before the strength history last changed (§3)."""
+    one whose sets were checked before the strength history, profile or that day's
+    constraints last changed (§3)."""
     if not now["plan"]:
         return False
     range_end = now["plan"][2]

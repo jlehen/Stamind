@@ -116,8 +116,7 @@ def revision_to_json(proposal: RevisionProposal) -> Dict[str, Any]:
 
 def revision_from_json(saved: Dict[str, Any]) -> RevisionProposal:
     """The proposal a tap applies, read back from `revision_to_json`'s shape."""
-    fields = {field: saved.get(field, ()) if field == "strength_constraints" else saved[field]
-              for field in SAVED_REVISION_FIELDS}
+    fields = {field: saved[field] for field in SAVED_REVISION_FIELDS}
     fields["strength_constraints"] = tuple(tuple(pair) for pair in fields["strength_constraints"])
     return RevisionProposal(**fields)
 
@@ -214,8 +213,7 @@ def generate_to_json(proposal: GenerateProposal) -> Dict[str, Any]:
 def generate_from_json(saved: Dict[str, Any]) -> GenerateProposal:
     """The weeks a tap writes, read back from `generate_to_json`'s shape: JSON keeps a
     tuple as a list, so the pairs come back as tuples."""
-    fields = {field: saved.get(field, ()) if field == "strength_constraints" else saved[field]
-              for field in SAVED_GENERATE_FIELDS}
+    fields = {field: saved[field] for field in SAVED_GENERATE_FIELDS}
     fields["workouts"] = tuple(fields["workouts"])
     fields["voids"] = tuple(tuple(void) for void in fields["voids"])
     fields["covered_constraint_ids"] = tuple(fields["covered_constraint_ids"])

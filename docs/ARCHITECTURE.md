@@ -815,7 +815,7 @@ never when it is proposed.
 |-------------------|---------|----------------------------------------------------------|
 | `lineage_id`      | INTEGER | PK — `workouts.lineage_id`, the session                   |
 | `checked_against` | TEXT    | The value `strength_history_changed_at` had when the history shown to the strength planner was built — not the clock, so sets read while a preview waited are not counted as weighed |
-| `constraints_seen`| TEXT    | The active-constraints prose on the session's day when it was last weighed (`""` or NULL when none); a mismatch triggers a re-check even when the week planner leaves the brief alone |
+| `constraints_seen`| TEXT    | The active-constraints prose on the session's day when it was last weighed (`""` when none; NULL on pre-deploy rows, read as `""`); a mismatch triggers a re-check even when the week planner leaves the brief alone |
 
 ### session_notes
 What the athlete said about a session, word for word (DESIGN_session_notes.md). Keyed by

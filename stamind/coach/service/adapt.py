@@ -450,10 +450,15 @@ class AdaptMixin:
         week_planner_changed = bool(structured)
         # A tweak shows the strength planner its own days only, and nothing when the week
         # planner changed nothing (DESIGN_workout_tweak.md §3.2).
-        strength_sessions = window_workouts
+        # A session already trained today is locked history, so a later constraint or strength
+        # check never rewrites it (DESIGN_strength_tracking.md §9).
+        strength_sessions = [
+            w for w in window_workouts
+            if (w["date"], canonical_sport(w["sport_type"])) not in completed_keys
+        ]
         strength_span = (target_date_str, range_end)
         if tweak:
-            strength_sessions = [w for w in window_workouts if w['date'] in tweak_days]
+            strength_sessions = [w for w in strength_sessions if w['date'] in tweak_days]
             strength_span = ("", "")
             if structured:
                 strength_span = (min(tweak_days), max(tweak_days))
