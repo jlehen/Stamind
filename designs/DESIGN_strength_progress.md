@@ -95,7 +95,8 @@ A group is a folded row: its region icon (DESIGN_exercise_table.md §3.9), its n
 "5 sessions, 3 exercises · last Mon 7 Dec" ("isolation · " before it for a muscle group of By
 movement). A tap opens it in place: its days newest first, each with the group's lifts of that
 day, as in §3.1. Several groups can be open at once. The tab and `sm progress strength` show only
-the groups with a lift in the span.
+the groups with a lift in the span, the most recently trained first; groups last trained the same
+day keep the order upper (💪), core (🪵), lower (🦵), patterns before isolation muscles (D22).
 
 Body parts (Back, Legs, Arms, Core) were mocked and dropped: they need a map from Garmin's 17
 muscle words to six parts that Stamind would make up, and they answer By muscle's question
@@ -106,8 +107,9 @@ again (D3).
 ### 4.1 The Strength tab
 
 `miniapp/progress.html`, a fifth tab after Intensity. It opens on 4 weeks, the 🕘 sheet's and
-the terminal's span; the other tabs keep 3 months. Switching tab sets the span to that tab's
-start, and no span is remembered (D21). Under the span picker, a row of three:
+the terminal's span. Entering the Strength tab sets the span to 4 weeks, and leaving it sets 3
+months; a switch among the four other tabs keeps the span picked, as today (`progress.js::draw`).
+No span is remembered between two visits (D21). Under the span picker, a row of three:
 By date · By movement · By muscle, drawn as Intensity's "By week / By mesocycle" row. Then one
 grey line saying what the view groups by, then the days (§3.1) or the folded groups (§3.4).
 
@@ -320,26 +322,26 @@ choice.
 
 | # | Choice | Why | Chosen over | Review |
 |---|---|---|---|---|
-| 1 | The Strength tab opens on By date the first time, then on the last choice (§4.1) | By date answers "what did I do lately", the first words of the request | Opening on By movement | |
+| 1 | The Strength tab opens on By date the first time, then on the last choice (§4.1) | By date answers "what did I do lately", the first words of the request | Opening on By movement | Kept by the author (D23) |
 | 2 | The choice and the open groups are kept in the phone's storage, under one key both pages read, which the gym page's wipe of old days leaves alone (§4.1, §4.2) | The gym page must know the last choice; the storage is the one the gym logger uses | A setting in the database | Objection (pragmatic review): sparing the key in the wipe means reading it and writing it back inside an async wipe that runs only on a phone's first gym page; instead, one "not handled" line (a new phone forgets the grouping once, one tap). The review withdrew its objection to keeping the open groups: group ids are fixed words, so the stored list never misleads. Ruled by the author (D18): no exception in the wipe; the open groups are kept |
-| 3 | Groups are folded at first; a tap opens one in place, several at once (§3.4) | Fourteen groups open at once is a long scroll | All open | |
-| 4 | Group order: 💪, then 🪵, then 🦵; patterns before isolation muscles (§3.2) | Upper, core, lower reads like a session | Most recent first | |
-| 5 | A lift with no main muscle and no main pattern goes under "Other" (§3.2) | Every lift must be somewhere | Leaving it out | |
-| 6 | A chain (DESIGN_strength_combos.md §3) is one lift under the group of each of its movements, and is compared with the same chain only (§3, §5) | A chain's movements belong to their groups; its sets are rounds of the whole | Splitting a chain into its movements | |
+| 3 | Groups are folded at first; a tap opens one in place, several at once (§3.4) | Fourteen groups open at once is a long scroll | All open | Kept by the author (D23) |
+| 4 | Group order: 💪, then 🪵, then 🦵; patterns before isolation muscles (§3.2) | Upper, core, lower reads like a session | Most recent first | Ruled by the author (D22): most recently trained first; this order only breaks ties |
+| 5 | A lift with no main muscle and no main pattern goes under "Other" (§3.2) | Every lift must be somewhere | Leaving it out | Kept by the author (D23) |
+| 6 | A chain (DESIGN_strength_combos.md §3) is one lift under the group of each of its movements, and is compared with the same chain only (§3, §5) | A chain's movements belong to their groups; its sets are rounds of the whole | Splitting a chain into its movements | Kept by the author (D23) |
 | 7 | The 🕘 sheet uses the Strength tab's last span, not a fixed one (§4.2) | One sentence: the sheet shows what the tab would show for that group | A fixed 4 weeks | Replaced by D16: the page remembers no span; a fixed 4 weeks |
 | 8 | 🕘 takes the free cell left of ⇆ in the card's button grid (§4.2) | No new row on a card | A row under the sets | Changed (red-team finding 11, the author took the designer's pick): only cards with photos have that cell, so every card gets the three-column grid, 🕘 under 📷's column, the top cell empty without photos |
 | 9 | Replace under By muscle lists exercises whose main muscles include every one of the card's (§4.3) | A reverse grip pulldown is a lats-and-biceps exercise; a curl is not a substitute | Any shared muscle | Replaced by D14: it hid the lat pulldowns on the reverse grip card |
-| 10 | Replace's Done before covers the whole record, the most recent first, without marks (§4.3) | Choosing a variation needs its last time, however old | The span; marks there too | |
-| 11 | The previous time skips light days, over the whole record (§5) | A light day is lower by plan; the strength history leaves light days out of its count of three | The day before, light or not | |
-| 12 | kg is the heaviest load; vol is a percentage, rounded; no mark when equal or 0% (§5) | Short marks; one decimal of percent is noise | Differences in kg for volume | |
-| 13 | Orange more, blue less, grey new and light; always with an arrow (§5) | The calendar's colours; never colour alone | Green and red | |
+| 10 | Replace's Done before covers the whole record, the most recent first, without marks (§4.3) | Choosing a variation needs its last time, however old | The span; marks there too | Kept by the author (D23) |
+| 11 | The previous time skips light days, over the whole record (§5) | A light day is lower by plan; the strength history leaves light days out of its count of three | The day before, light or not | Kept by the author (D23) |
+| 12 | kg is the heaviest load; vol is a percentage, rounded; no mark when equal or 0% (§5) | Short marks; one decimal of percent is noise | Differences in kg for volume | Kept by the author (D23) |
+| 13 | Orange more, blue less, grey new and light; always with an arrow (§5) | The calendar's colours; never colour alone | Green and red | Kept by the author (D23) |
 | 14 | A warm-up is the fourth element `1` of a set; v stays 2 (§6) | The smallest change a strict parser can accept | A list per entry; a new version | Changed (red-team finding 2): every set from the new page carries 0 or 1, so a log with no warm-up is not read as an old one. Objection (pragmatic review): carry the tag as a list on each entry instead, `"w": [positions of its warm-up sets]`, `[]` for none, absent on a log sent before the change. Today's `parse_log` and `logged_sets` ignore a key they do not know, so a log from the new page cannot break a bot still running the old code: §13's restart-before-push rule goes, and the readers change only to use the tag. Ruled by the author (D17): a list per entry; §6 and §13 rewritten |
-| 15 | Volume counts every set on both days when either has no W tags (§6) | Like with like; no false drop the day the tag arrives | Main sets where known | |
-| 16 | The log's session note shows under its day in By date only (§3.1) | It belongs to the day, not to one lift or group | Nowhere (D1 named the card notes) | |
+| 15 | Volume counts every set on both days when either has no W tags (§6) | Like with like; no false drop the day the tag arrives | Main sets where known | Kept by the author (D23) |
+| 16 | The log's session note shows under its day in By date only (§3.1) | It belongs to the day, not to one lift or group | Nowhere (D1 named the card notes) | Kept by the author (D23) |
 | 17 | `sm progress strength` defaults to By date and 8 weeks; with an exercise, the whole record (§7) | The tab's default; the other views' window; `strength log` covered all time | One window for both | Objection (pragmatic review): the `strength log` redirect already passes `-w all`, so one window, 8 weeks, with `-w all` for more, drops the view's own default and §7's sentence about the parser. Ruled by the author (D19): one window, 4 weeks; `-w all` for more, with an exercise too |
 | 18 | `sm strength log` passes its exercise and `-p` on, with `-w all` (§7) | The old command keeps working | Dropping its arguments | Extended (red-team finding 12, the author took the designer's pick): By movement and By muscle print the group rows unless an exercise or `-p` narrows them, so bare `strength log` stays short |
 | 19 | A tab with no strength set on record prints `strength log`'s sentence (§4.1) | One wording for one fact | Hiding the tab | Objection (thorough review): those sentences name terminal commands (`settings set strength-sets-since`, `strength name DATE`), which mean nothing on the companion athlete's phone; the tab needs a phone wording, e.g. "No lifts on record yet. They appear the morning after a gym session." Ruled by the author (D20): that phone sentence; the terminal keeps its own |
-| 20 | Both instances get it, nothing to configure (§2) | Designed for athletes in general | A setting | |
+| 20 | Both instances get it, nothing to configure (§2) | Designed for athletes in general | A setting | Kept by the author (D23) |
 
 ## 10. Not handled
 
@@ -450,7 +452,9 @@ keys saved on the phone do not change, so a session in progress survives each de
 | D18 | The gym page's wipe (choice 2) | No exception: a new phone forgets the grouping once; the open groups are still kept | One tap once per phone, against extra code in an async wipe | Interview | 2026-12-09 |
 | D19 | The terminal's window (choice 17) | `sm progress strength` shows 4 weeks; `-w all` for more, an exercise named or not | The 🕘 sheet's span and the page's first button; 8 weeks by date is a long terminal page | Interview | 2026-12-09 |
 | D20 | The empty Strength tab (choice 19) | A phone sentence: "No lifts on record yet. They appear the morning after a gym session." | The terminal's sentences name commands the athlete cannot type | Interview | 2026-12-09 |
-| D21 | The Strength tab's span | It opens on 4 weeks; the other tabs keep 3 months; switching tab sets that tab's start span; nothing remembered | By date over 3 months is about 36 gym days to scroll; 4 weeks matches the 🕘 sheet and the terminal | Interview | 2026-12-09 |
+| D21 | The Strength tab's span | It opens on 4 weeks: entering it sets 4 weeks, leaving it sets 3 months; a switch among the four other tabs keeps the span picked, as today; no span remembered between visits | By date over 3 months is about 36 gym days to scroll; 4 weeks matches the 🕘 sheet and the terminal; the existing tabs behave as before | Interview | 2026-12-09 |
+| D22 | Group order (choice 4) | The most recently trained group first; ties in the upper, core, lower order | The group trained last is the one looked at | Interview | 2026-12-09 |
+| D23 | Choices 1, 3, 5, 6, 10, 11, 12, 13, 15, 16 and 20 | Kept as written | Ruled one by one in a short list | Interview | 2026-12-09 |
 
 ## Dependency Graph & Implementation Order
 
