@@ -309,7 +309,9 @@ test("a gym log opens from the calendar locked, and Edit lets it be sent again",
     const sent = JSON.parse((await page.evaluate(() => window.__sent))[0]);
     assert.deepEqual([sent.d, sent.st, sent.en], ["2026-09-24", "18:02", "19:05"]);
     assert.deepEqual(sent.x[0].sets, [[10, 32.5, 60]]);
-    assert.deepEqual(sent.x[1], LOGGED_DAY.gym.l.x[1]);
+    // The stored log has no `w`, so the page sends its guess: no warm-up here
+    // (DESIGN_strength_progress.md §6).
+    assert.deepEqual(sent.x[1], { ...LOGGED_DAY.gym.l.x[1], w: [] });
 
     // Lock puts the cards out of reach again, and Back returns to the calendar.
     await page.locator("#edit").click();
@@ -544,9 +546,10 @@ test("the block beside a card's name: ⇆ replaces, 📷 shows the photos, if an
     assert.equal(await bench.locator(".photos").count(), 0);
     assert.equal(await pic.getAttribute("aria-pressed"), "false");
 
-    // A card whose exercise has no photos has no 📷 and two columns.
+    // A card whose exercise has no photos has no 📷, and the same three columns: 🕘 keeps
+    // the third (DESIGN_strength_progress.md §4.2).
     assert.equal(await columns(bench), "36px 36px 36px");
     assert.equal(await lunge.locator(".pic").count(), 0);
-    assert.equal(await columns(lunge), "36px 36px");
+    assert.equal(await columns(lunge), "36px 36px 36px");
   });
 });
