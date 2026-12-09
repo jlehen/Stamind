@@ -177,6 +177,7 @@ class RecipeTest(unittest.TestCase):
         self.assertIn(f'PLAN = "{sync.PLAN}"', page)
         self.assertIn(f'PROPOSAL = "{sync.PROPOSAL}"', page)
         self.assertIn(f'PROGRESS = "{sync.PROGRESS}"', page)
+        self.assertIn(f'STRENGTH = "{sync.STRENGTH}"', page)
         # The file is read from the queue kind of the same name.
         from stamind.cli.workouts import proposal
         self.assertEqual(sync.PROPOSAL, proposal.KIND)
@@ -201,7 +202,16 @@ class BuildTest(FilesTestCase):
         # The window runs from 2 September to 11 November.
         self.assertEqual(set(sync.build(test_db, TODAY)), {
             "calendar/2026-09", "calendar/2026-10", "calendar/2026-11", sync.INDEX, sync.PLAN,
-            sync.PROGRESS})
+            sync.PROGRESS, sync.STRENGTH})
+
+    def test_the_lifts_file_belongs_to_no_month_and_goes_up_last(self):
+        """DESIGN_strength_progress.md §8: its upload does not force the index file up."""
+        self.assertIn(sync.STRENGTH, sync.NOT_MONTHS)
+        labels = [sync.STRENGTH, sync.PROGRESS, sync.INDEX, "calendar/2026-10", sync.PLAN,
+                  sync.PROPOSAL, "calendar/2026-09"]
+        self.assertEqual(sync._in_upload_order(labels, "calendar/2026-09"), [
+            sync.PROPOSAL, "calendar/2026-09", "calendar/2026-10", sync.INDEX, sync.PLAN,
+            sync.PROGRESS, sync.STRENGTH])
 
     def test_publish_builds_every_month_from_the_first_empty_ones_included(self):
         files = sync.build(test_db, TODAY, every_month=True)
@@ -356,7 +366,7 @@ class AfterCommandTest(FilesTestCase):
 
     def publish(self):
         code, out, _err = run_cli(["data", "publish"])
-        self.assertIn("Updated 10 files", out)
+        self.assertIn("Updated 11 files", out)
         FakeBucket.uploads.clear()
 
     def test_a_database_never_published_uploads_nothing(self):
@@ -475,9 +485,9 @@ class PublishTest(FilesTestCase):
         use_storage(self)
         _code, out, _err = run_cli(["data", "publish"])
         # The test file of check 3 is gone with the fill, and is not counted.
-        self.assertEqual(out.strip(), f"✓ Updated 10 files, removed 0 in GCS bucket {BUCKET}.")
+        self.assertEqual(out.strip(), f"✓ Updated 11 files, removed 0 in GCS bucket {BUCKET}.")
         self.assertEqual(self.names(), self.expected())
-        self.assertEqual(len(test_db.get_page_files()), 10)
+        self.assertEqual(len(test_db.get_page_files()), 11)
         self.assertNotIn(KEY, out)
 
     def test_a_failed_check_names_the_step_and_nothing_is_uploaded(self):

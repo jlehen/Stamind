@@ -312,19 +312,20 @@ h1 {
   background: var(--line);
 }
 
-/* The buttons that act on the whole card, beside its name: ↑ ↓ over ⇆ ✕, and 📷 in a column of
-   its own when the exercise has photos (§1). */
+/* The buttons that act on the whole card, beside its name: ↑ ↓ over ⇆ ✕, then 📷 over 🕘 in a
+   column of their own, the top cell empty without photos (§1, DESIGN_strength_progress.md
+   §4.2). */
 .moves {
   flex: none;
   display: grid;
-  grid-template-areas: "up down" "replace del";
+  grid-template-areas: ". up down" "hist replace del";
   grid-auto-columns: 36px;
   grid-auto-rows: 36px;
   gap: 2px 4px;
 }
 
 .moves.with-photos {
-  grid-template-areas: "pic up down" ". replace del";
+  grid-template-areas: "pic up down" "hist replace del";
 }
 
 .move {
@@ -342,6 +343,11 @@ h1 {
 .move.replace { grid-area: replace; }
 .move.del { grid-area: del; }
 .move.pic { grid-area: pic; }
+.move.hist { grid-area: hist; }
+
+/* 🕘 waits for the lifts file, and never shows without it (DESIGN_strength_progress.md §4.2). */
+.move.hist { display: none; }
+.has-lifts .move.hist { display: block; }
 
 .move.replace, .move.del, .move.pic {
   color: var(--text);
@@ -738,6 +744,15 @@ h1 {
   display: block;
   font-size: 12px;
   color: var(--hint);
+}
+
+/* Replace's two parts, Done before and Not done yet (DESIGN_strength_progress.md §4.3). */
+.results-part {
+  margin: 12px 0 2px;
+  font-size: 13px;
+  color: var(--hint);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 
 /* The Order sheet's lines: short, so a long session shows whole or nearly (§1). */

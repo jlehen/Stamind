@@ -1,6 +1,7 @@
 // The pages' files in the bucket (DESIGN_miniapp_storage.md §5, §7): the page key, the names,
 // the download and the decryption, word for word as `stamind/page_files/recipe.py` does
-// them. Shared by the calendar, "Goals & plan", the details page and Progress. The key and
+// them. Shared by the calendar, "Goals & plan", the details page, Progress and the gym page
+// (DESIGN_strength_progress.md §8). The key and
 // what the files hold stay in memory: this code writes nothing to the browser's storage
 // (Telegram's script does, §5).
 import { VERSION, base64urlBytes, inflate } from "./calendar_logic.js?v=dev";
@@ -10,6 +11,7 @@ export const INDEX = "calendar/index";
 export const PLAN = "plan";
 export const PROPOSAL = "proposal";
 export const PROGRESS = "progress";
+export const STRENGTH = "strength";
 
 // How long a download may take before the file counts as missing (§7.1). A first guess.
 const FETCH_MS = 10000;

@@ -30,6 +30,7 @@ from tests.chat_harness import _FakeProc, _ScriptedProc, build_chat_bot
 from tests.helpers import bind_test_db, save_workout
 from stamind import clock, settings
 from stamind.chat import keyboards, replies, runner, scheduler, telegram_api
+from stamind.chat import app as app_module
 from stamind.chat.app import ChatBot
 from stamind.cli.render import calendar_page, plan_page, progress_page
 from stamind.config import config
@@ -292,6 +293,16 @@ class GymButtonRefreshTest(unittest.IsolatedAsyncioTestCase):
         await self.reply("Done — your week is updated.\n", self.with_a_button())
         self.assertEqual(self.chat_bot.bot.texts()[-1],
                          "🏋️ The gym button now opens today's session: Light lift.")
+
+    async def test_a_current_button_with_bucket_values_sends_no_line(self):
+        """DESIGN_strength_progress.md §8: the gym button carries the bucket values, and the
+        address compared after a command carries them too."""
+        storage = "&k=KEY&b=bucket&f=123"
+        with mock.patch.object(app_module.page_files, "button_params", return_value=storage):
+            await self.chat_bot._send_keyed(42, "Good morning.")
+            self.assertTrue(self.chat_bot._gym_button()[1].endswith(storage))
+            await self.reply("Anything else?\n", self.with_a_button())
+        self.assertEqual(len(self.chat_bot.bot.sent), 2)
 
     def test_the_line_names_the_day_or_says_the_button_is_gone(self):
         lift = {"date": "2026-11-19", "title": "Light lift"}

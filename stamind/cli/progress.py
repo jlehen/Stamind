@@ -1,10 +1,12 @@
-"""`sm progress`: the Fitness, Weeks, Mesocycles and Intensity views, one word each, as the
-Progress page's four tabs (DESIGN_progress_page.md §6). A bare `sm progress` is Fitness.
+"""`sm progress`: the Fitness, Weeks, Mesocycles, Intensity and Strength views, one word each,
+as the Progress page's five tabs (DESIGN_progress_page.md §6, DESIGN_strength_progress.md §7). A
+bare `sm progress` is Fitness.
 
 This file is the command: the argparse tree, the Fitness view's handler and chart delivery,
 and `render_progress`, which assembles the Fitness view from `cli/progress_load.py`
 (DESIGN_progress_timeline.md §7.1). The Weeks and Mesocycles views are
-`cli/progress_weeks.py`, the Intensity view `cli/progress_zones.py`. Fitness and Intensity
+`cli/progress_weeks.py`, the Intensity view `cli/progress_zones.py`, the Strength view
+`cli/progress_strength.py`. Fitness and Intensity
 are fed the `assemble_timeline` payload (§6.0), so the formatting is unit-testable without a
 database."""
 import argparse
@@ -26,9 +28,11 @@ from stamind.cli.progress_load import (
     format_plan_end_proj, format_plan_gap_banner, format_sparkline_line,
     format_weekly_table, short_date, warning_line, weekday,
 )
+from stamind.cli.progress_strength import BYS, run_progress_strength
 from stamind.cli.progress_weeks import run_progress_mesocycles, run_progress_weeks
 from stamind.cli.progress_zones import run_progress_intensity
 from stamind.cli.selectors import parse_single_date
+from stamind.strength.vocabulary import PATTERNS
 
 # `timeline_rows` is imported inside `run_progress` and stays there: it reaches the
 # Garmin package for the warm-up cutoff, so a module-level import would put all of
@@ -243,15 +247,15 @@ def _weeks_arg(raw: str):
     return n
 
 
-# The four views, one per tab of the Progress page (DESIGN_progress_page.md §6).
-VIEWS = ("fitness", "weeks", "mesocycles", "intensity")
+# The five views, one per tab of the Progress page (DESIGN_progress_page.md §6).
+VIEWS = ("fitness", "weeks", "mesocycles", "intensity", "strength")
 
 WEEKS_HELP = ("Weeks to show either side of today, this week counted (default: 8, must be "
               ">= 1, or 'all' for every week).")
 
 # Every view's copy of the flags below, and of the pull flags, defaults to SUPPRESS, and the
 # group alone sets the defaults, so a flag typed before the view's word is not overwritten by
-# the view's default.
+# the view's default; except `strength`, which sets its own 4 weeks.
 
 
 def _add_weeks_flag(parser: argparse.ArgumentParser, text: str = WEEKS_HELP) -> argparse.Action:
@@ -283,10 +287,10 @@ def add_progress_parser(subparsers, pull_bypass_parser):
     progress_parser = subparsers.add_parser(
         "progress",
         parents=[pull_bypass_parser],
-        help="Show how training went: fitness, weeks, mesocycles, intensity",
+        help="Show how training went: fitness, weeks, mesocycles, intensity, strength",
         description=(
-            "One view per word, as the Progress page's tabs: fitness, weeks, mesocycles "
-            "and intensity. A bare 'progress' is the fitness view and takes its flags. "
+            "One view per word, as the Progress page's tabs: fitness, weeks, mesocycles, "
+            "intensity and strength. A bare 'progress' is the fitness view and takes its flags. "
             "Another view's flag goes after its word: 'progress weeks -w 12'."
         )
     )
@@ -386,5 +390,32 @@ def add_progress_parser(subparsers, pull_bypass_parser):
              "No effect on a sport that has only power."
     )
     intensity.set_defaults(func=run_progress_intensity)
+
+    strength = views.add_parser(
+        "strength",
+        help="Your lifts by date, by movement or by muscle",
+        description=(
+            "Your lifts over the last 4 weeks, newest day first, each with its sets, its "
+            "card note and how it compares with its previous time: kilograms and volume. "
+            "By movement or by muscle, one line per group; an exercise or a pattern prints "
+            "those lifts' days under their groups."
+        )
+    )
+    strength.add_argument(
+        "exercise", metavar="EXERCISE", nargs="?",
+        help="Only the lifts whose name contains this",
+    )
+    strength.add_argument(
+        "--by", choices=BYS, default="date",
+        help="Group by date (default), by movement or by muscle",
+    )
+    strength.add_argument(
+        "-p", "--pattern", choices=PATTERNS,
+        help="Only the lifts of one movement pattern",
+    )
+    _add_weeks_flag(strength, "Weeks to show, this week counted (default: 4, or 'all' for the "
+                              "whole record).")
+    # The group sets 8 weeks for every view; this one opens on 4 (§7, D19).
+    strength.set_defaults(func=run_progress_strength, weeks=4)
 
     return progress_parser

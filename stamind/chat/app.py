@@ -133,7 +133,7 @@ class ChatBot(RunnerMixin, RepliesMixin, MessagesMixin, CallbacksMixin, Schedule
         if found is None:
             return None
         label, workout = found
-        return label, logger.session_url(workout)
+        return label, logger.session_url(workout, page_files.button_params(runtime.db))
 
     async def _refresh_gym_button(self, chat_id: int) -> None:
         """Sends one line under a fresh keyboard when the gym button the chat holds no longer
@@ -146,7 +146,7 @@ class ChatBot(RunnerMixin, RepliesMixin, MessagesMixin, CallbacksMixin, Schedule
             address = None
             if found is not None:
                 workout = found[1]
-                address = logger.session_url(workout)
+                address = logger.session_url(workout, page_files.button_params(runtime.db))
             if address == self.gym_shown.setdefault(chat_id, address):
                 return
             await self._send_keyed(chat_id, gym_moved_line(workout, clock.today_str()))

@@ -28,8 +28,8 @@ In the chat, one sentence each:
 
 - **"✅ Done lately" is your days.** One line per session, ✅ or ❌, and the count, as it was
   before the week grade.
-- **"📈 Progress" is your weeks and your mesocycles, on a page.** It opens a page with four tabs:
-  Fitness, Weeks, Mesocycles and Intensity.
+- **"📈 Progress" is your weeks and your mesocycles, on a page.** It opens a page with five tabs:
+  Fitness, Weeks, Mesocycles, Intensity and Strength (DESIGN_strength_progress.md §4.1).
 
 In the terminal the split is the same: `workout compare` is the days, `sm progress` the weeks
 (§6).
@@ -37,12 +37,13 @@ In the terminal the split is the same: `workout compare` is the days, `sm progre
 ## 3. The page
 
 `miniapp/progress.html`, beside the Calendar and "Goals & plan". It opens on the Fitness tab
-and a time span of 3 months. Four tabs across the top, and under them the time span: 4 weeks,
+and a time span of 3 months. Five tabs across the top, and under them the time span: 4 weeks,
 3 months, this plan, everything. Switching either redraws the page at once, with no trip back to
-the bot: the file holds the whole history (§4).
+the bot: the file holds the whole history (§4). The Strength tab reads a file of its own, opens on
+4 weeks, and sets 3 months back when the athlete leaves it (DESIGN_strength_progress.md §4.1).
 
 ```
-[ Fitness | Weeks | Mesocycles | Intensity ]
+[ Fitness | Weeks | Mesocycles | Intensity | Strength ]
 [ 4 weeks · 3 months · This plan · Everything ]
 ```
 
@@ -242,8 +243,10 @@ files and Telegram's script, as every page does, and draws its charts as SVG in 
 | Weeks | `sm progress weeks`: one line per week that has ended; `sm progress weeks DATE` that week in full |
 | Mesocycles | `sm progress mesocycles`: every record, newest first, as the tab shows them |
 | Intensity | `sm progress intensity [SPORT…]`: the weekly zone tables, as `-z` printed them; `--mesocycles`, `--hr` and `--power` as before |
+| Strength | `sm progress strength [EXERCISE] [--by date\|movement\|muscle] [-p PATTERN]`: the lifts over the last 4 weeks (DESIGN_strength_progress.md §7) |
 
-`-w N|all`, the weeks either side of today, stays and applies to every view but mesocycles.
+`-w N|all`, the weeks either side of today, stays and applies to every view but mesocycles. The
+strength view counts 4 weeks back, this one counted, unless told otherwise.
 
 The word is not required. A bare `sm progress` is the Fitness view, as the page opens on Fitness
 (choice 1): `progress` joins `settings` and `queue` as a group that acts bare

@@ -307,26 +307,6 @@ def own_exercises() -> Set[str]:
             if row["exercise"]}
 
 
-class Logged(NamedTuple):
-    """One lift on one day: the day, and that day's sets in words."""
-    date: str
-    sets: str
-
-
-def logbook() -> Dict[str, List[Logged]]:
-    """Every lift on record, with the days it was done oldest first (§7). A day with two
-    lifting activities is one session (§3); discarded sessions and unnamed sets are not on
-    record."""
-    by_day: Dict[str, Dict[str, List[Dict[str, Any]]]] = {}
-    for row in runtime.db.exercise_history():
-        by_day.setdefault(row["exercise"], {}).setdefault(row["date"], []).append(row)
-    return {
-        exercise: [Logged(day, set_chunks(rows) + watch_mark(rows))
-                   for day, rows in days.items()]
-        for exercise, days in by_day.items()
-    }
-
-
 def take_over_logs(pending: Sequence[Dict[str, Any]]) -> List[str]:
     """Hands each day's gym log to the pending activity it belongs to, and returns the
     activity ids the log now covers (DESIGN_gym_logger.md §5).

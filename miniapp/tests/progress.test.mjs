@@ -249,7 +249,7 @@ test("a file with no zones has no chart, the tab's empty state", () => {
   assert.deepEqual(logic.intensity(FILE, "3m", "week"), []);
   assert.deepEqual(logic.intensity({ ...FILE, zones: [] }, "3m", "meso"), []);
   assert.deepEqual(logic.TABS.map((tab) => tab.label),
-                   ["Fitness", "Weeks", "Mesocycles", "Intensity"]);
+                   ["Fitness", "Weeks", "Mesocycles", "Intensity", "Strength"]);
   assert.equal(logic.FIRST_GRAIN, "week");
 });
 

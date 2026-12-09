@@ -333,10 +333,10 @@ class _DatabaseCase(unittest.TestCase):
         )
         self.workout = test_db.get_workout(GYM_DAY, "strength_training")
 
-    def ingest(self):
+    def ingest(self, log=THURSDAY_LOG):
         path = os.path.join(self.directory, "log.json")
         with open(path, "w", encoding="utf-8") as handle:
-            json.dump({**THURSDAY_LOG, "r": self.workout["revision_id"]}, handle)
+            json.dump({**log, "r": self.workout["revision_id"]}, handle)
         code, out, err = run_cli(["bot", "strength_ingest", path])
         self.assertEqual(code, 0, err)
         return out
@@ -366,11 +366,28 @@ class DatabaseTest(_DatabaseCase):
         # (DESIGN_gym_logger.md §8).
         self.assertEqual(json.loads(activity["gym_log"]["payload"]),
                          {**THURSDAY_LOG, "r": self.workout["revision_id"]})
+        # A log sent before the page wrote `w` leaves its warm-ups unknown
+        # (DESIGN_strength_progress.md §6).
         self.assertEqual(activity["lifted"][0], {
             "exercise": "BENCH_PRESS/MACHINE_CHEST_PRESS", "reps": 5, "load_kg": 55.0,
-            "duration_sec": None, "named_by": "athlete", "card": 1,
+            "duration_sec": None, "named_by": "athlete", "card": 1, "warmup": None,
+            "note": "",
         })
         self.assertIsNone(activity["lifted"][-1]["card"])
+
+    def test_a_log_with_w_marks_its_sets_and_keeps_each_entrys_note(self):
+        """DESIGN_strength_progress.md §6: each entry's `w` and note reach its own sets."""
+        x = [dict(entry, w=[]) for entry in THURSDAY_LOG["x"]]
+        x[0] = dict(x[0], w=[0])
+        x[5] = dict(x[5], w=[0], note="first set light")
+        self.ingest({**THURSDAY_LOG, "x": x})
+        lifted = test_db.get_completed_activities(GYM_DAY, GYM_DAY)[0]["lifted"]
+        self.assertEqual([one["warmup"] for one in lifted[:3]], [True, False, False])
+        rows = [one for one in lifted if one["exercise"] == "ROW/SEATED_CABLE_ROW"]
+        self.assertEqual([(one["warmup"], one["note"]) for one in rows],
+                         [(True, "first set light"), (False, "first set light"),
+                          (False, "first set light")])
+        self.assertEqual(lifted[0]["note"], "")
 
     def test_a_watch_only_activity_carries_its_rows_and_no_log(self):
         self.garmin_activity()
@@ -383,7 +400,7 @@ class DatabaseTest(_DatabaseCase):
         self.assertIsNone(activity["gym_log"])
         self.assertEqual(activity["lifted"], [
             {"exercise": "ROW/SEATED_CABLE_ROW", "reps": 6, "load_kg": 110.0, "duration_sec": None,
-             "named_by": "watch", "card": None},
+             "named_by": "watch", "card": None, "warmup": None, "note": ""},
         ])
 
     def test_an_activity_whose_sets_are_not_read_carries_nothing(self):

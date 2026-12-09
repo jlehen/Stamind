@@ -57,9 +57,8 @@ class _Activity:
 
 
 @dataclass
-class _Prescription:
+class Prescription:
     """What a planned strength session asked of one day (§9)."""
-    title: str
     light: bool
     by_exercise: Dict[str, List[Dict[str, Any]]]
 
@@ -104,34 +103,37 @@ def _notes_by_day(since: str, until: str) -> Dict[str, List[str]]:
     }
 
 
-def _prescriptions(since: str, until: str) -> Dict[str, _Prescription]:
-    """Per date, the live strength session's prescribed exercises. A session with no
-    prescribed sets — one written before phase 2, or the athlete's own — has no entry."""
+def prescriptions(since: str, until: str) -> Dict[str, Prescription]:
+    """Per date, the prescribed exercises of the strength session the day stood for: on a
+    logged day the revision its log names, so a light session done a day early is still light;
+    on any other day the live session of its date (DESIGN_strength_progress.md §5, D12). A
+    session with no prescribed sets, one written before phase 2 or the athlete's own, gives no
+    entry."""
     workouts = runtime.db.get_workouts(
         start_date=since, end_date=until, sport_type=STRENGTH_TYPE
     )
+    revision_of = {w["date"]: w["revision_id"] for w in workouts}
+    revision_of.update(runtime.db.gym_log_revisions(since, until))
     rows_by_revision = runtime.db.prescribed_sets_for_revisions(
-        [w["revision_id"] for w in workouts]
+        sorted(set(revision_of.values()))
     )
-    found: Dict[str, _Prescription] = {}
-    for workout in workouts:
-        rows = rows_by_revision.get(workout["revision_id"], [])
+    found: Dict[str, Prescription] = {}
+    for day, revision_id in revision_of.items():
+        rows = rows_by_revision.get(revision_id, [])
         if not rows:
             continue
         by_exercise: Dict[str, List[Dict[str, Any]]] = {}
         for row in rows:
             by_exercise.setdefault(row["exercise"], []).append(row)
-        found[workout["date"]] = _Prescription(
-            title=workout["title"],
-            light=any(row["light"] for row in rows),
-            by_exercise=by_exercise,
+        found[day] = Prescription(
+            light=any(row["light"] for row in rows), by_exercise=by_exercise,
         )
     return found
 
 
 def _days_to_show(
     exercise: str, days: Sequence[str], by_day: Dict[str, List[_Activity]],
-    prescriptions: Dict[str, _Prescription],
+    prescriptions: Dict[str, Prescription],
 ) -> List[str]:
     """An exercise's last three days that were not light, plus every light day since the
     oldest of them (§8).
@@ -156,7 +158,7 @@ def _days_to_show(
 
 def _day_lines(
     exercise: str, day: str, activities: Sequence[_Activity],
-    prescribed: Optional[_Prescription],
+    prescribed: Optional[Prescription],
 ) -> List[str]:
     """One day of one exercise: what was prescribed on the day, then what was done. A day
     the watch split into two activities shows each on its own line, with its start time and
@@ -182,7 +184,7 @@ def _rpe(activity: _Activity) -> str:
 
 def _not_done_lines(
     oldest_shown: Optional[str], by_day: Dict[str, List[_Activity]],
-    prescriptions: Dict[str, _Prescription], since: str, today: str,
+    prescriptions: Dict[str, Prescription], since: str, today: str,
 ) -> List[str]:
     """What was prescribed and not done, one line per day (§8).
 
@@ -257,7 +259,7 @@ def _alternated(activity: _Activity) -> List[List[str]]:
 
 
 def _attempt(
-    activities: Sequence[_Activity], prescribed: Optional[_Prescription]
+    activities: Sequence[_Activity], prescribed: Optional[Prescription]
 ) -> Optional[_Activity]:
     """The activity that gets the "(not prescribed)" marks: the one holding the most of the
     day's prescribed exercises, the earlier on a tie. None on a day with no prescription,
@@ -287,7 +289,7 @@ def _session_head(day: str, activity: _Activity, split: bool, light: bool) -> st
 
 def _session_lines(
     recent: Sequence[str], by_day: Dict[str, List[_Activity]],
-    prescriptions: Dict[str, _Prescription], notes: Dict[str, List[str]],
+    prescriptions: Dict[str, Prescription], notes: Dict[str, List[str]],
 ) -> List[str]:
     """The recent strength days as whole sessions, newest first (§8): each activity's head
     line, then one line per group of alternated exercises, then what the athlete said
@@ -307,7 +309,7 @@ def _session_lines(
     return lines
 
 
-def _done(activity: _Activity, name: str, marked: Optional[_Prescription]) -> str:
+def _done(activity: _Activity, name: str, marked: Optional[Prescription]) -> str:
     """'SQUAT/LEG_PRESS 3×12 @ 70 (not prescribed)': one exercise as the activity held it,
     named by its key and marked when `marked` is the day's session and did not hold it (§8,
     DESIGN_exercise_table.md §7)."""
@@ -348,7 +350,7 @@ def build(today: str) -> str:
     days = sorted(by_day, reverse=True)
     if not days:
         return ""
-    prescriptions = _prescriptions(since, today)
+    asked = prescriptions(since, today)
     recent_days = config.strength_recent_days
     recent = days[:recent_days]
 
@@ -366,12 +368,12 @@ def build(today: str) -> str:
     shown: List[str] = []
     for exercise in listed:
         lines.append(f"  {vocabulary.model_line(exercise)}")
-        for day in _days_to_show(exercise, days, by_day, prescriptions):
+        for day in _days_to_show(exercise, days, by_day, asked):
             shown.append(day)
-            lines.extend(_day_lines(exercise, day, by_day[day], prescriptions.get(day)))
+            lines.extend(_day_lines(exercise, day, by_day[day], asked.get(day)))
 
     not_done = _not_done_lines(
-        min(shown) if shown else None, by_day, prescriptions, since, today
+        min(shown) if shown else None, by_day, asked, since, today
     )
     if not_done:
         lines.append("")
@@ -380,5 +382,5 @@ def build(today: str) -> str:
 
     lines.append("")
     lines.append(SESSIONS_HEADING.format(days=recent_days))
-    lines.extend(_session_lines(recent, by_day, prescriptions, _notes_by_day(since, today)))
+    lines.extend(_session_lines(recent, by_day, asked, _notes_by_day(since, today)))
     return "\n".join(lines)

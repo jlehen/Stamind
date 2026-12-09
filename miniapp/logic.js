@@ -182,23 +182,27 @@ function isWarmup(rows, n, kg) {
 // The state of a session already logged (§8): what the page would hold had the athlete just
 // sent `log`. Each entry is a piece, its sets as done and then the written sets of its line
 // that were not; the written lines the log does not hold come last, unticked. Pieces next to
-// each other with the same exercise then make one card, as in `newState`.
+// each other with the same exercise then make one card, as in `newState`. A set's W mark is the
+// entry's `w` when the log carries it, else the page's guess from the written session
+// (DESIGN_strength_progress.md §6).
 export function stateFromLog(session, log) {
   const rows = session.x || [];
   const left = new Map(rows.map((row, index) => [index + 1, row]));
   const pieces = [];
   for (const entry of log.x) {
+    const logged = (i, guess) => (Array.isArray(entry.w) ? entry.w.includes(i) : guess);
     if (!left.has(entry.p)) {
       // An exercise the session did not ask for.
-      const sets = entry.sets.map(([reps, kg, t]) => (
-        { reps, kg, done: true, t, p: null, w: isWarmup(rows, entry.n, kg) }));
+      const sets = entry.sets.map(([reps, kg, t], i) => (
+        { reps, kg, done: true, t, p: null, w: logged(i, isWarmup(rows, entry.n, kg)) }));
       pieces.push({ n: entry.n, note: entry.note || "", lines: [], sets });
       continue;
     }
     const piece = writtenPiece(rows, entry.p);
     left.delete(entry.p);
     const { w } = piece.sets[0];
-    const done = entry.sets.map(([reps, kg, t]) => ({ reps, kg, done: true, t, p: entry.p, w }));
+    const done = entry.sets.map(([reps, kg, t], i) => (
+      { reps, kg, done: true, t, p: entry.p, w: logged(i, w) }));
     piece.sets = [...done, ...piece.sets.slice(done.length)];
     piece.note = entry.note || "";
     if (piece.n !== entry.n) {
@@ -434,8 +438,8 @@ function insertAdded(after, at, name, sets) {
   return after;
 }
 
-// A set's mark, warm-up or main. The page shows it and the Markdown export writes it; the log
-// does not carry it (§1).
+// A set's mark, warm-up or main. The page shows it, the Markdown export writes it, and the log
+// carries it as each entry's `w` (§1, DESIGN_strength_progress.md §6).
 export function toggleWarmup(state, xi, si) {
   const after = next(state);
   const set = after.x[xi].sets[si];
@@ -617,7 +621,8 @@ export function undoCard(history, state, card) {
 
 // ---------------------------------------------------------------------------------------
 // The log payload (§4): one entry per written line a card's done sets stand for, and one for
-// its done sets that stand for none; the card's note rides on its last entry.
+// its done sets that stand for none; the card's note rides on its last entry. Each entry's `w`
+// lists the positions of its warm-up sets, `[]` for none (DESIGN_strength_progress.md §6).
 // ---------------------------------------------------------------------------------------
 
 export function buildLog(state, now) {
@@ -639,7 +644,7 @@ export function buildLog(state, now) {
       if (!byLine.has(set.p)) {
         byLine.set(set.p, []);
       }
-      byLine.get(set.p).push([set.reps, set.kg, set.t ?? 0]);
+      byLine.get(set.p).push(set);
     }
     if (!byLine.size) {
       continue;
@@ -649,7 +654,8 @@ export function buildLog(state, now) {
       if (p !== null) {
         entry.p = p;
       }
-      entry.sets = sets;
+      entry.sets = sets.map((set) => [set.reps, set.kg, set.t ?? 0]);
+      entry.w = sets.flatMap((set, i) => (set.w ? [i] : []));
       log.x.push(entry);
     }
     if (exercise.note && exercise.note.trim()) {
@@ -718,9 +724,10 @@ export function clockDisplay(state, now) {
 // ---------------------------------------------------------------------------------------
 // The exercise catalog, `exercises.json` (DESIGN_exercise_table.md §8): one row per class, with
 // its key `k`, its words `w`, its pattern `p`, its gear `g`, whether it is bodyweight `b`, its
-// photos id `f`, `o` when it is done one side at a time, and `a`, the names people use for it
-// (§3.2). The page searches the words and those names, prints the words as `shown` writes
-// them, and stores and sends the key.
+// photos id `f`, `o` when it is done one side at a time, `a`, the names people use for it
+// (§3.2), and its groups under By movement `mv` and By muscle `mu`
+// (DESIGN_strength_progress.md §8). The page searches the words and those names, prints the
+// words as `shown` writes them, and stores and sends the key.
 // ---------------------------------------------------------------------------------------
 
 // The words of "squat: belt squat" after the category, or all of them when there is none.
@@ -742,11 +749,12 @@ function nameRank(name, first) {
 // The hits are ranked on the name after the category, because every entry starts with its
 // category and "curl" would otherwise fill the list with the curl category and hide "leg curl".
 // A name people use ranks like the name (§3.2): "back extension" puts "hyperextension" first.
-export function searchExercises(catalog, query, pattern) {
+// `filter` is null, or the `{ keep, words }` of `patternFilter` or `replaceFilter`.
+export function searchExercises(catalog, query, filter) {
   const tokens = String(query || "").toLowerCase().split(/\s+/)
     .filter((token) => token && token !== "weighted");
-  const scoped = pattern ? catalog.filter((row) => row.p === pattern) : catalog;
-  if (!tokens.length && !pattern) {
+  const scoped = filter ? catalog.filter(filter.keep) : catalog;
+  if (!tokens.length && !filter) {
     return [];
   }
   const first = tokens.length ? tokens[0] : "";
@@ -772,7 +780,50 @@ export function searchExercises(catalog, query, pattern) {
     }
     return a.row.w < b.row.w ? -1 : 1;
   });
-  return hits.slice(0, SEARCH_LIMIT).map((hit) => hit.row);
+  return hits.map((hit) => hit.row);
+}
+
+// The exercises of one movement pattern, the filter the chip's Replace keeps, named in the
+// pattern's words; null for none.
+export function patternFilter(pattern) {
+  if (!pattern) {
+    return null;
+  }
+  return { keep: (row) => row.p === pattern, words: pattern.replace(/_/g, " ") };
+}
+
+// A card's groups under the grouping in force, from its movements' rows: "other" for a key the
+// catalog lacks (DESIGN_strength_progress.md §8). The page never works a group out.
+export function groupsOf(catalog, key, grouping) {
+  const field = grouping === "muscle" ? "mu" : "mv";
+  const found = [];
+  for (const part of partsOf(key)) {
+    for (const group of rowOf(catalog, part)?.[field] || ["other"]) {
+      if (!found.includes(group)) {
+        found.push(group);
+      }
+    }
+  }
+  return found;
+}
+
+// The filter of a card's Replace (DESIGN_strength_progress.md §4.3): the exercises sharing a
+// group with the card under the grouping in force, named in its ids' words, "lats, biceps". A
+// card in Other keeps its pattern's filter, and a chain or a key the catalog lacks has none.
+export function replaceFilter(catalog, key, grouping) {
+  const row = rowOf(catalog, key);
+  if (!row) {
+    return null;
+  }
+  const groups = groupsOf(catalog, key, grouping);
+  if (groups.includes("other")) {
+    return patternFilter(row.p);
+  }
+  const field = grouping === "muscle" ? "mu" : "mv";
+  return {
+    keep: (other) => (other[field] || []).some((group) => groups.includes(group)),
+    words: groups.map((group) => group.toLowerCase().replace(/_/g, " ")).join(", "),
+  };
 }
 
 // Free Exercise DB serves its photos from its public repository (DESIGN_gym_logger.md §2).

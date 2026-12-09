@@ -139,6 +139,12 @@ class PayloadTest(unittest.TestCase):
         decoded = json.loads(base64.urlsafe_b64decode(padded).decode("utf-8"))
         self.assertEqual(decoded, logger.session_payload(workout))
 
+    def test_the_bucket_values_follow_the_session(self):
+        """DESIGN_strength_progress.md §8: the old page reads the session up to the first &."""
+        workout = a_session()
+        url = logger.session_url(workout, "&k=KEY&b=bucket&f=123")
+        self.assertEqual(url, logger.session_url(workout) + "&k=KEY&b=bucket&f=123")
+
 
 class ParseLogTest(unittest.TestCase):
     """The message the page sends when the athlete taps "Finish" (§4)."""
@@ -207,6 +213,18 @@ class ParseLogTest(unittest.TestCase):
         with self.assertRaises(logger.LogError) as refused:
             logger.parse_log(json.dumps(payload))
         self.assertEqual(str(refused.exception), "'squat: belt squat' has no sets.")
+
+    def test_an_entrys_warm_ups_are_positions_of_its_sets(self):
+        """DESIGN_strength_progress.md §6: `w` lists warm-up positions, `[]` for none, and is
+        absent on a log sent before the page wrote it."""
+        entry = {"n": "SQUAT/BELT_SQUAT", "sets": [[5, 120, 40], [6, 140, 210]]}
+        for w in ([0], [], None):
+            written = dict(entry) if w is None else dict(entry, w=w)
+            logger.parse_log(json.dumps({**EXAMPLE_LOG, "x": [written]}))
+        for w in ([2], [-1], ["0"], 0, [True]):
+            with self.assertRaises(logger.LogError, msg=w) as refused:
+                logger.parse_log(json.dumps({**EXAMPLE_LOG, "x": [dict(entry, w=w)]}))
+            self.assertIn("warm-ups of 'squat: belt squat'", str(refused.exception))
 
     def test_a_broken_shape_is_refused(self):
         for payload in (

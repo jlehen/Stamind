@@ -95,7 +95,8 @@ uploaded, and the buttons' addresses are the ones of today.
 | The index file | `calendar/index` | Today's date, the stamp, the goals, the mesocycles, the last day of the schedule, and the first and last month that have a file. | After every command. |
 | The plan file | `plan` | What the "Goals & plan" button carries, plus each mesocycle's whole long text. | After every command. |
 | The proposal file | `proposal` | The newest proposal saved, whatever its answer, with its number: what the details page shows (added 2026-10-21, DESIGN_short_messages.md §6.2). | After every command, and before a "Tell me more" button is sent. |
-| The progress file | `progress` | The days, the weeks with each ended week's grade, the records, the chart's goals and bands, and each sport's time in zone by week and by mesocycle: what the Progress page shows. No snapshot in its button (added 2026-11-12, DESIGN_progress_page.md §4). | After every command, uploaded last. |
+| The progress file | `progress` | The days, the weeks with each ended week's grade, the records, the chart's goals and bands, and each sport's time in zone by week and by mesocycle: what the Progress page shows. No snapshot in its button (added 2026-11-12, DESIGN_progress_page.md §4). | After every command, uploaded after the plan file. |
+| The lifts file | `strength` | Every lift on record with its groups, its sets, its marks and its card note, the strength days, and the groups of both groupings: what the Strength tab, a gym card's 🕘 and Replace's Done before show (added 2026-12-09, DESIGN_strength_progress.md §8). Read by the Progress page and the gym page. | After every command, uploaded last. |
 
 A file's name in the bucket never changes (D9). Writing a file again replaces its content
 under the same name, so a page always finds the newest content under the name it computes.
@@ -300,7 +301,9 @@ keyboard. Each page's budget shrinks by what storage adds to its own address. Th
 keyboard's worst case was 9,579 bytes, and Telegram accepted 9,921.
 
 The bot adds them only when the config names a bucket and the record says this database
-was published (§6, step 1). Otherwise the addresses are the ones of today.
+was published (§6, step 1). Otherwise the addresses are the ones of today. The gym button
+carries them too, after its session, so the gym page reads the lifts file; the calendar's
+budget gives back 128 bytes for them (added 2026-12-09, DESIGN_strength_progress.md §8).
 
 No journal line, no error message and no output of the commands of §9 holds the page key or
 a button's address. The bot already writes to the journal the text of an error raised

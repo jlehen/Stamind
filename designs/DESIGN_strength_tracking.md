@@ -694,17 +694,18 @@ remembers: Garmin's activity number is eleven digits that no Stamind screen show
 start time, and "none, I am done" leaves an activity alone.
 
 **Two commands read the record back.** `strength log` is the athlete's own logbook — the
-one §1 says she keeps by hand. With no argument it is the index: every lift on record under
-its movement pattern, with how many days it appears on and when it was last done. With
-an exercise it is that lift's history, one line per day, oldest first, the sets in the
-same words the activity line uses. A part of a name matches every lift it is part of, so
-`strength log squat` is the belt squat and the goblet squat, each under its own heading, and
-`--pattern squat` is the whole family. **The view groups, and never merges.** §4 keeps the
+one §1 says she keeps by hand. It is now `progress strength --by movement` over the whole
+record, which says so on its first line (DESIGN_strength_progress.md §7): with no argument one
+line per group, with an exercise or `--pattern` those lifts' days, newest first, under their
+groups. A part of a name matches every lift it is part of, so `strength log squat` is the belt
+squat and the goblet squat, each on its own line, and `--pattern squat` is the whole family.
+**The view groups, and never merges.** §4 keeps the
 pattern for *did you do it* and the exercise for *how strong are you*; one squat series
 mixing 16 kg goblets with 140 kg belt squats would answer neither question. Days are counted
-as §3 counts them, a discarded activity and an unnamed set are off the record, and nothing is
-derived: no number per exercise is computed here or anywhere, because phase 2 stores none —
-a training max belongs to the progress view §12 leaves for later. `strength exercises` is
+as §3 counts them, a discarded activity and an unnamed set are off the record, and no strength
+number is derived: each line compares with its previous time in kilograms and volume
+(DESIGN_strength_progress.md §5), and a training max belongs to the progress view §12 leaves for
+later. `strength exercises` is
 §4's vocabulary read out loud — the nine patterns and how many exercises each holds, then the
 exercises themselves under `--pattern` or a search term, with the athlete's own marked. It is
 how she finds the name to type, and it is what stops a shipped table of 1,555 exercises from

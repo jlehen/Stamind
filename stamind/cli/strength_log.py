@@ -1,15 +1,15 @@
-"""`strength log` and `strength exercises`: the athlete's record of what was lifted, and the
-exercise table behind it, read back (DESIGN_strength_tracking.md §7, DESIGN_exercise_table.md
-§7). The commands that change a day's sets are in `strength.py`.
+"""`strength log` and `strength exercises`: the athlete's record of what was lifted, now
+`progress strength --by movement` (DESIGN_strength_progress.md §7), and the exercise table
+behind it, read back (DESIGN_strength_tracking.md §7, DESIGN_exercise_table.md §7). The commands
+that change a day's sets are in `strength.py`.
 """
 import argparse
-from typing import Dict, List, Sequence
+from typing import Dict
 
-from stamind import settings
+import stamind.cli.progress_strength as _progress_strength
 from stamind.strength import sets, vocabulary
-from stamind.text import bold, cmd, gray, red, wrap_text
+from stamind.text import bold, cmd, gray, wrap_text
 from stamind.output import notice
-from stamind.clock import fmt_date
 
 # The heading for a lift with no movement pattern: a class the table gives none, or a Garmin
 # name the table lacks (DESIGN_exercise_table.md §3.4, §6).
@@ -28,18 +28,6 @@ def _pattern_of(key: str) -> str:
     return known.pattern
 
 
-def _matches(text: str, keys: Sequence[str]) -> List[str]:
-    """The lifts `text` names: the one whose words are exactly it, else every one whose
-    words, or the name people use for it, contain it, case ignored, sorted by their words
-    (DESIGN_exercise_table.md §7)."""
-    wanted = text.strip().lower()
-    exact = [key for key in keys if vocabulary.words(key) == wanted]
-    if exact:
-        return exact
-    return sorted((key for key in keys if wanted in vocabulary.searched(key)),
-                  key=vocabulary.words)
-
-
 def _muscles_and_gear(known: vocabulary.Exercise) -> str:
     """'quads, glutes · Barbell, Squat Rack': a class's main muscles and its gear, as the
     exercise listing shows them (DESIGN_exercise_table.md §7). A class with no muscles shows
@@ -50,82 +38,13 @@ def _muscles_and_gear(known: vocabulary.Exercise) -> str:
     return " · ".join(part for part in parts if part)
 
 
-def _pattern_and_gear(key: str) -> str:
-    """' — squat · Machine': what follows a lift's words in the heading of its record. A lift
-    with no pattern shows its gear alone, and a key the table lacks shows nothing."""
-    known = vocabulary.get(key)
-    if known is None:
-        return ""
-    gear = ", ".join(known.gear)
-    if not known.pattern:
-        return f" — {gear}"
-    return f" — {known.pattern} · {gear}"
-
-
-def _sessions_block(key: str, days: List[sets.Logged]) -> None:
-    """One lift's record: its words, its movement pattern and its gear, and a line per day."""
-    print()
-    print(bold(wrap_text(f"{vocabulary.words(key).upper()}{_pattern_and_gear(key)}")))
-    for day, lifted in days:
-        print(f"  {fmt_date(day)}   {lifted}")
-
-
-def _log_index(logbook: Dict[str, List[sets.Logged]]) -> None:
-    """Every lift on record under its movement pattern."""
-    days = {day for entries in logbook.values() for day, _ in entries}
-    print(bold(f"YOUR LIFTS — {_plural(len(logbook), 'exercise')} over "
-               f"{_plural(len(days), 'session')}"))
-    width = max(len(vocabulary.words(key)) for key in logbook)
-    for pattern in vocabulary.PATTERNS + (NO_PATTERN,):
-        named = sorted((key for key in logbook if _pattern_of(key) == pattern),
-                       key=vocabulary.words)
-        if not named:
-            continue
-        print()
-        print(pattern)
-        for key in named:
-            entries = logbook[key]
-            print(f"  {vocabulary.words(key):<{width}}  "
-                  + gray(f"{_plural(len(entries), 'session')}, last "
-                         f"{fmt_date(entries[-1].date)}"))
-    print()
-    notice("A lift's own sets: " + cmd("strength log EXERCISE") + ", a whole pattern: "
-           + cmd("strength log --pattern squat") + ".")
-
-
 def run_strength_log(args: argparse.Namespace) -> None:
-    """The athlete's own logbook: what was lifted, and when (§7). With no exercise and no
-    pattern it is the index of the lifts on record."""
-    logbook = sets.logbook()
-    if not logbook:
-        since = settings.strength_sets_since()
-        if not since:
-            notice("Strength sets are not read. Set the first day to read them from with "
-                   + cmd("settings set strength-sets-since YYYY-MM-DD") + ".", red)
-            return
-        notice(f"No named sets on record since {since}. They are read the morning after a "
-               "session, and " + cmd("strength name DATE") + " names what the watch could "
-               "not.")
-        return
-    wanted = list(logbook)
-    if args.pattern:
-        wanted = [name for name in wanted if _pattern_of(name) == args.pattern]
-        if not wanted:
-            notice(f"No {args.pattern} lift on record yet.")
-            return
-    if args.exercise:
-        wanted = _matches(args.exercise, wanted)
-        if not wanted:
-            where = f" {args.pattern}" if args.pattern else ""
-            notice(f"No{where} lift on record is called '{args.exercise}'. "
-                   + cmd("strength log") + " lists yours, " + cmd("strength exercises")
-                   + " every name Stamind knows.")
-            return
-    elif not args.pattern:
-        _log_index(logbook)
-        return
-    for key in sorted(wanted, key=lambda k: (_pattern_of(k), vocabulary.words(k))):
-        _sessions_block(key, logbook[key])
+    """`strength log` is `progress strength --by movement` over the whole record, with the
+    same exercise and pattern (DESIGN_strength_progress.md §7, D9)."""
+    print(gray("`strength log` is now `progress strength --by movement`."))
+    _progress_strength.run_progress_strength(argparse.Namespace(
+        exercise=args.exercise, pattern=args.pattern, by="movement", weeks="all",
+    ))
 
 
 def _pattern_index(mine: Dict[str, int]) -> None:
@@ -149,7 +68,7 @@ def run_strength_exercises(args: argparse.Namespace) -> None:
     (§4). It ships with the code and nobody configures it. An exercise is listed and searched
     by its words, with its main muscles and its gear on a line under them
     (DESIGN_exercise_table.md §7)."""
-    mine = set(sets.logbook())
+    mine = sets.own_exercises()
     if not args.pattern and not args.search:
         done: Dict[str, int] = {}
         for name in mine:
@@ -183,12 +102,11 @@ def add_log_parsers(strength_subparsers) -> None:
     """Wires `strength log` and `strength exercises` under the strength command (§7)."""
     s_log = strength_subparsers.add_parser(
         "log",
-        help="What you have lifted: one exercise's sessions, or the index of them all",
+        help="Now 'progress strength --by movement', over the whole record",
         description=(
-            "Your own logbook, read back from the sets Garmin recorded. With no exercise, "
-            "the lifts you have on record grouped by movement pattern. With one, every "
-            "session it was done in, oldest first. Discarded sessions are left out, and a "
-            "day with two lifting activities is one session."
+            "Your lifts by movement over the whole record: 'progress strength --by "
+            "movement -w all' with the same exercise and pattern. With no exercise, one "
+            "line per group; with one, its days under its groups."
         ),
     )
     s_log.add_argument(

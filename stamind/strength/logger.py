@@ -84,12 +84,13 @@ def session_payload(workout: Workout) -> Dict[str, Any]:
     }
 
 
-def session_url(workout: Workout) -> str:
+def session_url(workout: Workout, storage: str = "") -> str:
     """The page's address with the session in its hash fragment, which a browser never
-    sends to the host serving the page (§3)."""
+    sends to the host serving the page (§3), then `storage`, the way to the lifts file
+    (`page_files.sync.button_params`, DESIGN_strength_progress.md §8)."""
     blob = json.dumps(session_payload(workout), separators=(",", ":"), ensure_ascii=False)
     packed = base64.urlsafe_b64encode(blob.encode("utf-8")).decode("ascii").rstrip("=")
-    return f"{PAGE_URL}#s={packed}"
+    return f"{PAGE_URL}#s={packed}{storage}"
 
 
 def parse_log(text: str) -> Log:
@@ -175,12 +176,25 @@ def _entry(entry: Any, place: int) -> Entry:
     done = entry.get("sets")
     if not isinstance(done, list) or not done:
         raise LogError(f"'{shown}' has no sets.")
+    _check_warmups(entry.get("w"), len(done), shown)
     return Entry(
         name=name,
         position=_position(entry.get("p"), shown),
         sets=[_set(one, shown) for one in done],
         note=_text(entry.get("note"), f"the note on '{shown}'"),
     )
+
+
+def _check_warmups(value: Any, count: int, name: str) -> None:
+    """`w`, the positions of the entry's warm-up sets, counted from 0, or absent on a log sent
+    before the page wrote it. `logged_sets` reads it from the stored log
+    (DESIGN_strength_progress.md §6)."""
+    if value is None:
+        return
+    if not isinstance(value, list) or not all(
+        isinstance(at, int) and not isinstance(at, bool) and 0 <= at < count for at in value
+    ):
+        raise LogError(f"The warm-ups of '{name}' are {value!r}, not positions of its sets.")
 
 
 def _position(value: Any, name: str) -> Optional[int]:
