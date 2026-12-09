@@ -1223,7 +1223,7 @@ just rejected. Offering it again would be the app not listening.
 
 **Two more notices had to learn the persona than §12.10 named.** The capture-time
 plan-shaping notice was the one the design found; the `edit_constraint` path reaches two
-others — `_maybe_replan`'s "Replan around it?" offer and `constraint`'s
+others — `maybe_replan`'s "Replan around it?" offer and `constraint`'s
 `point_at_honor` hint, both of which name `plan generate` / `workout generate`. Both are
 now renderer methods: the companion states the size and stops, and draws the honor hint
 not at all (the `runway_hint` shape). Without them the athlete would be offered an

@@ -15,6 +15,7 @@ from stamind.clock import fmt_span
 from stamind.cli.benchmarks import (
     benchmark_confirm_words, print_benchmark_recorded, print_benchmark_replan,
 )
+from stamind.cli.constraints_plan import point_at_honor
 from stamind.cli.goals import print_goal_row, report_archived_sessions
 from stamind.cli.learnings import print_learning_demoted, print_learning_kept
 from stamind.cli.plans.generate import print_plan_generate_preview
@@ -282,7 +283,6 @@ class ExpertRenderer:
     def constraint_honor_hint(self, constraint_id: int) -> None:
         """Where a plan-shaping constraint lands, and what would build it in
         (DESIGN_constraint_honoring.md §4)."""
-        from stamind.cli.constraints import point_at_honor
         point_at_honor(constraint_id)
 
     # -- settings (§12.7) --

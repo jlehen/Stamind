@@ -90,7 +90,7 @@ def _feedback_replan(goal: dict) -> None:
     """Runs the regeneration flow right after saving, so feedback → new plan is one
     command. It does not imply --force and does not need to: pending notes are a plan
     input, so the gate lets the regeneration through (§7). The preview and its human `y`
-    still stand, per the constraints precedent (stamind/cli/constraints.py)."""
+    still stand, per the constraints precedent (stamind/cli/constraints_plan.py)."""
     print(green("Regenerating the periodization plan around your feedback..."))
     _generate.run_plan_generate(argparse.Namespace(
         no_pull=False, force_pull=False, auto=False,

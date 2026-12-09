@@ -580,7 +580,7 @@ The behaviour on one window:
 
 This is where the strict-vs-lenient fork lives: a strict reader answers only with a
 mesocycle that CONTAINS the date, a lenient one falls back to the nearest. The add-time
-constraint message is the strict caller (`cli/constraints.py`): it asks which mesocycle
+constraint message is the strict caller (`cli/constraints_plan.py`): it asks which mesocycle
 holds a constraint's last day, and a mesocycle that does not cover that date would name the
 wrong mesocycle and offer a date already behind the athlete — being handed `None` is what
 lets it say "past the end of your plan" instead. Strict and lenient are two named

@@ -175,15 +175,15 @@ Naming the mesocycle that holds the **last** day is also what makes one run enou
 always starts today (DESIGN_cli_selectors.md §8), so `-m` on the later mesocycle covers every
 mesocycle before it too.
 
-**It is not a branch appended to `_maybe_replan`, and that is not a detail.** That function
+**It is not a branch appended to `maybe_replan`, and that is not a detail.** That function
 returns early four times before it reaches its own heuristic — on `--no-replan`, on `--replan`,
 on a missing constraint, and on a magnitude *below* the threshold. The last of those is the common
 case and is precisely the case this message exists for: the athlete adds "away the 14th to the
-24th", it does not trip the replan bar, `_maybe_replan` returns, and anything written at the
+24th", it does not trip the replan bar, `maybe_replan` returns, and anything written at the
 bottom of that function never runs. It would be dead code exactly where it is needed.
 
 So it is its own function, called by `run_constraint_add` and `run_constraint_edit` immediately
-*after* `_maybe_replan` — after, because the replan proposal may change the answer.
+*after* `maybe_replan` — after, because the replan proposal may change the answer.
 
 ## 5. Why there is no command of its own
 

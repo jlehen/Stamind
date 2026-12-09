@@ -123,7 +123,7 @@ gets the §a missing-argument treatment. Over the bot every form is one-line and
 
 `--replan` runs the same flow as `plan generate` for that goal after saving — preview, then a
 human `y`, per the constraints precedent that nothing regenerates a plan without one
-(stamind/cli/constraints.py §7 note). It does not imply `--force`; it does not need to (§7).
+(stamind/cli/constraints_plan.py §7 note). It does not imply `--force`; it does not need to (§7).
 
 `plan generate --feedback "text"` is the same thing for an athlete who starts from `plan
 generate`. It files a plan-level note exactly as `plan feedback "text"` does, then runs the

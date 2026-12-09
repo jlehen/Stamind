@@ -91,9 +91,10 @@ classes themselves.
   §3) and ends with `page_files.sync.after_command`, the pages' upload
   ([§17](#17-calendar-telegram-mini-app-and-sm-calendar)).
 - **`stamind/cli/`** — one module or package per command family, handlers named `run_*()`:
-  `status`, `calendar`, `goals`, `constraints`, `benchmarks`, `signals`, `learnings`,
-  `settings`, `strength` (with `strength_log`, `strength_write`, and `strength_ingest` for the
-  hidden `bot strength_ingest`),
+  `status`, `calendar`, `goals`, `constraints` (with `constraints_plan`: the replan proposal
+  and where a constraint lands after an add or an edit), `benchmarks`, `signals`,
+  `learnings`, `settings`, `strength` (with `strength_log`, `strength_write`, and
+  `strength_ingest` for the hidden `bot strength_ingest`),
   `queue` (what shows and sends a queued item) with `queue_commands` (the `queue` and
   `bot queue` commands, apart because the commands a tap runs import the queue), `progress`
   (with `progress_load`, `progress_weeks`, `progress_zones` and `progress_strength`), and the
@@ -263,7 +264,7 @@ flow for each lives in [§10](#10-key-data-flows).
 | A plan-shaping input changed since the plan was built | `plan_inputs.py` (what shapes a plan and its hash), `coach/service/staleness.py` (the judgment, `plan_fingerprints()`, the `plan keep` stamp), `cli/staleness.py` (every wording the athlete reads), and the surfaces: `cli/plans/show.py`, `cli/plans/generate.py`, `cli/workouts/generate.py`, `cli/status.py`, `stamind_web.py` (a banner off `plan_config_hash()`). DESIGN_plan_staleness.md §9 |
 | The schedule is running out | `analytics/runway.py` (the detector and its four kinds), `cli/runway.py` (every wording, the push button), and the surfaces: `cli/workouts/adapt.py`, `cli/workouts/listing.py`, `cli/status.py`, `cli/bot/morning.py::run_bot_morning`; `config.runway_warning_days`. DESIGN_runway_nudge.md |
 | Generation covering every date of its span | `coach/engine/generate.py` (the TASK sentence), `coach/service/guards.py:_fill_coverage_gaps`. DESIGN_runway_nudge.md §2.1 |
-| Whether the schedule reflects a constraint | `coach/honoring.py` (`honored_at`, `needs_a_pass`), `coach/proposals.py:covered_constraint_ids`, the two stamps in `coach/service/generate.py` and `coach/service/revision_apply.py`, `cli/constraints.py:point_at_honor`, `cli/status.py`, `cli/common.py:constraint_line`/`report_unhonored`, `db/constraints.py` (`mark_honored`, `clear_honored`, `clear_honored_after`). DESIGN_constraint_honoring.md (§5: no command, no SQL copy of the predicate) |
+| Whether the schedule reflects a constraint | `coach/honoring.py` (`honored_at`, `needs_a_pass`), `coach/proposals.py:covered_constraint_ids`, the two stamps in `coach/service/generate.py` and `coach/service/revision_apply.py`, `cli/constraints_plan.py:point_at_honor`, `cli/status.py`, `cli/common.py:constraint_line`/`report_unhonored`, `db/constraints.py` (`mark_honored`, `clear_honored`, `clear_honored_after`). DESIGN_constraint_honoring.md (§5: no command, no SQL copy of the predicate) |
 | Coach learnings / confidence | `db/learnings.py`, `coach/service/athlete_context.py` (`_apply_learning_updates`, `_review_learning_proposals`), `learning_doubts.py`; the model is DESIGN_evidence_based_confidence.md |
 | Backward analysis (bootstrap/reflect) | `coach/service/analysis.py:_run_workout_analysis`, `coach/engine/analysis.py:_data_analyze_logic` ([§10](#data-analysis-data-bootstrap--data-reflect)) |
 | Garmin pull / metrics / load model | `garmin/sync.py` (`pull`, `ensure_data`), `garmin/derived.py`, `analytics/load.py`, `analytics/pmc.py` ([§12](#12-sports-science--coaching-mathematics)) |
