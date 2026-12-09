@@ -555,6 +555,40 @@ class CaptureEditTest(_CaptureCase):
         self.assertEqual(test_db.get_constraint(cid)["replan"], 0)
         self.assertIn("I'm not sure what to do with that one", out)
 
+    def test_single_day_constraint_edit_keeps_preview_and_dates_in_sync(self):
+        day = self.future(10)
+        earlier = self.future(5)
+        cid = test_db.add_constraint(
+            title="ski day", start_date=day, end_date=day,
+            rest=0, description=None, replan=0, source="message",
+        )
+        # Model omits end_date when moving a single-day constraint earlier: both ends move.
+        code, _, _ = self._run("edit_constraint", {
+            "kind": "constraint", "id": cid, "changes": {"start_date": earlier},
+        }, "move the ski day earlier")
+        self.assertEqual(code, 0)
+        row = test_db.get_constraint(cid)
+        self.assertEqual((row["start_date"], row["end_date"]), (earlier, earlier))
+
+        # Model keeps end_date explicitly to widen a single-day constraint: range survives.
+        wider = self.future(3)
+        code, _, _ = self._run("edit_constraint", {
+            "kind": "constraint", "id": cid,
+            "changes": {"start_date": wider, "end_date": earlier},
+        }, "start the ski trip two days earlier")
+        self.assertEqual(code, 0)
+        row = test_db.get_constraint(cid)
+        self.assertEqual((row["start_date"], row["end_date"]), (wider, earlier))
+
+        # Inverted end_date before start_date is rejected as a no-find, leaving the row alone.
+        code, out, _ = self._run("edit_constraint", {
+            "kind": "constraint", "id": cid, "changes": {"end_date": self.future(1)},
+        }, "end it earlier")
+        self.assertEqual(code, 0)
+        self.assertIn("I'm not sure what to do with that one", out)
+        row = test_db.get_constraint(cid)
+        self.assertEqual((row["start_date"], row["end_date"]), (wider, earlier))
+
 
 class CaptureSettingTest(_CaptureCase):
     """`bot capture change_setting` — §12.7: an allowlist, not a surface."""

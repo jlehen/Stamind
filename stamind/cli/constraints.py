@@ -14,7 +14,7 @@ from stamind import runtime
 from stamind.text import bold, cmd, cyan, dim, format_labeled_paragraph, gray, green, red
 from stamind.output import notice
 from stamind.clock import fmt_date, fmt_span, today_str as _today_str
-from stamind.cli.selectors import IdRange, add_selector_args
+from stamind.cli.selectors import IdRange, add_selector_args, parse_single_date
 from stamind.cli.windows import goal_range_for_window, has_selector, resolve_window
 from stamind.cli.common import constraint_line
 from stamind.coach import honoring
@@ -31,7 +31,7 @@ def _resolve_dates(args: argparse.Namespace) -> tuple:
     start = args.start or _today_str()
     end = args.end or start
     if end < start:
-        notice("--end is before --start.", red)
+        notice(f"End date ({fmt_date(end)}) is before start date ({fmt_date(start)}).", red)
         sys.exit(1)
     return start, end
 
@@ -244,6 +244,8 @@ def run_constraint_edit(args: argparse.Namespace) -> None:
         kwargs['title'] = args.title
     if args.start is not None:
         kwargs['start_date'] = args.start
+        if args.end is None and constraint['start_date'] == constraint['end_date']:
+            kwargs['end_date'] = args.start
     if args.end is not None:
         kwargs['end_date'] = args.end
     if args.rest is not None:
@@ -254,6 +256,16 @@ def run_constraint_edit(args: argparse.Namespace) -> None:
     if not kwargs and args.replan is None:
         notice("No fields to update. Provide at least one field to change.")
         return
+
+    if 'start_date' in kwargs or 'end_date' in kwargs:
+        new_start = kwargs.get('start_date', constraint['start_date'])
+        new_end = kwargs.get('end_date', constraint['end_date'])
+        if new_end < new_start:
+            notice(
+                f"End date ({fmt_date(new_end)}) is before start date ({fmt_date(new_start)}).",
+                red,
+            )
+            sys.exit(1)
 
     # An explicit --replan/--no-replan lands in the same write, so the echo below shows
     # the final state; _maybe_replan still owns the regen flow and the undecided case.
@@ -411,8 +423,10 @@ def add_constraint_parser(subparsers):
     cons_add.set_defaults(func=run_constraint_add)
     cons_add.add_argument("title", help="The constraint, stated short "
                           "(e.g. 'no run Thursday')")
-    cons_add.add_argument("--start", help="Start date (YYYY-MM-DD; default: today)")
-    cons_add.add_argument("--end", help="End date (YYYY-MM-DD; default: --start)")
+    cons_add.add_argument("--start", type=parse_single_date,
+                          help="Start date (YYYY-MM-DD; default: today)")
+    cons_add.add_argument("--end", type=parse_single_date,
+                          help="End date (YYYY-MM-DD; default: --start)")
     cons_add.add_argument("--desc", "--description", dest="desc",
                           help="Optional richer context for the coach")
     _add_rest_flag(cons_add)
@@ -425,8 +439,11 @@ def add_constraint_parser(subparsers):
     cons_edit.set_defaults(func=run_constraint_edit)
     cons_edit.add_argument("id", type=int, help="Constraint ID to edit")
     cons_edit.add_argument("--title", help="New constraint title")
-    cons_edit.add_argument("--start", help="New start date (YYYY-MM-DD)")
-    cons_edit.add_argument("--end", help="New end date (YYYY-MM-DD)")
+    cons_edit.add_argument("--start", type=parse_single_date,
+                           help="New start date (YYYY-MM-DD; moves --end too on a single-day "
+                                "constraint)")
+    cons_edit.add_argument("--end", type=parse_single_date,
+                           help="New end date (YYYY-MM-DD)")
     cons_edit.add_argument("--desc", "--description", dest="desc",
                            help="New richer context ('' to clear)")
     _add_rest_flag(cons_edit, edit=True)

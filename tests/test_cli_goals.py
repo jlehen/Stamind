@@ -265,6 +265,61 @@ class TestCliGoals(unittest.TestCase):
         self.assertEqual(exit_code, 0)
         self.assertIn("No fields to update", stdout)
 
+    def test_constraint_edit_dates(self):
+        # Single-day constraint edited with --start alone moves --end along with it,
+        # both forward and backward.
+        cid = test_db.add_constraint("Ski day", "2026-03-06", "2026-03-06")
+        code, _, _ = self.run_cli(["constraint", "edit", str(cid), "--start", "2027-03-13"])
+        self.assertEqual(code, 0)
+        row = test_db.get_constraint(cid)
+        self.assertEqual((row["start_date"], row["end_date"]), ("2027-03-13", "2027-03-13"))
+
+        code, _, _ = self.run_cli(["constraint", "edit", str(cid), "--start", "2027-03-06"])
+        self.assertEqual(code, 0)
+        row = test_db.get_constraint(cid)
+        self.assertEqual((row["start_date"], row["end_date"]), ("2027-03-06", "2027-03-06"))
+
+        # Passing both --start and --end widens a single-day constraint into a range.
+        code, _, _ = self.run_cli([
+            "constraint", "edit", str(cid), "--start", "2027-03-04", "--end", "2027-03-06",
+        ])
+        self.assertEqual(code, 0)
+        row = test_db.get_constraint(cid)
+        self.assertEqual((row["start_date"], row["end_date"]), ("2027-03-04", "2027-03-06"))
+
+        # Multi-day constraint: moving --start past stored --end, or --end before --start,
+        # is refused without writing.
+        code, stdout, _ = self.run_cli(["constraint", "edit", str(cid), "--start", "2027-03-10"])
+        self.assertEqual(code, 1)
+        self.assertIn("is before start date", stdout)
+        row = test_db.get_constraint(cid)
+        self.assertEqual((row["start_date"], row["end_date"]), ("2027-03-04", "2027-03-06"))
+
+        code, stdout, _ = self.run_cli(["constraint", "edit", str(cid), "--end", "2027-03-01"])
+        self.assertEqual(code, 1)
+        self.assertIn("is before start date", stdout)
+        row = test_db.get_constraint(cid)
+        self.assertEqual((row["start_date"], row["end_date"]), ("2027-03-04", "2027-03-06"))
+
+        # An already-inverted row can still be repaired by moving --end forward.
+        broken = test_db.add_constraint("Broken", "2027-03-06", "2026-03-06")
+        code, _, _ = self.run_cli(["constraint", "edit", str(broken), "--end", "2027-03-06"])
+        self.assertEqual(code, 0)
+        row = test_db.get_constraint(broken)
+        self.assertEqual((row["start_date"], row["end_date"]), ("2027-03-06", "2027-03-06"))
+
+    def test_constraint_invalid_dates(self):
+        code, _, _ = self.run_cli(["constraint", "add", "Typo", "--start", "207-03-06"])
+        self.assertEqual(code, 2)
+        code, _, _ = self.run_cli(["constraint", "add", "Bad day", "--start", "2026-02-30"])
+        self.assertEqual(code, 2)
+        self.assertEqual(test_db.get_constraints(), [])
+
+        cid = test_db.add_constraint("Valid", "2027-03-06", "2027-03-06")
+        code, _, _ = self.run_cli(["constraint", "edit", str(cid), "--start", "207-03-06"])
+        self.assertEqual(code, 2)
+        self.assertEqual(test_db.get_constraint(cid)["start_date"], "2027-03-06")
+
 
 class TestCliGoalArchival(unittest.TestCase):
     """Its own class so its fixtures don't consume the row IDs `TestCliGoals` asserts on

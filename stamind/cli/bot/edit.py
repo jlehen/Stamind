@@ -304,12 +304,19 @@ def _edit_changes(
         row.get("description") or ""
     ):
         kwargs["description"] = str(description).strip()
-    # The dates only make sense as a pair: a new start past the stored end would be
-    # refused by the command, so the window closes on the day it opens instead.
-    if domain != "goal" and kwargs.get("start_date") and kwargs["start_date"] > kwargs.get(
-        "end_date", str(row["end_date"])
-    ):
-        kwargs["end_date"] = kwargs["start_date"]
+    if domain != "goal" and ("start_date" in kwargs or "end_date" in kwargs):
+        start = kwargs.get("start_date", str(row["start_date"]))
+        end = kwargs.get("end_date", str(row["end_date"]))
+        if "start_date" in kwargs and "end_date" not in kwargs:
+            single_day = str(row["start_date"]) == str(row["end_date"])
+            if start > end or (single_day and not valid_date(changes.get("end_date"))):
+                end = kwargs["end_date"] = start
+            elif single_day:
+                # Model kept end_date explicitly; pass it so `constraint edit` does not
+                # treat this as a single-day move.
+                kwargs["end_date"] = end
+        if end < start:
+            return {}
     return kwargs
 
 
