@@ -453,8 +453,9 @@ function delButton(xi, id, words) {
   return del;
 }
 
-// Every button in the sticky header's action row takes two taps within 1 s, like a card's ✕,
-// so brushing the pinned bar while scrolling never triggers an action by mistake (§1).
+// The sticky header's clock, reset, and past-log buttons take two taps within 1 s, like a
+// card's ✕, so brushing them while scrolling never triggers them by mistake; Undo and Order
+// stay single-tap (§1).
 function onHeaderTap(node, action) {
   node.addEventListener("click", () => {
     if (!armed || armed.key !== node) {
@@ -1054,7 +1055,7 @@ function wire() {
   onHeaderTap(ui.startClock, () => apply(logic.startClock(state, Date.now())));
   onHeaderTap(ui.resetClock, () => apply(logic.resetClock(state)));
   onHeaderTap(ui.resumeClock, () => applyUnrecorded(logic.resumeClock(state)));
-  onHeaderTap(ui.undo, () => undo(logic.undoAll(history, state)));
+  ui.undo.addEventListener("click", () => undo(logic.undoAll(history, state)));
   ui.finish.addEventListener("click", onFinish);
   onHeaderTap(ui.reset, startOver);
   onHeaderTap(ui.back, backToCalendar);
@@ -1062,7 +1063,7 @@ function wire() {
     locked = !locked;
     render();
   });
-  onHeaderTap(ui.order, () => showOrder(true));
+  ui.order.addEventListener("click", () => showOrder(true));
   ui.orderClose.addEventListener("click", () => showOrder(false));
   ui.orderTrade.addEventListener("click", () => setOrderMode(false));
   ui.orderMove.addEventListener("click", () => setOrderMode(true));

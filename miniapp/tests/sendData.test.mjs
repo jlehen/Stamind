@@ -93,7 +93,7 @@ test("a log Telegram does not take comes back as a sheet to copy", async (t) => 
   });
 });
 
-// Every button in the sticky header's action row takes two taps within 1 s (§1).
+// The sticky header's clock, reset, and past-log buttons take two taps within 1 s (§1).
 async function tapHeader(page, selector) {
   await page.locator(selector).click();
   await page.locator(selector).click();
@@ -107,7 +107,7 @@ test("the Order sheet makes two tapped exercises trade places", async (t) => {
     const before = await names();
 
     // The sheet covers the page, so Telegram's bottom button hides under it.
-    await tapHeader(page, "#order");
+    await page.locator("#order").click();
     assert.equal(await page.evaluate(() => window.__mainButton), false);
     const rows = page.locator("#order-rows .order-row");
     assert.equal(await rows.count(), before.length);
@@ -128,7 +128,7 @@ test("the Order sheet makes two tapped exercises trade places", async (t) => {
     // One swap is one Undo step.
     await page.locator("#order-close").click();
     assert.equal(await page.evaluate(() => window.__mainButton), true);
-    await tapHeader(page, "#undo");
+    await page.locator("#undo").click();
     assert.deepEqual(await names(), before);
   });
 });
@@ -142,7 +142,7 @@ test("the Order sheet's Move above puts the first tapped exercise above the seco
     const rows = page.locator("#order-rows .order-row");
 
     // The end line shows only under Move above, once a line is picked.
-    await tapHeader(page, "#order");
+    await page.locator("#order").click();
     await rows.nth(0).click();
     assert.equal(await page.locator("#order-end").isVisible(), false);
     await page.locator("#order-move").click();
@@ -171,9 +171,9 @@ test("the Order sheet's Move above puts the first tapped exercise above the seco
 
     // A reopened sheet is back on Trade places.
     await page.locator("#order-close").click();
-    await tapHeader(page, "#undo");
+    await page.locator("#undo").click();
     assert.deepEqual((await names()).slice(0, 4), [before[3], before[0], before[1], before[2]]);
-    await tapHeader(page, "#order");
+    await page.locator("#order").click();
     assert.equal(await page.locator("#order-trade").getAttribute("aria-pressed"), "true");
   });
 });
@@ -495,39 +495,40 @@ test("a card's ✕ deletes on the second tap, and a tap elsewhere lets it go", a
     assert.equal(await page.locator(".del.armed").count(), 1);
     assert.match(await other.getAttribute("class"), /\barmed\b/);
 
-    // Two taps delete the card, and the header's Undo brings it back.
+    // Two taps delete the card, and the header's Undo brings it back on one tap.
     await del.click();
     await del.click();
     assert.deepEqual(await names(), before.slice(1));
-    await tapHeader(page, "#undo");
+    await page.locator("#undo").click();
     assert.deepEqual(await names(), before);
   });
 });
 
-test("header buttons take two taps within 1 second, and a tap elsewhere lets them go",
+test("header clock and reset buttons take two taps within 1 second; Order stays one tap",
      async (t) => {
   await onPhone(t, async (page, site) => {
     await openTwoCards(page, site);
     const start = page.locator("#start-clock");
-    const order = page.locator("#order");
+    const reset = page.locator("#reset");
 
-    // First tap arms Start without starting the clock; a tap on Order switches what is armed.
+    // First tap arms Start without starting the clock; tapping Start over switches what is armed.
     await start.click();
     assert.match(await start.getAttribute("class"), /\barmed\b/);
     assert.match(await page.locator("#clocks").getAttribute("class"), /\bidle\b/);
-    await order.click();
+    await reset.click();
     assert.doesNotMatch(await start.getAttribute("class"), /\barmed\b/);
-    assert.match(await order.getAttribute("class"), /\barmed\b/);
-    assert.equal(await page.locator("#order-sheet").isVisible(), false);
+    assert.match(await reset.getAttribute("class"), /\barmed\b/);
 
     // Waiting 1 second disarms the button by itself.
     await page.waitForTimeout(1200);
-    assert.doesNotMatch(await order.getAttribute("class"), /\barmed\b/);
+    assert.doesNotMatch(await reset.getAttribute("class"), /\barmed\b/);
 
-    // Two taps within 1 second open the Order sheet and disarm the button.
-    await tapHeader(page, "#order");
+    // Two taps within 1 second start the clock and disarm Start; Order opens on one tap.
+    await tapHeader(page, "#start-clock");
+    assert.doesNotMatch(await page.locator("#clocks").getAttribute("class"), /\bidle\b/);
+    assert.equal(await page.locator("#reset-clock").isVisible(), true);
+    await page.locator("#order").click();
     assert.equal(await page.locator("#order-sheet").isVisible(), true);
-    assert.doesNotMatch(await order.getAttribute("class"), /\barmed\b/);
   });
 });
 
