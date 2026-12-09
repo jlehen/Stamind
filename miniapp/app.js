@@ -22,8 +22,9 @@ const ui = {
   openedNote: document.getElementById("opened-note"),
   back: document.getElementById("back"),
   edit: document.getElementById("edit"),
+  clocks: document.getElementById("clocks"),
+  totalValue: document.getElementById("total-value"),
   restValue: document.getElementById("rest-value"),
-  restLabel: document.getElementById("rest-label"),
   rest: document.getElementById("rest"),
   startClock: document.getElementById("start-clock"),
   undo: document.getElementById("undo"),
@@ -652,23 +653,21 @@ function secondsNow(at = state) {
 function tick() {
   const done = logic.doneSetCount(state);
   ui.tally.textContent = done === 1 ? "· 1 set done" : `· ${done} sets done`;
-  const started = Boolean(state.startedAt);
+  const clocks = logic.clockDisplay(state, Date.now());
+  const started = Boolean(clocks);
   ui.startClock.hidden = started;
-  ui.rest.hidden = !started;
+  ui.clocks.hidden = !started;
   // An opened log keeps its day and its clock times (§8).
   ui.resetClock.hidden = !started || Boolean(opened) || Boolean(state.finishedAt);
   ui.resumeClock.hidden = !started || Boolean(opened) || !state.finishedAt;
-  if (!started) {
+  if (!clocks) {
     return;
   }
-  if (state.finishedAt) {
-    ui.restLabel.textContent = "in total";
-    ui.restValue.textContent = logic.formatMMSS(secondsNow());
-    return;
+  ui.totalValue.textContent = clocks.total;
+  ui.rest.hidden = clocks.rest === null;
+  if (clocks.rest !== null) {
+    ui.restValue.textContent = clocks.rest;
   }
-  const last = logic.lastSetSeconds(state);
-  ui.restLabel.textContent = done ? "since last set" : "since start";
-  ui.restValue.textContent = logic.formatMMSS(secondsNow() - last);
 }
 
 // ---------------------------------------------------------------------------------------
@@ -1187,6 +1186,12 @@ async function start() {
   // never shows it stopped (§1). The cards wait for the exercises' words.
   tick();
   window.setInterval(tick, 1000);
+  // Leaving Telegram pauses the interval, so refresh the moment the page comes back.
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) {
+      tick();
+    }
+  });
   catalog = await catalogLoad;
   render();
 }

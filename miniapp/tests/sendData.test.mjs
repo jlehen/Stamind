@@ -363,9 +363,10 @@ test("a reopened page shows the running clock before the exercises arrive", asyn
       await route.continue();
     });
     await page.reload();
-    await page.waitForSelector("#rest:not([hidden])");
+    await page.waitForSelector("#clocks:not([hidden])");
     assert.equal(await page.locator("#start-clock").isVisible(), false);
-    assert.equal(await page.locator("#rest-label").textContent(), "since start");
+    assert.equal(await page.locator("#total").isVisible(), true);
+    assert.equal(await page.locator("#rest").isVisible(), false);
     assert.equal(await page.locator(".card").count(), 0);
     // Order and Add wait for the exercises' words.
     assert.equal(await page.locator("#order").isVisible(), false);
@@ -389,17 +390,21 @@ test("a Finish tapped by mistake can be resumed, and the next Finish sends again
     assert.equal(await page.evaluate(() => window.__mainButton), true);
 
     await page.locator(".card").first().locator(".set").nth(0).locator(".tick").click();
+    assert.equal(await page.locator("#total").isVisible(), true);
+    assert.equal(await page.locator("#rest").isVisible(), true);
     assert.equal(await page.locator("#resume-clock").isVisible(), false);
     await page.evaluate(() => window.__finish());
 
     // Telegram closed the page; the athlete opens it again from the same button.
     await page.reload();
     await page.waitForSelector(".card");
-    assert.equal(await page.locator("#rest-label").textContent(), "in total");
+    assert.equal(await page.locator("#total").isVisible(), true);
+    assert.equal(await page.locator("#rest").isVisible(), false);
     assert.equal(await page.locator("#reset-clock").isVisible(), false);
     await page.locator("#resume-clock").click();
 
-    assert.equal(await page.locator("#rest-label").textContent(), "since last set");
+    assert.equal(await page.locator("#total").isVisible(), true);
+    assert.equal(await page.locator("#rest").isVisible(), true);
     assert.equal(await page.locator("#resume-clock").isVisible(), false);
     assert.equal(await page.locator("#reset-clock").isVisible(), true);
     assert.equal(await page.locator("#sent").isVisible(), false);

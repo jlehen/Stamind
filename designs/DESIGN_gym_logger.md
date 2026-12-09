@@ -100,10 +100,11 @@ a time: not handled, picking several cards to move together.
 
 The clock does not run when the page opens. At 17:50, in the changing room, the athlete
 sees the leg press is out of order and swaps it before walking in. The header shows a
-"Start" button where the timer will be. At 18:00 they tap it, and the timer appears and
-counts from there; the log's start time is 18:00. If they forget and tick the first set at
-18:04, that tick starts the clock, so the set is stamped at 0 seconds and the log starts at
-18:04.
+"Start" button where the timers will be. At 18:00 they tap it, and the total timer appears
+and counts from there; the log's start time is 18:00. Once a set is ticked, a rest timer
+appears under it and counts from that set, resetting to 00:00 on every ticked set while the
+total keeps counting. If they forget to tap Start and tick the first set at 18:04, that tick
+starts the clock, so the set is stamped at 0 seconds and the log starts at 18:04.
 
 The header also has "Reset timer", shown while the clock runs. It puts the Start button
 back and keeps every ticked set ticked. Here is an example: the athlete taps Start at 17:50
@@ -136,11 +137,11 @@ evening's log instead of adding a second; its summary opens with "Updated the lo
 
 After Finish, "Resume timer" takes the place of "Reset timer" in the header. Here is an
 example: at 18:30, halfway through, the athlete taps Finish by mistake and the page closes.
-They open it again from the same button. The clock reads 30:00 "in total" and stands still.
-They tap "Resume timer": the clock runs again from the 18:00 start, the rest timer counts
-from the last ticked set, and the button reads "Finish" again. At 19:10 they tap Finish, and
-the bot replaces the 18:30 log with the full one. A set ticked before the resume is stamped
-at 18:30, like any set ticked after Finish.
+They open it again from the same button. The header reads "total 30:00", with no rest timer,
+and stands still. They tap "Resume timer": the total runs again from the 18:00 start, the
+rest timer comes back counting from the last ticked set, and the button reads "Finish"
+again. At 19:10 they tap Finish, and the bot replaces the 18:30 log with the full one. A set
+ticked before the resume is stamped at 18:30, like any set ticked after Finish.
 
 The athlete also keeps their own training notes in a text file. Under "Add an exercise" is
 "Export to Markdown", which copies the session to the clipboard as a few lines of Markdown:
@@ -328,7 +329,7 @@ unticked. A written line that was not done at all comes after the last logged en
 unticked. Entries next to each other with the same exercise then make one card, as in the
 gym (§1). A log sent before a warm-up shared its main sets' card opens too: a warm-up done
 apart from its main sets, with another exercise between, stays a card of its own. The header
-shows the session's length, "38:00 in total".
+shows the session's length, "total 38:00".
 
 The page opens locked. The steppers, the ticks, the card buttons and the notes are out of
 reach, and there is no button to send. The header has two buttons. "‹ Calendar" goes back

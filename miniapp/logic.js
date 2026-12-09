@@ -696,6 +696,20 @@ export function lastSetSeconds(state) {
   return last;
 }
 
+// What the header shows once the clock is running: the session's total time, and the rest time
+// since the last ticked set while sets are still being logged (§1).
+export function clockDisplay(state, now) {
+  if (!state.startedAt) {
+    return null;
+  }
+  const elapsed = (clockAt(state, now) - state.startedAt) / 1000;
+  const total = formatMMSS(elapsed);
+  if (state.finishedAt || doneSetCount(state) === 0) {
+    return { total, rest: null };
+  }
+  return { total, rest: formatMMSS(elapsed - lastSetSeconds(state)) };
+}
+
 // ---------------------------------------------------------------------------------------
 // The exercise catalog, `exercises.json` (DESIGN_exercise_table.md §8): one row per class, with
 // its key `k`, its words `w`, its pattern `p`, its gear `g`, whether it is bodyweight `b`, its

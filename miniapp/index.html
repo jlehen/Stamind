@@ -19,9 +19,15 @@
     <!-- The clock waits for Start, so the exercises can be changed before the first set (§1).
          Hidden until the saved state is read, so a reopened page never offers it by mistake. -->
     <button class="start" id="start-clock" type="button" hidden>Start</button>
-    <div class="rest" id="rest" hidden>
-      <span class="rest-value" id="rest-value">00:00</span>
-      <span class="rest-label" id="rest-label">since start</span>
+    <div class="clocks" id="clocks" hidden>
+      <div class="clock" id="total">
+        <span class="clock-label">total</span>
+        <span class="clock-value" id="total-value">00:00</span>
+      </div>
+      <div class="clock" id="rest" hidden>
+        <span class="clock-label">rest</span>
+        <span class="clock-value" id="rest-value">00:00</span>
+      </div>
     </div>
   </div>
   <p class="head-sub"><span id="day"></span> <span class="tally" id="tally"></span></p>
@@ -42,7 +48,7 @@
   </div>
 </header>
 
-<!-- The coach's note scrolls away: only the title, the date and the rest timer stay pinned. -->
+<!-- The coach's note scrolls away: only the title, the date and the timers stay pinned. -->
 <p class="head-notes" id="opened-note" hidden></p>
 <p class="head-notes" id="head-notes" hidden></p>
 
