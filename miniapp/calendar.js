@@ -89,7 +89,11 @@ function renderCell(iso) {
     top.append(element("span", "mark", "◆"));
   }
   if (content.signals.length) {
-    top.append(element("span", "sig-mark", content.signals.join("")));
+    const marks = element("span", "sig-mark");
+    for (const icon of content.signals) {
+      marks.append(element("span", "", icon));
+    }
+    top.append(marks);
   }
   if (logic.goalsOn(snapshot, iso).length) {
     top.append(element("span", "goal-mark", "🎯"));

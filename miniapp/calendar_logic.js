@@ -203,14 +203,6 @@ export function tint(grades) {
   return null;
 }
 
-function signalMarks(raw) {
-  // New snapshots send an array of emojis; older bucket files still hold 0 or 1.
-  if (Array.isArray(raw)) {
-    return raw;
-  }
-  return raw ? ["•"] : [];
-}
-
 export function cellContent(day) {
   // The icons, and the label only when the day holds one session (§3.1).
   const sessions = (day && day.x) || [];
@@ -219,7 +211,7 @@ export function cellContent(day) {
     label: sessions.length === 1 ? sessions[0].l || "" : "",
     faded: (day && day.u) || [],
     constraint: Boolean(day && day.c),
-    signals: signalMarks(day && day.s),
+    signals: (day && day.s) || [],
   };
 }
 

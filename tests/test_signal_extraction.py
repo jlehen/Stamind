@@ -73,12 +73,17 @@ class TestVocabulary(unittest.TestCase):
         self.assertIn("- sauna (1 day, last 2026-08-01)", rendered)
 
     def test_every_shipped_category_has_a_unique_emoji_clear_of_calendar_icons(self):
+        import unicodedata
+        from stamind.cli.render.calendar_grid import DELOAD
         from stamind.cli.render.session_lines import DEFAULT_SPORT_EMOJI, SPORT_EMOJI
         self.assertEqual(set(signals.SIGNAL_EMOJI), set(signals.DEFAULT_SIGNAL_METRICS))
         used = list(signals.SIGNAL_EMOJI.values()) + [signals.DEFAULT_SIGNAL_EMOJI]
         self.assertEqual(len(used), len(set(used)), "signal emojis must be distinct")
-        reserved = set(SPORT_EMOJI.values()) | {DEFAULT_SPORT_EMOJI, "🎯", "🔋"}
+        reserved = set(SPORT_EMOJI.values()) | {DEFAULT_SPORT_EMOJI, DELOAD}
         self.assertEqual(set(used) & reserved, set())
+        for emoji in used:
+            self.assertEqual(len(emoji), 1, f"{emoji!r} should be a single wide glyph")
+            self.assertEqual(unicodedata.east_asian_width(emoji), "W")
 
     def test_signal_emoji_and_summary_normalize_and_fall_back(self):
         self.assertEqual(signals.signal_emoji("  Heat "), "🥵")

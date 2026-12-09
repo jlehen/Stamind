@@ -47,32 +47,16 @@ def columns(text: str) -> int:
     return width
 
 
-def _clusters(text: str) -> List[str]:
-    """Splits `text` into display clusters so `fit_cell` never drops a variation selector
-    (U+FE0F) or joiner off an emoji at the right edge."""
-    out: List[str] = []
-    join_next = False
-    for ch in text:
-        if ch == "\u200d" and out:
-            out[-1] += ch
-            join_next = True
-            continue
-        if out and (join_next or ch == "\ufe0f" or unicodedata.combining(ch)):
-            out[-1] += ch
-            join_next = False
-            continue
-        out.append(ch)
-        join_next = False
-    return out
-
-
 def fit_cell(text: str, width: int = CELL) -> str:
     """`text` cut to `width` columns, then padded to it."""
     out = ""
-    for cluster in _clusters(text):
-        if columns(out + cluster) > width:
+    for ch in text:
+        if columns(out + ch) > width:
+            # Drop a narrow base glyph rather than leaving it bare without its U+FE0F.
+            if ch == "\ufe0f" and out:
+                out = out[:-1]
             break
-        out += cluster
+        out += ch
     return out + " " * (width - columns(out))
 
 
@@ -83,9 +67,9 @@ def cell_lines(day: calendar_days.Day, today: str, deload: bool = False) -> List
     number = f" {parse_date(day.date).day:>2} "
     if day.constraints:
         number += CONSTRAINT
-    number += "".join(signal_icons(day.signals))
     if deload:
         number += DELOAD
+    number += "".join(signal_icons(day.signals))
     planned = [r["planned"] for r in day.results]
     icons = "".join(icon(w.get("sport_type")) for w in planned)
     marks = "".join(MARKS.get(r["fill"]["status"], "") for r in day.results if r["fill"])

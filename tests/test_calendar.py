@@ -181,6 +181,7 @@ class SnapshotTest(CalendarTestCase):
         days = self.snapshot()[0]["days"]
         self.assertEqual(days["2026-09-22"]["x"], [{"i": "🏃", "l": "50′", "g": "ok"}])
         self.assertEqual(days["2026-09-22"]["s"], ["🍷"])
+        self.assertNotIn("s", days["2026-09-25"])
         self.assertEqual(days["2026-09-19"]["x"][0]["g"], "miss")
         self.assertEqual(days["2026-09-25"]["x"], [{"i": "🚴", "l": "90′", "g": "ahead"}])
         self.assertEqual(days["2026-09-27"]["x"], [{"i": "🛌", "g": "ahead"}])
@@ -200,6 +201,12 @@ class SnapshotTest(CalendarTestCase):
             "📌 drugs — ibuprofen",
             "🥵 heat: 34 — Hot",
         ])
+
+    def test_signal_without_note_does_not_repeat_generated_title_in_sheet(self):
+        test_db.upsert_daily_signal_by_event("ev5", "2026-09-24", "alcohol", 1.5, "🍷 Alcohol: 1.5")
+        test_db.upsert_daily_signal_by_event("ev6", "2026-09-24", "illness", None, "🤒 Illness")
+        notes = dict(self.snapshot()[1]["2026-09-24"])["Signals and constraints"]
+        self.assertEqual(notes, ["🍷 alcohol: 1.5", "🤒 illness"])
 
     def test_two_sessions_show_two_icons_and_no_label(self):
         marks = self.snapshot()[0]["days"]["2026-09-23"]["x"]
@@ -454,8 +461,18 @@ class CalendarCommandTest(CalendarTestCase):
         self.assertEqual(calendar_grid.columns(calendar_grid.fit_cell(" 🏋️ Gym ✓")), 11)
         self.assertEqual(calendar_grid.columns("🏃"), 2)
         # Variation-selector emojis at a 1-column remainder drop whole rather than bare.
-        self.assertEqual(calendar_grid.fit_cell(" 22 🍷🥵😴✈️"), " 22 🍷🥵😴 ")
-        self.assertEqual(calendar_grid.fit_cell(" 22 🍷🥵😴🍽️"), " 22 🍷🥵😴 ")
+        self.assertEqual(calendar_grid.fit_cell(" 22 🍷🥵😴🏋️"), " 22 🍷🥵😴 ")
+        self.assertEqual(calendar_grid.fit_cell(" 22 🍷🥵😴⛷️"), " 22 🍷🥵😴 ")
+
+    def test_deload_mark_stays_ahead_of_signals_in_sm_calendar(self):
+        day = calendar_days.Day(
+            date="2026-09-22", results=[], unplanned=[],
+            constraints=[{"title": "Trip"}],
+            signals=[{"metric": "alcohol"}, {"metric": "disturbed_sleep"}, {"metric": "travel"}],
+            dropped=[], changes=[], changed=False,
+        )
+        # 4 + 1 (◆) + 2 (🔋) + 4 (🍷😴) = 11: 🔋 stays visible and the 3rd signal yields.
+        self.assertEqual(calendar_grid.cell_lines(day, TODAY, deload=True)[0], " 22 ◆🔋🍷😴")
 
 
 if __name__ == "__main__":

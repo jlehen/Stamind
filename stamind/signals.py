@@ -59,7 +59,8 @@ DEFAULT_SIGNAL_METRICS: Dict[str, str] = {
 
 # Emoji per standard signal category, mirroring `DEFAULT_SIGNAL_METRICS` above. Reused on
 # Google Calendar titles (`signal_summary`), Telegram's calendar tiles and day sheet, and
-# `sm calendar` (DESIGN_signal_authoring.md §3, DESIGN_calendar_miniapp.md §3.1). Avoids
+# `sm calendar` (DESIGN_signal_authoring.md §3, DESIGN_calendar_miniapp.md §3.1). Every
+# entry is a single natively wide glyph so terminal grids stay aligned, and none clash with
 # existing calendar icons: 🔥 (HIIT), 🛌 (rest day), 🎯 (goal), 🔋 (deload).
 SIGNAL_EMOJI: Dict[str, str] = {
     "alcohol": "🍷",
@@ -67,8 +68,8 @@ SIGNAL_EMOJI: Dict[str, str] = {
     "illness": "🤒",
     "heat": "🥵",
     "stress": "🤯",
-    "travel": "✈️",
-    "underfuelling": "🍽️",
+    "travel": "🛫",
+    "underfuelling": "🍴",
 }
 DEFAULT_SIGNAL_EMOJI = "📌"
 
@@ -190,9 +191,9 @@ def nearest_known(metric: str, known: List[str], cutoff: float = 0.6) -> Optiona
     return matches[0] if matches else None
 
 
-def signal_emoji(metric: Optional[str]) -> str:
+def signal_emoji(metric: str) -> str:
     """The emoji for a signal category, or `DEFAULT_SIGNAL_EMOJI` for a custom one."""
-    return SIGNAL_EMOJI.get(normalize_metric(metric or ""), DEFAULT_SIGNAL_EMOJI)
+    return SIGNAL_EMOJI.get(normalize_metric(metric), DEFAULT_SIGNAL_EMOJI)
 
 
 def signal_summary(metric: str, value: Optional[float]) -> str:
@@ -203,7 +204,7 @@ def signal_summary(metric: str, value: Optional[float]) -> str:
     base = metric_words(key).capitalize()
     if not base:
         return ""
-    emoji = signal_emoji(key)
+    emoji = SIGNAL_EMOJI.get(key, DEFAULT_SIGNAL_EMOJI)
     if value is None:
         return f"{emoji} {base}"
     return f"{emoji} {base}: {float(value)}"

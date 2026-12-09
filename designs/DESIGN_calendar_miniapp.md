@@ -37,9 +37,9 @@ small to count as training, and the companion never mentions those, so it does n
 anywhere on the page.
 
 Some cells carry a small mark in the top row. A diamond means a constraint covers that day,
-for example "away at a wedding, no training". An emoji (from `signals.SIGNAL_EMOJI`, or `📌`
-for a custom category) marks each distinct signal recorded that day, for example 🍷 for two
-drinks the evening before, or 🥵 for a hot day.
+for example "away at a wedding, no training". An emoji marks each distinct signal icon on
+that day, for example 🍷 for two drinks the evening before, 🥵 for a hot day, or 📌 for a
+custom signal.
 
 A thin coloured strip runs along the bottom of every cell. Its colour says which mesocycle
 the day belongs to, and a deload day's strip is dashed (DESIGN_deload_weeks.md §5.1). Under the
@@ -342,7 +342,7 @@ view can show them (§3.4).
   actual over planned of the measure its colour follows, to two decimals (§3.2). A rest
   day trained through is `more` with no `r`, the deepest orange.
 - `u` is the faded icons, `c` whether the day has a constraint, and `s` the day's distinct
-  signal emojis (older bucket files holding `1` render as `•`).
+  signal emojis (omitted when empty).
 - `sheet` is the day's sheet as heading and lines. The page prints the lines and lets the
   browser wrap them.
 - `end` is the last day of the written schedule, when it falls on or before the window's
@@ -471,8 +471,8 @@ current; `--no-pull` skips that, as it does for `workout list`. A cell has two l
  🚴 Hills ✓  +🥾
 ```
 
-The first line is the day number, then ◆ for a constraint, each distinct signal emoji and 🔋
-for a deload day. The second is
+The first line is the day number, then ◆ for a constraint, 🔋 for a deload day, and each
+distinct signal icon. The second is
 the icon and the label (§3.1), then the grade in expert marks: ✓ done, ½ partial, ✗ missed.
 A kept rest day has no mark. An activity nobody planned is its icon after a "+", and when
 the cell has no room for it the label goes first. Two sessions show two icons and no

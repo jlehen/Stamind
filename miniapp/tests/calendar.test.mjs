@@ -104,8 +104,7 @@ test("the eighth column holds an ended week's numbers, a short sport in amber", 
 });
 
 test("two sessions show two icons and no label", () => {
-  const one = logic.cellContent({ x: [{ i: "🚴", l: "Hills", g: "ahead" }], u: ["🥾"], c: 1,
-                                  s: [] });
+  const one = logic.cellContent({ x: [{ i: "🚴", l: "Hills", g: "ahead" }], u: ["🥾"], c: 1 });
   assert.deepEqual(one, { icons: ["🚴"], label: "Hills", faded: ["🥾"], constraint: true,
                           signals: [] });
   const two = logic.cellContent({ x: [{ i: "🏃", l: "Easy", g: "ok" }, { i: "🏋️", g: "miss" }],
@@ -114,9 +113,7 @@ test("two sessions show two icons and no label", () => {
   assert.equal(two.label, "");
   assert.deepEqual(two.signals, ["🥵", "🍷"]);
   assert.deepEqual(logic.cellContent(undefined).icons, []);
-  // Older bucket files carry `s: 1` or `s: 0` instead of an emoji list.
-  assert.deepEqual(logic.cellContent({ s: 1 }).signals, ["•"]);
-  assert.deepEqual(logic.cellContent({ s: 0 }).signals, []);
+  assert.deepEqual(logic.cellContent(undefined).signals, []);
 });
 
 test("the grid is Monday first and the window's months only", () => {
