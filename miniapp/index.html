@@ -15,7 +15,10 @@
 
 <header class="head" id="head">
   <div class="head-top">
-    <h1 id="title">Gym session</h1>
+    <div class="head-info">
+      <h1 id="title">Gym session</h1>
+      <p class="head-sub"><span id="day"></span> <span class="tally" id="tally"></span></p>
+    </div>
     <!-- Hidden until the saved state is read, so a reopened page never flashes 00:00 (§1). -->
     <div class="clocks" id="clocks" hidden>
       <div class="clock" id="total">
@@ -28,7 +31,6 @@
       </div>
     </div>
   </div>
-  <p class="head-sub"><span id="day"></span> <span class="tally" id="tally"></span></p>
   <!-- The page's own actions stay in sight while the cards scroll (§1). -->
   <div class="head-actions">
     <!-- Back and Edit show on a past log opened from the calendar, which has neither Reset
