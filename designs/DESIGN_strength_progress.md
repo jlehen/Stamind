@@ -206,8 +206,11 @@ and light are grey. Every mark is text with an arrow, never a colour alone. The 
 out in Python, once, for the page and the terminal alike (§7).
 
 On the athlete's record: the bench press of 7 Dec is 65 kg as on 4 Dec, with more sets at it, so
-"▲ … % vol" and no kg mark; the belt squat of 7 Dec is "▼ 10 kg" against 150 kg on 30 Nov; the
-lat pulldown of 4 Dec equals 13 Nov exactly (16 Nov was light), so it has no mark.
+"▲ 55% vol" and no kg mark; the belt squat of 7 Dec is "▼ 10 kg" against 150 kg on 30 Nov. The
+lat pulldown of 4 Dec reads "▼ 12% vol" against 16 Nov. At 07:11 that Monday the morning adapt
+made the session light, but the gym button the athlete opened still held the heavy one, and he
+lifted it: 3×7 @ 120, more than on 13 Nov. His log names the heavy session, so 16 Nov is not a
+light day (D12), and it is the 4 Dec pulldown's previous time.
 
 ## 6. The warm-up tag in the log
 
