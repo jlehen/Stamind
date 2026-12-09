@@ -1,0 +1,152 @@
+// The lifts as lines (DESIGN_strength_progress.md §3, §4): the Progress page's Strength tab, a
+// gym card's 🕘 sheet and Replace's Done before draw a lift with this one module, so a line
+// looks the same in all three. It reads the lifts file (§8) and counts days and lifts; every
+// word comes from the file. The pure functions come first, then the DOM, which only a page
+// calls, so `node --test` imports this file.
+import { shown } from "./logic.js?v=dev";
+
+export const GROUPINGS = ["movement", "muscle"];
+export const BYS = [
+  { key: "date", label: "By date" },
+  { key: "movement", label: "By movement" },
+  { key: "muscle", label: "By muscle" },
+];
+// The grey line under the switch: what the view groups by (§4.1).
+export const VIEW_LINES = {
+  date: "Every strength day, newest first.",
+  movement: "Each lift under its movement pattern; isolation work under its main muscles.",
+  muscle: "Each lift under every one of its main muscles.",
+};
+export const NO_LIFTS = "No lifts on record yet. They appear the morning after a gym session.";
+export const NO_LIFTS_HERE = "No lifts in this span.";
+
+// ---------------------------------------------------------------------------------------
+// What the phone keeps (§4.1, §4.2): the grouping picked, the last of By movement and By muscle,
+// which the gym page uses, and the groups left open under each.
+// ---------------------------------------------------------------------------------------
+
+export function viewOf(saved) {
+  const view = saved && typeof saved === "object" ? saved : {};
+  const open = view.open && typeof view.open === "object" ? view.open : {};
+  return {
+    by: BYS.some((one) => one.key === view.by) ? view.by : "date",
+    grouping: GROUPINGS.includes(view.grouping) ? view.grouping : "movement",
+    open: Object.fromEntries(GROUPINGS.map((by) => [by, Array.isArray(open[by]) ? open[by] : []])),
+  };
+}
+
+export function pickBy(view, by) {
+  return { ...view, by, grouping: GROUPINGS.includes(by) ? by : view.grouping };
+}
+
+export function toggleOpen(view, by, id) {
+  const now = view.open[by];
+  const open = now.includes(id) ? now.filter((one) => one !== id) : [...now, id];
+  return { ...view, open: { ...view.open, [by]: open } };
+}
+
+// ---------------------------------------------------------------------------------------
+// The lifts, by day and by group.
+// ---------------------------------------------------------------------------------------
+
+export function liftsFrom(file, from) {
+  // The lifts on or after `from`; every lift for null.
+  return file.lifts.filter((lift) => !from || lift.date >= from);
+}
+
+function plural(count, word) {
+  return `${count} ${word}${count === 1 ? "" : "s"}`;
+}
+
+export function dayBlocks(file, lifts) {
+  // The days of `lifts`, newest first, each with its words, whether it was light, its session
+  // note and its lifts in the order they were done (§3.1).
+  const days = new Map(file.days.map((day) => [day.date, day]));
+  const byDate = new Map();
+  for (const lift of lifts) {
+    if (!byDate.has(lift.date)) {
+      byDate.set(lift.date, []);
+    }
+    byDate.get(lift.date).push(lift);
+  }
+  return [...byDate.keys()].sort().reverse().map((date) => {
+    const day = days.get(date) || { day: date, light: false, note: "" };
+    return { date, day: day.day, light: day.light, note: day.note, lifts: byDate.get(date) };
+  });
+}
+
+export function groupRows(file, by, lifts) {
+  // The groups of the grouping `by` that hold a lift of `lifts`: the most recently trained
+  // first, ties in the file's fixed order (§3.4, D22). Each has its row's line and its days.
+  const rows = file.groups[by].map((group, place) => {
+    const held = lifts.filter((lift) => lift.groups[by].includes(group.id));
+    return { ...group, place, held };
+  }).filter((row) => row.held.length);
+  const found = rows.map((row) => {
+    const days = dayBlocks(file, row.held);
+    const exercises = new Set(row.held.map((lift) => lift.key)).size;
+    const sub = `${row.isolation ? "isolation · " : ""}${plural(days.length, "session")}, `
+      + `${plural(exercises, "exercise")} · last ${days[0].day}`;
+    return { id: row.id, name: row.name, icon: row.icon, place: row.place, sub, days };
+  });
+  found.sort((a, b) => b.days[0].date.localeCompare(a.days[0].date) || a.place - b.place);
+  return found;
+}
+
+export function liftLine(lift, marks = true) {
+  // A lift as one line: its words, its sets, "(watch)" when only the watch named it, its
+  // marks (none for Done before, choice 10), and its card note under it.
+  return {
+    words: shown(lift.words),
+    sets: lift.watch ? `${lift.sets} (watch)` : lift.sets,
+    marks: marks ? lift.marks.map(([text, way]) => ({ text, way })) : [],
+    note: lift.note,
+  };
+}
+
+// ---------------------------------------------------------------------------------------
+// The DOM: a lift's line and a day's block, the same on both pages (strength_lines.css).
+// ---------------------------------------------------------------------------------------
+
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  node.className = className;
+  if (text !== undefined) {
+    node.textContent = text;
+  }
+  return node;
+}
+
+export function liftElement(lift, marks = true) {
+  const line = liftLine(lift, marks);
+  const box = element("div", "lift");
+  const head = element("p", "lift-line");
+  head.append(element("span", "lift-name", line.words), " ",
+              element("span", "lift-sets", line.sets));
+  for (const mark of line.marks) {
+    // Orange more, blue less, grey new: always words with an arrow, never a colour alone (§5).
+    head.append(" ", element("span", `lift-mark ${mark.way || "grey"}`, mark.text));
+  }
+  box.append(head);
+  if (line.note) {
+    box.append(element("p", "lift-note", line.note));
+  }
+  return box;
+}
+
+export function dayElement(block, sessionNote) {
+  // A day's heading, "light" after a light one; its session note in By date only (choice 16).
+  const box = element("section", "lift-day");
+  const head = element("p", "lift-day-head", block.day);
+  if (block.light) {
+    head.append(element("span", "lift-light", " · light"));
+  }
+  box.append(head);
+  if (sessionNote && block.note) {
+    box.append(element("p", "lift-note", block.note));
+  }
+  for (const lift of block.lifts) {
+    box.append(liftElement(lift));
+  }
+  return box;
+}

@@ -28,8 +28,8 @@ In the chat, one sentence each:
 
 - **"✅ Done lately" is your days.** One line per session, ✅ or ❌, and the count, as it was
   before the week grade.
-- **"📈 Progress" is your weeks and your mesocycles, on a page.** It opens a page with four tabs:
-  Fitness, Weeks, Mesocycles and Intensity.
+- **"📈 Progress" is your weeks and your mesocycles, on a page.** It opens a page with five tabs:
+  Fitness, Weeks, Mesocycles, Intensity and Strength (DESIGN_strength_progress.md §4.1).
 
 In the terminal the split is the same: `workout compare` is the days, `sm progress` the weeks
 (§6).
@@ -37,9 +37,10 @@ In the terminal the split is the same: `workout compare` is the days, `sm progre
 ## 3. The page
 
 `miniapp/progress.html`, beside the Calendar and "Goals & plan". It opens on the Fitness tab
-and a time span of 3 months. Four tabs across the top, and under them the time span: 4 weeks,
+and a time span of 3 months. Five tabs across the top, and under them the time span: 4 weeks,
 3 months, this plan, everything. Switching either redraws the page at once, with no trip back to
-the bot: the file holds the whole history (§4).
+the bot: the file holds the whole history (§4). The Strength tab reads a file of its own, opens on
+4 weeks, and sets 3 months back when the athlete leaves it (DESIGN_strength_progress.md §4.1).
 
 ```
 [ Fitness | Weeks | Mesocycles | Intensity ]

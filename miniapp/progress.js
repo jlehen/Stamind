@@ -6,6 +6,8 @@
 import { stamp } from "./calendar_logic.js?v=dev";
 import * as logic from "./progress_logic.js?v=dev";
 import * as storage from "./storage.js?v=dev";
+import * as lines from "./strength_lines.js?v=dev";
+import { keepStrengthView, savedStrengthView } from "./device_storage.js?v=dev";
 
 const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
 
@@ -21,8 +23,12 @@ const ui = {
   sheetClose: document.getElementById("sheet-close"),
 };
 
+// `lifts` is the lifts file, null while it downloads, or FAILED (DESIGN_strength_progress.md
+// §4.1); `view` the Strength tab's choices, kept on the phone.
+const FAILED = "failed";
 const state = { file: null, tab: logic.FIRST_TAB, span: logic.FIRST_SPAN,
-                grain: logic.FIRST_GRAIN, fatigue: false };
+                grain: logic.FIRST_GRAIN, fatigue: false, lifts: null,
+                view: lines.viewOf(null) };
 
 // The calendar's strip colours, numbered along the file's list of mesocycles.
 const STRIPS = 6;
@@ -355,14 +361,98 @@ function showIntensity() {
 }
 
 // ---------------------------------------------------------------------------------------
+// Strength (DESIGN_strength_progress.md §4.1): the lifts by date, or their groups folded.
+// ---------------------------------------------------------------------------------------
+
+function keepView(view) {
+  state.view = view;
+  keepStrengthView(view);
+}
+
+function groupList(by, lifts) {
+  // Folded rows, opened in place, several at once; the open ones are kept on the phone.
+  const list = element("ul", "weeks");
+  for (const row of lines.groupRows(state.lifts, by, lifts)) {
+    const item = element("li");
+    const button = element("button", "week-row");
+    button.type = "button";
+    const text = element("span", "group-text");
+    text.append(element("span", "week-label", `${row.icon} ${row.name}`.trim()),
+                element("span", "line record-status", row.sub));
+    button.append(text, element("span", "week-open", "▸"));
+    const open = element("div", "week-lines");
+    open.append(...row.days.map((block) => lines.dayElement(block, false)));
+    const shown = () => {
+      open.hidden = !state.view.open[by].includes(row.id);
+      button.classList.toggle("opened", !open.hidden);
+    };
+    button.addEventListener("click", () => {
+      keepView(lines.toggleOpen(state.view, by, row.id));
+      shown();
+    });
+    shown();
+    item.append(button, open);
+    list.append(item);
+  }
+  ui.view.append(list);
+}
+
+function showStrength() {
+  if (state.lifts === null) {
+    ui.view.append(element("p", "problem", "Loading…"));
+    return;
+  }
+  if (state.lifts === FAILED) {
+    ui.view.append(element("p", "problem", logic.COULD_NOT_LOAD));
+    return;
+  }
+  if (!state.lifts.lifts.length) {
+    ui.view.append(element("p", "problem", lines.NO_LIFTS));
+    return;
+  }
+  const row = element("div", "choices");
+  choices(row, lines.BYS, state.view.by, (by) => { keepView(lines.pickBy(state.view, by)); draw(); });
+  ui.view.append(row, element("p", "line record-status", lines.VIEW_LINES[state.view.by]));
+  const lifts = lines.liftsFrom(state.lifts, logic.strengthFrom(state.file, state.span));
+  if (!lifts.length) {
+    ui.view.append(element("p", "problem", lines.NO_LIFTS_HERE));
+    return;
+  }
+  if (state.view.by !== "date") {
+    groupList(state.view.by, lifts);
+    return;
+  }
+  for (const block of lines.dayBlocks(state.lifts, lifts)) {
+    ui.view.append(lines.dayElement(block, true));
+  }
+}
+
+async function loadLifts(files) {
+  // The other four tabs never wait for the lifts, nor fail with them (§4.1).
+  try {
+    state.lifts = await storage.fetchFile(files, storage.STRENGTH);
+  } catch (problem) {
+    console.warn("the lifts file could not be had", problem);
+    state.lifts = FAILED;
+  }
+  if (state.tab === "strength" && state.file) {
+    draw();
+  }
+}
+
+// ---------------------------------------------------------------------------------------
 // The page.
 // ---------------------------------------------------------------------------------------
 
 const VIEWS = { fitness: showFitness, weeks: showWeeks, mesocycles: showMesocycles,
-                intensity: showIntensity };
+                intensity: showIntensity, strength: showStrength };
 
 function draw() {
-  choices(ui.tabs, logic.TABS, state.tab, (tab) => { state.tab = tab; draw(); });
+  choices(ui.tabs, logic.TABS, state.tab, (tab) => {
+    state.span = logic.spanOnTab(state.tab, tab, state.span);
+    state.tab = tab;
+    draw();
+  });
   choices(ui.spans, logic.spansOffered(state.file), state.span,
           (span) => { state.span = span; draw(); });
   ui.view.replaceChildren();
@@ -395,6 +485,13 @@ async function start() {
     fail(logic.NO_BUTTON);
     return;
   }
+  loadLifts(files);
+  savedStrengthView().then((saved) => {
+    state.view = lines.viewOf(saved);
+    if (state.tab === "strength" && state.file) {
+      draw();
+    }
+  });
   try {
     state.file = await storage.fetchFile(files, storage.PROGRESS);
   } catch (problem) {

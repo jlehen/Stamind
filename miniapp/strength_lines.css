@@ -1,0 +1,72 @@
+/* A lift's line and a day's block (DESIGN_strength_progress.md §4): the Progress page's Strength
+   tab, a gym card's 🕘 sheet and Replace's Done before link this one file, so a line looks the
+   same on both pages. Orange is more and blue is less, the calendar's colours (§5). */
+:root {
+  --lift-more: rgb(230 126 34);
+  --lift-less: rgb(47 123 214);
+  --lift-hint: var(--tg-theme-hint-color, #6b7280);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --lift-more: rgb(245 150 60);
+    --lift-less: rgb(90 160 240);
+    --lift-hint: var(--tg-theme-hint-color, #9aa7b4);
+  }
+}
+
+.lift-day {
+  margin: 10px 0 0;
+}
+
+.lift-day-head {
+  margin: 0 0 2px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.lift-light,
+.lift-note,
+.lift-mark.grey {
+  color: var(--lift-hint);
+  font-weight: normal;
+}
+
+.lift {
+  margin: 2px 0 4px;
+}
+
+.lift-line {
+  margin: 0;
+  font-size: 15px;
+}
+
+.lift-name {
+  font-weight: 600;
+}
+
+.lift-mark {
+  white-space: nowrap;
+  font-size: 14px;
+}
+
+.lift-mark.up {
+  color: var(--lift-more);
+}
+
+.lift-mark.down {
+  color: var(--lift-less);
+}
+
+.lift-note {
+  margin: 0 0 0 12px;
+  font-size: 14px;
+  white-space: pre-wrap;
+}
+
+/* A group's folded row on the Strength tab: its name over its counts, ▸ at the right (§3.4). */
+.group-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}

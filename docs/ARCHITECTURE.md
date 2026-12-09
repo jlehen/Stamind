@@ -284,7 +284,7 @@ flow for each lives in [§10](#10-key-data-flows).
 | Whether the morning push asks the week planner | `coach/picture.py` (`take`, `news`, `nights`, `remember`), `cli/bot/morning.py:_asks`, `strength/planner.py:has_work`, `db/workout_history.py:newest_change_with_sessions(exclude_kind)`, `RevisionProposal.seen`, the `adapt_last_seen` row of `settings`. DESIGN_quiet_morning.md |
 | A strength activity's sets | `strength/sets.py`, `strength/vocabulary.py` + `exercises.tsv` (then rebuild `miniapp/exercises.json` with `miniapp/build_exercises.py`), `strength/questions.py`, `db/strength.py`, `cli/strength.py`, `cli/strength_log.py`, the `strength-sets-since` setting. DESIGN_strength_tracking.md, DESIGN_exercise_table.md |
 | The lifts by date, movement or muscle, and their ▲/▼ marks | `strength/progress.py` (`record`, `mark`, `grouped`), `strength/vocabulary.py` (`groups`, `group_order`), `strength/history.py::prescriptions` (which session a day stood for, shared with the strength history), `cli/progress_strength.py`. DESIGN_strength_progress.md |
-| The Progress page (the chat's "📈 Progress") | `cli/render/progress_page.py` (the file, the address), `page_files/sync.py` (`PROGRESS`), `miniapp/progress.html` + `progress.js` + `progress_logic.js`, `chat/keyboards.py` (`PROGRESS_LABEL`), `chat/app.py:_page_buttons`, `chat/routing.py:PUBLISHED_PAGE_REPLIES`; the terminal's views are `cli/progress*.py`. DESIGN_progress_page.md |
+| The Progress page (the chat's "📈 Progress") | `cli/render/progress_page.py` (the file, the address), `cli/render/strength_page.py` (the lifts file the Strength tab reads), `page_files/sync.py` (`PROGRESS`, `STRENGTH`), `miniapp/progress.html` + `progress.js` + `progress_logic.js`, `miniapp/strength_lines.js` + `.css` (a lift's line, shared with the gym page), `miniapp/device_storage.js` (the phone's storage, shared with the gym page), `chat/keyboards.py` (`PROGRESS_LABEL`), `chat/app.py:_page_buttons`, `chat/routing.py:PUBLISHED_PAGE_REPLIES`; the terminal's views are `cli/progress*.py`. DESIGN_progress_page.md |
 | A gym session logged on the phone | `miniapp/`, `strength/logger.py`, `cli/strength_ingest.py`, `strength/sets.py::take_over_logs`, `db/strength.py` (`gym_logs`, `upsert_logged_activity`, `save_gym_log`, `gym_log_for_day`, `garmin_activity_with_log`, `move_gym_log`). DESIGN_gym_logger.md ([§16](#16-gym-logger-telegram-mini-app)) |
 | A past strength session against its planned lines | `strength/comparison.py`, `db/strength.py::attach_lifted`, `analytics/adherence.py` (`_discrepancy_reasons`, `_pairing_order`, `is_ambiguous_match`), `cli/common.py` (`strength_table`, `simple_comparison_lines`), `strength/sets.py::done_text`. DESIGN_strength_planned_vs_done.md |
 | What a strength session prescribes | `strength/planner.py` (`run`, `fill_loads`), `strength/planner_prompt.py`, `strength/planner_checks.py` (`clean_exercise`, `mark_taper_light`), `strength/progression.md` (build, hold or taper: `mesocycles.strength_aim`, DESIGN_strength_season.md), `strength/history.py`, `strength/prescription.py` (`ATHLETE_WRITTEN_MARKER`), `cli/strength_write.py` (`typed_session` kind, DESIGN_typed_strength_session.md), `prescribed_sets` + `strength_checks` in `db/schema.py`, `db/workout_change.py::WorkoutChange`, the pass's place in `coach/service/generate.py` and `coach/service/adapt.py`. DESIGN_strength_tracking.md §9 |
@@ -859,7 +859,7 @@ Untouched by every `wipe`.
 | Column        | Type    | Notes                                                        |
 |---------------|---------|---------------------------------------------------------------|
 | `address`     | TEXT PK | The file's full address, bucket, folder and name. The name is computed from the bot token, so another token or bucket finds no row of its own |
-| `label`       | TEXT    | What the file holds: `calendar/2026-09`, `calendar/index`, `plan`, `proposal` or `progress` |
+| `label`       | TEXT    | What the file holds: `calendar/2026-09`, `calendar/index`, `plan`, `proposal`, `progress` or `strength` (the lifts, DESIGN_strength_progress.md §8) |
 | `fingerprint` | TEXT    | SHA-256 of the content last uploaded, before encryption and without the stamp; NULL until one upload succeeded |
 | `uploaded_at` | TEXT    | When that upload succeeded (UTC ISO)                          |
 | `error`       | TEXT    | The last attempt's HTTP status or error type when it failed, else NULL; `sm status` shows it |
@@ -2131,7 +2131,9 @@ DESIGN_calendar_miniapp.md (§9 says where things live, §11 what it leaves out)
 encrypted month files both pages read from a bucket are DESIGN_miniapp_storage.md (§12
 says where things live). A cell's colour compares with what `workout generate` wrote, its
 corner with what the coach asked, and an eighth column holds each ended week's numbers
-(DESIGN_calendar_as_written.md §2, §6 says where things live).
+(DESIGN_calendar_as_written.md §2, §6 says where things live). The Progress page's Strength tab
+and the gym page share the lifts file, `cli/render/strength_page.py` (DESIGN_strength_progress.md
+§8).
 
 **Where the code is.** `stamind/calendar_days.py` gathers the facts, one `Day` per date,
 and each view words them itself: `cli/render/calendar_page.py` (the page's snapshot and

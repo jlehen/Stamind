@@ -10,6 +10,7 @@ export const INDEX = "calendar/index";
 export const PLAN = "plan";
 export const PROPOSAL = "proposal";
 export const PROGRESS = "progress";
+export const STRENGTH = "strength";
 
 // How long a download may take before the file counts as missing (§7.1). A first guess.
 const FETCH_MS = 10000;

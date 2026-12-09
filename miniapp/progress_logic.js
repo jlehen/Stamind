@@ -18,6 +18,7 @@ export const TABS = [
   { key: "weeks", label: "Weeks" },
   { key: "mesocycles", label: "Mesocycles" },
   { key: "intensity", label: "Intensity" },
+  { key: "strength", label: "Strength" },
 ];
 
 // Intensity's two grains, one at a time (D9).
@@ -44,6 +45,21 @@ export const SPANS = [
 ];
 export const FIRST_TAB = "fitness";
 export const FIRST_SPAN = "3m";
+// The Strength tab's own first span, the 🕘 sheet's and the terminal's
+// (DESIGN_strength_progress.md §4.1, D21).
+export const STRENGTH_SPAN = "4w";
+
+export function spanOnTab(from, to, span) {
+  // Entering the Strength tab sets 4 weeks and leaving it 3 months; a switch among the four
+  // other tabs keeps the span picked (D21).
+  if (to === "strength" && from !== "strength") {
+    return STRENGTH_SPAN;
+  }
+  if (from === "strength" && to !== "strength") {
+    return FIRST_SPAN;
+  }
+  return span;
+}
 
 // ---------------------------------------------------------------------------------------
 // Dates and numbers.
@@ -112,6 +128,12 @@ export function spanDates(file, key) {
     return { from: plan.from, to: last < plan.to ? last : plan.to };
   }
   return { from: days.length ? days[0].date : file.today, to: last };
+}
+
+export function strengthFrom(file, key) {
+  // The first day of a span's lifts; null for everything, which may hold a gym log from before
+  // the first day the progress file counts (DESIGN_strength_progress.md §3).
+  return key === "all" ? null : spanDates(file, key).from;
 }
 
 // ---------------------------------------------------------------------------------------

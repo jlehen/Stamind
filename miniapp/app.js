@@ -3,6 +3,7 @@
 // "?v=dev" becomes the commit at deploy, like the addresses in index.html (§2).
 import * as logic from "./logic.js?v=dev";
 import { toMarkdown } from "./markdown.js?v=dev";
+import { store } from "./device_storage.js?v=dev";
 
 const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
 // `telegram-web-app.js` loads in a plain browser too, and there it reports platform "unknown".
@@ -110,96 +111,9 @@ let orderPicked = null;
 let orderSwapped = [];
 
 // ---------------------------------------------------------------------------------------
-// Saving. Telegram's own device storage when the app has it, the browser's otherwise (§1).
+// Saving, in the phone's storage the Progress page shares (`device_storage.js`, §1).
 // ---------------------------------------------------------------------------------------
 
-function deviceStore() {
-  // DeviceStorage arrived in Bot API 9.0; its methods answer through a (error, value) callback.
-  // The object exists in every client, so the version is what says whether it works.
-  if (!telegramHas("9.0") || !tg.DeviceStorage) {
-    return null;
-  }
-  return {
-    // A refused read rejects, so a caller can tell it from a key the phone does not hold.
-    get: (key) => new Promise((resolve, reject) => {
-      tg.DeviceStorage.getItem(key, (error, value) => {
-        if (error) {
-          reject(error);
-          return;
-        }
-        resolve(value);
-      });
-    }),
-    set: (key, value) => {
-      try {
-        tg.DeviceStorage.setItem(key, value, warnOnError("setItem"));
-      } catch (problem) {
-        console.warn("DeviceStorage.setItem failed", problem);
-      }
-    },
-    remove: (key) => {
-      try {
-        tg.DeviceStorage.removeItem(key, warnOnError("removeItem"));
-      } catch (problem) {
-        console.warn("DeviceStorage.removeItem failed", problem);
-      }
-    },
-    // Every key this bot saved on the phone, and only this page saves any.
-    clear: () => new Promise((resolve) => {
-      try {
-        tg.DeviceStorage.clear((error) => {
-          if (error) {
-            console.warn("DeviceStorage.clear failed", error);
-          }
-          resolve();
-        });
-      } catch (problem) {
-        console.warn("DeviceStorage.clear failed", problem);
-        resolve();
-      }
-    }),
-  };
-}
-
-// The callback of a DeviceStorage write: it says in the console when the phone refused the
-// write, as it does once the bot's 5 MB are full (§1).
-function warnOnError(method) {
-  return (error) => {
-    if (error) {
-      console.warn(`DeviceStorage.${method} failed`, error);
-    }
-  };
-}
-
-const browserStore = {
-  get: async (key) => window.localStorage.getItem(key),
-  set: (key, value) => {
-    try {
-      window.localStorage.setItem(key, value);
-    } catch (problem) {
-      console.warn("localStorage.setItem failed", problem);
-    }
-  },
-  remove: (key) => {
-    try {
-      window.localStorage.removeItem(key);
-    } catch (problem) {
-      console.warn("localStorage.removeItem failed", problem);
-    }
-  },
-  // The page's own keys only: the browser's storage is shared with other pages of the site.
-  clear: () => {
-    try {
-      Object.keys(window.localStorage)
-        .filter((key) => key.startsWith("stamind-gym-"))
-        .forEach((key) => window.localStorage.removeItem(key));
-    } catch (problem) {
-      console.warn("localStorage could not be cleared", problem);
-    }
-  },
-};
-
-const store = deviceStore() || browserStore;
 // The state keys the page saved, since DeviceStorage cannot list its keys (§1).
 const DAYS_KEY = "stamind-gym-days";
 
@@ -1098,8 +1012,9 @@ async function restoreHistory() {
 }
 
 // Removes the days older than a week, and their undo history, from the phone (§1). With no
-// list of the saved days yet, their keys are unknown, so the page's storage is wiped once;
-// today's state is already in memory, and `persist` writes it back.
+// list of the saved days yet, their keys are unknown, so the page's storage is wiped once, the
+// Strength tab's choices with it (DESIGN_strength_progress.md D18); today's state is already in
+// memory, and `persist` writes it back.
 async function forgetOldDays() {
   let saved;
   try {

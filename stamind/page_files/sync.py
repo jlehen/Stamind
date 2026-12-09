@@ -9,7 +9,9 @@ from urllib.parse import urlsplit
 from stamind import calendar_days, clock, journal, runtime
 from stamind.clock import month_end, month_start
 from stamind.config import config
-from stamind.cli.render import calendar_page, plan_page, progress_page, proposal_lines
+from stamind.cli.render import (
+    calendar_page, plan_page, progress_page, proposal_lines, strength_page,
+)
 from stamind.output import aside
 from stamind.page_files import bucket as _bucket
 from stamind.page_files import recipe
@@ -23,8 +25,10 @@ PLAN = "plan"
 PROPOSAL = "proposal"
 # The Progress page's file (DESIGN_progress_page.md §4).
 PROGRESS = "progress"
+# The lifts, which the Strength tab and the gym page read (DESIGN_strength_progress.md §8).
+STRENGTH = "strength"
 # The files that belong to no month.
-NOT_MONTHS = (INDEX, PLAN, PROPOSAL, PROGRESS)
+NOT_MONTHS = (INDEX, PLAN, PROPOSAL, PROGRESS, STRENGTH)
 # The label of the test file `sm data publish` writes. It is never a page's (§9.2).
 CHECK = "check"
 
@@ -78,8 +82,8 @@ def button_params(dbh) -> str:
 
 def build(dbh, today: str, every_month: bool = False) -> Dict[str, Dict[str, Any]]:
     """Each file's content by label: the months the window touches, or every month from the
-    first when `every_month`, then the index file, the plan file, the proposal's and the
-    progress file (§4, §6 step 2)."""
+    first when `every_month`, then the index file, the plan file, the proposal's, the
+    progress file and the lifts file (§4, §6 step 2)."""
     window = calendar_page.window(today)
     cal = calendar_days.gather(dbh, month_start(window[0]), month_end(window[1]), today)
     first = min(dbh.first_training_day() or window[0], window[0])[:7]
@@ -95,6 +99,7 @@ def build(dbh, today: str, every_month: bool = False) -> Dict[str, Dict[str, Any
     if proposal is not None:
         files[PROPOSAL] = proposal
     files[PROGRESS] = progress_page.progress_file(dbh, today, at)
+    files[STRENGTH] = strength_page.strength_file(today, at)
     return files
 
 
@@ -177,8 +182,8 @@ def _upload(dbh, where: Target, remote, label: str, content: Dict[str, Any],
 
 def _in_upload_order(labels, this_month: str) -> List[str]:
     """The proposal first, then the month holding today, the other months, the index file,
-    the plan, and the progress file last (DESIGN_short_messages.md §5,
-    DESIGN_progress_page.md §10)."""
+    the plan, the progress file, and the lifts file last (DESIGN_short_messages.md §5,
+    DESIGN_progress_page.md §10, DESIGN_strength_progress.md §8)."""
     def rank(label: str) -> Tuple[int, str]:
         if label == PROPOSAL:
             return -1, label
@@ -190,6 +195,8 @@ def _in_upload_order(labels, this_month: str) -> List[str]:
             return 3, label
         if label == PROGRESS:
             return 4, label
+        if label == STRENGTH:
+            return 5, label
         return 1, label
     return sorted(labels, key=rank)
 
