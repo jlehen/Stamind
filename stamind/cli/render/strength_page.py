@@ -9,7 +9,7 @@ from typing import Any, Dict
 
 from stamind.clock import fmt_day
 from stamind.cli.render.calendar_page import VERSION
-from stamind.strength import progress, sets, vocabulary
+from stamind.strength import progress, vocabulary
 
 
 def strength_file(today: str, at: datetime) -> Dict[str, Any]:
@@ -19,9 +19,9 @@ def strength_file(today: str, at: datetime) -> Dict[str, Any]:
     return {
         "v": VERSION, "at": at.strftime("%Y-%m-%dT%H:%M"), "today": today,
         "lifts": [{
-            "date": lift.date, "key": lift.key, "words": vocabulary.words(lift.key),
+            "date": day.date, "key": lift.key, "words": vocabulary.words(lift.key),
             "icon": vocabulary.region_mark(lift.key), "groups": vocabulary.groups(lift.key),
-            "sets": sets.set_chunks(lift.sets), "watch": lift.watch,
+            "sets": lift.done, "watch": lift.watch,
             "marks": [[mark.text, mark.way] for mark in lift.marks], "note": lift.note,
         } for day in days for lift in day.lifts],
         "days": [{"date": day.date, "day": fmt_day(day.date), "light": day.light,

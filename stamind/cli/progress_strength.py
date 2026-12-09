@@ -126,10 +126,10 @@ def run_progress_strength(args: argparse.Namespace) -> None:
                + cmd("progress strength --by movement -w all") + " lists yours, "
                + cmd("strength exercises") + " every name Stamind knows.")
         return
-    start = None
+    shown = days
     if args.weeks != "all":
         start = shift(week_start(today_str()), -7 * (int(args.weeks) - 1))
-    shown = progress.in_span(days, start)
+        shown = [day for day in days if day.date >= start]
     if named is not None:
         shown = progress.narrowed(shown, named)
     print(bold(f"YOUR LIFTS — {_span_words(args.weeks)}, by {args.by}"))

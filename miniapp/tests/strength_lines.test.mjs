@@ -25,7 +25,7 @@ const FILE = {
     lift("2026-11-30", "PULL_UP/LAT_PULLDOWN", "pull up: lat pulldown", PULLDOWN, "1×6 @ 120",
          [["new", ""]], { note: "elbow fine" }),
     lift("2026-12-04", "FLYE/ONE_ARM_CABLE_FLYE", "flye: one arm cable flye", FLYE,
-         "3×5/side @ 30", [], { watch: true }),
+         "3×5/side @ 30 (watch)", [], { watch: true }),
     lift("2026-12-07", "SQUAT/BELT_SQUAT", "squat: belt squat", SQUAT, "1×6 @ 140",
          [["▼ 10 kg", "down"], ["▼ 7% vol", "down"]]),
     lift("2026-12-07", "PULL_UP/LAT_PULLDOWN", "pull up: lat pulldown", PULLDOWN, "1×6 @ 120"),
@@ -172,12 +172,12 @@ test("Done before lists the record's hits, the most recent first; the cap cuts t
   assert.deepEqual([...last.keys()], ["SQUAT/BELT_SQUAT", "PULL_UP/LAT_PULLDOWN"]);
   assert.equal(last.get("SQUAT/BELT_SQUAT").date, "2026-12-07");
   const filter = logic.replaceFilter(CATALOG, "PULL_UP/REVERSE_GRIP_PULLDOWN", "muscle");
-  const hits = logic.searchExercises(CATALOG, "", filter, Infinity);
+  const hits = logic.searchExercises(CATALOG, "", filter);
   const { done, rest } = lines.doneFirst(hits, last, 3);
   assert.deepEqual(done.map((row) => row.k), ["PULL_UP/LAT_PULLDOWN"]);
   assert.equal(rest.length, 2);
   // Typed words narrow both parts.
-  const typed = lines.doneFirst(logic.searchExercises(CATALOG, "curl", filter, Infinity), last, 3);
+  const typed = lines.doneFirst(logic.searchExercises(CATALOG, "curl", filter), last, 3);
   assert.deepEqual([typed.done.length, typed.rest.map((row) => row.k)],
                    [0, ["CURL/BARBELL_CURL"]]);
   assert.equal(lines.dayWords(FILE, "2026-12-07"), "Mon 7 Dec");

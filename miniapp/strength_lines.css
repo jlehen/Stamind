@@ -4,14 +4,12 @@
 :root {
   --lift-more: rgb(230 126 34);
   --lift-less: rgb(47 123 214);
-  --lift-hint: var(--tg-theme-hint-color, #6b7280);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
     --lift-more: rgb(245 150 60);
     --lift-less: rgb(90 160 240);
-    --lift-hint: var(--tg-theme-hint-color, #9aa7b4);
   }
 }
 
@@ -28,7 +26,7 @@
 .lift-light,
 .lift-note,
 .lift-mark.grey {
-  color: var(--lift-hint);
+  color: var(--hint);
   font-weight: normal;
 }
 

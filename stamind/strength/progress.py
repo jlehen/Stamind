@@ -7,7 +7,7 @@ no first day is applied. The marks (§5) and the grouping (§3) are pure functio
 """
 import json
 from dataclasses import dataclass, field
-from typing import Any, Collection, Dict, List, NamedTuple, Optional, Sequence
+from typing import Any, Collection, Dict, List, NamedTuple, Sequence
 
 from stamind import runtime
 from stamind.db.strength import WATCH
@@ -26,9 +26,8 @@ class Mark(NamedTuple):
 
 @dataclass
 class Lift:
-    """One exercise on one day: its sets in the order they were done, the card notes of its
+    """One exercise of a day: its sets in the order they were done, the card notes of its
     entries, each once, and its marks."""
-    date: str
     key: str
     sets: List[Dict[str, Any]]
     notes: List[str] = field(default_factory=list)
@@ -87,7 +86,7 @@ def record() -> List[Day]:
         for one in lifted:
             lift = lifts.get(one["exercise"])
             if lift is None:
-                lift = lifts[one["exercise"]] = Lift(activity["date"], one["exercise"], [])
+                lift = lifts[one["exercise"]] = Lift(one["exercise"], [])
                 day.lifts.append(lift)
             lift.sets.append(one)
             if one.get("note") and one["note"] not in lift.notes:
@@ -175,11 +174,6 @@ def _against(lift: Lift, before: Lift) -> List[Mark]:
             arrow = _arrow(percent > 0)
             marks.append(Mark(f"{arrow.text} {shown}% vol", arrow.way))
     return marks
-
-
-def in_span(days: Sequence[Day], start: Optional[str]) -> List[Day]:
-    """The days from `start` on; every day for None."""
-    return [day for day in days if start is None or day.date >= start]
 
 
 def narrowed(days: Sequence[Day], keys: Collection[str]) -> List[Day]:

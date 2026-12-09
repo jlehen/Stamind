@@ -37,14 +37,11 @@ class LoggedSet(NamedTuple):
 
 class Entry(NamedTuple):
     """One exercise of a log. `name` is its key. `position` is the prescribed row it stands
-    for, and None for an exercise the session did not ask for (§4). `warmups` are the
-    positions of its warm-up sets in `sets`, None on a log sent before the page wrote them
-    (DESIGN_strength_progress.md §6)."""
+    for, and None for an exercise the session did not ask for (§4)."""
     name: str
     position: Optional[int]
     sets: List[LoggedSet]
     note: str
-    warmups: Optional[List[int]] = None
 
 
 class Log(NamedTuple):
@@ -179,25 +176,25 @@ def _entry(entry: Any, place: int) -> Entry:
     done = entry.get("sets")
     if not isinstance(done, list) or not done:
         raise LogError(f"'{shown}' has no sets.")
+    _check_warmups(entry.get("w"), len(done), shown)
     return Entry(
         name=name,
         position=_position(entry.get("p"), shown),
         sets=[_set(one, shown) for one in done],
         note=_text(entry.get("note"), f"the note on '{shown}'"),
-        warmups=_warmups(entry.get("w"), len(done), shown),
     )
 
 
-def _warmups(value: Any, count: int, name: str) -> Optional[List[int]]:
-    """`w`, the positions of the entry's warm-up sets, counted from 0; absent on a log sent
-    before the page wrote it (DESIGN_strength_progress.md §6)."""
+def _check_warmups(value: Any, count: int, name: str) -> None:
+    """`w`, the positions of the entry's warm-up sets, counted from 0, or absent on a log sent
+    before the page wrote it. `logged_sets` reads it from the stored log
+    (DESIGN_strength_progress.md §6)."""
     if value is None:
-        return None
+        return
     if not isinstance(value, list) or not all(
         isinstance(at, int) and not isinstance(at, bool) and 0 <= at < count for at in value
     ):
         raise LogError(f"The warm-ups of '{name}' are {value!r}, not positions of its sets.")
-    return value
 
 
 def _position(value: Any, name: str) -> Optional[int]:

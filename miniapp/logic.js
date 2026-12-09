@@ -750,7 +750,7 @@ function nameRank(name, first) {
 // category and "curl" would otherwise fill the list with the curl category and hide "leg curl".
 // A name people use ranks like the name (§3.2): "back extension" puts "hyperextension" first.
 // `filter` is null, or the `{ keep, words }` of `patternFilter` or `replaceFilter`.
-export function searchExercises(catalog, query, filter, limit = SEARCH_LIMIT) {
+export function searchExercises(catalog, query, filter) {
   const tokens = String(query || "").toLowerCase().split(/\s+/)
     .filter((token) => token && token !== "weighted");
   const scoped = filter ? catalog.filter(filter.keep) : catalog;
@@ -780,7 +780,7 @@ export function searchExercises(catalog, query, filter, limit = SEARCH_LIMIT) {
     }
     return a.row.w < b.row.w ? -1 : 1;
   });
-  return hits.slice(0, limit).map((hit) => hit.row);
+  return hits.map((hit) => hit.row);
 }
 
 // The exercises of one movement pattern, the filter the chip's Replace keeps, named in the

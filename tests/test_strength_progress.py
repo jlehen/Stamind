@@ -50,8 +50,8 @@ def done(reps, kg, warmup=None, named_by="athlete"):
             "card": None, "warmup": warmup, "note": ""}
 
 
-def lift(date, key, *sets):
-    return progress.Lift(date, key, [dict(one, exercise=key) for one in sets])
+def lift(key, *sets):
+    return progress.Lift(key, [dict(one, exercise=key) for one in sets])
 
 
 def day(date, *lifts, light=False):
@@ -100,9 +100,9 @@ class GroupsTest(unittest.TestCase):
 
     def test_groups_come_most_recent_first_ties_in_the_fixed_order(self):
         """D22. On the same day the squat (lower) comes after the pulldown (upper)."""
-        days = [day("2026-11-30", lift("2026-11-30", FLYE, done(5, 30))),
-                day("2026-12-07", lift("2026-12-07", BELT_SQUAT, done(5, 140)),
-                    lift("2026-12-07", PULLDOWN, done(6, 120)))]
+        days = [day("2026-11-30", lift(FLYE, done(5, 30))),
+                day("2026-12-07", lift(BELT_SQUAT, done(5, 140)),
+                    lift(PULLDOWN, done(6, 120)))]
         found = progress.grouped(days, "movement")
         self.assertEqual([group.id for group in found], ["pull_vertical", "squat", "CHEST"])
         by_muscle = progress.grouped(days, "muscle")
@@ -115,80 +115,80 @@ class MarksTest(unittest.TestCase):
 
     def test_the_heaviest_load_and_the_volume_against_the_previous_time(self):
         """The belt squat of 7 Dec against 150 kg on 30 Nov."""
-        days = [day("2026-11-30", lift("2026-11-30", BELT_SQUAT, done(6, 120), done(6, 150))),
-                day("2026-12-07", lift("2026-12-07", BELT_SQUAT, done(5, 120), done(5, 140)))]
+        days = [day("2026-11-30", lift(BELT_SQUAT, done(6, 120), done(6, 150))),
+                day("2026-12-07", lift(BELT_SQUAT, done(5, 120), done(5, 140)))]
         self.assertEqual(marks(days), [[["new"]], [["▼ 10 kg", "▼ 20% vol"]]])
         self.assertEqual([one.way for one in days[1].lifts[0].marks], ["down", "down"])
 
     def test_more_sets_at_the_same_load_is_volume_alone(self):
-        days = [day("2026-12-04", lift("2026-12-04", BENCH, done(6, 65), done(6, 65))),
-                day("2026-12-07", lift("2026-12-07", BENCH, done(7, 65), done(7, 65), done(7, 65)))]
+        days = [day("2026-12-04", lift(BENCH, done(6, 65), done(6, 65))),
+                day("2026-12-07", lift(BENCH, done(7, 65), done(7, 65), done(7, 65)))]
         self.assertEqual(marks(days)[1], [["▲ 75% vol"]])
 
     def test_equal_days_carry_nothing(self):
-        days = [day(f"2026-12-0{n}", lift(f"2026-12-0{n}", BENCH, done(6, 65))) for n in (4, 7)]
+        days = [day(f"2026-12-0{n}", lift(BENCH, done(6, 65))) for n in (4, 7)]
         self.assertEqual(marks(days)[1], [[]])
 
     def test_a_light_day_has_no_arrows_and_is_skipped_as_a_previous_time(self):
         """The lat pulldown equals 13 Nov exactly when the light day between is skipped."""
-        days = [day("2026-11-13", lift("2026-11-13", PULLDOWN, done(6, 120))),
-                day("2026-11-16", lift("2026-11-16", PULLDOWN, done(6, 100)), light=True),
-                day("2026-12-04", lift("2026-12-04", PULLDOWN, done(6, 120)))]
+        days = [day("2026-11-13", lift(PULLDOWN, done(6, 120))),
+                day("2026-11-16", lift(PULLDOWN, done(6, 100)), light=True),
+                day("2026-12-04", lift(PULLDOWN, done(6, 120)))]
         self.assertEqual(marks(days), [[["new"]], [[]], [[]]])
 
     def test_a_bodyweight_lift_gaining_load_marks_kg_and_counts_reps(self):
         """D13: the added load is the kg mark's; volume is reps."""
-        days = [day("2026-12-01", lift("2026-12-01", PULL_UP, done(8, None), done(8, None))),
-                day("2026-12-04", lift("2026-12-04", PULL_UP, done(8, 10), done(8, 10))),
-                day("2026-12-07", lift("2026-12-07", PULL_UP, done(9, 10), done(9, 10)))]
+        days = [day("2026-12-01", lift(PULL_UP, done(8, None), done(8, None))),
+                day("2026-12-04", lift(PULL_UP, done(8, 10), done(8, 10))),
+                day("2026-12-07", lift(PULL_UP, done(9, 10), done(9, 10)))]
         self.assertEqual(marks(days), [[["new"]], [["▲ 10 kg"]], [["▲ 13% vol"]]])
 
     def test_a_day_counted_in_seconds_has_no_marks_and_is_never_a_previous_time(self):
         timed = dict(done(None, None), duration_sec=45.0)
-        days = [day("2026-12-01", lift("2026-12-01", PLANK, done(60, None))),
-                day("2026-12-04", lift("2026-12-04", PLANK, timed)),
-                day("2026-12-07", lift("2026-12-07", PLANK, done(90, None)))]
+        days = [day("2026-12-01", lift(PLANK, done(60, None))),
+                day("2026-12-04", lift(PLANK, timed)),
+                day("2026-12-07", lift(PLANK, done(90, None)))]
         self.assertEqual(marks(days), [[["new"]], [[]], [["▲ 50% vol"]]])
 
     def test_a_day_with_a_load_not_entered_is_never_a_previous_time(self):
-        days = [day("2026-12-01", lift("2026-12-01", BENCH, done(6, 60))),
-                day("2026-12-04", lift("2026-12-04", BENCH, done(6, None))),
-                day("2026-12-07", lift("2026-12-07", BENCH, done(6, 65)))]
+        days = [day("2026-12-01", lift(BENCH, done(6, 60))),
+                day("2026-12-04", lift(BENCH, done(6, None))),
+                day("2026-12-07", lift(BENCH, done(6, 65)))]
         self.assertEqual(marks(days), [[["new"]], [[]], [["▲ 5 kg", "▲ 8% vol"]]])
 
     def test_a_lift_never_given_a_load_has_no_mark_after_its_first_day(self):
-        days = [day(f"2026-12-0{n}", lift(f"2026-12-0{n}", CURL, done(10, None))) for n in (1, 4)]
+        days = [day(f"2026-12-0{n}", lift(CURL, done(10, None))) for n in (1, 4)]
         self.assertEqual(marks(days), [[["new"]], [[]]])
 
     def test_warm_ups_leave_the_volume_when_both_days_carry_the_tag(self):
         """§6: the second warm-up of 7 Dec is not main work."""
-        before = lift("2026-12-04", BENCH, done(8, 40, True), done(7, 65, False))
-        after = lift("2026-12-07", BENCH, done(8, 40, True), done(5, 55, True),
+        before = lift(BENCH, done(8, 40, True), done(7, 65, False))
+        after = lift(BENCH, done(8, 40, True), done(5, 55, True),
                      done(7, 65, False))
         self.assertEqual(marks([day("2026-12-04", before), day("2026-12-07", after)])[1], [[]])
 
     def test_a_day_without_tags_makes_both_days_count_every_set(self):
-        before = lift("2026-12-04", BENCH, done(8, 40), done(7, 65))
-        after = lift("2026-12-07", BENCH, done(8, 40, True), done(7, 65, False))
+        before = lift(BENCH, done(8, 40), done(7, 65))
+        after = lift(BENCH, done(8, 40, True), done(7, 65, False))
         self.assertEqual(marks([day("2026-12-04", before), day("2026-12-07", after)])[1], [[]])
-        after = lift("2026-12-07", BENCH, done(8, 40, True), done(5, 55, True),
+        after = lift(BENCH, done(8, 40, True), done(5, 55, True),
                      done(7, 65, False))
         self.assertEqual(marks([day("2026-12-04", before), day("2026-12-07", after)])[1],
                          [["▲ 35% vol"]])
 
     def test_a_name_only_the_watch_guessed_has_no_mark_and_is_never_a_previous_time(self):
         """D11. The first day the athlete named is the lift's first day."""
-        days = [day("2026-12-01", lift("2026-12-01", BENCH, done(6, 40, named_by="watch"))),
-                day("2026-12-04", lift("2026-12-04", BENCH, done(6, 60))),
-                day("2026-12-07", lift("2026-12-07", BENCH, done(6, 80, named_by="watch")))]
+        days = [day("2026-12-01", lift(BENCH, done(6, 40, named_by="watch"))),
+                day("2026-12-04", lift(BENCH, done(6, 60))),
+                day("2026-12-07", lift(BENCH, done(6, 80, named_by="watch")))]
         self.assertEqual(marks(days), [[[]], [["new"]], [[]]])
         self.assertEqual(days[2].lifts[0].done, "1×6 @ 80 (watch)")
 
     def test_a_chain_compares_with_the_same_chain_only(self):
         """Choice 6: a swing on its own is another exercise."""
-        days = [day("2026-12-01", lift("2026-12-01", "HIP_RAISE/KETTLEBELL_SWING", done(10, 24))),
-                day("2026-12-04", lift("2026-12-04", CHAIN, done(8, 16))),
-                day("2026-12-07", lift("2026-12-07", CHAIN, done(8, 20)))]
+        days = [day("2026-12-01", lift("HIP_RAISE/KETTLEBELL_SWING", done(10, 24))),
+                day("2026-12-04", lift(CHAIN, done(8, 16))),
+                day("2026-12-07", lift(CHAIN, done(8, 20)))]
         self.assertEqual(marks(days)[1:], [[["new"]], [["▲ 4 kg", "▲ 25% vol"]]])
 
 
@@ -262,8 +262,8 @@ class RecordTest(_RecordCase):
         }])
         self.assertEqual(content["days"], [{"date": "2026-12-07", "day": "Mon 7 Dec",
                                             "light": False, "note": "tired"}])
-        self.assertEqual(content["groups"]["movement"][4], {
-            "id": "BICEPS", "name": "Biceps", "icon": "💪", "isolation": True})
+        self.assertIn({"id": "BICEPS", "name": "Biceps", "icon": "💪", "isolation": True},
+                      content["groups"]["movement"])
 
     def test_two_activities_of_a_day_are_one_day_and_unnamed_sets_are_left_out(self):
         self.garmin("am", "2026-12-07", [(BENCH, 6, 60.0, "garmin"), (None, 8, 20.0, None)])

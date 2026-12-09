@@ -754,19 +754,15 @@ function closeSearch() {
 function renderResults() {
   const scope = ui.searchAll.checked ? null : searchScope;
   ui.searchFilter.textContent = scope ? `— only ${scope.words}` : "";
-  // The card's Replace lists first what the athlete has done (DESIGN_strength_progress.md §4.3).
-  const twoParts = searchMode === "swap" && lifts !== null;
-  const hits = logic.searchExercises(catalog, ui.searchInput.value, scope,
-                                     twoParts ? Infinity : logic.SEARCH_LIMIT);
+  const hits = logic.searchExercises(catalog, ui.searchInput.value, scope);
   if (!hits.length) {
     ui.searchResults.replaceChildren(el("p", "empty", "Type a few letters of the exercise."));
     return;
   }
-  if (!twoParts) {
-    ui.searchResults.replaceChildren(...hits.map(resultButton));
-    return;
-  }
-  const { done, rest } = lines.doneFirst(hits, lastLifted, logic.SEARCH_LIMIT);
+  // Only the card's Replace lists first what the athlete has done, once the lifts are here
+  // (DESIGN_strength_progress.md §4.3); with none, the list is today's.
+  const last = searchMode === "swap" ? lastLifted : new Map();
+  const { done, rest } = lines.doneFirst(hits, last, logic.SEARCH_LIMIT);
   const shown = [];
   if (done.length) {
     shown.push(el("p", "results-part", "Done before"), ...done.map(doneButton));

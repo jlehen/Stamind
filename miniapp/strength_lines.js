@@ -3,6 +3,7 @@
 // looks the same in all three. It reads the lifts file (§8) and counts days and lifts; every
 // word comes from the file. The pure functions come first, then the DOM, which only a page
 // calls, so `node --test` imports this file.
+import { isoDay, parseDay } from "./calendar_logic.js?v=dev";
 import { shown } from "./logic.js?v=dev";
 
 export const GROUPINGS = ["movement", "muscle"];
@@ -78,29 +79,30 @@ export function dayBlocks(file, lifts) {
 export function groupRows(file, by, lifts) {
   // The groups of the grouping `by` that hold a lift of `lifts`: the most recently trained
   // first, ties in the file's fixed order (§3.4, D22). Each has its row's line and its days.
-  const rows = file.groups[by].map((group, place) => {
+  const rows = file.groups[by].map((group) => {
     const held = lifts.filter((lift) => lift.groups[by].includes(group.id));
-    return { ...group, place, held };
+    return { ...group, held };
   }).filter((row) => row.held.length);
   const found = rows.map((row) => {
     const days = dayBlocks(file, row.held);
     const exercises = new Set(row.held.map((lift) => lift.key)).size;
     const sub = `${row.isolation ? "isolation · " : ""}${plural(days.length, "session")}, `
       + `${plural(exercises, "exercise")} · last ${days[0].day}`;
-    return { id: row.id, name: row.name, icon: row.icon, place: row.place, sub, days };
+    return { id: row.id, name: row.name, icon: row.icon, sub, days };
   });
-  found.sort((a, b) => b.days[0].date.localeCompare(a.days[0].date) || a.place - b.place);
+  // The sort is stable, so groups last trained the same day stay in the file's order.
+  found.sort((a, b) => b.days[0].date.localeCompare(a.days[0].date));
   return found;
 }
 
 export function liftLine(lift, marks = true) {
   // A lift as one line: its region icon and its words, each movement of a chain as the gym
-  // card prints it; its sets, "(watch)" when only the watch named it; its marks (none for Done
-  // before, choice 10); and its card note under it.
+  // card prints it; its sets as the file words them, "(watch)" included; its marks (none for
+  // Done before, choice 10); and its card note under it.
   const words = lift.words.split(" → ").map(shown).join(" → ");
   return {
     words: `${lift.icon} ${words}`.trim(),
-    sets: lift.watch ? `${lift.sets} (watch)` : lift.sets,
+    sets: lift.sets,
     marks: marks ? lift.marks.map(([text, way]) => ({ text, way })) : [],
     note: lift.note,
   };
@@ -113,11 +115,9 @@ export function liftLine(lift, marks = true) {
 export function fourWeeksFrom(today) {
   // The 🕘 sheet's span: this week and the three before it, from Monday, as the Strength tab's
   // 4 weeks (§3, D16).
-  const [year, month, day] = today.split("-").map(Number);
-  const date = new Date(year, month - 1, day, 12);
+  const date = parseDay(today);
   date.setDate(date.getDate() - ((date.getDay() + 6) % 7) - 21);
-  const pad = (n) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  return isoDay(date);
 }
 
 export function cardSections(file, groups, grouping, from) {
