@@ -195,11 +195,6 @@ class Config:
         return int(self.get("logging", {}).get("retain_exchange_days", 90))
 
     @property
-    def app_science_dir(self) -> str:
-        """Gets the internal application directory containing default sports science guidelines."""
-        return os.path.join(os.path.dirname(__file__), "science")
-
-    @property
     def user_profile(self) -> dict[str, Any]:
         """Gets the user profile information dict.
 

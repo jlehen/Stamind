@@ -21,7 +21,8 @@ from stamind.config import config
 from stamind.types import Objective, Constraint
 from stamind.text import cmd
 from stamind.output import notice
-from stamind.coach.formatting import _load_science_guidelines, mesocycle_text
+import stamind.coach.formatting as _formatting
+from stamind.coach.formatting import mesocycle_text
 
 
 @dataclass(frozen=True)
@@ -79,8 +80,8 @@ class AthleteContextMixin:
         return {**config.user_profile, **self.effective_thresholds()}
 
     def _load_science_guidelines(self) -> str:
-        return _load_science_guidelines(
-            runtime.config.app_science_dir, runtime.config.science_dir
+        return _formatting._load_science_guidelines(
+            _formatting.SCIENCE_DIR, runtime.config.science_dir
         )
 
     def _coach_context(

@@ -1,4 +1,5 @@
 import json
+import os
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 from stamind.types import Workout, CompletedActivity
@@ -417,6 +418,7 @@ def chronic_injuries_text(profile: Optional[Dict[str, Any]]) -> str:
 
 
 BANNER_RULE = "=" * 80
+SCIENCE_DIR = os.path.join(os.path.dirname(__file__), "science")
 
 
 def science_section(s_dir: str, title: str, provenance: str) -> str:

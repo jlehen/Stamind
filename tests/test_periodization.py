@@ -207,7 +207,6 @@ class TestPlanGeneratePrompt(unittest.TestCase):
         temp_user_dir = tempfile.mkdtemp()
 
         try:
-            mock_config.app_science_dir = temp_app_dir
             mock_config.science_dir = temp_user_dir
 
             with open(os.path.join(temp_app_dir, "app_science.md"), "w") as f:
@@ -217,7 +216,8 @@ class TestPlanGeneratePrompt(unittest.TestCase):
             with open(os.path.join(temp_user_dir, "notes.txt"), "w") as f:
                 f.write("Ignored guideline text")
 
-            guidelines = coach_service._load_science_guidelines()
+            with patch("stamind.coach.formatting.SCIENCE_DIR", temp_app_dir):
+                guidelines = coach_service._load_science_guidelines()
 
             self.assertIn("--- app_science.md ---", guidelines)
             self.assertIn("App guideline text", guidelines)
@@ -249,12 +249,12 @@ class TestPlanGeneratePrompt(unittest.TestCase):
         all, rather than an empty one (DESIGN_prompt_structure.md §3)."""
         temp_app_dir = tempfile.mkdtemp()
         try:
-            mock_config.app_science_dir = temp_app_dir
             mock_config.science_dir = os.path.join(temp_app_dir, "does_not_exist")
             with open(os.path.join(temp_app_dir, "app_science.md"), "w") as f:
                 f.write("App guideline text")
 
-            guidelines = coach_service._load_science_guidelines()
+            with patch("stamind.coach.formatting.SCIENCE_DIR", temp_app_dir):
+                guidelines = coach_service._load_science_guidelines()
 
             self.assertIn("START OF STAMIND SPORTS SCIENCE GUIDELINES", guidelines)
             self.assertNotIn("ATHLETE-PROVIDED", guidelines)
