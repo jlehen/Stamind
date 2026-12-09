@@ -9,6 +9,8 @@
 **Status:** Built, revision 3 · **Date:** 2026-12-06 · **Lives in:** `designs/`, imported from
 `~/Stamind_scratchpad/DESIGN_strength_season_claude.md`
 
+**Amended 2026-12-09:** §14 adds a fourth aim, the legs hold and the rest builds. Not built.
+
 The **strength planner** is the model call that writes a strength session's exercises, sets,
 reps and kilograms, under the brief the week planner wrote for the day
 (DESIGN_strength_tracking.md §9). A **brief** is the week planner's description of a strength
@@ -478,3 +480,206 @@ Live, the operator's call: run the migration on both instances before landing, s
 `plan generate --force`. The preview prints the aims. After it is applied, `plan show` shows
 them, and `workout generate --strength-only` previews a mesocycle that holds at the load
 lifted, not a step above it.
+
+## 14. Amendment: the legs hold, the rest builds
+
+> **Written by Claude (Fable 5.2) on 2026-12-09**, from the author's ruling in a Claude Code
+> session. **Not built.** Only the rule of §14.2 is the author's; every other choice is listed
+> in §14.7 and is his to rule. Until this is built, §2 to §13 describe the code as it runs.
+
+### 14.1 The problem
+
+An aim covers the whole body. Many endurance athletes want something else in season: the legs
+keep the strength they built, because the legs carry the sport and must stay fresh for it. The
+upper body costs the sport nothing, so it goes on climbing. A cyclist, a runner or a ski
+tourer in season all fit this.
+
+The athlete's guidelines can say it. The plan cannot. A real week, in a mesocycle of summer
+road riding:
+
+- With the aim **hold**: on Monday 14 June 2027 the athlete bench-presses 8, 8 and 8 at 60 kg,
+  the top of the 6–8 range. The next Monday is written at 60 kg again, and every Monday until
+  the mesocycle ends. The upper body stands still for a season.
+- With the aim **build**: the bench press goes to 62.5 kg, as wanted. But on Wednesday 16 June
+  the athlete belt-squats 6, 6 and 6 at 140 kg, and the next Wednesday is written at 145 kg.
+  The legs climb in the weeks the hardest rides need them fresh.
+
+A sentence in the athlete's guidelines does not mend either case. The strength planner's TASK
+says the aim "is the plan's decision" and that "a guideline about progressing in general does
+not undo it" (§4). Under hold it is told to ignore "the upper body still progresses". Under
+build it gets "the legs hold" from the guidelines and "strength builds" from the plan.
+
+### 14.2 The rule
+
+**A fourth aim: the legs hold, the rest builds.** It is stored as `hold_legs`. A lower-body
+exercise follows "Strength holds" of §5. Every other exercise follows "Strength builds". The
+aim changes nothing else: not the rep ranges, not the number of sessions, not the sets.
+
+In one sentence for the athlete: your leg loads stay where they are in this mesocycle, and
+everything else still goes up when you earn it.
+
+### 14.3 The words
+
+Three places print an aim by adding an "s" to the stored value: `coach/formatting.py::
+mesocycle_text`, `cli/common.py::strength_line` and `strength/planner_prompt.py::
+_mesocycle_for`. `hold_legs` cannot be printed that way. `db/periodization.py::STRENGTH_AIMS`
+becomes a mapping from each aim to its words, and the three read it:
+
+| Aim | Words |
+|---|---|
+| `build` | builds |
+| `hold` | holds |
+| `hold_legs` | holds in the legs, builds elsewhere |
+| `taper` | tapers |
+
+So the week planner reads "Strength holds in the legs, builds elsewhere.", the preview and
+`plan show` print "Strength: holds in the legs, builds elsewhere", and the strength planner's
+mesocycle line ends with "strength holds in the legs, builds elsewhere".
+
+### 14.4 What changes, reader by reader
+
+**`plan generate`.** The paragraph of §3 becomes:
+
+```
+For each mesocycle, say what its strength sessions are for, as strength_aim: "build" when
+the loads should climb as the athlete's lifts allow, "hold" (also commonly called
+maintenance) when the lifting should keep the strength already built rather than add to it,
+"hold_legs" when only the legs should keep what was built while the upper body and the core
+go on climbing, and "taper" when the loads should stay and the volume come down, to bring the
+athlete fresh to an event. Decide from the athlete's own guidelines, the science guidelines
+and the goal. Give "hold_legs" only where the athlete's guidelines keep the legs and let the
+rest progress. Where the guidelines are silent: build far from the goal, hold while the
+endurance work is hardest, taper only in a mesocycle that ends with an event.
+```
+
+The response format lists the four values. The staleness verdict's fourth item becomes "a
+different strength aim for a mesocycle (build, hold/maintenance, hold_legs or taper)".
+
+**The check.** `repair_mesocycle_contiguity` keeps `hold_legs`. The note for any other value
+names the four, written from the mapping.
+
+**The week planner.** Its sentence of §4 becomes: "A mesocycle whose strength holds, in the
+whole body or in the legs only, is not a light one ("hold" is also commonly called strength
+maintenance): write its strength days as usual, its deload apart."
+
+**The strength planner.** `progression.md` gains a paragraph after "Strength holds.":
+
+```
+**Strength holds in the legs, builds elsewhere.** The plan wants the legs' strength kept and
+the rest added to: the legs carry the athlete's sport, and the upper body costs it nothing. A
+lower-body exercise follows Strength holds. Every other exercise follows Strength builds. The
+TASK says which exercises are lower-body ones. A chain with a lower-body movement in it holds.
+```
+
+The TASK gains the definition, after "does not undo it.":
+
+```
+Where strength holds in the legs only, a lower-body exercise is one whose movement pattern is
+squat, hinge or single_leg. An accessory, or an exercise with no pattern, is a lower-body one
+when all its main muscles are among ABDUCTORS, ADDUCTORS, CALVES, GLUTES, HAMSTRINGS, HIPS and
+QUADS.
+```
+
+Code writes both lists from `strength/vocabulary.py` (`PATTERN_REGIONS`, `MUSCLE_REGIONS`), so
+the sentence says what `Exercise.region` computes and cannot drift from the 🦵 mark. The belt
+squat, the Romanian deadlift, the hip thrust, the leg curl and the calf raise are lower-body
+ones. The bench press, the suitcase carry and the Copenhagen plank are not.
+
+THE NOTES gains: "In one whose strength holds in the legs only: 'The plan holds your leg loads
+in this mesocycle. The rest still climbs.'"
+
+**The plan page.** `plan.js` writes "🏋️ strength " and the aim with an "s". The snapshot's key
+`a` becomes the words of §14.3, and `plan.js` prints them as they come: "🏋️ strength holds in
+the legs, builds elsewhere".
+
+**No schema change.** The column is TEXT and holds the new value as it is. No migration.
+
+### 14.5 The same week, after the change
+
+`plan generate` reads, in the athlete's guidelines, "In a Maintenance phase, lower-body loads
+hold. Upper-body loads keep following double progression." It gives the summer mesocycle the
+aim `hold_legs`. The preview prints "Strength: holds in the legs, builds elsewhere", and the
+athlete accepts it.
+
+Monday 14 June: bench press 8, 8 and 8 at 60 kg. Monday 21 June is written at 62.5 kg.
+Wednesday 16 June: belt squat 6, 6 and 6 at 140 kg. Wednesday 23 June is written at 140 kg.
+Its notes say "The plan holds your leg loads in this mesocycle. The rest still climbs." On 23
+June the athlete feels strong and takes 145 kg anyway. The next Wednesday starts from 145 kg,
+as under any hold.
+
+The second athlete's plan is untouched: her guidelines do not keep the legs apart, so
+`plan generate` never gives her this aim.
+
+### 14.6 Not handled
+
+- The mirror, where the upper body holds and the legs build. No athlete here asks for it.
+- A taper for part of the body. A taper covers the whole session.
+- How many leg sessions or leg sets a week such a mesocycle has. The athlete's guidelines say
+  it and the week planner writes it into the brief, as today.
+- An exercise the table gives no region, because its main muscles span two. It builds.
+- `plan diff` prints the stored value: "strength_aim: build => hold_legs".
+
+### 14.7 Choices
+
+Ruled by the author on 2026-12-09:
+
+1. In a phase his guidelines call Maintenance, the lower body holds and the upper body builds.
+   A plain hold for the whole body was offered and refused.
+
+Made by Claude without asking:
+
+2. A fourth value of the one field, not a second field. Two fields, one for the legs and one
+   for the rest, give nine pairs, and most of them mean nothing.
+3. The stored value is `hold_legs`, and the athlete reads "holds in the legs, builds
+   elsewhere".
+4. The core builds. Only lower-body exercises hold.
+5. A chain holds when any of its movements is a lower-body one.
+6. `plan generate` gives this aim only where the athlete's guidelines keep the legs apart.
+   The rule for silent guidelines stays "hold while the endurance work is hardest". The other
+   way, making this aim the default in season, would change the second athlete's plan with no
+   word from her.
+7. "Maintenance" stays the other name of `hold` alone. A guideline that means the legs only
+   has to say so.
+8. Which exercises are lower-body ones is said to the strength planner in two lists written
+   from `vocabulary.py`. The other way, a region word on each of the 1,528 lines of EXERCISES
+   STAMIND KNOWS, costs a word a line in every call.
+9. No code checks that a held load did not step, as none checks it under hold today.
+10. The plan page's key `a` carries the words, not the stored value, so the wording has one
+    home. A page file published before the deploy shows "strength hold" until it is published
+    again.
+
+### 14.8 Alternative not taken
+
+No new aim: let the athlete's guidelines narrow a hold, by a TASK sentence such as "the
+athlete's guidelines may say a hold covers part of the body". It needs no new value. It is not
+taken for two reasons. The preview, `plan show` and the plan page would print "Strength:
+holds" over a mesocycle whose bench press climbs. And each strength planner call would read
+the guidelines again to decide what the hold covers, which is the guessing that ruling 1 of §9
+refused.
+
+### 14.9 Build order and tests
+
+One commit, since nothing here can land in halves:
+
+1. The mapping of §14.3 and its three readers.
+2. The `plan generate` paragraph, the response format, the staleness verdict and the check.
+3. The week planner's sentence.
+4. `progression.md`'s paragraph, the TASK's definition and the NOTES sentence.
+5. The plan page's key and `plan.js`.
+6. §2 to §6 of this document and the `strength_aim` row of docs/ARCHITECTURE.md, rewritten to
+   say four aims. This section then shrinks to its choices.
+
+Tests, in `tests/test_strength_aim.py`:
+
+- `hold_legs` survives the check, and the note for another value names the four.
+- `mesocycle_text`, `strength_line` and the strength planner's mesocycle line print the words
+  of §14.3 for each of the four.
+- The TASK's definition names every pattern and muscle `vocabulary.py` maps to the lower body.
+- The plan page's snapshot carries the words.
+
+`tests/test_prompt_gates.py` pins the week planner's sentence (`STRENGTH_HOLD_IS_NOT_LIGHT`),
+and `tests/test_goal_date_type.py` the `plan generate` prompt. `miniapp/tests/` covers
+`plan_logic.js`.
+
+Live, the operator's call: deploy Pages, publish the page files of both instances again, then
+`plan generate` where the guidelines ask for the new aim.
