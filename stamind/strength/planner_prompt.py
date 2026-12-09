@@ -11,7 +11,9 @@ from typing import Any, Dict, List, Optional, Sequence
 
 from stamind import runtime
 from stamind.clock import fmt_date
-from stamind.coach.formatting import BANNER_RULE, preferences_text, science_section
+from stamind.coach.formatting import (
+    BANNER_RULE, chronic_injuries_text, preferences_text, science_section,
+)
 from stamind.config import config
 from stamind.strength import prescription, vocabulary
 
@@ -25,8 +27,8 @@ MOVED_ON = "Its brief or its duration changed since these sets were written: wri
 ASKED_AGAIN = "The athlete asked for this session to be written again: write it again."
 # The fifth ground: an edit to what this call reads of the profile (§9).
 PROFILE_EDITED = (
-    "The athlete's preferences or equipment changed since these sets were written: write it "
-    "again."
+    "The athlete's preferences, injuries or equipment changed since these sets were written: "
+    "write it again."
 )
 # Brief given to `planner.fill_loads` when the athlete asks the coach to pick missing loads
 # for a typed session (DESIGN_typed_strength_session.md §4).
@@ -39,6 +41,12 @@ PREFERENCES_HEADING = (
     "## ATHLETE'S PREFERENCES\n"
     "The athlete's own words, about every sport they do. Act on what concerns a strength "
     "session."
+)
+# The profile's `chronic_injuries`, whole (§9).
+INJURIES_HEADING = (
+    "## CHRONIC INJURIES\n"
+    "Long-standing injuries or physical limits from the athlete's profile. Protect them when "
+    "picking exercises and loads."
 )
 
 SYSTEM_PROMPT = """You are Stamind's strength planner. You write the exercises, sets, reps \
@@ -62,13 +70,18 @@ what it says about a strength session. It counts as part of the athlete's own gu
 wherever those win, over HOW TO PROGRESS or over a habit, the preferences win too. Only the
 day's equipment can rule a preference out, and then the notes say so.
 
+When the user message holds CHRONIC INJURIES, protect those areas when picking exercises and
+loads, even where the brief, a habit or HOW TO PROGRESS would load them. Say in the notes when
+an injury changed an exercise or load.
+
 For each session under SESSIONS TO CHECK, the athlete has already been shown it. Answer
 "keep" unless one of these three is true:
 - The sets on record since it was written say a load should move.
 - The athlete has made a habit of doing something other than what it holds (CHOOSING THE
   EXERCISES).
-- It says to write it again, because its brief, its duration or the athlete's preferences or
-  equipment changed, or because the athlete asked for it. Then write it again, the way you write a session under SESSIONS TO WRITE.
+- It says to write it again, because its brief, its duration or the athlete's preferences,
+  injuries or equipment changed, or because the athlete asked for it. Then write it again, the
+  way you write a session under SESSIONS TO WRITE.
 When you do change it, return the whole session again and say in one sentence why,
 written for the athlete to read: "Monday's sets all reached 6 at 140; add 5."
 
@@ -351,6 +364,9 @@ def user_content(
     preferences = preferences_text(profile)
     if preferences:
         parts.append(f"{PREFERENCES_HEADING}\n{preferences.strip()}")
+    injuries = chronic_injuries_text(profile).strip()
+    if injuries:
+        parts.append(f"{INJURIES_HEADING}\n{injuries}")
     parts.append(history_text or "## STRENGTH HISTORY\nNo sets on record yet.")
     if to_write:
         parts.append(

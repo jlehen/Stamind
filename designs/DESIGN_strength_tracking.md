@@ -1065,6 +1065,10 @@ it when the athlete asks: `workout generate --strength-only` writes them again. 
 second block for strength alone. The athlete would have to sort each sentence into one of
 two blocks, and "push, pull, squat, hinge and core" fits both.
 
+Amended 2026-12-09: the strength planner also reads the profile's `chronic_injuries`, rendered
+as `## CHRONIC INJURIES` in the user message when present, and included in the profile
+fingerprint below so adding or editing one re-checks already-written sessions.
+
 **What it returns.** For each session to write, its exercises in order: the name, the number
 of sets, the lowest and highest reps, and the load in kilograms, or no load for a bodyweight
 exercise with nothing added. Several entries may share an exercise, because a warm-up ramp
@@ -1265,14 +1269,15 @@ writes its own, so Thursday's intervals are held and stand. `workout generate --
 clean slate that kept Thursday's kilograms because the week planner wrote the same brief
 again would not be one.
 
-**An edit to the profile** is a fifth ground, amended 2026-11-04. The strength planner reads
-three keys of the profile: `preferences`, `equipment` and `weekly_schedule`, which holds each
-day's equipment. Each time it runs, and each time the morning push asks whether it has work,
-it takes a fingerprint of those three keys and compares it with the one in the `settings`
-row `strength_profile_seen`. A new fingerprint bumps `strength_history_changed_at` and is
-written to `strength_profile_edited_at`. So every session weighed before the edit is new
-evidence again, and the morning push runs `workout adapt` for it. Each such session also
-carries a line saying the preferences or equipment changed: write it again. Say that on
+**An edit to the profile** is a fifth ground, amended 2026-11-04 (and 2026-12-09 for
+`chronic_injuries`). The strength planner reads four keys of the profile: `preferences`,
+`chronic_injuries`, `equipment` and `weekly_schedule`, which holds each day's equipment. Each
+time it runs, and each time the morning push asks whether it has work, it takes a fingerprint
+of those four keys and compares it with the one in the `settings` row `strength_profile_seen`.
+A new fingerprint bumps `strength_history_changed_at` and is written to
+`strength_profile_edited_at`. So every session weighed before the edit is new evidence again,
+and the morning push runs `workout adapt` for it. Each such session also carries a line saying
+the preferences, injuries or equipment changed: write it again. Say that on
 Wednesday November 4 the athlete's preferences stop saying "two-arm overhead press" and say
 "one kettlebell held in both hands", and the next `workout generate` weighs Saturday's
 circuit again. Before this, the strength planner wrote the press at 10 kg, and the answer was

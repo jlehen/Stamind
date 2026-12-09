@@ -674,6 +674,19 @@ class ProfileEditTest(_PlannerCase):
         self.assertIsNone(self.strength_pass([]))
         self.assertEqual(self.asked, [])
 
+    def test_editing_chronic_injuries_reweighs_a_checked_session(self):
+        config.data["user_profile"] = {
+            "equipment": ["full gym"],
+            "chronic_injuries": ["right elbow tendinopathy"],
+        }
+        self.assertTrue(self.has_work())
+        self.replies = [{"sessions": [
+            answer("2026-09-17", row("SQUAT/BELT_SQUAT", 3, 4, 6, 140.0), reason="Protect elbow."),
+        ]}]
+        self.strength_pass([], profile=config.user_profile)
+        self.assertIn(planner_prompt.PROFILE_EDITED, self.asked[0][1])
+        self.assertIn("right elbow tendinopathy", self.asked[0][1])
+
 
 class InAdaptTest(_PlannerCase):
     """Where the pass sits inside `workout adapt` (§9)."""
@@ -963,6 +976,35 @@ class PromptTest(_PlannerCase):
         self.assertIn(
             "It counts as part of the athlete's own guidelines: wherever those win, over HOW "
             "TO PROGRESS or over a habit, the preferences win too.",
+            task,
+        )
+
+    def test_the_athletes_chronic_injuries_reach_the_call(self):
+        """The profile's `chronic_injuries` reach the strength planner under their own
+        heading, and the TASK tells it to protect them (§9)."""
+        def user(profile):
+            return planner_prompt.user_content([], [], "", TODAY, profile, [], {})
+
+        note = "Left knee meniscus tear: avoid deep loaded flexion."
+        self.assertIn(
+            "## CHRONIC INJURIES\n"
+            "Long-standing injuries or physical limits from the athlete's profile. Protect them "
+            "when picking exercises and loads.\n" + note,
+            user({"chronic_injuries": note + "\n"}),
+        )
+        self.assertIn(
+            "\nBad left knee, Sensitive right shoulder\n",
+            user({"chronic_injuries": ["Bad left knee", "Sensitive right shoulder"]}),
+        )
+        for without in (None, {}, {"chronic_injuries": ""}, {"chronic_injuries": "   "},
+                        {"chronic_injuries": []}, {"equipment": ["kettlebells"]}):
+            self.assertNotIn("CHRONIC INJURIES", user(without))
+
+        system = " ".join(planner_prompt.system_prompt().split())
+        task = system.split("## TASK")[1].split("### WRITING THE LOADS")[0]
+        self.assertIn(
+            "When the user message holds CHRONIC INJURIES, protect those areas when picking "
+            "exercises and loads",
             task,
         )
 

@@ -2,7 +2,7 @@ from typing import Any, List, Optional, Dict
 from stamind.types import Objective, Constraint
 from stamind.clock import today_date as _today_date
 from stamind.benchmarks import ANCHOR_KINDS, format_value
-from stamind.coach.formatting import preferences_text
+from stamind.coach.formatting import chronic_injuries_text, preferences_text
 
 
 class PromptBuildMixin:
@@ -47,12 +47,9 @@ class PromptBuildMixin:
         if "sport_preferences" in profile:
             lines.append(f"- Sport Preferences: {', '.join(profile['sport_preferences'])}")
 
-        chronic_injuries = profile.get("chronic_injuries")
+        chronic_injuries = chronic_injuries_text(profile)
         if chronic_injuries:
-            if isinstance(chronic_injuries, list):
-                lines.append(f"- Chronic Injuries: {', '.join(chronic_injuries)}")
-            else:
-                lines.append(f"- Chronic Injuries: {chronic_injuries}")
+            lines.append(f"- Chronic Injuries: {chronic_injuries}")
 
         # Session-level by contract: the science documents set the structure, the
         # preferences say how a session is written up (DESIGN_plan_staleness.md §11).

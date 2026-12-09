@@ -405,6 +405,17 @@ def preferences_text(profile: Optional[Dict[str, Any]]) -> str:
     return str(preferences)
 
 
+def chronic_injuries_text(profile: Optional[Dict[str, Any]]) -> str:
+    """The profile's `chronic_injuries` as every prompt prints them: the block of prose,
+    or a list joined by commas, and "" when the profile has none."""
+    injuries = (profile or {}).get("chronic_injuries")
+    if not injuries:
+        return ""
+    if isinstance(injuries, list):
+        return ", ".join(str(item) for item in injuries)
+    return str(injuries)
+
+
 BANNER_RULE = "=" * 80
 
 

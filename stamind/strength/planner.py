@@ -30,7 +30,7 @@ MAX_ATTEMPTS = 2
 
 # What this call reads of the profile. An edit to it is new evidence (§9, "An edit to the
 # profile"); the two `settings` rows hold its fingerprint and when an edit was first seen.
-PROFILE_KEYS = ("preferences", "equipment", "weekly_schedule")
+PROFILE_KEYS = ("preferences", "chronic_injuries", "equipment", "weekly_schedule")
 PROFILE_SEEN_KEY = "strength_profile_seen"
 PROFILE_EDITED_KEY = "strength_profile_edited_at"
 
