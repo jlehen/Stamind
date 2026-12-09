@@ -234,9 +234,9 @@ One line per module; the rule each keeps is the part worth knowing before openin
 | `timeline_rows.py` | — | The one row fetch behind `sm progress` and `/api/timeline.png`; outside `analytics/` because it reads the database |
 | `benchmarks.py` | — | The fitness-test anchor kinds per sport (`SPORT_ANCHORS`, `anchors_for_sport`) ([§5](#benchmark_results)) |
 | `signals.py` | — | The daily-signal vocabulary and its emojis (`SIGNAL_EMOJI`), and `write_signal_days` ([§13](#13-daily-signals-calendar-ingest)) |
-| `science/` | — | The shipped science guidelines the prompts quote ([§3](#3-coach-package-architecture)) |
+| `science/` | — | Symlink index to every shipped science document (`coach/science/*.md` and `strength/progression.md`) for human reading; nothing in code reads it |
 | `db/` | `db` | SQLite, `Database` composed from per-domain mixins. The only write path onto `workouts` is `workout_change.py`; a session as it stands is `workouts.py`, its lineage and change log `workout_history.py`; `schema.py` the DDL, `base.py` the connection |
-| `coach/` | `coach_service` | `service/` (`CoachService`: reads the database, orchestrates, prints), `engine/` (`CoachEngine`: the prompts and the model call), `formatting.py`, `honoring.py` (`honored_at`: who may stamp it, `needs_a_pass`, DESIGN_constraint_honoring.md), `proposals.py` and `revisions.py` (the frozen proposals and the pure helpers behind one), `picture.py` (what a `workout adapt` run saw, kept in the `settings` row `adapt_last_seen` so the morning push can tell what is new: `take`, `news`, `nights`, `remember`, DESIGN_quiet_morning.md §3, §4), `steps.py` (a run, a ride or a swim as steps: the check, the remainder, the zone minutes, the printed block, the `reprint`, DESIGN_endurance_steps.md) ([§3](#3-coach-package-architecture)) |
+| `coach/` | `coach_service` | `service/` (`CoachService`: reads the database, orchestrates, prints), `engine/` (`CoachEngine`: the prompts and the model call), `science/` (the five shipped science guidelines the coach prompts quote), `formatting.py`, `honoring.py` (`honored_at`: who may stamp it, `needs_a_pass`, DESIGN_constraint_honoring.md), `proposals.py` and `revisions.py` (the frozen proposals and the pure helpers behind one), `picture.py` (what a `workout adapt` run saw, kept in the `settings` row `adapt_last_seen` so the morning push can tell what is new: `take`, `news`, `nights`, `remember`, DESIGN_quiet_morning.md §3, §4), `steps.py` (a run, a ride or a swim as steps: the check, the remainder, the zone minutes, the printed block, the `reprint`, DESIGN_endurance_steps.md) ([§3](#3-coach-package-architecture)) |
 | `analytics/` | module functions | Training maths over rows the caller fetched: opens no database, calls no model (`tests/test_layering.py`). `load.py` (the load model), `pmc.py` (CTL/ATL/TSB), `adherence.py` and `compare.py` (the verdict on a planned session), `written_week.py` (an ended week against its sessions as `workout generate` wrote them, DESIGN_week_as_written.md), `intensity.py`, `zone_tables.py` and `mesocycle_report.py` (time in zone, DESIGN_intensity_distribution.md), `progression.py`, `timeline.py` and `chart.py` (the progress timeline, DESIGN_progress_timeline.md), `runway.py` (DESIGN_runway_nudge.md §2), `weekly_evidence.py`, `baselines.py`. `__init__.py` re-exports nothing |
 | `garmin/` | module functions | `client.py` (login, fetch), `sync.py` (`pull`, `ensure_data`, the `sync_state` watermark, the Calendar ride-along, §13), `derived.py` (where a handle meets the maths: `recompute_derived`, `backfill_tss`, `warmup_cutoff`). `__init__.py` still re-exports everything: debt, not precedent (AGENTS.md) |
 | `gcal/` | `CalendarSyncer` | Google Calendar, both ways: `event.py` (what an event says, no Google import), `history.py`, `client.py` (the only file that calls the API), `reconcile.py` (the pass after every change, DESIGN_workout_revisions.md §8); `__init__.py` maps them and re-exports nothing ([§15](#15-design-rationale--history)) |
@@ -326,10 +326,14 @@ itself. The submodules:
 ### `_load_science_guidelines(app_science_dir, science_dir) → str`
 Module-level in `formatting.py`: one `====` banner per corpus (DESIGN_prompt_structure.md
 §3), `""` when both directories are empty. Called by
-`CoachService._load_science_guidelines()`.
+`CoachService._load_science_guidelines()`, which reads `formatting.SCIENCE_DIR`
+(`stamind/coach/science/`) and `config.science_dir`. Each planner package owns its own
+shipped Markdown (`stamind/coach/science/` for the coach, `stamind/strength/progression.md`
+for the strength planner); `stamind/science/` holds relative symlinks to all of them for
+human reading and is never read by code.
 
 **The two corpora are layered, and the layering is one-directional.**
-`stamind/science/` (built-in) owns *how to measure and what the words mean*; `science/`
+`stamind/coach/science/` (built-in) owns *how to measure and what the words mean*; `science/`
 (user) owns *what to do*. So a user document may cite a built-in one; a built-in one may
 never cite a user document by name, because the user corpus is gitignored and may be empty
 or contain anything. Concretely, a built-in file must not state a duration, a loading ratio,
@@ -1416,7 +1420,7 @@ but the credentials is optional and falls back to the default shown:
 | `google.service_account_file` | str | Path to service account JSON (default: `service_account.json`) |
 | `data_dir`             | str  | Directory every relative path key below resolves against, replacing the config file's directory as the base; itself config-file-relative. Absent → the config file's directory (the pre-`data_dir` rule) |
 | `database`             | str  | SQLite file this instance operates on; a relative value resolves against the config file's directory / `data_dir:` (default: `stamind.db`) |
-| `science_dir`          | str  | Directory whose `*.md` files become the ATHLETE-PROVIDED science section in every coaching prompt (`coach/formatting.py:_load_science_guidelines`); a relative value resolves against the config file's directory (default: `science`). The app's own `stamind/science/` is not configurable |
+| `science_dir`          | str  | Directory whose `*.md` files become the ATHLETE-PROVIDED science section in every coaching prompt (`coach/formatting.py:_load_science_guidelines`); a relative value resolves against the config file's directory (default: `science`). The app's own `stamind/coach/science/` is not configurable |
 | `logging.dir`          | str  | Root of the operator log directories — `runs/` (the journal, read with `sm journal`), `llm_exchanges/` (the full prompts) and `gym_logs/` (each gym logger message, as `bot strength_ingest` was given it). Relative to the config file's directory, like `database:` (default: `logs`). DESIGN_logging.md §6 |
 | `logging.level`        | str  | Lowest level that reaches the journal file: `debug`\|`info`\|`warn`\|`error` (default `info`). `debug` turns on the records for exceptions the app deliberately swallows on screen |
 | `logging.retain_days` / `logging.retain_exchange_days` | int | Days each directory keeps (default 90 each). The sweep runs at most once a UTC day, off the first command to finish; `sm journal prune` forces one |
@@ -1748,10 +1752,12 @@ reads them over `metrics_lookback_days` and discounts a depressed morning that a
 signal explains (DESIGN_quantitative_signal_impact.md §6.1).
 
 ### Science Guidelines Files
-`stamind/science/` is built in; `science/` (`science_dir`, gitignored) is the athlete's,
-injected into every prompt and snapshotted on the macrocycle so an edit flags the plan
-stale (DESIGN_plan_staleness.md §11); `science.samples/` holds sets to copy from. How the
-two are layered is [§3](#_load_science_guidelinesapp_science_dir-science_dir--str).
+`stamind/coach/science/` is built in for coach prompts and `stamind/strength/progression.md`
+for the strength planner (`stamind/science/` symlinks all of them for human reading);
+`science/` (`science_dir`, gitignored) is the athlete's, injected into every prompt and
+snapshotted on the macrocycle so an edit flags the plan stale (DESIGN_plan_staleness.md §11);
+`science.samples/` holds sets to copy from. How the two are layered is
+[§3](#_load_science_guidelinesapp_science_dir-science_dir--str).
 
 ---
 

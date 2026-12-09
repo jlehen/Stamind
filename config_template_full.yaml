@@ -88,7 +88,8 @@ database: "stamind.db"
 # file's directory; default science/ beside it. Point a second athlete at their own
 # directory to give them their own training philosophy, or point two instances at the same
 # absolute path to share one. Either way the guidelines the app itself ships
-# (stamind/science/) are still applied.
+# (stamind/coach/science/ and stamind/strength/progression.md, symlinked under stamind/science/)
+# are still applied.
 science_dir: "science"
 
 # Two trails the app writes for whoever runs it: the run journal (runs/YYYY-MM-DD.jsonl,

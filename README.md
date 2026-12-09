@@ -678,7 +678,9 @@ health, described at the end of this section. Copy the files you like into
 `science/` and edit them, or imitate their shape for your own.
 
 Every `.md` file in `science/` (gitignored, empty by default) is injected into
-the coaching prompts alongside the built-in guidelines in `stamind/science/`.
+the coaching prompts alongside the built-in guidelines (`stamind/coach/science/`
+for the coach, and `stamind/strength/progression.md` for the strength planner —
+all symlinked under `stamind/science/` for reading).
 The built-ins teach mainstream sports science: zones, load math, periodization
 theory, benchmarking, recovery metrics. They deliberately do not pick a
 methodology. A file in `science/` is where you say which approach the coach

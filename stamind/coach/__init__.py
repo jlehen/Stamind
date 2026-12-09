@@ -11,6 +11,8 @@ Each submodule is imported by its own path — this package re-exports nothing, 
   - ``service``    — ``CoachService`` and the ``coach_service`` singleton: data I/O,
                      caching, orchestration. It holds no handles of its own; the comments
                      in ``service/__init__.py`` say which and why.
+  - ``science/``   — shipped sports-science guidelines quoted into coach prompts
+                     (symlinked in ``stamind/science/`` for human reading).
   - ``honoring``   — whether the schedule reflects a constraint yet, asked by the CLI.
   - ``proposals``  — the frozen records the coach hands the CLI before the athlete has
                      accepted anything, and ``revisions`` — the pure helpers that fill

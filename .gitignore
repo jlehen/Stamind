@@ -2,7 +2,7 @@
 .worktrees
 AGENTS.local.md
 TODO
-# Top-level only: a bare "science" would also swallow stamind/science/, the tracked built-ins
+# Top-level only: a bare "science" would also swallow stamind/science/ and stamind/coach/science/
 /science/
 
 # Virtual environment

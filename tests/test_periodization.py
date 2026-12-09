@@ -261,6 +261,43 @@ class TestPlanGeneratePrompt(unittest.TestCase):
         finally:
             shutil.rmtree(temp_app_dir)
 
+    def test_science_dir_symlinks_every_shipped_markdown(self):
+        """`stamind/science/` is a human-browsing symlink index: every shipped Markdown
+        guideline under `stamind/` must appear there once as a relative symlink, and
+        nothing in code reads `stamind/science/` (ARCHITECTURE.md §3)."""
+        import stamind.coach.formatting as formatting
+
+        pkg_root = os.path.dirname(stamind.config.__file__)
+        index_dir = os.path.join(pkg_root, "science")
+        self.assertNotEqual(os.path.realpath(formatting.SCIENCE_DIR), os.path.realpath(index_dir))
+        self.assertTrue(os.path.isdir(formatting.SCIENCE_DIR))
+
+        shipped = set()
+        for root, _, files in os.walk(pkg_root):
+            if os.path.samefile(root, index_dir):
+                continue
+            for name in files:
+                if name.endswith(".md"):
+                    shipped.add(os.path.realpath(os.path.join(root, name)))
+        self.assertTrue(shipped, "no shipped science Markdown files found under stamind/")
+
+        indexed = {}
+        for name in sorted(os.listdir(index_dir)):
+            entry = os.path.join(index_dir, name)
+            self.assertTrue(os.path.islink(entry), f"{name} in stamind/science/ must be a symlink")
+            self.assertFalse(
+                os.path.isabs(os.readlink(entry)),
+                f"{name} in stamind/science/ must use a relative target",
+            )
+            self.assertTrue(os.path.isfile(entry), f"{name} in stamind/science/ is a broken link")
+            target = os.path.realpath(entry)
+            self.assertNotIn(
+                target, indexed, f"{name} duplicates {indexed.get(target)} in stamind/science/"
+            )
+            indexed[target] = name
+
+        self.assertEqual(set(indexed), shipped)
+
     @patch("stamind.coach.engine.openrouter_client")
     def test_recent_history_summary_periodization_plan(self, mock_client):
         pin_clock(self, "2026-06-18")
