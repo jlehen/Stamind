@@ -10,6 +10,7 @@ from stamind import runtime, signals
 from stamind.analytics.adherence import MINOR, unplanned_kind
 from stamind.coach.proposals import RevisionProposal
 from stamind.config import config
+from stamind.constraint_ending import ending_words
 from stamind.page_files import sync as page_files
 from stamind.sentinels import emit_buttons
 from stamind.strength.prescription import exercise_lines
@@ -25,7 +26,7 @@ from stamind.cli.render.plan_lines import (
 from stamind.cli.render.proposal_lines import simple_revision_lines, strength_update_text
 from stamind.cli.render.session_lines import (
     SIMPLE_SESSION_RULE, simple_benchmark_question, simple_compare_lines, simple_day_lines,
-    simple_day_word, simple_span_words, simple_week_lines,
+    simple_date_word, simple_day_word, simple_span_words, simple_week_lines,
 )
 
 
@@ -111,15 +112,24 @@ class CompanionRenderer(ExpertRenderer):
     # (DESIGN_bot_simple_frontend.md §12.3). Day words, no IDs, no ISO spans (§6).
 
     def constraint_candidate_question(
-        self, title: str, start: str, end: str, today: str, ask_training: bool = False
+        self, title: str, start: str, end: str, today: str, ask_training: bool = False,
+        no_end_days: Optional[int] = None,
     ) -> str:
+        """The no-end-date sentence comes before "Can you train during it?", so the message
+        still closes on the question its buttons answer (DESIGN_constraint_ending.md §4.2)."""
         question = (
             f"Shall I remember this constraint? “{title}” — "
             f"{simple_span_words(start, end, today)}"
         )
+        after = []
+        if no_end_days:
+            after.append(f"You gave no end date, so I took {no_end_days} days. "
+                         "I'll ask you before it ends.")
         if ask_training:
-            question += ". Can you train during it?"
-        return question
+            after.append("Can you train during it?")
+        if not after:
+            return question
+        return f"{question}. {' '.join(after)}"
 
     def constraint_captured(
         self, constraint_id: int, title: str, start: str, end: str, today: str
@@ -359,6 +369,19 @@ class CompanionRenderer(ExpertRenderer):
 
     def constraint_removed(self, constraint_id: int) -> None:
         print(green("Done — I've dropped that one and will stop working around it 👍"))
+
+    def constraint_ended(self, constraint_id: int, title: str, end: str, was: str) -> None:
+        print(green(f"Done — “{title}” ended yesterday, and I'll stop working around it 👍"))
+
+    def constraint_already_ended(self, constraint_id: int, end: str) -> None:
+        """No id, no ISO date and no flag: `--purge` is unreachable from chat."""
+        print("That one has already ended.")
+
+    def constraint_end_kept(self, constraint_id: int, end: str, today: str) -> str:
+        return f"Okay — it {ending_words(end, today)}."
+
+    def constraint_extended(self, constraint_id: int, end: str) -> str:
+        return f"Okay — extended through {simple_date_word(end)}."
 
     def runway_hint(self, state: Optional[Dict[str, Any]], today: str) -> None:
         """Draws nothing: the morning push words this fact itself, and one fact gets one

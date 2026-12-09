@@ -689,6 +689,13 @@ An answer can now say one more thing: that its question waits until the next mor
 "⏰ Ask me tomorrow" would. It raises `PutOff`, from `stamind/queue_kind.py`. The typed answer to
 `test_result` does so when it queues its `test_record` question (DESIGN_chat_questions.md §6).
 
+Amended 2026-12-09 (DESIGN_constraint_ending.md §3): `constraint_ending`, from
+`stamind/constraint_ending.py`, is one more entry. It asks whether a long constraint's end date
+is still right, 3 days before it. Its subject is the constraint's id and that end date, so a new
+end date is a new question. It is an ordinary item of the line, with "Not now" and no drop. Its
+three answers are "That's right", "Two more weeks" and "A month more". It goes stale when the
+constraint is removed, when its end date changed, and 7 days after that end date.
+
 ## 9. Guardrails
 
 A queue button can only run one of the answers its item was queued with, on that item, after

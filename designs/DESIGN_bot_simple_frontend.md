@@ -350,6 +350,13 @@ plus a §4.4 button picker whose leaves each send the deterministic `constraint 
 <id>`. The model only ever picks the *intent*; which row is removed is decided by the
 athlete's tap on a button the CLI built from real IDs.
 
+Amended 2026-12-09 (DESIGN_constraint_ending.md §6): the leaf still sends `constraint rm
+<id>`, but that command no longer always deletes. A constraint under way ends on yesterday,
+and its past days stay on record for the weekly analysis and the retrospective writer. The
+reply is "Done — “Tennis elbow: no HIIT” ended yesterday, and I'll stop working around it 👍".
+A constraint that has not started is deleted, as before. `--purge`, the delete, is not
+reachable from the chat.
+
 Adding needs no new machinery, for either kind. `add_constraint` and `add_signal` land
 in the same `workout adapt -m` inbox as `coach_message`, and the one call there extracts
 both: the two-confirmation capture flow asks before persisting a constraint

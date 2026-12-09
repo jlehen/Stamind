@@ -230,6 +230,7 @@ One line per module; the rule each keeps is the part worth knowing before openin
 | `cycle_records.py` | — | The date check: which retrospective records exist, when one is due, how one reads (DESIGN_cycle_retrospective.md §3), and the order `progress mesocycles` and the Progress page list them (`records_newest_first`). Rows in `db/retrospectives.py` |
 | `rpe_reminder.py` | — | The `rpe_reminder` queue kind: enter an RPE in Garmin ([§15](#15-design-rationale--history)) |
 | `retrospective_question.py` | — | The `retrospective` queue kind (DESIGN_cycle_retrospective.md §4) |
+| `constraint_ending.py` | — | The `constraint_ending` queue kind, "is that end date still right?", and its `date_check`, which the morning message and `workout adapt` run on today's date: a constraint of `coach.long_constraint_days` or more, ending within 3 days, is asked about once per end date; an extension writes `end_date` and clears `honored_at` (DESIGN_constraint_ending.md §3) |
 | `calendar_days.py` | — | The one list of days the calendar page and `sm calendar` draw: `gather` → a `Calendar` of `Day`s, facts only, reads and never pulls (DESIGN_calendar_miniapp.md §4); each day also held against what `workout generate` wrote: a session's `fill`, the written sessions `dropped`, `changes`, `changed`, and the ended weeks' grades (DESIGN_calendar_as_written.md §6) |
 | `timeline_rows.py` | — | The one row fetch behind `sm progress` and `/api/timeline.png`; outside `analytics/` because it reads the database |
 | `benchmarks.py` | — | The fitness-test anchor kinds per sport (`SPORT_ANCHORS`, `anchors_for_sport`) ([§5](#benchmark_results)) |
@@ -1258,7 +1259,7 @@ instead (DESIGN_cli_noargs.md §a3).
 | `goal`       | `wipe`       | —        | Delete all objectives                                                    |
 | `constraint` | `add`        | `cons a` | Author a constraint (positional `TITLE`, `--start`, `--end` via `parse_single_date`, `--desc`, `--rest`, `--replan`/`--no-replan`; never prompts — see DESIGN_cli_noargs.md §a2) |
 | `constraint` | `edit`       | `cons e` | Adjust scope / rest / text / replan by ID (`--rest`/`--no-rest`); `--start` alone on a single-day constraint moves `--end` with it, and any edit leaving `--end` before `--start` is refused |
-| `constraint` | `rm`         | `cons r` | Remove a constraint by ID                                               |
+| `constraint` | `rm`         | `cons r` | End a constraint under way on yesterday, keeping its past; delete one that has not started; one already ended is left as it is. `--purge` always deletes. The chat's "🗑 Remove one" runs it (DESIGN_constraint_ending.md §6) |
 | `constraint` | `list`       | `cons l` | List constraints from the current mesocycle onward (`-a`/`--all`, `-v`, selectors `-d`/`-m`/`-M`/`-g`; default anchor: active mesocycle start, else show all) |
 | `constraint` | `show`       | `cons s` | Show a constraint in detail (incl. plan-shaping status and whether a coach pass has honored it) |
 | `constraint` | `wipe`       | —        | Delete all constraints                                                  |
@@ -1444,6 +1445,7 @@ but the credentials is optional and falls back to the default shown:
 | `strength.recent_days` | int | How many recent strength days the strength history shows, per exercise and as whole sessions, and the naming answers are ranked over (default: 8). DESIGN_strength_tracking.md §8 |
 | `strength.habit_after` | int | How many times a departure from a strength session's prescription happens before the strength planner writes it in (default: 2). It only counts the days `recent_days` shows, so raise that with it. DESIGN_strength_tracking.md §9 |
 | `coach.replan_displaced_load_pct` / `coach.replan_rest_span_days` | — | The two constraint-magnitude triggers behind the `constraint add`/`edit` replan proposal (defaults 50 % / 3 days; [§3](#coachservice)) |
+| `coach.long_constraint_days` | int | A constraint this many days long or more, both ends counted, is asked about 3 days before it ends; a constraint the athlete wrote with no end date (`end_unknown` from the note) lasts this many days (default: 14). Not a setting. DESIGN_constraint_ending.md §2, §4 |
 | `coach.minor_activity_load_threshold` | float| Workload score below which an activity is "minor"            |
 |                         |      | (default: 25). Controls rest-day violations and unplanned    |
 |                         |      | activity visibility (shown as gray/minor if below threshold,  |
@@ -1564,7 +1566,10 @@ replan; the rest of the mesocycle does (`DESIGN_plan_staleness.md` §3–§4).
    the strength planner runs on the same `strength/planner.py::run`
    (DESIGN_strength_tracking.md §9). The result is a `RevisionProposal`
    ([§3](#coachservice)); the caller asks about each extracted constraint and signal
-   candidate (`cli/candidates.py`: on the spot on a terminal, queued in the chat).
+   candidate (`cli/candidates.py`: on the spot on a terminal, queued in the chat). A
+   constraint candidate with `end_unknown` gets its end date there, from
+   `coach.long_constraint_days`, before either path reads it (DESIGN_constraint_ending.md
+   §4).
 6. If applied, `workout_revision_apply()` opens one `adapt` change, a `generate` when the
    range held no session (DESIGN_week_as_written.md D5): a session overridden
    with nothing becomes a void, a moved one a void at the source plus a revision at the

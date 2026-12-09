@@ -20,7 +20,7 @@ TEST_DB_PATH = test_db_path("test_stamind_cli_bot.db")
 from stamind.db import Database
 import stamind_cli
 
-from stamind import clock, journal, runtime
+from stamind import clock, constraint_ending, journal, runtime
 from stamind.cli.bot.morning import (
     NIGHT_IN_LINE, PREPARING_LINE, PUSH_ALL_DONE_LINE, WAITING_LINE,
 )
@@ -428,12 +428,23 @@ class MorningPushTest(unittest.TestCase):
             {"name": "Base", "start_date": started, "end_date": ended, "focus": "Endurance"},
         ])
         save_workout(test_db, ended, "running", "Race")
-        with patch.object(runtime.coach_service, "retrospectives_step") as retrospectives:
+        with patch.object(runtime.coach_service, "retrospectives_step") as retrospectives, \
+                patch.object(constraint_ending, "date_check") as endings:
             code, out, _ = run_cli(["bot", "morning"])
             run_cli(["bot", "morning"])
         self.assertEqual(code, 0)
         self.assertEqual(out.strip(), "")
         retrospectives.assert_called_once_with()
+        # The check before a long constraint ends, too (DESIGN_constraint_ending.md §3.4).
+        endings.assert_called_once_with(runtime.db, today_str())
+
+    def test_the_morning_message_checks_the_constraints_about_to_end(self):
+        """DESIGN_constraint_ending.md §3.4: once, with today's date."""
+        save_workout(test_db, today_str(), "running", "Easy run")
+        with patch.object(constraint_ending, "date_check") as endings:
+            code, _, _ = run_cli(["bot", "morning"])
+        self.assertEqual(code, 0)
+        endings.assert_called_once_with(runtime.db, today_str())
 
     def test_force_resends_despite_the_marker(self):
         run_cli(["bot", "morning"])

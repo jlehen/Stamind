@@ -28,6 +28,7 @@ from stamind.cli.workouts.cut_short import CUT_SHORT_KIND
 from stamind.cli.workouts.proposal import (
     PROPOSAL_KIND, REPLACE_SESSIONS_KIND, SCHEDULE_KIND,
 )
+from stamind.constraint_ending import CONSTRAINT_ENDING_KIND
 from stamind.learning_doubts import LEARNING_KIND
 from stamind.retrospective_question import RETROSPECTIVE_KIND
 from stamind.rpe_reminder import RPE_REMINDER_KIND
@@ -79,6 +80,8 @@ MESSAGE_KIND = Kind(
 # before it plans over sessions (DESIGN_long_runs_beside_chat.md §4, §5). The cut-short
 # question, the confirmations of a new goal, an edit, a setting and a test result, the
 # picker, and the question whether to adjust the week are DESIGN_chat_questions.md §3 to §6.
+# The constraint-ending kind asks whether a long constraint's end date is still right
+# (DESIGN_constraint_ending.md §3).
 KINDS: Dict[str, Kind] = {
     kind.name: kind
     for kind in (
@@ -87,7 +90,7 @@ KINDS: Dict[str, Kind] = {
         PASS_TO_COACH_KIND, SCHEDULE_KIND, REPLACE_SESSIONS_KIND, CUT_SHORT_KIND,
         RPE_REMINDER_KIND,
         NEW_GOAL_KIND, EDIT_KIND, PICK_KIND, CHANGE_SETTING_KIND, TEST_RECORD_KIND,
-        ADJUST_WEEK_KIND, TYPED_SESSION_KIND,
+        ADJUST_WEEK_KIND, TYPED_SESSION_KIND, CONSTRAINT_ENDING_KIND,
     )
 }
 

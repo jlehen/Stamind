@@ -165,11 +165,16 @@ out: a durable-looking note mis-filed as a constraint is worse than a missed one
 preference with no time bound at all — "I never have time for two workouts in a day", "no
 gym on Fridays, ever" — is OPEN-ENDED: return it with "open_ended": true and both dates
 null. The app does not store those as constraints; it tells the athlete where such a
-preference belongs. Everything else is dated: never omit "start_date"/"end_date" for it
-(default both to today when the note is about the days at hand but names none). This is
-extraction only — never invent a plan-shaping escalation. Extracted constraints are
-always advisory; the deterministic-rest and plan-shaping escalations are deliberate human
-actions and the app, not you, decides those.
+preference belongs. A constraint that will end, on a day the note does not give — "tennis
+elbow, no HIIT for now", "until it heals", "until further notice", an injury or an illness
+with no date — is END-UNKNOWN: return it with "end_unknown": true, its "start_date", and
+"end_date" null. Never guess its end: the app sets one and asks the athlete before it comes.
+A note about the days at hand ("only 45 min today") is not END-UNKNOWN. Everything else is
+dated: never omit "start_date"/"end_date" for it (default both to today when the note is
+about the days at hand but names none). This is extraction only — never invent a
+plan-shaping escalation. Extracted constraints are always advisory; the deterministic-rest
+and plan-shaping escalations are deliberate human actions and the app, not you, decides
+those.
 Say in "can_train" whether the note tells if the athlete can train at all during it: true
 when it says they can, even within a limit ("only 45 min", "only running"), false when it
 says they cannot ("no sport possible", "no training at all"), null when it does not say ("on
@@ -261,8 +266,11 @@ NEW_CONSTRAINTS_SCHEMA = (
     "    {\n"
     '      "title": "the constraint, stated short (required)",\n'
     '      "start_date": "YYYY-MM-DD (required; default today)",\n'
-    '      "end_date": "YYYY-MM-DD (required; == start for a single day)",\n'
+    '      "end_date": "YYYY-MM-DD (required; == start for a single day; null when\n'
+    '        end_unknown)",\n'
     '      "open_ended": "true ONLY for a preference with no time bound (dates null)",\n'
+    '      "end_unknown": "true ONLY for a constraint whose end the note does not give\n'
+    '        (end_date null)",\n'
     '      "description": "optional richer context or null/omit",\n'
     '      "can_train": true | false | null (null when the note does not say)\n'
     "    }\n"

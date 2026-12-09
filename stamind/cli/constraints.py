@@ -13,7 +13,7 @@ from typing import Optional
 from stamind import runtime
 from stamind.text import bold, cmd, cyan, dim, format_labeled_paragraph, gray, green, red
 from stamind.output import notice
-from stamind.clock import fmt_date, fmt_span, today_str as _today_str
+from stamind.clock import fmt_date, fmt_span, shift, today_str as _today_str
 from stamind.cli.selectors import IdRange, add_selector_args, parse_single_date
 from stamind.cli.windows import goal_range_for_window, has_selector, resolve_window
 from stamind.cli.common import constraint_line
@@ -349,13 +349,26 @@ def run_constraint_show(args: argparse.Namespace) -> None:
 
 
 def run_constraint_rm(args: argparse.Namespace) -> None:
-    """Removes a constraint by ID."""
-    if not runtime.db.get_constraint(args.id):
+    """Ends a constraint under way on yesterday, keeping its past; deletes one that has not
+    started. `--purge` always deletes (DESIGN_constraint_ending.md §6.2)."""
+    constraint = runtime.db.get_constraint(args.id)
+    if not constraint:
         notice(f"No constraint with ID {args.id}.")
         return
-    runtime.db.delete_constraint(args.id)
-    # The §5.5 picker's leaves land here too, and read as prose there.
-    runtime.render.constraint_removed(args.id)
+    today = _today_str()
+    if args.purge or constraint['start_date'] >= today:
+        runtime.db.delete_constraint(args.id)
+        # The §5.5 picker's leaves land here too, and read as prose there.
+        runtime.render.constraint_removed(args.id)
+        return
+    if constraint['end_date'] < today:
+        runtime.render.constraint_already_ended(args.id, constraint['end_date'])
+        return
+    yesterday = shift(today, -1)
+    runtime.db.update_constraint(args.id, end_date=yesterday)
+    runtime.render.constraint_ended(
+        args.id, constraint['title'], yesterday, constraint['end_date']
+    )
 
 
 def run_constraint_wipe(args: argparse.Namespace) -> None:
@@ -481,10 +494,12 @@ def add_constraint_parser(subparsers):
 
     # constraint rm
     cons_rm = constraint_subparsers.add_parser(
-        "rm", help="Remove a constraint by ID"
+        "rm", help="End a constraint under way on yesterday, or delete one not started"
     )
     cons_rm.set_defaults(func=run_constraint_rm)
     cons_rm.add_argument("id", type=int, help="Constraint ID to remove")
+    cons_rm.add_argument("--purge", action="store_true",
+                         help="Delete the constraint for good, its past days included")
 
     # constraint wipe
     cons_wipe = constraint_subparsers.add_parser(
