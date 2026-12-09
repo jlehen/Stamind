@@ -103,7 +103,9 @@ again (D3).
 
 ### 4.1 The Strength tab
 
-`miniapp/progress.html`, a fifth tab after Intensity. Under the span picker, a row of three:
+`miniapp/progress.html`, a fifth tab after Intensity. It opens on 4 weeks, the 🕘 sheet's and
+the terminal's span; the other tabs keep 3 months. Switching tab sets the span to that tab's
+start, and nothing is remembered (D21). Under the span picker, a row of three:
 By date · By movement · By muscle, drawn as Intensity's "By week / By mesocycle" row. Then one
 grey line saying what the view groups by, then the days (§3.1) or the folded groups (§3.4).
 
@@ -423,6 +425,7 @@ After the landing that adds the lifts file: `sm status` on each instance, which 
 | D18 | The gym page's wipe (choice 2) | No exception: a new phone forgets the grouping once; the open groups are still kept | One tap once per phone, against extra code in an async wipe | Interview | 2026-12-09 |
 | D19 | The terminal's window (choice 17) | `sm progress strength` shows 4 weeks; `-w all` for more, an exercise named or not | The 🕘 sheet's span and the page's first button; 8 weeks by date is a long terminal page | Interview | 2026-12-09 |
 | D20 | The empty Strength tab (choice 19) | A phone sentence: "No lifts on record yet. They appear the morning after a gym session." | The terminal's sentences name commands the athlete cannot type | Interview | 2026-12-09 |
+| D21 | The Strength tab's span | It opens on 4 weeks; the other tabs keep 3 months; switching tab sets that tab's start span; nothing remembered | By date over 3 months is about 36 gym days to scroll; 4 weeks matches the 🕘 sheet and the terminal | Interview | 2026-12-09 |
 
 ## Dependency Graph & Implementation Order
 
