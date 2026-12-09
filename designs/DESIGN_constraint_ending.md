@@ -171,6 +171,14 @@ The third kind is a thing that will end, on a date nobody knows yet. "For now", 
 heals", "until further notice", and an injury or an illness with no date are the signs. The
 model call returns it with `"end_unknown": true` and no end date. It never guesses one.
 
+Two things stay as they are:
+
+- **A note about today.** "Only 45 minutes today" names no date either. It keeps today for
+  both dates, as now. The third kind is only for a thing that lasts.
+- **The two ways a message arrives.** The chat's router may read "tennis elbow, no HIIT for
+  now" as a message to the coach or as a new constraint. Both ways read the note with the
+  same extraction rules and queue the same question, so the router does not change.
+
 ### 4.2 What the athlete sees
 
 It is Wednesday 9 December. The athlete writes "I have a tennis elbow, no HIIT for now."
@@ -336,7 +344,7 @@ No schema change. No migration.
 | `stamind/coach/engine/notes.py` | The third kind of sentence in the extraction rules, and `"end_unknown"` in the reply's JSON shape. |
 | `stamind/config.py` | `long_constraint_days`, read from `coach.long_constraint_days`, 14 when absent, beside `replan_rest_span_days`. |
 | `stamind/cli/candidates.py` | A candidate with `end_unknown` gets its end date from its start date and `config.long_constraint_days`, written onto the candidate once, because `_span` and `capture_message_constraint` both read it there. The candidate question is told the day count. |
-| `stamind/cli/render/companion.py`, `expert.py` | `constraint_candidate_question` builds the "no end date" sentence of §4.2 with the key's number and places it before "Can you train during it?" when `ask_training=True`. |
+| `stamind/cli/render/companion.py`, `expert.py` | The reply lines of the question's answers, in each voice: "Okay — it ends on Sunday." and "Okay — extended through Sun 14 Mar." (§3.1, §3.2). `constraint_candidate_question` builds the "no end date" sentence of §4.2 with the key's number and places it before "Can you train during it?" when `ask_training=True`. |
 | `stamind/cli/constraints.py` | `run_constraint_rm` follows the table of §6.2, and `constraint rm` takes `--purge`. |
 | `stamind/cli/render/companion.py`, `expert.py` | One more line each, for a constraint that was ended (§6.3). `constraint_removed` stays for a delete. |
 | `designs/DESIGN_bot_simple_frontend.md` §5.5 | One amended paragraph: the picker's tap ends a constraint under way. |
@@ -344,6 +352,17 @@ No schema change. No migration.
 | `designs/DESIGN_constraints.md` §8 | One amended paragraph on `end_unknown`. |
 | `docs/ARCHITECTURE.md` | One module line, the kind in the queue's list, the key in the configuration table, and the `constraint rm` row of the command table. |
 | `tests/` | The date check (boundaries of the key and of the 3 days, a constraint already ended, with the key pinned by `patch.dict` on `config.data`), each answer (a `replan = 1` constraint stays `replan = 1`), the three closing cases, a candidate with `end_unknown`, with and without `ask_training`, and `constraint rm` on each row of §6.2, with and without `--purge`. |
+
+The extraction rules cannot be checked by a unit test. Before landing, the builder reads five
+notes with real calls of the fast model and checks what comes back:
+
+| The note | What must come back |
+|---|---|
+| "I have a tennis elbow, no HIIT for now" | one constraint, `end_unknown` true, no end date |
+| "Tennis elbow until 28 February, no HIIT" | one constraint, with that end date |
+| "No gym on Fridays, ever" | `open_ended` true, as today |
+| "Only 45 minutes today" | one constraint, today for both dates, as today |
+| "Felt flat today" | no constraint, as today |
 
 Two constants live in `constraint_ending.py`: `ASK_DAYS_BEFORE = 3` and `LIVES_DAYS_AFTER = 7`.
 They are not configuration.
