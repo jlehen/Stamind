@@ -560,7 +560,8 @@ export function markFinished(state, now) {
   if (state.finishedAt) {
     return state;
   }
-  const after = next(state);
+  // A Finish after a timer reset starts the clock at `now`, so the session keeps valid times.
+  const after = next(startClock(state, now));
   after.finishedAt = now;
   return after;
 }
@@ -620,18 +621,19 @@ export function undoCard(history, state, card) {
 // ---------------------------------------------------------------------------------------
 
 export function buildLog(state, now) {
-  const end = clockAt(state, now);
+  const ready = startClock(state, now);
+  const end = clockAt(ready, now);
   const log = {
     v: PAYLOAD_VERSION,
-    r: state.r,
+    r: ready.r,
     // The day the athlete lifted, from the phone's clock, which can differ from the session's
     // date when they train early or late; `r` still says which session this stood for.
     d: localDate(end),
-    st: formatClock(state.startedAt),
+    st: formatClock(ready.startedAt),
     en: formatClock(end),
     x: [],
   };
-  for (const exercise of state.x) {
+  for (const exercise of ready.x) {
     const byLine = new Map();
     for (const set of exercise.sets.filter((one) => one.done)) {
       if (!byLine.has(set.p)) {
@@ -654,8 +656,8 @@ export function buildLog(state, now) {
       log.x[log.x.length - 1].note = exercise.note.trim();
     }
   }
-  if (state.note && state.note.trim()) {
-    log.note = state.note.trim();
+  if (ready.note && ready.note.trim()) {
+    log.note = ready.note.trim();
   }
   return log;
 }

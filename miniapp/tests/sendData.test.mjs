@@ -354,7 +354,9 @@ test("a reopened page shows the running clock before the exercises arrive", asyn
   await onPhone(t, async (page, site) => {
     await page.goto(`${site}/`, { waitUntil: "networkidle" });
     await page.waitForSelector(".card");
+    assert.match(await page.locator("#clocks").getAttribute("class"), /\bidle\b/);
     await page.locator("#start-clock").click();
+    assert.doesNotMatch(await page.locator("#clocks").getAttribute("class"), /\bidle\b/);
 
     let release;
     const held = new Promise((resolve) => { release = resolve; });
@@ -364,6 +366,7 @@ test("a reopened page shows the running clock before the exercises arrive", asyn
     });
     await page.reload();
     await page.waitForSelector("#clocks:not([hidden])");
+    assert.doesNotMatch(await page.locator("#clocks").getAttribute("class"), /\bidle\b/);
     assert.equal(await page.locator("#start-clock").isVisible(), false);
     assert.equal(await page.locator("#total").isVisible(), true);
     assert.equal(await page.locator("#rest").isVisible(), true);
@@ -378,6 +381,7 @@ test("a reopened page shows the running clock before the exercises arrive", asyn
     assert.equal(await page.locator("#order").isVisible(), true);
     // The header and its timers stay pinned at the top as the cards scroll.
     await page.evaluate(() => window.scrollTo(0, 600));
+    assert.ok(await page.evaluate(() => window.scrollY > 0));
     const headTop = await page.locator("#head").evaluate((el) => el.getBoundingClientRect().top);
     assert.equal(Math.round(headTop), 0);
   });

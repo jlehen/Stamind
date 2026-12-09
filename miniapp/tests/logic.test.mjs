@@ -411,6 +411,22 @@ test("the header shows both timers at 00:00 before Start, and hides rest after F
   assert.deepEqual(logic.clockDisplay(state, END + 120_000), { total: "65:00", rest: "61:25" });
 });
 
+test("Finish after a timer reset starts the clock at Finish instead of formatting null", () => {
+  let state = tickSet(exampleState(), 0, 0, 120);
+  state = logic.resetClock(state);
+  assert.equal(state.startedAt, null);
+
+  const log = logic.buildLog(state, END);
+  assert.equal(log.st, "19:05");
+  assert.equal(log.en, "19:05");
+  assert.deepEqual(log.x[0].sets, [[6, 140, 0]]);
+
+  const finished = logic.markFinished(state, END);
+  assert.equal(finished.startedAt, END);
+  assert.equal(finished.finishedAt, END);
+  assert.deepEqual(logic.clockDisplay(finished, END + 60_000), { total: "00:00", rest: null });
+});
+
 test("the clock waits for Start, and a second Start does not move it", () => {
   const fresh = logic.newState(logic.sessionFromHash(EXAMPLE_HASH));
   assert.equal(fresh.startedAt, null);

@@ -53,6 +53,11 @@
   display: none !important;
 }
 
+html {
+  /* Keep focused inputs and anchor scrolls clear of the sticky `.head`. */
+  scroll-padding-top: 160px;
+}
+
 html, body {
   margin: 0;
   padding: 0;
