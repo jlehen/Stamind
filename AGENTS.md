@@ -69,8 +69,12 @@
 
 # Git policy
 - Never push without asking. Never open a pull request.
-- Land a worktree branch by rebasing onto main and fast-forwarding. Only a branch with
-  enough commits to be worth a node in the graph earns `--no-ff`.
+- Never edit files in the main checkout. Before your first edit, create a worktree under
+  `.worktrees/<short-name>` on a branch off `main` (`git worktree add .worktrees/<name> -b
+  <name> main`), symlink what `# Test` lists, and do all edits, tests and reviews there.
+- Land a worktree branch by rebasing onto main and fast-forwarding, then remove the
+  worktree and delete its branch. Only a branch with enough commits to be worth a node in
+  the graph earns `--no-ff`.
 - For the user's review, summarize the changes that were made.
 - Commit message: a summary line under 80-100 characters, a blank line, then details in
   lines under 80-100 characters. Start the summary with `<basename>: ` only when the change
