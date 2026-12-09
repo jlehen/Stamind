@@ -93,6 +93,12 @@ test("a log Telegram does not take comes back as a sheet to copy", async (t) => 
   });
 });
 
+// Every button in the sticky header's action row takes two taps within 2 s (§1).
+async function tapHeader(page, selector) {
+  await page.locator(selector).click();
+  await page.locator(selector).click();
+}
+
 test("the Order sheet makes two tapped exercises trade places", async (t) => {
   await onPhone(t, async (page, site) => {
     await page.goto(`${site}/`, { waitUntil: "networkidle" });
@@ -101,7 +107,7 @@ test("the Order sheet makes two tapped exercises trade places", async (t) => {
     const before = await names();
 
     // The sheet covers the page, so Telegram's bottom button hides under it.
-    await page.locator("#order").click();
+    await tapHeader(page, "#order");
     assert.equal(await page.evaluate(() => window.__mainButton), false);
     const rows = page.locator("#order-rows .order-row");
     assert.equal(await rows.count(), before.length);
@@ -122,7 +128,7 @@ test("the Order sheet makes two tapped exercises trade places", async (t) => {
     // One swap is one Undo step.
     await page.locator("#order-close").click();
     assert.equal(await page.evaluate(() => window.__mainButton), true);
-    await page.locator("#undo").click();
+    await tapHeader(page, "#undo");
     assert.deepEqual(await names(), before);
   });
 });
@@ -136,7 +142,7 @@ test("the Order sheet's Move above puts the first tapped exercise above the seco
     const rows = page.locator("#order-rows .order-row");
 
     // The end line shows only under Move above, once a line is picked.
-    await page.locator("#order").click();
+    await tapHeader(page, "#order");
     await rows.nth(0).click();
     assert.equal(await page.locator("#order-end").isVisible(), false);
     await page.locator("#order-move").click();
@@ -165,9 +171,9 @@ test("the Order sheet's Move above puts the first tapped exercise above the seco
 
     // A reopened sheet is back on Trade places.
     await page.locator("#order-close").click();
-    await page.locator("#undo").click();
+    await tapHeader(page, "#undo");
     assert.deepEqual((await names()).slice(0, 4), [before[3], before[0], before[1], before[2]]);
-    await page.locator("#order").click();
+    await tapHeader(page, "#order");
     assert.equal(await page.locator("#order-trade").getAttribute("aria-pressed"), "true");
   });
 });
@@ -299,7 +305,7 @@ test("a gym log opens from the calendar locked, and Edit lets it be sent again",
     assert.equal(await page.locator("#tally").textContent(), "· 3 sets done");
 
     // Edit unlocks the cards and brings the bottom button back; the log keeps its day.
-    await page.locator("#edit").click();
+    await tapHeader(page, "#edit");
     assert.equal(await page.evaluate(() => window.__mainButton), true);
     assert.equal(await page.locator("#order").isVisible(), true);
     await page.locator(".card").first().locator(".set").first().locator(".step")
@@ -312,9 +318,9 @@ test("a gym log opens from the calendar locked, and Edit lets it be sent again",
     assert.deepEqual(sent.x[1], LOGGED_DAY.gym.l.x[1]);
 
     // Lock puts the cards out of reach again, and Back returns to the calendar.
-    await page.locator("#edit").click();
+    await tapHeader(page, "#edit");
     assert.equal(await page.locator(".step").first().isVisible(), false);
-    await page.locator("#back").click();
+    await tapHeader(page, "#back");
     await page.waitForURL(/calendar\.html/);
   });
 });
@@ -355,7 +361,7 @@ test("a reopened page shows the running clock before the exercises arrive", asyn
     await page.goto(`${site}/`, { waitUntil: "networkidle" });
     await page.waitForSelector(".card");
     assert.match(await page.locator("#clocks").getAttribute("class"), /\bidle\b/);
-    await page.locator("#start-clock").click();
+    await tapHeader(page, "#start-clock");
     assert.doesNotMatch(await page.locator("#clocks").getAttribute("class"), /\bidle\b/);
 
     let release;
@@ -410,7 +416,7 @@ test("a Finish tapped by mistake can be resumed, and the next Finish sends again
     assert.equal(await page.locator("#total").isVisible(), true);
     assert.equal(await page.locator("#rest").isVisible(), false);
     assert.equal(await page.locator("#reset-clock").isVisible(), false);
-    await page.locator("#resume-clock").click();
+    await tapHeader(page, "#resume-clock");
 
     assert.equal(await page.locator("#total").isVisible(), true);
     assert.equal(await page.locator("#rest").isVisible(), true);
@@ -493,8 +499,35 @@ test("a card's ✕ deletes on the second tap, and a tap elsewhere lets it go", a
     await del.click();
     await del.click();
     assert.deepEqual(await names(), before.slice(1));
-    await page.locator("#undo").click();
+    await tapHeader(page, "#undo");
     assert.deepEqual(await names(), before);
+  });
+});
+
+test("header buttons take two taps within 2 seconds, and a tap elsewhere lets them go",
+     async (t) => {
+  await onPhone(t, async (page, site) => {
+    await openTwoCards(page, site);
+    const start = page.locator("#start-clock");
+    const order = page.locator("#order");
+
+    // First tap arms Start without starting the clock; a tap on Order switches what is armed.
+    await start.click();
+    assert.match(await start.getAttribute("class"), /\barmed\b/);
+    assert.match(await page.locator("#clocks").getAttribute("class"), /\bidle\b/);
+    await order.click();
+    assert.doesNotMatch(await start.getAttribute("class"), /\barmed\b/);
+    assert.match(await order.getAttribute("class"), /\barmed\b/);
+    assert.equal(await page.locator("#order-sheet").isVisible(), false);
+
+    // Waiting 2 seconds disarms the button by itself.
+    await page.waitForTimeout(2200);
+    assert.doesNotMatch(await order.getAttribute("class"), /\barmed\b/);
+
+    // Two taps within 2 seconds open the Order sheet and disarm the button.
+    await tapHeader(page, "#order");
+    assert.equal(await page.locator("#order-sheet").isVisible(), true);
+    assert.doesNotMatch(await order.getAttribute("class"), /\barmed\b/);
   });
 });
 

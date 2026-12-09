@@ -78,6 +78,10 @@ button, input, textarea {
   color: inherit;
 }
 
+button {
+  touch-action: manipulation;
+}
+
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
@@ -181,6 +185,24 @@ h1 {
   background: transparent;
   background: color-mix(in srgb, var(--danger) 12%, transparent);
   color: var(--danger);
+}
+
+/* A header action tapped once, waiting for its second tap within 2 s (§1). Start flips to
+   green because it is already filled blue; Start over takes the light red for contrast. */
+.act.armed {
+  background: var(--start);
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.act.start.armed {
+  border-color: #1f9d55;
+  background: #1f9d55;
+}
+
+.act.danger.armed {
+  border-color: #c23b3b;
+  background: #c23b3b;
 }
 
 .act:disabled, .move:disabled, .pill:disabled {

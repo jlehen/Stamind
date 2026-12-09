@@ -97,11 +97,12 @@ let searchPart = null;
 let replacePattern = null;
 // The chip whose three buttons show, `{ card, part }`, or null. Not saved.
 let openChip = null;
-// The id of the card whose ✕ waits for its second tap, or null, and the timer that lets it go
-// (§1). Not saved.
+// The button waiting for its second tap (`{ key, off }`), or null, and the timer that lets it
+// go (§1): a card's ✕ (3 s) or a header action button (2 s). Not saved.
 let armed = null;
 let armedTimer = 0;
 const ARMED_MS = 3000;
+const ACT_ARMED_MS = 2000;
 // In the Order sheet: whether two taps move the first card above the second ("Move above") or
 // make the two trade places, the id of the card waiting for its second tap, or null, and the
 // ids of the cards the last tap moved. Not saved.
@@ -435,36 +436,53 @@ function iconButton(icon, kind, label, onClick) {
 // Undo (§1).
 function delButton(xi, id, words) {
   const del = button("✕", "move del", () => {
-    if (armed !== id) {
-      arm(id, del);
+    if (!armed || armed.key !== id) {
+      arm(id, () => {
+        const live = ui.cards.querySelector(".del.armed");
+        if (live) {
+          drawDel(live, false);
+        }
+      }, ARMED_MS);
+      drawDel(del, true);
       return;
     }
     apply(logic.removeExercise(state, xi));
   });
   del.dataset.words = words;
-  drawDel(del, armed === id);
+  drawDel(del, Boolean(armed) && armed.key === id);
   return del;
+}
+
+// Every button in the sticky header's action row takes two taps within 2 s, like a card's ✕,
+// so brushing the pinned bar while scrolling never triggers an action by mistake (§1).
+function onHeaderTap(node, action) {
+  node.addEventListener("click", () => {
+    if (!armed || armed.key !== node) {
+      arm(node, () => node.classList.remove("armed"), ACT_ARMED_MS);
+      node.classList.add("armed");
+      return;
+    }
+    disarm();
+    action();
+  });
 }
 
 // Arming and letting go change the button in place: a redraw would replace the number field the
 // athlete may be typing in.
-function arm(id, del) {
+function arm(key, off, ms) {
   disarm();
-  armed = id;
-  drawDel(del, true);
-  armedTimer = window.setTimeout(disarm, ARMED_MS);
+  armed = { key, off };
+  armedTimer = window.setTimeout(disarm, ms);
 }
 
 function disarm() {
   window.clearTimeout(armedTimer);
-  if (armed === null) {
+  if (!armed) {
     return;
   }
+  const { off } = armed;
   armed = null;
-  const del = ui.cards.querySelector(".del.armed");
-  if (del) {
-    drawDel(del, false);
-  }
+  off();
 }
 
 function drawDel(del, on) {
@@ -473,10 +491,10 @@ function drawDel(del, on) {
   del.setAttribute("aria-label", `${label} ${del.dataset.words}`);
 }
 
-// A touch anywhere but on the armed ✕ lets it go. `pointerdown`, because iOS fires no click on
-// a tap that lands on plain text, so the document would not hear it.
-function letGoOfDel(event) {
-  if (event.target.closest(".del.armed")) {
+// A touch anywhere but on the armed button lets it go. `pointerdown`, because iOS fires no
+// click on a tap that lands on plain text, so the document would not hear it.
+function letGoOfArmed(event) {
+  if (event.target.closest(".armed")) {
     return;
   }
   disarm();
@@ -1028,23 +1046,23 @@ async function restore(session) {
 }
 
 function wire() {
-  document.addEventListener("pointerdown", letGoOfDel);
+  document.addEventListener("pointerdown", letGoOfArmed);
   ui.sessionNote.addEventListener("change",
     () => applyQuiet(logic.setSessionNote(state, ui.sessionNote.value)));
   ui.addExercise.addEventListener("click", () => openSearch("add"));
   ui.exportMd.addEventListener("click", exportMarkdown);
-  ui.startClock.addEventListener("click", () => apply(logic.startClock(state, Date.now())));
-  ui.resetClock.addEventListener("click", () => apply(logic.resetClock(state)));
-  ui.resumeClock.addEventListener("click", () => applyUnrecorded(logic.resumeClock(state)));
-  ui.undo.addEventListener("click", () => undo(logic.undoAll(history, state)));
+  onHeaderTap(ui.startClock, () => apply(logic.startClock(state, Date.now())));
+  onHeaderTap(ui.resetClock, () => apply(logic.resetClock(state)));
+  onHeaderTap(ui.resumeClock, () => applyUnrecorded(logic.resumeClock(state)));
+  onHeaderTap(ui.undo, () => undo(logic.undoAll(history, state)));
   ui.finish.addEventListener("click", onFinish);
-  ui.reset.addEventListener("click", startOver);
-  ui.back.addEventListener("click", backToCalendar);
-  ui.edit.addEventListener("click", () => {
+  onHeaderTap(ui.reset, startOver);
+  onHeaderTap(ui.back, backToCalendar);
+  onHeaderTap(ui.edit, () => {
     locked = !locked;
     render();
   });
-  ui.order.addEventListener("click", () => showOrder(true));
+  onHeaderTap(ui.order, () => showOrder(true));
   ui.orderClose.addEventListener("click", () => showOrder(false));
   ui.orderTrade.addEventListener("click", () => setOrderMode(false));
   ui.orderMove.addEventListener("click", () => setOrderMode(true));
