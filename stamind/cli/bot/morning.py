@@ -10,7 +10,9 @@ that message while it has not gone out, else today's sessions.
 import argparse
 from typing import Any, Dict, Optional, Tuple
 
-from stamind import clock, heads_up, journal, morning_message, runtime, settings
+from stamind import (
+    clock, constraint_ending, heads_up, journal, morning_message, runtime, settings,
+)
 from stamind.analytics.compare import adherence_verdicts
 from stamind.cli.bot.session_questions import queue_session_questions
 from stamind.cli.common import deload_progress, ensure_recent_data, in_deload
@@ -281,6 +283,7 @@ def run_bot_morning(args: argparse.Namespace) -> None:
     if _silent(today, runway):
         journal.name_run("bot", "morning")
         runtime.coach_service.retrospectives_step()
+        constraint_ending.date_check(runtime.db, today)
         morning_message.mark_sent()
         return
     if (not args.force and settings.adapt_first() and _may_wait()
@@ -307,6 +310,7 @@ def _morning_message(today: str, runway: Optional[Dict[str, Any]]) -> None:
     # A plan that has run out gets its records too, on the silent branch above
     # (DESIGN_cycle_retrospective.md §3, §5).
     runtime.coach_service.retrospectives_step()
+    constraint_ending.date_check(runtime.db, today)   # DESIGN_constraint_ending.md §3.4
     # Before the refresh, so it is the first line whatever the refresh prints
     # (DESIGN_deload_weeks.md §11.2).
     deload_day = _deload_day_line(today)

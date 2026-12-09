@@ -91,9 +91,15 @@ class ExpertRenderer:
     # -- confirming a note's candidates (cli/candidates.py) --
 
     def constraint_candidate_question(
-        self, title: str, start: str, end: str, today: str, ask_training: bool = False
+        self, title: str, start: str, end: str, today: str, ask_training: bool = False,
+        no_end_days: Optional[int] = None,
     ) -> str:
-        question = f"Add constraint: {title} ({_iso_span(start, end)})?"
+        """`no_end_days` is the length the app gave a constraint written with no end date
+        (DESIGN_constraint_ending.md §4.2)."""
+        span = _iso_span(start, end)
+        if no_end_days:
+            span += f", no end date given: {no_end_days} days"
+        question = f"Add constraint: {title} ({span})?"
         if ask_training:
             question += " Can you train during it?"
         return question
@@ -316,6 +322,24 @@ class ExpertRenderer:
 
     def constraint_removed(self, constraint_id: int) -> None:
         print(green(f"Constraint [{constraint_id}] removed."))
+
+    def constraint_ended(self, constraint_id: int, title: str, end: str, was: str) -> None:
+        """`constraint rm` on a constraint under way: its end became yesterday
+        (DESIGN_constraint_ending.md §6.3)."""
+        print(green(f"Constraint [{constraint_id}] ended on {end} (was {was}). "
+                    "Add --purge to delete it."))
+
+    def constraint_already_ended(self, constraint_id: int, end: str) -> None:
+        notice(f"Constraint [{constraint_id}] already ended on {end}. "
+               "Add --purge to delete it.")
+
+    # -- the question before a long constraint ends (DESIGN_constraint_ending.md §3) --
+
+    def constraint_end_kept(self, constraint_id: int, end: str, today: str) -> str:
+        return f"Kept #{constraint_id} ending on {end}."
+
+    def constraint_extended(self, constraint_id: int, end: str) -> str:
+        return f"Extended #{constraint_id} through {end}."
 
     def runway_hint(self, state: Optional[Dict[str, Any]], today: str) -> None:
         """The end-of-schedule nudge: the fact, then the exact command

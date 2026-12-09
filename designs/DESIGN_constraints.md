@@ -654,6 +654,15 @@ question would be the plain yes or no, and its "Yes" adds "The athlete cannot tr
 it." all the same. Not handled: how she trains when she can; she says so
 in a message. A terminal run keeps its yes or no.
 
+Amended 2026-12-09 (DESIGN_constraint_ending.md §4): each entry may also carry
+`end_unknown`. It is true when the constraint will end, but the athlete's words do not say
+when: "Tennis elbow, no HIIT for now". The model then gives no end date. The app gives the
+constraint `coach.long_constraint_days` days, both counted, 14 unless set. The question says
+so: "Shall I remember this constraint? “Tennis elbow: no HIIT” — today to Tue Dec 22. You
+gave no end date, so I took 14 days. I'll ask you before it ends." "Yes" stores an ordinary
+row with that end date. A few days before it ends, the chat asks whether the end is still
+right (DESIGN_constraint_ending.md §3).
+
 This makes §11's "echo what was created" fall out for free (the confirmation
 *is* the echo) and means a misfiled extraction is caught before any row exists,
 not after. `new_constraints` requires a new return channel from `workout_adapt`

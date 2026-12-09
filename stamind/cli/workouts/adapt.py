@@ -10,7 +10,7 @@ the athlete's chat does not ask and apply: it saves the proposal, sends it and e
 import argparse
 from datetime import datetime, timedelta
 from typing import List, Optional
-from stamind import athlete_queue, runtime
+from stamind import athlete_queue, constraint_ending, runtime
 from stamind.coach.proposals import NOTE_SESSION_UNCLEAR
 from stamind.config import config
 from stamind.db.base import WeekHold
@@ -87,6 +87,8 @@ def _adapt_window(args: argparse.Namespace, tweak: bool) -> Window:
 def run_workout_adapt(args: argparse.Namespace) -> None:
     # Executes the daily workout Garmin adaptation checks command.
     runtime.coach_service.retrospectives_step()   # DESIGN_cycle_retrospective.md §3, §5
+    # Today's date, never `--date` (DESIGN_constraint_ending.md §3.4).
+    constraint_ending.date_check(runtime.db, _today_str())
     with replacing_unsent(skip=args.auto, window=_adapt_window(args, tweak=False)):
         _adapt(args)
 

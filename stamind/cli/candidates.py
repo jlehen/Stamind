@@ -56,12 +56,23 @@ def open_ended(candidate: Dict[str, Any]) -> bool:
     return bool(candidate.get('open_ended')) and bool((candidate.get('title') or '').strip())
 
 
-def _dated(candidates: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """The constraint candidates worth asking about: titled, and not a preference for good."""
-    return [
-        candidate for candidate in candidates
-        if (candidate.get('title') or '').strip() and not open_ended(candidate)
-    ]
+def _dated(candidates: Sequence[Dict[str, Any]], date_str: str) -> List[Dict[str, Any]]:
+    """The constraint candidates worth asking about: titled, and not a preference for good.
+    One the athlete gave no end date gets `coach.long_constraint_days`, both days counted,
+    from its start or from the day of the note when it started before. The end date and the
+    day count are written on it here because every later step reads them off the candidate
+    (DESIGN_constraint_ending.md §4.2)."""
+    dated = []
+    for candidate in candidates:
+        if not (candidate.get('title') or '').strip() or open_ended(candidate):
+            continue
+        if candidate.get('end_unknown') and not candidate.get('end_date'):
+            start = candidate.get('start_date') or date_str
+            days = config.long_constraint_days
+            end = clock.shift(max(start, date_str), days - 1)
+            candidate = {**candidate, 'start_date': start, 'end_date': end, 'no_end_days': days}
+        dated.append(candidate)
+    return dated
 
 
 def tell_open_ended(candidates: Sequence[Dict[str, Any]], text: str) -> None:
@@ -134,10 +145,11 @@ def confirm_new_constraints(
     note has already informed that run's adaptation regardless, since the same LLM call
     produced both."""
     captured: List[int] = []
-    for candidate in _dated(candidates):
+    for candidate in _dated(candidates, date_str):
         start, end = _span(candidate, 'start_date', date_str)
         if not runtime.prompt.confirm(runtime.render.constraint_candidate_question(
-            candidate['title'].strip(), start, end, date_str
+            candidate['title'].strip(), start, end, date_str,
+            no_end_days=candidate.get('no_end_days'),
         )):
             runtime.render.constraint_candidate_discarded()
             continue
@@ -195,6 +207,7 @@ def _constraint_wording(item: Dict[str, Any]) -> str:
     return runtime.render.constraint_candidate_question(
         payload['candidate']['title'].strip(), start, end, today_str(),
         ask_training=_asks_training(payload),
+        no_end_days=payload['candidate'].get('no_end_days'),
     )
 
 
@@ -358,7 +371,7 @@ def queue_candidates(
     list, so the same words sent again ask again."""
     run = queue_stamp(clock.command_start())
     ids: List[Optional[int]] = []
-    for place, candidate in enumerate(_dated(constraints)):
+    for place, candidate in enumerate(_dated(constraints, date_str)):
         ids.append(queue(CONSTRAINT_KIND.name, f"{run}:{place}", {
             'candidate': candidate, 'date': date_str, 'offer': offer,
             'answers': _constraint_answers(candidate),

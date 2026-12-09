@@ -278,6 +278,13 @@ class Config:
                              coach.get("replan_hard_span_days", 3)))
 
     @property
+    def long_constraint_days(self) -> int:
+        """How many days, both ends counted, make a constraint long enough to be asked about
+        before it ends, and how long one written with no end date lasts (default 14,
+        DESIGN_constraint_ending.md §2, §4)."""
+        return int(self.get("coach", {}).get("long_constraint_days", 14))
+
+    @property
     def learning_confidence_thresholds(self) -> dict[str, int]:
         """Distinct net supporting weeks required to reach each confidence level
         (evidence-based confidence; see DESIGN_evidence_based_confidence.md §3).

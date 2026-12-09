@@ -1,6 +1,8 @@
 # Design: A constraint about to end
 
-**Status:** Proposed, not built · reviewed by Gemini Neon and by Claude · **Date:** 2026-12-09
+**Status:** Built 2026-12-09, the six-note check of §9 not run · **Date:** 2026-12-09
+
+The design was reviewed by Gemini Neon and by Claude, and the code by Claude.
 
 Written by Claude after an exchange with the author about his tennis elbow. The author's
 rulings of 2026-12-09:
@@ -93,7 +95,7 @@ It does not run `constraint edit`. That command prints the expert constraint row
 replan warning on every long span, and opens a replan prompt on a terminal during `sm queue
 answer`.
 
-The reply is one line: "Okay — extended through Sun 14 Mar." in the chat, and "Extended #41
+The reply is one line: "Okay — extended through Sun Mar 14." in the chat, and "Extended #41
 through 2027-03-14." on the terminal. The chat asks nothing after it.
 
 What follows:
@@ -102,10 +104,11 @@ What follows:
   with today. It finds "a constraint changed" and has the week planner look at the week again
   (DESIGN_quiet_morning.md §3). A HIIT session already written for Monday 1 March is replaced
   then.
-- **The strength planner.** Today it does not look again at a gym session already written
-  when a constraint changes. That is being fixed apart from this design, on branch
-  `strength-constraint-recheck`. Until it lands, gym sessions already written on the added
-  days stay as they are.
+- **The strength planner.** A gym session already written on an added day was weighed
+  without the constraint. The next morning run sees that the constraints on that day changed,
+  so the strength planner looks at the session again. It keeps the session when the
+  constraint does not touch it, and writes it again when it does
+  (DESIGN_strength_tracking.md §9, "A constraint change on that day").
 - **The end of a mesocycle.** The tap is on Thursday 25 February. Suppose the mesocycle also
   ends on Sunday 28 February. Friday's morning run stops at the end of the mesocycle, so it
   cannot touch Monday. Monday is the first morning of the next mesocycle: the morning run
@@ -127,6 +130,9 @@ the question for each constraint that:
 
 - lasts `coach.long_constraint_days` or more (14 unless set), and
 - ends today or in the next 3 days.
+
+A failure of the check never stops the morning message or `workout adapt`. The check says so
+in the journal, and the next run tries again.
 
 A constraint that has already ended is never queued. It is Wednesday 13 January, and the
 athlete writes "my elbow constraint ended yesterday". On Thursday morning the chat does not
@@ -183,20 +189,31 @@ Two things stay as they are:
 
 It is Wednesday 9 December. The athlete writes "I have a tennis elbow, no HIIT for now."
 
-> Shall I remember this constraint? "Tennis elbow: no HIIT" — from today to Tue 22 Dec. You
+> Shall I remember this constraint? "Tennis elbow: no HIIT" — today to Tue Dec 22. You
 > gave no end date, so I took 14 days. I'll ask you before it ends.
 >
 > `[✅ Yes]` `[✖️ No]`
 
 The app, not the model, works out the end date. The constraint lasts
 `coach.long_constraint_days`, both days counted: with 14, the end is the start date plus 13
-days. The sentence is built from the key's number: "so I took 14 days", and "so I took 21
+days.
+
+The days count from the day of the note when the constraint started before it. It is
+Wednesday 9 December, and the athlete writes "my knee has hurt for three weeks, no running
+until it heals". The start date is 18 November. Counted from there, the constraint would have
+ended on 1 December, before it was stored. Counted from the note, it runs to Tuesday 22
+December.
+
+If the model call returns an end date together with `end_unknown`, the end date is kept and
+the chat's sentence about "no end date" is left out.
+
+The sentence is built from the key's number: "so I took 14 days", and "so I took 21
 days" with the key at 21. Ruled 2026-12-09: "just use the config param number to build the
 message." When the athlete's note does not say whether they can train (`can_train`
 is `null`, so `ask_training=True`), the no-end-date explanation sits before "Can you train
 during it?" so the message still closes on the question the buttons answer:
 
-> Shall I remember this constraint? "Bad back" — from today to Tue 22 Dec. You gave no end
+> Shall I remember this constraint? "Bad back" — today to Tue Dec 22. You gave no end
 > date, so I took 14 days. I'll ask you before it ends. Can you train during it?
 
 "Yes" stores an ordinary constraint. Nothing in the database says its end was unknown: it is
@@ -250,7 +267,7 @@ A constraint is under way when it started before today and has not ended.
 |---|---|
 | started before today, ends today or later | its end date becomes yesterday |
 | starts today or later | the row is deleted, as today: there is no past to keep |
-| ended before today | nothing; the terminal says to add `--purge` |
+| ended before today | nothing; the terminal says to add `--purge`, and the chat says "That one has already ended." |
 
 The button under the view already runs `constraint rm <id>`. So the chat gets the rule with no
 change to the button. `--purge` cannot be reached from the chat, as for `goal rm`.
@@ -331,6 +348,11 @@ Each row is a choice I made for him. He rules on each.
 | 21 | A mistake noticed a day later is ended, not deleted (§7). | Asking "was it a mistake?" is one more question for a rare case. | A queued question after the tap. Deleting when the constraint was created in the last day. |
 | 22 | On a constraint that already ended, `constraint rm` changes nothing and names `--purge`. | `learning rm` does the same on an archived learning. | Deleting it. |
 | 23 | The chat reply of §6.3. | It says what happened in the athlete's words: it ended, and the coach stops working around it. | The reply of today, which says "dropped". |
+| 24 | A constraint with no end date that started before the note counts its days from the note (§4.2). Found by the code review. | Counted from its start, a knee that has hurt for three weeks would be stored already ended, and the chat would say nothing. | Counting from the start date, as first written. |
+| 25 | An end date the model call returns wins over `end_unknown` (§4.2). Found by the code review. | A date the athlete gave is better than 14 days, and a long constraint is asked about anyway. | `end_unknown` winning, as first built. |
+| 26 | On its end date the question reads "ends today". The builder's choice. | "Ends on Wednesday" on a Wednesday reads as next week. | The weekday. |
+| 27 | The terminal's wordings: "Kept #41 ending on 2027-02-28.", the question with the id and the ISO date, and "no end date given: 14 days" in the candidate question. The builder's choice. | The design gave none. | — |
+| 28 | The question's payload also keeps the title. The builder's choice. | `sm queue list --closed` must still word a question whose constraint was purged. | Reading the title from the row only. |
 
 ## 9. Touch points
 
@@ -342,19 +364,19 @@ No schema change. No migration.
 | `stamind/athlete_queue.py` | One more entry in `KINDS`. |
 | `stamind/cli/bot/morning.py`, `stamind/cli/workouts/adapt.py` | Call `date_check(runtime.db, today_str())` beside `retrospectives_step` (never `args.date`). |
 | `stamind/coach/engine/notes.py` | The third kind of sentence in the extraction rules, and `"end_unknown"` in the reply's JSON shape. |
-| `stamind/config.py` | `long_constraint_days`, read from `coach.long_constraint_days`, 14 when absent, beside `replan_rest_span_days`. |
+| `stamind/config.py`, `config_template_full.yaml` | `long_constraint_days`, read from `coach.long_constraint_days`, 14 when absent, beside `replan_rest_span_days`. The template documents the key. |
 | `stamind/cli/candidates.py` | A candidate with `end_unknown` gets its end date from its start date and `config.long_constraint_days`, written onto the candidate once, because `_span` and `capture_message_constraint` both read it there. The candidate question is told the day count. |
-| `stamind/cli/render/companion.py`, `expert.py` | The reply lines of the question's answers, in each voice: "Okay — it ends on Sunday." and "Okay — extended through Sun 14 Mar." (§3.1, §3.2). `constraint_candidate_question` builds the "no end date" sentence of §4.2 with the key's number and places it before "Can you train during it?" when `ask_training=True`. |
+| `stamind/cli/render/companion.py`, `expert.py` | The reply lines of the question's answers, in each voice: "Okay — it ends on Sunday." and "Okay — extended through Sun Mar 14." (§3.1, §3.2); the expert's are "Kept #41 ending on 2027-02-28." and "Extended #41 through 2027-03-14.". `constraint_candidate_question` builds the "no end date" sentence of §4.2 with the key's number and places it before "Can you train during it?" when `ask_training=True`. |
 | `stamind/cli/constraints.py` | `run_constraint_rm` follows the table of §6.2, and `constraint rm` takes `--purge`. |
 | `stamind/cli/render/companion.py`, `expert.py` | One more line each, for a constraint that was ended (§6.3). `constraint_removed` stays for a delete. |
 | `designs/DESIGN_bot_simple_frontend.md` §5.5 | One amended paragraph: the picker's tap ends a constraint under way. |
 | `designs/DESIGN_athlete_queue.md` §8 | One amended paragraph naming the new kind. |
 | `designs/DESIGN_constraints.md` §8 | One amended paragraph on `end_unknown`. |
-| `docs/ARCHITECTURE.md` | One module line, the kind in the queue's list, the key in the configuration table, and the `constraint rm` row of the command table. |
-| `tests/` | The date check (boundaries of the key and of the 3 days, a constraint already ended, with the key pinned by `patch.dict` on `config.data`), each answer (a `replan = 1` constraint stays `replan = 1`), the three closing cases, a candidate with `end_unknown`, with and without `ask_training`, and `constraint rm` on each row of §6.2, with and without `--purge`. |
+| `docs/ARCHITECTURE.md` | One module line, which names the kind (the file keeps no list of kinds), one sentence in step 5 of the `workout adapt` data flow on `end_unknown`, the key in the configuration table, and the `constraint rm` row of the command table. |
+| `tests/` | The date check (boundaries of the key and of the 3 days, a constraint already ended, with the key pinned by `patch.dict` on `config.data`), each answer (a `replan = 1` constraint stays `replan = 1`), the three closing cases, a candidate with `end_unknown`, with and without `ask_training`, `constraint rm` on each row of §6.2, with and without `--purge`, and the three places that call the date check. |
 
-The extraction rules cannot be checked by a unit test. Before landing, the builder reads five
-notes with real calls of the fast model and checks what comes back:
+The extraction rules cannot be checked by a unit test. Before landing, six notes are
+read with real calls of the fast model and checks what comes back:
 
 | The note | What must come back |
 |---|---|
@@ -363,6 +385,7 @@ notes with real calls of the fast model and checks what comes back:
 | "No gym on Fridays, ever" | `open_ended` true, as today |
 | "Only 45 minutes today" | one constraint, today for both dates, as today |
 | "Felt flat today" | no constraint, as today |
+| "I have a cold" | no constraint lasting 14 days: nothing, or a signal, as today |
 
 Two constants live in `constraint_ending.py`: `ASK_DAYS_BEFORE = 3` and `LIVES_DAYS_AFTER = 7`.
 They are not configuration.

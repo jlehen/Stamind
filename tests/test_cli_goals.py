@@ -174,7 +174,12 @@ class TestCliGoals(unittest.TestCase):
         self.assertEqual(exit_code, 0)
         self.assertIn("Constraint with ID 999 not found.", stdout)
 
+        # A constraint already ended stays on record; `--purge` deletes it
+        # (DESIGN_constraint_ending.md §6.2).
         exit_code, stdout, stderr = self.run_cli(["constraint", "rm", "1"])
+        self.assertEqual(exit_code, 0)
+        self.assertIn("Add --purge to delete it.", stdout)
+        exit_code, stdout, stderr = self.run_cli(["constraint", "rm", "1", "--purge"])
         self.assertEqual(exit_code, 0)
         self.assertIn("Constraint [1] removed.", stdout)
 

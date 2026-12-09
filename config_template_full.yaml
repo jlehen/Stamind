@@ -387,6 +387,11 @@ coach:
   # happened to displace. (A config using the old name `replan_hard_span_days` still works;
   # write the current name in a new one.)
   replan_rest_span_days: 3
+  # A constraint of at least this many days, first and last counted, is asked about three
+  # days before it ends: is that end date still right? A constraint you write with no end
+  # date ("tennis elbow, no HIIT for now") lasts this many days to start with
+  # (DESIGN_constraint_ending.md §2, §4).
+  long_constraint_days: 14
   # How far an anchor may drift, in percent, from the value the active plan was built on
   # before the plan is flagged stale — max_hr from this file, or a logbook anchor like FTP
   # or LTHR. Below this, a retest just flows into the workout targets: a 3% FTP bump is not
