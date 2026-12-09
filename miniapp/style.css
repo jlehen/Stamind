@@ -187,7 +187,7 @@ h1 {
   color: var(--danger);
 }
 
-/* A header action tapped once, waiting for its second tap within 2 s (§1). Start flips to
+/* A header action tapped once, waiting for its second tap within 1 s (§1). Start flips to
    green because it is already filled blue; Start over takes the light red for contrast. */
 .act.armed {
   background: var(--start);

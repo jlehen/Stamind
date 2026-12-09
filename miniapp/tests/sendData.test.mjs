@@ -93,7 +93,7 @@ test("a log Telegram does not take comes back as a sheet to copy", async (t) => 
   });
 });
 
-// Every button in the sticky header's action row takes two taps within 2 s (§1).
+// Every button in the sticky header's action row takes two taps within 1 s (§1).
 async function tapHeader(page, selector) {
   await page.locator(selector).click();
   await page.locator(selector).click();
@@ -504,7 +504,7 @@ test("a card's ✕ deletes on the second tap, and a tap elsewhere lets it go", a
   });
 });
 
-test("header buttons take two taps within 2 seconds, and a tap elsewhere lets them go",
+test("header buttons take two taps within 1 second, and a tap elsewhere lets them go",
      async (t) => {
   await onPhone(t, async (page, site) => {
     await openTwoCards(page, site);
@@ -520,11 +520,11 @@ test("header buttons take two taps within 2 seconds, and a tap elsewhere lets th
     assert.match(await order.getAttribute("class"), /\barmed\b/);
     assert.equal(await page.locator("#order-sheet").isVisible(), false);
 
-    // Waiting 2 seconds disarms the button by itself.
-    await page.waitForTimeout(2200);
+    // Waiting 1 second disarms the button by itself.
+    await page.waitForTimeout(1200);
     assert.doesNotMatch(await order.getAttribute("class"), /\barmed\b/);
 
-    // Two taps within 2 seconds open the Order sheet and disarm the button.
+    // Two taps within 1 second open the Order sheet and disarm the button.
     await tapHeader(page, "#order");
     assert.equal(await page.locator("#order-sheet").isVisible(), true);
     assert.doesNotMatch(await order.getAttribute("class"), /\barmed\b/);

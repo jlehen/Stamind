@@ -98,11 +98,11 @@ let replacePattern = null;
 // The chip whose three buttons show, `{ card, part }`, or null. Not saved.
 let openChip = null;
 // The button waiting for its second tap (`{ key, off }`), or null, and the timer that lets it
-// go (§1): a card's ✕ (3 s) or a header action button (2 s). Not saved.
+// go (§1): a card's ✕ (3 s) or a header action button (1 s). Not saved.
 let armed = null;
 let armedTimer = 0;
 const ARMED_MS = 3000;
-const ACT_ARMED_MS = 2000;
+const ACT_ARMED_MS = 1000;
 // In the Order sheet: whether two taps move the first card above the second ("Move above") or
 // make the two trade places, the id of the card waiting for its second tap, or null, and the
 // ids of the cards the last tap moved. Not saved.
@@ -453,7 +453,7 @@ function delButton(xi, id, words) {
   return del;
 }
 
-// Every button in the sticky header's action row takes two taps within 2 s, like a card's ✕,
+// Every button in the sticky header's action row takes two taps within 1 s, like a card's ✕,
 // so brushing the pinned bar while scrolling never triggers an action by mistake (§1).
 function onHeaderTap(node, action) {
   node.addEventListener("click", () => {

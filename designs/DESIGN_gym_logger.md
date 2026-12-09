@@ -106,9 +106,9 @@ timer stays at 00:00 until a set is ticked. Every ticked set resets the rest tim
 and counts up from that set while the total keeps counting. If they forget to tap Start and
 tick the first set at 18:04, that tick starts the clock, so the set is stamped at 0 seconds
 and the log starts at 18:04. The header stays pinned at the top while scrolling the cards.
-Because the header stays in reach, every button in its action row takes two taps within 2
-seconds, like a card's ✕: the first tap fills the button solid (green for Start, red for
-Start over, blue for the others) and does nothing, a tap elsewhere or 2 seconds lets it go,
+Because the header stays in reach, every button in its action row takes two taps within 1
+second, like a card's ✕: the first tap fills the button solid (green for Start, red for
+Start over, blue for the others) and does nothing, a tap elsewhere or 1 second lets it go,
 and a second tap runs the action.
 
 The header also has "Reset timer", shown in place of Start while the clock runs. It puts the
