@@ -184,7 +184,9 @@ single arm pulldown at 65 kg per side is never "less" than a lat pulldown at 120
   kg or vol mark, and is never a lift's previous time, like a watch day. A day has one previous
   time, for both marks. A chain is a bodyweight lift when every movement is one; a key the table
   lacks is a loaded lift, under Other.
-- **new:** the exercise has no previous time.
+- **new:** the exercise's first day on the athlete's record, a day only the watch named apart. A
+  later day with no previous time (every earlier day was light, timed, or without its load) has
+  no mark.
 - **light:** the strength planner's `light` flag on the day's prescription: a light week's
   session, or any session of a taper (DESIGN_strength_tracking.md §10,
   DESIGN_strength_season.md §5). No arrows: lower is the plan, and a later day skips a light day
@@ -287,7 +289,7 @@ terminal's words, and uploaded after a command when it changed, as the others (D
 | `v`, `at`, `today` | As the other files |
 | `lifts` | One entry per exercise per day, oldest first: the day, the exercise's key and its words (`vocabulary.words`; `strength_lines.js` prints them through `logic.js::shown`), its region icon, its groups under By movement and under By muscle, the sets as `set_chunks` writes them, "(watch)" when only the watch named it, the marks as words and direction, the card note |
 | `days` | One entry per strength day: light or not, the log's session note |
-| `groups` | Each group's name, icon and order, for both groupings |
+| `groups` | Each group's name, icon and place in the fixed order (upper, core, lower, patterns before isolation muscles; §3.4), for both groupings. The tab uses it to break ties; the 🕘 sheet lists a card's sections in it |
 
 A group's id is the word it is named for: a pattern (`pull_vertical`), a Garmin muscle (`LATS`),
 or `other`. One Python function gives an exercise's groups under each grouping (§3.2, §3.3). The
@@ -368,7 +370,7 @@ choice.
 
 | Where | What |
 |---|---|
-| `stamind/strength/progress.py` (new) | The lifts as lines: the day's sets in words, the two groupings, the previous non-light day, the marks. Reads `strength_activities` through `attach_lifted`, discarded activities left out as in `strength log`, and sets with no name; no first day is applied, so a gym log counts whatever `strength-sets-since` says; so a logged day comes from its log and any other from `exercise_sets`; the comparison and grouping are pure functions |
+| `stamind/strength/progress.py` (new) | The lifts as lines: the day's sets in words, the two groupings, the previous non-light day, the marks. Reads `strength_activities` through `attach_lifted`, so a logged day comes from its log and any other from `exercise_sets`. Discarded activities and sets with no name are left out, as in `strength log`. No first day is applied: a gym log counts even when its day is before `strength-sets-since`. The comparison and grouping are pure functions |
 | `stamind/db/strength.py` | `logged_sets` marks each set from its entry's `w` and keeps the card's note; `exercise_history` goes, its last reader gone |
 | `stamind/strength/vocabulary.py` | One function: an exercise's groups under each grouping (§8) |
 | `stamind/strength/logger.py` | `parse_log`: an entry's `w` lists positions of its sets; `session_url` takes the bucket parameters |
@@ -385,31 +387,33 @@ choice.
 | `miniapp/strength_lines.js` (new) | A group's days over a span, a lift's line with its marks and note, an exercise's last time: drawn for the Strength tab, the 🕘 sheet and Done before |
 | `miniapp/build_exercises.py`, `exercises.json` | Each exercise's groups in the catalog, from `vocabulary.py`'s function |
 | `docs/ARCHITECTURE.md` | The module map, the commands table, the change recipes, the log payload, the `page_files` labels |
-| `designs/DESIGN_gym_logger.md` §1, §4, §8; `DESIGN_strength_tracking.md` §7; `DESIGN_progress_page.md` §3; `DESIGN_miniapp_storage.md` §4, §8; the comment above `logic.js::toggleWarmup` | Amended where the build changes what they state |
+| `designs/DESIGN_gym_logger.md` §1, §4, §8; `DESIGN_strength_tracking.md` §7; `DESIGN_progress_page.md` §3, §6; `DESIGN_miniapp_storage.md` §4, §8; the comment above `logic.js::toggleWarmup` | Amended where the build changes what they state |
 
 ## 12. Tests
 
 - `tests/test_strength_progress.py`: the groupings (a main lift, an isolation lift, a lift with
   two muscles, a chain, no muscle); the marks (kg up and down, vol, new, light, a light previous
   day skipped, a bodyweight lift gaining load, a day counted in seconds, a day with a load not
-  entered, W tags on one day only, a set the watch named); the prescription function on a light
+  entered, a lift never given a load (no mark after its first day), W tags on one day only, a
+  set the watch named); the prescription function on a light
   session logged a day early, and the strength history once through it; `vocabulary.py`'s groups
   for a main lift, an isolation lift, a chain and no muscle (the catalog is held to the builder
   by `test_miniapp.py`).
 - `tests/test_strength_ingest.py` (`ParseLogTest`): an entry with `w`, with `[]` and without it;
-  a `w` naming a set the entry lacks refused. There too, or in `tests/test_strength_comparison.py`,
-  which cover `attach_lifted`: a stored log with `w` read through `get_completed_activities`, its
-  sets marked and each entry's note on its sets.
+  a `w` naming a set the entry lacks refused. In `tests/test_strength_comparison.py`
+  (`DatabaseTest`, which reads `lifted` through `get_completed_activities`): a stored log with
+  `w`, its sets marked and each entry's note on its sets.
 - `tests/test_cli_progress.py`: `progress strength` in each grouping, with an exercise, empty.
 - `tests/test_strength.py`: `strength log` prints its line and the group rows.
 - `tests/test_page_files.py`: the `strength` label in `storage.js`, in `build`'s set, in
   `NOT_MONTHS`, uploaded last. `tests/test_miniapp.py`: the group keys in the allowed row keys,
   equal to `vocabulary.py`'s function.
 - The chat: `_refresh_gym_button` sends nothing after a command when the button is current.
-- `miniapp/tests/`: the tab's switch and its memory, the sheet's sections (a card never done, a
-  card in several groups), Replace by shared group and a card in Other, `w` on every entry, a
-  reopened log keeping its W, the gym page drawing with no lifts file, the Strength tab alone
-  failing without it.
+- `miniapp/tests/`: the tab's switch and its memory, the span on entering and on leaving the
+  Strength tab (the rule is a function of `progress_logic.js`), the sheet's sections (a card
+  never done, a card in several groups), Replace by shared group and a card in Other, `w` on
+  every entry, a reopened log keeping its W, the gym page drawing with no lifts file, the
+  Strength tab alone failing without it.
 
 ## 13. After landing
 
