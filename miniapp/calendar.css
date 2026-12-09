@@ -237,21 +237,33 @@ h1 {
 
 .cell-top {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 2px;
   font-size: 11px;
 }
 
 .num {
+  flex: none;
   font-weight: 650;
 }
 
 .mark {
+  flex: none;
   font-size: 10px;
   color: var(--hint);
 }
 
+.sig-mark {
+  min-width: 0;
+  font-size: 9px;
+  line-height: 1.2;
+  color: var(--hint);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
 .goal-mark {
+  flex: none;
   margin-left: auto;
   font-size: 10px;
 }

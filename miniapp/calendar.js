@@ -88,8 +88,8 @@ function renderCell(iso) {
   if (content.constraint) {
     top.append(element("span", "mark", "◆"));
   }
-  if (content.signal) {
-    top.append(element("span", "mark", "•"));
+  if (content.signals.length) {
+    top.append(element("span", "sig-mark", content.signals.join("")));
   }
   if (logic.goalsOn(snapshot, iso).length) {
     top.append(element("span", "goal-mark", "🎯"));

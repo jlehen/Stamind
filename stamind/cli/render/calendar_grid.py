@@ -14,7 +14,9 @@ from stamind.analytics.written_week import week_line
 from stamind.clock import day_str, fmt_date, fmt_day, parse_date
 from stamind.text import bold, cyan, gray
 from stamind.cli.common import deload_span, in_deload
-from stamind.cli.render.calendar_page import corner, dropped_count, icon, session_label
+from stamind.cli.render.calendar_page import (
+    corner, dropped_count, icon, session_label, signal_icons,
+)
 
 # Each column's width, in terminal columns (§7).
 CELL = 11
@@ -24,7 +26,7 @@ WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 # (§7). A written session dropped is never a miss (DESIGN_calendar_as_written.md §4).
 MARKS = {"done": "✓", PARTIAL: "½", MISSED: "✗", REST_VIOLATION: "✗"}
 DROPPED, CHANGED = "–", "*"
-CONSTRAINT, SIGNAL, DELOAD = "◆", "•", "🔋"
+CONSTRAINT, DELOAD = "◆", "🔋"
 
 
 def columns(text: str) -> int:
@@ -45,13 +47,32 @@ def columns(text: str) -> int:
     return width
 
 
+def _clusters(text: str) -> List[str]:
+    """Splits `text` into display clusters so `fit_cell` never drops a variation selector
+    (U+FE0F) or joiner off an emoji at the right edge."""
+    out: List[str] = []
+    join_next = False
+    for ch in text:
+        if ch == "\u200d" and out:
+            out[-1] += ch
+            join_next = True
+            continue
+        if out and (join_next or ch == "\ufe0f" or unicodedata.combining(ch)):
+            out[-1] += ch
+            join_next = False
+            continue
+        out.append(ch)
+        join_next = False
+    return out
+
+
 def fit_cell(text: str, width: int = CELL) -> str:
     """`text` cut to `width` columns, then padded to it."""
     out = ""
-    for ch in text:
-        if columns(out + ch) > width:
+    for cluster in _clusters(text):
+        if columns(out + cluster) > width:
             break
-        out += ch
+        out += cluster
     return out + " " * (width - columns(out))
 
 
@@ -62,8 +83,7 @@ def cell_lines(day: calendar_days.Day, today: str, deload: bool = False) -> List
     number = f" {parse_date(day.date).day:>2} "
     if day.constraints:
         number += CONSTRAINT
-    if day.signals:
-        number += SIGNAL
+    number += "".join(signal_icons(day.signals))
     if deload:
         number += DELOAD
     planned = [r["planned"] for r in day.results]

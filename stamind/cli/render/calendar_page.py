@@ -111,6 +111,11 @@ def icon(sport_type: Optional[str]) -> str:
     return sport_emoji(canonical_sport(sport_type))
 
 
+def signal_icons(day_signals: List[Dict[str, Any]]) -> List[str]:
+    """Distinct signal emojis for a day's tile, in the order the day lists them."""
+    return list(dict.fromkeys(signals.signal_emoji(s.get("metric")) for s in day_signals))
+
+
 def _grade(result: Dict[str, Any], day: str, today: str) -> Dict[str, Any]:
     """A grade as the page's tint reads it: the glyph, and the ratio when off the plan."""
     grade = {"g": glyph(result, day, today)}
@@ -137,9 +142,9 @@ def dropped_count(day: Day, today: str) -> int:
 
 
 def _marks(day: Day, today: str) -> Dict[str, Any]:
-    """The cell: sessions with their fill's grade, faded icons, whether a constraint or a
-    signal covers it, then a full blue grade per dropped session (`d`) and the coach's
-    grades on a changed day (`k`) (DESIGN_calendar_as_written.md §6)."""
+    """The cell: sessions with their fill's grade, faded icons, whether a constraint covers
+    it, its distinct signal emojis (`s`), then a full blue grade per dropped session (`d`) and
+    the coach's grades on a changed day (`k`) (DESIGN_calendar_as_written.md §6)."""
     planned = [r["planned"] for r in day.results]
     label = session_label(planned)
     sessions = []
@@ -154,7 +159,7 @@ def _marks(day: Day, today: str) -> Dict[str, Any]:
         "x": sessions,
         "u": [icon(act.get("activity_type")) for act in day.worth_showing()],
         "c": int(bool(day.constraints)),
-        "s": int(bool(day.signals)),
+        "s": signal_icons(day.signals),
     }
     dropped = dropped_count(day, today)
     if dropped:
@@ -206,10 +211,11 @@ def _done_lines(day: Day, today: str) -> List[str]:
 
 
 def _note_lines(day: Day) -> List[str]:
-    """Each signal as its words, value and text; each constraint as title and description."""
+    """Each signal as its emoji, words, value and text; each constraint as title and
+    description."""
     lines = []
     for s in day.signals:
-        line = signals.metric_words(s["metric"])
+        line = f"{signals.signal_emoji(s.get('metric'))} {signals.metric_words(s['metric'])}"
         if s.get("value") is not None:
             line += f": {s['value']:g}"
         if s.get("text"):
@@ -338,7 +344,7 @@ def fit(payload: Dict[str, Any], sheets: Dict[str, list], budget: int = BUDGET_B
     packed = pack({**payload, "fit": None})
     for day in outward(payload["today"], payload["from"], payload["to"]):
         if day in sheets:
-            payload["days"].setdefault(day, {"x": [], "u": [], "c": 0, "s": 0})
+            payload["days"].setdefault(day, {"x": [], "u": [], "c": 0, "s": []})
             payload["days"][day]["sheet"] = sheets[day]
         span = sorted(walked + [day])
         trial = pack({**payload, "fit": [span[0], span[-1]]})

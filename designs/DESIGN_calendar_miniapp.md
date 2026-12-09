@@ -36,9 +36,10 @@ faded hiking icon next to the planned session's icon. A ten-minute walk to the s
 small to count as training, and the companion never mentions those, so it does not appear
 anywhere on the page.
 
-Some cells carry a small mark in a corner. A diamond means a constraint covers that day, for
-example "away at a wedding, no training". A dot means a signal was recorded that day, for
-example two drinks the evening before, or a hot day.
+Some cells carry a small mark in the top row. A diamond means a constraint covers that day,
+for example "away at a wedding, no training". An emoji (from `signals.SIGNAL_EMOJI`, or `📌`
+for a custom category) marks each distinct signal recorded that day, for example 🍷 for two
+drinks the evening before, or 🥵 for a hot day.
 
 A thin coloured strip runs along the bottom of every cell. Its colour says which mesocycle
 the day belongs to, and a deload day's strip is dashed (DESIGN_deload_weeks.md §5.1). Under the
@@ -79,7 +80,7 @@ The plan and the goals have a page of their own, "🎯 Goals & plan" (§3.7).
 A phone screen is about 390 pixels wide, so each of the seven columns is about 50 pixels.
 A cell holds, from top to bottom:
 
-1. The day number, with the constraint diamond and the signal dot beside it.
+1. The day number, with the constraint diamond and the signal emoji(s) beside it.
 2. The sport icon of the session, and its label.
 3. The mesocycle strip, dashed on a deload day, with a legend row of its own for the deload
    (DESIGN_deload_weeks.md §5.1).
@@ -93,7 +94,8 @@ nothing.
 This is the one rule, and there is no switch to turn labels on.
 
 The icons come from `SPORT_EMOJI` in `cli/render/session_lines.py`, the same table the
-companion's chat messages use.
+companion's chat messages use; signal icons come from `SIGNAL_EMOJI` in `stamind/signals.py`,
+the same table Google Calendar signal titles use.
 
 ### 3.2 The tint
 
@@ -325,10 +327,10 @@ view can show them (§3.4).
  "end": "2026-10-25", "fit": ["2026-09-11", "2026-10-16"],
  "days": {"2026-09-22": {
     "x": [{"i": "🏃", "l": "Easy", "g": "ok"}],
-    "u": [], "c": 0, "s": 1,
+    "u": [], "c": 0, "s": ["🍷"],
     "sheet": [["Planned", ["🏃 2026-09-22 Tue: Easy run — 50 min", "Easy run in zone 2…"]],
               ["Done", ["✅ 🏃 Easy run — 50 min (you did 32 min)"]],
-              ["Signals and constraints", ["alcohol: 2"]]]}}}
+              ["Signals and constraints", ["🍷 alcohol: 2"]]]}}}
 ```
 
 - `d` is the first day of the mesocycle's deload, which runs to `e`, when the plan dates one.
@@ -339,7 +341,8 @@ view can show them (§3.4).
   (orange), `miss` (red outline) or `ahead`. A session off its plan also carries `r`, the
   actual over planned of the measure its colour follows, to two decimals (§3.2). A rest
   day trained through is `more` with no `r`, the deepest orange.
-- `u` is the faded icons, and `c` and `s` whether the day has a constraint or a signal.
+- `u` is the faded icons, `c` whether the day has a constraint, and `s` the day's distinct
+  signal emojis (older bucket files holding `1` render as `•`).
 - `sheet` is the day's sheet as heading and lines. The page prints the lines and lets the
   browser wrap them.
 - `end` is the last day of the written schedule, when it falls on or before the window's
@@ -361,8 +364,8 @@ the companion already uses:
   session, it returns its rest line, as the chat does.
 - Done: the lines `simple_compare_lines` writes for that day, which use
   `simple_activity_line` and `simple_set_lines`.
-- Signals: `simple_metric_words` for the metric, then the value, then the signal's text.
-  Constraints: the title, then the description.
+- Signals: `signals.signal_emoji` and `signals.metric_words` for the metric, then the value,
+  then the signal's text. Constraints: the title, then the description.
 - The goal: `simple_goal_line`.
 
 **The packing.** The JSON is compressed with zlib, then written in base64url. The page opens
@@ -464,12 +467,12 @@ to today, the way `workout list` does, with the same `ensure_data` call, so the 
 current; `--no-pull` skips that, as it does for `workout list`. A cell has two lines:
 
 ```
- 25 ◆•       26
+ 25 ◆🍷      26
  🚴 Hills ✓  +🥾
 ```
 
-The first line is the day number, then ◆ for a constraint, • for a signal and 🔋 for a deload
-day. The second is
+The first line is the day number, then ◆ for a constraint, each distinct signal emoji and 🔋
+for a deload day. The second is
 the icon and the label (§3.1), then the grade in expert marks: ✓ done, ½ partial, ✗ missed.
 A kept rest day has no mark. An activity nobody planned is its icon after a "+", and when
 the cell has no room for it the label goes first. Two sessions show two icons and no

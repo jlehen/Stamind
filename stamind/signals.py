@@ -57,6 +57,21 @@ DEFAULT_SIGNAL_METRICS: Dict[str, str] = {
     ),
 }
 
+# Emoji per standard signal category, mirroring `DEFAULT_SIGNAL_METRICS` above. Reused on
+# Google Calendar titles (`signal_summary`), Telegram's calendar tiles and day sheet, and
+# `sm calendar` (DESIGN_signal_authoring.md §3, DESIGN_calendar_miniapp.md §3.1). Avoids
+# existing calendar icons: 🔥 (HIIT), 🛌 (rest day), 🎯 (goal), 🔋 (deload).
+SIGNAL_EMOJI: Dict[str, str] = {
+    "alcohol": "🍷",
+    "disturbed_sleep": "😴",
+    "illness": "🤒",
+    "heat": "🥵",
+    "stress": "🤯",
+    "travel": "✈️",
+    "underfuelling": "🍽️",
+}
+DEFAULT_SIGNAL_EMOJI = "📌"
+
 # `metric` substring -> response channels dropped from that category's aligned rows, so a
 # signal is never correlated against a reading that measures the same construct
 # (DESIGN_quantitative_signal_impact.md §3.2). Substring, not equality: every sleep-ish
@@ -175,16 +190,23 @@ def nearest_known(metric: str, known: List[str], cutoff: float = 0.6) -> Optiona
     return matches[0] if matches else None
 
 
+def signal_emoji(metric: Optional[str]) -> str:
+    """The emoji for a signal category, or `DEFAULT_SIGNAL_EMOJI` for a custom one."""
+    return SIGNAL_EMOJI.get(normalize_metric(metric or ""), DEFAULT_SIGNAL_EMOJI)
+
+
 def signal_summary(metric: str, value: Optional[float]) -> str:
-    """Builds the calendar event title: `Signal: Metric` or `Signal: Metric: value`
-    (e.g. `Signal: Illness`, `Signal: Disturbed sleep`, `Signal: Alcohol: 2.0`) —
+    """Builds the calendar event title: `<emoji> Metric` or `<emoji> Metric: value`
+    (e.g. `🤒 Illness`, `😴 Disturbed sleep`, `🍷 Alcohol: 2.0`, `📌 Drugs`) —
     DESIGN_signal_authoring.md §3."""
-    base = metric_words(normalize_metric(metric)).capitalize()
+    key = normalize_metric(metric)
+    base = metric_words(key).capitalize()
     if not base:
         return ""
+    emoji = signal_emoji(key)
     if value is None:
-        return f"Signal: {base}"
-    return f"Signal: {base}: {float(value)}"
+        return f"{emoji} {base}"
+    return f"{emoji} {base}: {float(value)}"
 
 
 def write_signal_days(

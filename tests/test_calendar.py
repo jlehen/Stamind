@@ -180,11 +180,26 @@ class SnapshotTest(CalendarTestCase):
     def test_the_marks(self):
         days = self.snapshot()[0]["days"]
         self.assertEqual(days["2026-09-22"]["x"], [{"i": "🏃", "l": "50′", "g": "ok"}])
-        self.assertEqual(days["2026-09-22"]["s"], 1)
+        self.assertEqual(days["2026-09-22"]["s"], ["🍷"])
         self.assertEqual(days["2026-09-19"]["x"][0]["g"], "miss")
         self.assertEqual(days["2026-09-25"]["x"], [{"i": "🚴", "l": "90′", "g": "ahead"}])
         self.assertEqual(days["2026-09-27"]["x"], [{"i": "🛌", "g": "ahead"}])
         self.assertEqual(days["2026-09-27"]["c"], 1)
+
+    def test_multiple_and_custom_signals_list_distinct_emojis(self):
+        test_db.upsert_daily_signal_by_event("ev2", "2026-09-22", "heat", 34.0, "Hot")
+        test_db.upsert_daily_signal_by_event("ev3", "2026-09-22", "drugs", None, "ibuprofen")
+        test_db.upsert_daily_signal_by_event("ev4", "2026-09-22", "altitude", None, "2000m")
+        payload, sheets = self.snapshot()
+        # Ordered by metric ASC: alcohol, altitude, drugs, heat -> distinct emojis keep first.
+        self.assertEqual(payload["days"]["2026-09-22"]["s"], ["🍷", "📌", "🥵"])
+        notes = dict(sheets["2026-09-22"])["Signals and constraints"]
+        self.assertEqual(notes, [
+            "🍷 alcohol: 2 — Two drinks the evening before",
+            "📌 altitude — 2000m",
+            "📌 drugs — ibuprofen",
+            "🥵 heat: 34 — Hot",
+        ])
 
     def test_two_sessions_show_two_icons_and_no_label(self):
         marks = self.snapshot()[0]["days"]["2026-09-23"]["x"]
@@ -201,7 +216,7 @@ class SnapshotTest(CalendarTestCase):
         self.assertEqual(sheet["Planned"], ["🏃 2026-09-22 Tue: Easy run — 50 min"])
         self.assertEqual(sheet["Done"], ["✅ 🏃 Easy run — 50 min (you did 32 min)"])
         self.assertEqual(sheet["Signals and constraints"],
-                         ["alcohol: 2 — Two drinks the evening before"])
+                         ["🍷 alcohol: 2 — Two drinks the evening before"])
 
     def test_a_day_ahead_has_no_done_part_and_an_empty_scheduled_day_says_rest(self):
         sheets = self.snapshot()[1]
@@ -409,7 +424,7 @@ class CalendarCommandTest(CalendarTestCase):
         # The week of 21 to 27 September: its numbers line, then its sessions.
         numbers = next(line for line in lines if " 21 " in line and " 27" in line)
         body = lines[lines.index(numbers) + 1]
-        self.assertIn(" 22 •", numbers)
+        self.assertIn(" 22 🍷", numbers)
         self.assertIn(" 26 ◆", numbers)
         self.assertIn("🏃 50′ ✓", body)
         self.assertIn("🏃🏋️ ✓✗", body)
@@ -438,6 +453,9 @@ class CalendarCommandTest(CalendarTestCase):
     def test_the_cell_is_eleven_columns(self):
         self.assertEqual(calendar_grid.columns(calendar_grid.fit_cell(" 🏋️ Gym ✓")), 11)
         self.assertEqual(calendar_grid.columns("🏃"), 2)
+        # Variation-selector emojis at a 1-column remainder drop whole rather than bare.
+        self.assertEqual(calendar_grid.fit_cell(" 22 🍷🥵😴✈️"), " 22 🍷🥵😴 ")
+        self.assertEqual(calendar_grid.fit_cell(" 22 🍷🥵😴🍽️"), " 22 🍷🥵😴 ")
 
 
 if __name__ == "__main__":

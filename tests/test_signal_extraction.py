@@ -72,6 +72,20 @@ class TestVocabulary(unittest.TestCase):
         )
         self.assertIn("- sauna (1 day, last 2026-08-01)", rendered)
 
+    def test_every_shipped_category_has_a_unique_emoji_clear_of_calendar_icons(self):
+        from stamind.cli.render.session_lines import DEFAULT_SPORT_EMOJI, SPORT_EMOJI
+        self.assertEqual(set(signals.SIGNAL_EMOJI), set(signals.DEFAULT_SIGNAL_METRICS))
+        used = list(signals.SIGNAL_EMOJI.values()) + [signals.DEFAULT_SIGNAL_EMOJI]
+        self.assertEqual(len(used), len(set(used)), "signal emojis must be distinct")
+        reserved = set(SPORT_EMOJI.values()) | {DEFAULT_SPORT_EMOJI, "🎯", "🔋"}
+        self.assertEqual(set(used) & reserved, set())
+
+    def test_signal_emoji_and_summary_normalize_and_fall_back(self):
+        self.assertEqual(signals.signal_emoji("  Heat "), "🥵")
+        self.assertEqual(signals.signal_emoji("drugs"), signals.DEFAULT_SIGNAL_EMOJI)
+        self.assertEqual(signals.signal_summary("drugs", None), "📌 Drugs")
+        self.assertEqual(signals.signal_summary("___", None), "")
+
 
 class TestNearMiss(unittest.TestCase):
     KNOWN = ["alcohol", "disturbed_sleep", "heat", "travel"]
@@ -151,7 +165,7 @@ class TestCaptureMessageSignal(unittest.TestCase):
         self.assertEqual(rows[0]["metric"], "alcohol")
         self.assertEqual(rows[0]["text"], "three beers")
         self.assertEqual(self._events[-1][3], "three beers")
-        self.assertEqual(signals.signal_summary("alcohol", 3), "Signal: Alcohol: 3.0")
+        self.assertEqual(signals.signal_summary("alcohol", 3), "🍷 Alcohol: 3.0")
 
     def test_event_title_uses_category_words_and_passes_note_separately(self):
         rows = coach_service.capture_message_signal(
@@ -162,7 +176,7 @@ class TestCaptureMessageSignal(unittest.TestCase):
         self.assertEqual(rows[0]["text"], "I slept badly last night again")
         self.assertEqual(self._events[-1][3], "I slept badly last night again")
         self.assertEqual(
-            signals.signal_summary("disturbed_sleep", None), "Signal: Disturbed sleep"
+            signals.signal_summary("disturbed_sleep", None), "😴 Disturbed sleep"
         )
 
     def test_a_non_numeric_value_is_dropped_not_coerced(self):
