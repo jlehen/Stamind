@@ -653,21 +653,19 @@ function secondsNow(at = state) {
 function tick() {
   const done = logic.doneSetCount(state);
   ui.tally.textContent = done === 1 ? "· 1 set done" : `· ${done} sets done`;
+  const started = Boolean(state.startedAt);
   const clocks = logic.clockDisplay(state, Date.now());
-  const started = Boolean(clocks);
-  ui.startClock.hidden = started;
-  ui.clocks.hidden = !started;
-  // An opened log keeps its day and its clock times (§8).
-  ui.resetClock.hidden = !started || Boolean(opened) || Boolean(state.finishedAt);
-  ui.resumeClock.hidden = !started || Boolean(opened) || !state.finishedAt;
-  if (!clocks) {
-    return;
-  }
+  ui.clocks.hidden = false;
+  ui.clocks.classList.toggle("idle", !started);
   ui.totalValue.textContent = clocks.total;
   ui.rest.hidden = clocks.rest === null;
   if (clocks.rest !== null) {
     ui.restValue.textContent = clocks.rest;
   }
+  // An opened log keeps its day and its clock times (§8).
+  ui.startClock.hidden = started || Boolean(opened);
+  ui.resetClock.hidden = !started || Boolean(opened) || Boolean(state.finishedAt);
+  ui.resumeClock.hidden = !started || Boolean(opened) || !state.finishedAt;
 }
 
 // ---------------------------------------------------------------------------------------

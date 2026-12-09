@@ -99,18 +99,19 @@ six taps. Trading would scatter the four cards the three jumped over. A move is 
 a time: not handled, picking several cards to move together.
 
 The clock does not run when the page opens. At 17:50, in the changing room, the athlete
-sees the leg press is out of order and swaps it before walking in. The header shows a
-"Start" button where the timers will be. At 18:00 they tap it, and the total timer appears
-and counts from there; the log's start time is 18:00. Once a set is ticked, a rest timer
-appears under it and counts from that set, resetting to 00:00 on every ticked set while the
-total keeps counting. If they forget to tap Start and tick the first set at 18:04, that tick
-starts the clock, so the set is stamped at 0 seconds and the log starts at 18:04.
+sees the leg press is out of order and swaps it before walking in. Both timers sit in the
+top-right at 00:00, muted, and the header's action row holds a "Start" button. At 18:00 they
+tap it: the total timer counts from there and the log's start time is 18:00, while the rest
+timer stays at 00:00 until a set is ticked. Every ticked set resets the rest timer to 00:00
+and counts up from that set while the total keeps counting. If they forget to tap Start and
+tick the first set at 18:04, that tick starts the clock, so the set is stamped at 0 seconds
+and the log starts at 18:04. The header stays pinned at the top while scrolling the cards.
 
-The header also has "Reset timer", shown while the clock runs. It puts the Start button
-back and keeps every ticked set ticked. Here is an example: the athlete taps Start at 17:50
-by mistake, ticks a set at 18:05, then taps "Reset timer" and taps Start again at 18:10.
-The 18:05 set came before the new start, so it counts as 0 seconds; a set ticked at 18:12
-counts as 2 minutes.
+The header also has "Reset timer", shown in place of Start while the clock runs. It puts the
+Start button back and keeps every ticked set ticked. Here is an example: the athlete taps
+Start at 17:50 by mistake, ticks a set at 18:05, then taps "Reset timer" and taps Start again
+at 18:10. The 18:05 set came before the new start, so it counts as 0 seconds; a set ticked at
+18:12 counts as 2 minutes.
 "Start over", also in the header, goes back to the session as written and puts the Start
 button back; Undo brings back what it threw away.
 

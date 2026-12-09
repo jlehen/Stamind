@@ -696,16 +696,19 @@ export function lastSetSeconds(state) {
   return last;
 }
 
-// What the header shows once the clock is running: the session's total time, and the rest time
-// since the last ticked set while sets are still being logged (§1).
+// What the header shows: the session's total time, and the rest time since the last ticked
+// set. Before Start both read 00:00; after Finish the rest timer hides (§1).
 export function clockDisplay(state, now) {
   if (!state.startedAt) {
-    return null;
+    return { total: formatMMSS(0), rest: formatMMSS(0) };
   }
   const elapsed = (clockAt(state, now) - state.startedAt) / 1000;
   const total = formatMMSS(elapsed);
-  if (state.finishedAt || doneSetCount(state) === 0) {
+  if (state.finishedAt) {
     return { total, rest: null };
+  }
+  if (doneSetCount(state) === 0) {
+    return { total, rest: formatMMSS(0) };
   }
   return { total, rest: formatMMSS(elapsed - lastSetSeconds(state)) };
 }

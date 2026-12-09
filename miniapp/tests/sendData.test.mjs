@@ -366,7 +366,8 @@ test("a reopened page shows the running clock before the exercises arrive", asyn
     await page.waitForSelector("#clocks:not([hidden])");
     assert.equal(await page.locator("#start-clock").isVisible(), false);
     assert.equal(await page.locator("#total").isVisible(), true);
-    assert.equal(await page.locator("#rest").isVisible(), false);
+    assert.equal(await page.locator("#rest").isVisible(), true);
+    assert.equal(await page.locator("#rest-value").textContent(), "00:00");
     assert.equal(await page.locator(".card").count(), 0);
     // Order and Add wait for the exercises' words.
     assert.equal(await page.locator("#order").isVisible(), false);
@@ -375,6 +376,10 @@ test("a reopened page shows the running clock before the exercises arrive", asyn
     release();
     await page.waitForSelector(".card");
     assert.equal(await page.locator("#order").isVisible(), true);
+    // The header and its timers stay pinned at the top as the cards scroll.
+    await page.evaluate(() => window.scrollTo(0, 600));
+    const headTop = await page.locator("#head").evaluate((el) => el.getBoundingClientRect().top);
+    assert.equal(Math.round(headTop), 0);
   });
 });
 

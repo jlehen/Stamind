@@ -390,13 +390,13 @@ test("the rest timer counts from the last ticked set", () => {
   assert.equal(logic.formatMMSS(-3), "00:00");
 });
 
-test("the header shows total time once started, and rest time under it while logging", () => {
+test("the header shows both timers at 00:00 before Start, and hides rest after Finish", () => {
   const fresh = logic.newState(logic.sessionFromHash(EXAMPLE_HASH));
-  assert.equal(logic.clockDisplay(fresh, START), null);
+  assert.deepEqual(logic.clockDisplay(fresh, START), { total: "00:00", rest: "00:00" });
 
   let state = logic.startClock(fresh, START);
-  // Before any set is ticked, only the total shows.
-  assert.deepEqual(logic.clockDisplay(state, START + 90_000), { total: "01:30", rest: null });
+  // Before any set is ticked, total counts up and rest stays at 00:00.
+  assert.deepEqual(logic.clockDisplay(state, START + 90_000), { total: "01:30", rest: "00:00" });
 
   // Once a set is ticked, total keeps counting and rest restarts from that set.
   state = tickSet(state, 0, 0, 120);

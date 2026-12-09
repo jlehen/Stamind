@@ -56,7 +56,8 @@
 html, body {
   margin: 0;
   padding: 0;
-  overflow-x: hidden;
+  /* `clip` rather than `hidden`: `hidden` makes `body` a scroll container and breaks sticky. */
+  overflow-x: clip;
 }
 
 body {
@@ -118,23 +119,15 @@ h1 {
   white-space: nowrap;
 }
 
-.start {
-  flex: none;
-  padding: 8px 18px;
-  border: 1px solid var(--start);
-  border-radius: 10px;
-  background: var(--start);
-  color: #ffffff;
-  font: inherit;
-  font-size: 16px;
-  font-weight: 650;
-}
-
 .clock-value {
   font-size: 19px;
   font-variant-numeric: tabular-nums;
   font-weight: 650;
   line-height: 1.2;
+}
+
+.clocks.idle .clock-value {
+  color: var(--hint);
 }
 
 .clock-label, .head-sub {
@@ -167,6 +160,11 @@ h1 {
   font-size: 14px;
   font-weight: 600;
   white-space: nowrap;
+}
+
+.act.start {
+  background: var(--start);
+  color: #ffffff;
 }
 
 .act.danger {

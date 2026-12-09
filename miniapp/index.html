@@ -16,15 +16,13 @@
 <header class="head" id="head">
   <div class="head-top">
     <h1 id="title">Gym session</h1>
-    <!-- The clock waits for Start, so the exercises can be changed before the first set (§1).
-         Hidden until the saved state is read, so a reopened page never offers it by mistake. -->
-    <button class="start" id="start-clock" type="button" hidden>Start</button>
+    <!-- Hidden until the saved state is read, so a reopened page never flashes 00:00 (§1). -->
     <div class="clocks" id="clocks" hidden>
       <div class="clock" id="total">
         <span class="clock-label">total</span>
         <span class="clock-value" id="total-value">00:00</span>
       </div>
-      <div class="clock" id="rest" hidden>
+      <div class="clock" id="rest">
         <span class="clock-label">rest</span>
         <span class="clock-value" id="rest-value">00:00</span>
       </div>
@@ -40,8 +38,9 @@
     <!-- Order, like "Add an exercise" below, is hidden until the first drawing, which has
          the state and the exercises' words. -->
     <button class="act" id="order" type="button" hidden>⇅ Order</button>
+    <!-- Start, Reset timer and Resume timer share one slot: hidden until storage answers (§1). -->
+    <button class="act start" id="start-clock" type="button" hidden>Start</button>
     <button class="act" id="reset-clock" type="button" hidden>Reset timer</button>
-    <!-- After Finish, Resume timer takes Reset timer's place (§1). -->
     <button class="act" id="resume-clock" type="button" hidden>Resume timer</button>
     <button class="act danger" id="reset" type="button">Start over</button>
     <button class="act" id="edit" type="button" hidden>✏️ Edit</button>
