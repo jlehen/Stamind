@@ -333,6 +333,25 @@ class EditTest(_Case):
         row = test_db.get_constraint(self.work)
         self.assertEqual((row["start_date"], row["end_date"]), ("2026-10-27", "2026-10-29"))
 
+    def test_single_day_move_queues_both_dates_and_survives_row_change(self):
+        solo = test_db.add_constraint(
+            title="Dentist", start_date="2026-10-26", end_date="2026-10-26",
+            rest=0, description=None, replan=0, source="message",
+        )
+        [question] = self.ask({"start_date": "2026-10-30"}, row=solo,
+                              text="move dentist to Friday")
+        self.assertIn("→ make it Fri Oct 30", question["text"])
+        self.tap(question["id"], "a1")
+        row = test_db.get_constraint(solo)
+        self.assertEqual((row["start_date"], row["end_date"]), ("2026-10-30", "2026-10-30"))
+
+        # Pinning both ends keeps a queued multi-day edit safe if the row changes before tap.
+        [question] = self.ask({"start_date": "2026-10-27"}, row=self.work)
+        test_db.update_constraint(self.work, start_date="2026-10-20", end_date="2026-10-25")
+        self.tap(question["id"], "a1")
+        row = test_db.get_constraint(self.work)
+        self.assertEqual((row["start_date"], row["end_date"]), ("2026-10-27", "2026-10-28"))
+
     def test_no_changes_nothing_and_asks_which_constraint_to_change(self):
         [question] = self.ask(self.MOVE)
         out = self.tap(question["id"], "a2")

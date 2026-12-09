@@ -558,11 +558,13 @@ class CaptureEditTest(_CaptureCase):
     def test_single_day_constraint_edit_keeps_preview_and_dates_in_sync(self):
         day = self.future(10)
         earlier = self.future(5)
+        later = self.future(15)
         cid = test_db.add_constraint(
             title="ski day", start_date=day, end_date=day,
             rest=0, description=None, replan=0, source="message",
         )
-        # Model omits end_date when moving a single-day constraint earlier: both ends move.
+        # Model omits end_date when moving a single-day constraint earlier or later:
+        # both ends move together.
         code, _, _ = self._run("edit_constraint", {
             "kind": "constraint", "id": cid, "changes": {"start_date": earlier},
         }, "move the ski day earlier")
@@ -570,15 +572,32 @@ class CaptureEditTest(_CaptureCase):
         row = test_db.get_constraint(cid)
         self.assertEqual((row["start_date"], row["end_date"]), (earlier, earlier))
 
-        # Model keeps end_date explicitly to widen a single-day constraint: range survives.
-        wider = self.future(3)
         code, _, _ = self._run("edit_constraint", {
-            "kind": "constraint", "id": cid,
-            "changes": {"start_date": wider, "end_date": earlier},
-        }, "start the ski trip two days earlier")
+            "kind": "constraint", "id": cid, "changes": {"start_date": later},
+        }, "move the ski day later")
         self.assertEqual(code, 0)
         row = test_db.get_constraint(cid)
-        self.assertEqual((row["start_date"], row["end_date"]), (wider, earlier))
+        self.assertEqual((row["start_date"], row["end_date"]), (later, later))
+
+        # Model keeps end_date explicitly to widen a single-day constraint: range survives.
+        wider = self.future(12)
+        code, _, _ = self._run("edit_constraint", {
+            "kind": "constraint", "id": cid,
+            "changes": {"start_date": wider, "end_date": later},
+        }, "start the ski trip three days earlier")
+        self.assertEqual(code, 0)
+        row = test_db.get_constraint(cid)
+        self.assertEqual((row["start_date"], row["end_date"]), (wider, later))
+
+        # Multi-day constraint with start_date past stored end_date is refused like the CLI
+        # instead of collapsing the trip to one day.
+        code, out, _ = self._run("edit_constraint", {
+            "kind": "constraint", "id": cid, "changes": {"start_date": self.future(20)},
+        }, "the ski trip now starts later")
+        self.assertEqual(code, 0)
+        self.assertIn("I'm not sure what to do with that one", out)
+        row = test_db.get_constraint(cid)
+        self.assertEqual((row["start_date"], row["end_date"]), (wider, later))
 
         # Inverted end_date before start_date is rejected as a no-find, leaving the row alone.
         code, out, _ = self._run("edit_constraint", {
@@ -587,7 +606,7 @@ class CaptureEditTest(_CaptureCase):
         self.assertEqual(code, 0)
         self.assertIn("I'm not sure what to do with that one", out)
         row = test_db.get_constraint(cid)
-        self.assertEqual((row["start_date"], row["end_date"]), (wider, earlier))
+        self.assertEqual((row["start_date"], row["end_date"]), (wider, later))
 
 
 class CaptureSettingTest(_CaptureCase):

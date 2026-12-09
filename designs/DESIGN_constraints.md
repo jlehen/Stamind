@@ -207,7 +207,11 @@ constraint add TITLE [--start YYYY-MM-DD] [--end YYYY-MM-DD] [--desc TEXT]
 - `--desc` is **optional richer context** for the coach, only when the one-liner
   isn't enough ("hotel gym only, no pool, long layover on the 14th"). Most
   constraints never set it. (Column name: `description`, §5.)
-- `--start` defaults to today; `--end` defaults to `--start` (single day).
+- `--start` defaults to today; `--end` defaults to `--start` (single day). Both
+  accept `YYYY-MM-DD`, `today`, or a signed offset (`+2d`, `-1w`). On `edit`,
+  passing `--start` without `--end` on a single-day constraint (`start_date ==
+  end_date`) moves `--end` along with it; any date edit that leaves `--end`
+  before `--start` is refused.
 - `--rest` is the **only structured knob** (rev 6, §5): it forces a full
   no-training window whose dates skip the LLM. Omitted = advisory, the
   conservative default, since `rest` deterministically nulls out training. On

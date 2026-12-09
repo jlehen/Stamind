@@ -417,6 +417,7 @@ def add_constraint_parser(subparsers):
         p.set_defaults(replan=None)
 
     # constraint add
+    date_fmt = "YYYY-MM-DD, 'today', or an offset like +2d"
     cons_add = constraint_subparsers.add_parser(
         "add", help="Author a constraint over a day or range"
     )
@@ -424,9 +425,9 @@ def add_constraint_parser(subparsers):
     cons_add.add_argument("title", help="The constraint, stated short "
                           "(e.g. 'no run Thursday')")
     cons_add.add_argument("--start", type=parse_single_date,
-                          help="Start date (YYYY-MM-DD; default: today)")
+                          help=f"Start date ({date_fmt}; default: today)")
     cons_add.add_argument("--end", type=parse_single_date,
-                          help="End date (YYYY-MM-DD; default: --start)")
+                          help=f"End date ({date_fmt}; default: --start)")
     cons_add.add_argument("--desc", "--description", dest="desc",
                           help="Optional richer context for the coach")
     _add_rest_flag(cons_add)
@@ -440,10 +441,10 @@ def add_constraint_parser(subparsers):
     cons_edit.add_argument("id", type=int, help="Constraint ID to edit")
     cons_edit.add_argument("--title", help="New constraint title")
     cons_edit.add_argument("--start", type=parse_single_date,
-                           help="New start date (YYYY-MM-DD; moves --end too on a single-day "
+                           help=f"New start date ({date_fmt}; moves --end too on a single-day "
                                 "constraint)")
     cons_edit.add_argument("--end", type=parse_single_date,
-                           help="New end date (YYYY-MM-DD)")
+                           help=f"New end date ({date_fmt})")
     cons_edit.add_argument("--desc", "--description", dest="desc",
                            help="New richer context ('' to clear)")
     _add_rest_flag(cons_edit, edit=True)

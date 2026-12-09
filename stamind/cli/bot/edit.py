@@ -201,7 +201,7 @@ def edit_capture(domain: str, text: str, pinned_id: Optional[int] = None) -> Non
     changes = _edit_changes(domain, row, changes)
     if not changes:
         # The nomination landed but the message changed nothing this surface may write —
-        # a tier or a sport, which stay expert vocabulary (§12.4).
+        # a tier or a sport (expert vocabulary, §12.4) or an inverted date range.
         no_find(text)
         return
     if athlete_watching():
@@ -307,16 +307,17 @@ def _edit_changes(
     if domain != "goal" and ("start_date" in kwargs or "end_date" in kwargs):
         start = kwargs.get("start_date", str(row["start_date"]))
         end = kwargs.get("end_date", str(row["end_date"]))
-        if "start_date" in kwargs and "end_date" not in kwargs:
-            single_day = str(row["start_date"]) == str(row["end_date"])
-            if start > end or (single_day and not valid_date(changes.get("end_date"))):
-                end = kwargs["end_date"] = start
-            elif single_day:
-                # Model kept end_date explicitly; pass it so `constraint edit` does not
-                # treat this as a single-day move.
-                kwargs["end_date"] = end
+        if (
+            "start_date" in kwargs
+            and str(row["start_date"]) == str(row["end_date"])
+            and not valid_date(changes.get("end_date"))
+        ):
+            end = start
         if end < start:
             return {}
+        # Pin both ends so a queued tap applies the exact span it previewed even if the
+        # row changes meanwhile.
+        kwargs["start_date"], kwargs["end_date"] = start, end
     return kwargs
 
 

@@ -308,6 +308,14 @@ class TestCliGoals(unittest.TestCase):
         row = test_db.get_constraint(broken)
         self.assertEqual((row["start_date"], row["end_date"]), ("2027-03-06", "2027-03-06"))
 
+        # Relative offsets resolve through parse_single_date (clock pinned at 2026-09-01).
+        code, _, _ = self.run_cli(["constraint", "add", "Offset", "--start", "+2d"])
+        self.assertEqual(code, 0)
+        offset_row = test_db.get_constraints("2026-09-03", "2026-09-03")[0]
+        self.assertEqual(
+            (offset_row["start_date"], offset_row["end_date"]), ("2026-09-03", "2026-09-03")
+        )
+
     def test_constraint_invalid_dates(self):
         code, _, _ = self.run_cli(["constraint", "add", "Typo", "--start", "207-03-06"])
         self.assertEqual(code, 2)
@@ -318,7 +326,10 @@ class TestCliGoals(unittest.TestCase):
         cid = test_db.add_constraint("Valid", "2027-03-06", "2027-03-06")
         code, _, _ = self.run_cli(["constraint", "edit", str(cid), "--start", "207-03-06"])
         self.assertEqual(code, 2)
-        self.assertEqual(test_db.get_constraint(cid)["start_date"], "2027-03-06")
+        code, _, _ = self.run_cli(["constraint", "edit", str(cid), "--end", "2026-02-30"])
+        self.assertEqual(code, 2)
+        row = test_db.get_constraint(cid)
+        self.assertEqual((row["start_date"], row["end_date"]), ("2027-03-06", "2027-03-06"))
 
 
 class TestCliGoalArchival(unittest.TestCase):
