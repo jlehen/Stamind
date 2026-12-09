@@ -844,7 +844,7 @@ Garmin's activity when the pull takes the log over. Rows cascade with their
 | `activity_id` | TEXT PK | The activity the log belongs to, `ON DELETE CASCADE`          |
 | `revision_id` | INTEGER | The `workouts.id` the page was given; NULL when it had none   |
 | `received_at` | TEXT    | When `bot strength_ingest` read the file (UTC ISO)            |
-| `payload`     | TEXT    | The page's message verbatim, as it was sent                   |
+| `payload`     | TEXT    | The page's message verbatim, as it was sent. Each entry's `w` lists its warm-up sets, absent on a log sent before the page wrote it; `logged_sets` reads it and the entry's note onto each set (DESIGN_strength_progress.md §6) |
 
 ### page_files
 The record: what Stamind remembers of each file it uploaded for the calendar and "Goals &

@@ -182,23 +182,27 @@ function isWarmup(rows, n, kg) {
 // The state of a session already logged (§8): what the page would hold had the athlete just
 // sent `log`. Each entry is a piece, its sets as done and then the written sets of its line
 // that were not; the written lines the log does not hold come last, unticked. Pieces next to
-// each other with the same exercise then make one card, as in `newState`.
+// each other with the same exercise then make one card, as in `newState`. A set's W mark is the
+// entry's `w` when the log carries it, else the page's guess from the written session
+// (DESIGN_strength_progress.md §6).
 export function stateFromLog(session, log) {
   const rows = session.x || [];
   const left = new Map(rows.map((row, index) => [index + 1, row]));
   const pieces = [];
   for (const entry of log.x) {
+    const logged = (i, guess) => (Array.isArray(entry.w) ? entry.w.includes(i) : guess);
     if (!left.has(entry.p)) {
       // An exercise the session did not ask for.
-      const sets = entry.sets.map(([reps, kg, t]) => (
-        { reps, kg, done: true, t, p: null, w: isWarmup(rows, entry.n, kg) }));
+      const sets = entry.sets.map(([reps, kg, t], i) => (
+        { reps, kg, done: true, t, p: null, w: logged(i, isWarmup(rows, entry.n, kg)) }));
       pieces.push({ n: entry.n, note: entry.note || "", lines: [], sets });
       continue;
     }
     const piece = writtenPiece(rows, entry.p);
     left.delete(entry.p);
     const { w } = piece.sets[0];
-    const done = entry.sets.map(([reps, kg, t]) => ({ reps, kg, done: true, t, p: entry.p, w }));
+    const done = entry.sets.map(([reps, kg, t], i) => (
+      { reps, kg, done: true, t, p: entry.p, w: logged(i, w) }));
     piece.sets = [...done, ...piece.sets.slice(done.length)];
     piece.note = entry.note || "";
     if (piece.n !== entry.n) {
@@ -434,8 +438,8 @@ function insertAdded(after, at, name, sets) {
   return after;
 }
 
-// A set's mark, warm-up or main. The page shows it and the Markdown export writes it; the log
-// does not carry it (§1).
+// A set's mark, warm-up or main. The page shows it, the Markdown export writes it, and the log
+// carries it as each entry's `w` (§1, DESIGN_strength_progress.md §6).
 export function toggleWarmup(state, xi, si) {
   const after = next(state);
   const set = after.x[xi].sets[si];
@@ -617,7 +621,8 @@ export function undoCard(history, state, card) {
 
 // ---------------------------------------------------------------------------------------
 // The log payload (§4): one entry per written line a card's done sets stand for, and one for
-// its done sets that stand for none; the card's note rides on its last entry.
+// its done sets that stand for none; the card's note rides on its last entry. Each entry's `w`
+// lists the positions of its warm-up sets, `[]` for none (DESIGN_strength_progress.md §6).
 // ---------------------------------------------------------------------------------------
 
 export function buildLog(state, now) {
@@ -639,7 +644,7 @@ export function buildLog(state, now) {
       if (!byLine.has(set.p)) {
         byLine.set(set.p, []);
       }
-      byLine.get(set.p).push([set.reps, set.kg, set.t ?? 0]);
+      byLine.get(set.p).push(set);
     }
     if (!byLine.size) {
       continue;
@@ -649,7 +654,8 @@ export function buildLog(state, now) {
       if (p !== null) {
         entry.p = p;
       }
-      entry.sets = sets;
+      entry.sets = sets.map((set) => [set.reps, set.kg, set.t ?? 0]);
+      entry.w = sets.flatMap((set, i) => (set.w ? [i] : []));
       log.x.push(entry);
     }
     if (exercise.note && exercise.note.trim()) {

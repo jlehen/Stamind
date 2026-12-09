@@ -128,8 +128,8 @@ test("the log holds the done sets only, and the day comes from the phone's clock
     st: "18:02",
     en: "19:05",
     x: [
-      { n: "SQUAT/BELT_SQUAT", p: 1, sets: [[5, 120, 40], [6, 140, 210]] },
-      { n: "PULL_UP/PULL_UP", p: 2, sets: [[8, null, 300]], note: "strict" },
+      { n: "SQUAT/BELT_SQUAT", p: 1, sets: [[5, 120, 40], [6, 140, 210]], w: [] },
+      { n: "PULL_UP/PULL_UP", p: 2, sets: [[8, null, 300]], w: [], note: "strict" },
     ],
     note: "left knee felt off on the squat",
   });
@@ -193,7 +193,7 @@ test("a swapped exercise keeps the position of the row it replaced", () => {
   // The written load belonged to the other exercise, so the line drops it and keeps the reps.
   assert.equal(logic.prescriptionLine(state.x[0]), "3×4–6");
   const entry = logic.buildLog(state, END).x[0];
-  assert.deepEqual(entry, { n: "SQUAT/LEG_PRESS", p: 1, sets: [[6, 140, 30]] });
+  assert.deepEqual(entry, { n: "SQUAT/LEG_PRESS", p: 1, sets: [[6, 140, 30]], w: [] });
 });
 
 test("an added exercise has no position, and has a load unless it is bodyweight", () => {
@@ -207,7 +207,7 @@ test("an added exercise has no position, and has a load unless it is bodyweight"
   assert.equal(state.x[3].sets[0].kg, null);
   state = tickSet(state, 2, 0, 500);
   const entry = logic.buildLog(state, END).x[0];
-  assert.deepEqual(entry, { n: "CURL/BARBELL_CURL", sets: [[8, 20, 500]] });
+  assert.deepEqual(entry, { n: "CURL/BARBELL_CURL", sets: [[8, 20, 500]], w: [] });
   assert.equal("p" in entry, false);
 });
 
@@ -560,10 +560,10 @@ test("a lighter line of the same exercise opens as warm-up sets, every other set
   const toggled = logic.toggleWarmup(state, 2, 0);
   assert.deepEqual(toggled.x[2].sets.map((set) => set.w), [true, false, false]);
   assert.deepEqual(logic.toggleWarmup(toggled, 2, 0), state);
-  // The mark stays on the page: the log is the same either way.
+  // The log carries the mark (DESIGN_strength_progress.md §6).
   const ticked = logic.toggleDone(logic.startClock(toggled, START), 2, 0, 60);
   assert.deepEqual(logic.buildLog(ticked, END).x,
-                   [{ n: "SQUAT/LEG_PRESS", p: 4, sets: [[10, 200, 60]] }]);
+                   [{ n: "SQUAT/LEG_PRESS", p: 4, sets: [[10, 200, 60]], w: [0] }]);
 });
 
 test("a warm-up row goes after the last warm-up row, or on top when there is none", () => {
@@ -624,10 +624,11 @@ test("a card's done sets go out as one entry per line, the note on the card's la
   state = logic.setExerciseNote(state, 0, "deep");
   state = tickSet(state, 1, 0, 400);
   assert.deepEqual(logic.buildLog(state, END).x, [
-    { n: "SQUAT/BELT_SQUAT", sets: [[5, 60, 10]] },
-    { n: "SQUAT/BELT_SQUAT", p: 1, sets: [[5, 120, 100]] },
-    { n: "SQUAT/BELT_SQUAT", p: 2, sets: [[6, 140, 200], [6, 140, 300]], note: "deep" },
-    { n: "PULL_UP/PULL_UP", p: 3, sets: [[8, null, 400]] },
+    { n: "SQUAT/BELT_SQUAT", sets: [[5, 60, 10]], w: [0] },
+    { n: "SQUAT/BELT_SQUAT", p: 1, sets: [[5, 120, 100]], w: [0] },
+    { n: "SQUAT/BELT_SQUAT", p: 2, sets: [[6, 140, 200], [6, 140, 300]], w: [],
+      note: "deep" },
+    { n: "PULL_UP/PULL_UP", p: 3, sets: [[8, null, 400]], w: [] },
   ]);
 });
 
@@ -639,7 +640,7 @@ test("Replace on a card of two lines renames every row and drops both written lo
   assert.deepEqual(state.x[0].sets.map((set) => [set.kg, set.p, set.w]),
                    [[120, 1, true], [140, 2, false], [140, 2, false], [140, 2, false]]);
   assert.deepEqual(logic.buildLog(state, END).x,
-                   [{ n: "SQUAT/LEG_PRESS", p: 1, sets: [[5, 120, 30]] }]);
+                   [{ n: "SQUAT/LEG_PRESS", p: 1, sets: [[5, 120, 30]], w: [0] }]);
 });
 
 test("a timer reset brings Start back, and the ticked sets are measured from the new start", () => {
@@ -738,8 +739,9 @@ const SENT_LOG = {
   st: "18:02",
   en: "19:05",
   x: [
-    { n: "CURL/BARBELL_CURL", sets: [[10, 30, 60]] },
-    { n: "SQUAT/LEG_PRESS", p: 1, sets: [[5, 120, 200], [6, 140, 400]], note: "rack busy" },
+    { n: "CURL/BARBELL_CURL", sets: [[10, 30, 60]], w: [] },
+    { n: "SQUAT/LEG_PRESS", p: 1, sets: [[5, 120, 200], [6, 140, 400]], w: [],
+      note: "rack busy" },
   ],
   note: "left knee felt off",
 };
@@ -773,7 +775,7 @@ test("an opened log sent again with no change is the same log, whenever it is se
   // A set ticked while it is open is stamped at the session's end, on the session's day.
   const more = logic.buildLog(logic.toggleDone(state, 2, 0, 3780), tenDaysLater);
   assert.equal(more.d, "2026-09-24");
-  assert.deepEqual(more.x[2], { n: "PULL_UP/PULL_UP", p: 2, sets: [[8, null, 3780]] });
+  assert.deepEqual(more.x[2], { n: "PULL_UP/PULL_UP", p: 2, sets: [[8, null, 3780]], w: [] });
 });
 
 test("an opened log shows a key the catalog lacks as it is, and sends every key back", () => {
@@ -865,11 +867,28 @@ test("an opened log from the old page, its warm-up cards apart, opens and sends 
   assert.equal(state.x[3].note, "light; seat 5");
   assert.deepEqual(state.x[0].sets.map((set) => set.w), [true]);
   const sent = logic.buildLog(state, END).x;
-  assert.deepEqual(sent.slice(0, 3), old.x.slice(0, 3));
+  // An old log has no `w`: the page guessed the marks, and sends them
+  // (DESIGN_strength_progress.md §6).
+  assert.deepEqual(sent.slice(0, 3), [{ ...old.x[0], w: [0] }, { ...old.x[1], w: [] },
+                                     { ...old.x[2], w: [] }]);
   assert.deepEqual(sent.slice(3), [
-    { n: "SQUAT/LEG_PRESS", sets: [[10, 150, 600]] },
-    { n: "SQUAT/LEG_PRESS", p: 4, sets: [[10, 200, 800]], note: "light; seat 5" },
+    { n: "SQUAT/LEG_PRESS", sets: [[10, 150, 600]], w: [0] },
+    { n: "SQUAT/LEG_PRESS", p: 4, sets: [[10, 200, 800]], w: [], note: "light; seat 5" },
   ]);
+});
+
+test("an opened log keeps the W marks it carries, over the page's guess", () => {
+  // DESIGN_strength_progress.md §6: the 120 kg belt squat line opens as a warm-up, and the
+  // athlete had made it a main set; the added leg press was a warm-up by their tap.
+  const sent = { v: 2, r: 1, d: "2026-09-24", st: "18:02", en: "19:05", x: [
+    { n: "SQUAT/BELT_SQUAT", p: 1, sets: [[5, 120, 60]], w: [] },
+    { n: "SQUAT/BELT_SQUAT", p: 2, sets: [[6, 140, 400], [6, 140, 500]], w: [1] },
+  ] };
+  const state = logic.stateFromLog(THURSDAY, sent);
+  assert.deepEqual(state.x[0].sets.map((set) => [set.kg, set.w, set.done]),
+                   [[120, false, true], [140, false, true], [140, true, true],
+                    [140, false, false]]);
+  assert.deepEqual(logic.buildLog(state, END).x, sent.x);
 });
 
 test("the calendar's address carries the session and the log, and a gym address no log", () => {

@@ -39,15 +39,20 @@ HISTORY_STAMP_KEY = "strength_history_changed_at"
 
 def logged_sets(payload: str) -> List[Dict[str, Any]]:
     """A gym log's sets as lifted sets, each with `card`, the position of the planned line
-    its card stood for (DESIGN_strength_planned_vs_done.md §8). `parse_log` checked the
-    message before it was stored, so it is read here as it is."""
+    its card stood for (DESIGN_strength_planned_vs_done.md §8), `warmup` from the entry's `w`
+    (None on a log sent before the page wrote it) and `note`, its entry's note
+    (DESIGN_strength_progress.md §6). `parse_log` checked the message before it was stored,
+    so it is read here as it is."""
     lifted: List[Dict[str, Any]] = []
     for entry in json.loads(payload)["x"]:
-        for reps, load_kg, _seconds in entry["sets"]:
+        warmups = entry.get("w")
+        for at, (reps, load_kg, _seconds) in enumerate(entry["sets"]):
             lifted.append({
                 "exercise": entry["n"].strip(), "reps": reps,
                 "load_kg": None if load_kg is None else float(load_kg),
                 "duration_sec": None, "named_by": ATHLETE, "card": entry.get("p"),
+                "warmup": None if warmups is None else at in warmups,
+                "note": (entry.get("note") or "").strip(),
             })
     return lifted
 
@@ -84,8 +89,9 @@ class StrengthMixin:
     def attach_lifted(self, activities: Sequence[Dict[str, Any]]) -> None:
         """Puts on each strength activity whose sets are read what was lifted, as `lifted`,
         and `gym_log` ({"revision_id", "payload"}, or None). A logged activity's sets come
-        from the log's cards, anything else's from its active rows with no card
-        (DESIGN_strength_planned_vs_done.md §8)."""
+        from the log's cards, anything else's from its active rows with no card, no warm-up
+        tag and no note (DESIGN_strength_planned_vs_done.md §8,
+        DESIGN_strength_progress.md §6)."""
         read = {a["activity_id"]: a for a in activities
                 if a["activity_type"] == STRENGTH_TYPE and a.get("sets_read_at")}
         if not read:
@@ -106,7 +112,8 @@ class StrengthMixin:
             activity["gym_log"] = None
         for row in rows:
             lifted = {key: row[key] for key in row.keys() if key != "activity_id"}
-            read[row["activity_id"]]["lifted"].append(dict(lifted, card=None))
+            read[row["activity_id"]]["lifted"].append(
+                dict(lifted, card=None, warmup=None, note=""))
         for log in logs:
             activity = read[log["activity_id"]]
             activity["lifted"] = logged_sets(log["payload"])

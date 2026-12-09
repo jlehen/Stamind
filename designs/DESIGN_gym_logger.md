@@ -58,8 +58,9 @@ too. They tap the "+" of its "Warm-up" pill: a row marked W appears on top at 20
 lower it to 100 kg. That "+" puts a copy of the last warm-up row after it, or a copy of the
 first set on top when there is none, and the "−" removes the last warm-up row. The "Set" pill
 does the same at the end of the main rows, and neither "−" removes a card's last set. The marks
-stay on the page and in the Markdown export: the log does not carry them, since the comparison
-already shows a light set that fits no written line as an extra, never as a miss
+show on the page, in the Markdown export, and in the log as each entry's `w` (§4), which the
+volume of a lift reads (DESIGN_strength_progress.md §6). The comparison ignores them: it already
+shows a light set that fits no written line as an extra, never as a miss
 (DESIGN_strength_planned_vs_done.md §3).
 
 A tap can be taken back. The header's "Undo" takes back the last change anywhere on the
@@ -225,10 +226,10 @@ and position, never by copying the prescription back.
 ```json
 {"v": 2, "r": 727, "d": "2026-09-24", "st": "18:02", "en": "19:05",
  "x": [{"n": "SQUAT/BELT_SQUAT", "p": 1,
-        "sets": [[5, 120, 40], [6, 140, 210], [5, 140, 390]]},
-       {"n": "SQUAT/LEG_PRESS", "p": 2, "sets": [[8, 200, 600]],
+        "sets": [[5, 120, 40], [6, 140, 210], [5, 140, 390]], "w": [0]},
+       {"n": "SQUAT/LEG_PRESS", "p": 2, "sets": [[8, 200, 600]], "w": [],
         "note": "swapped, squat rack busy"},
-       {"n": "CURL/BARBELL_BICEPS_CURL", "sets": [[10, 30, 900], [10, 30, 990]]}],
+       {"n": "CURL/BARBELL_BICEPS_CURL", "sets": [[10, 30, 900], [10, 30, 990]], "w": []}],
  "note": "left knee felt off on the squat"}
 ```
 
@@ -240,8 +241,10 @@ Each set is `[reps, kg, seconds since the session started]`; `kg` is null for a
 bodyweight exercise. `p` is the position of the prescribed row this exercise stands for;
 an added exercise has no `p`, a swapped one keeps the `p` of the row it replaced. A card
 holding several rows (§1) sends an entry per row its done sets stand for, and one with no `p`
-for a set that stands for none; its note rides on its last entry. A prescribed exercise not
-done is simply absent. `st` and `en` are local clock times, and
+for a set that stands for none; its note rides on its last entry. `w` lists the positions,
+from 0, of the entry's sets marked W (§1), `[]` for none; a log sent before the page wrote it
+has no `w`, and its warm-ups are unknown (DESIGN_strength_progress.md §6). A prescribed exercise
+not done is simply absent. `st` and `en` are local clock times, and
 `d` is the day the athlete lifted, from the phone's clock at the first Finish: a session
 done a day early or late is logged on the day it happened, and `r` still says which session
 it was. A log sent again after an edit carries the same `d`, `st` and `en`, so it lands on
@@ -357,9 +360,9 @@ change that is not sent is lost when the page closes.
 "Start over" are not offered on an opened log: each restarts the clock, and the next send
 would be dated today. A set ticked here is stamped at the session's end, like any set ticked after Finish.
 
-**The warm-up marks** are the ones §1 gives a set's written line, since the log does not carry
-them. A set that stands for no line is a warm-up when it is lighter than the heaviest load the
-session writes for its exercise.
+**The warm-up marks** are the log's `w` (§4). A log sent before the page wrote it has none, so
+the page gives a set the mark §1 gives its written line, and a set that stands for no line is a
+warm-up when it is lighter than the heaviest load the session writes for its exercise.
 
 Not handled:
 
