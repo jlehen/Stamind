@@ -385,15 +385,32 @@ class StrengthMixin:
             ).fetchall()
             return {row["lineage_id"]: row["checked_against"] for row in rows}
 
-    def record_strength_check(self, lineage_id: int, stamp: str) -> None:
+    def strength_constraints_for(self, lineage_ids: Sequence[int]) -> Dict[int, str]:
+        """The active-constraints text each session was last weighed under (§9)."""
+        if not lineage_ids:
+            return {}
+        placeholders = ",".join("?" * len(lineage_ids))
+        with self._get_connection() as conn:
+            rows = conn.execute(
+                f"SELECT lineage_id, constraints_seen FROM strength_checks "
+                f"WHERE lineage_id IN ({placeholders})",
+                tuple(lineage_ids),
+            ).fetchall()
+            return {row["lineage_id"]: row["constraints_seen"] or "" for row in rows}
+
+    def record_strength_check(
+        self, lineage_id: int, stamp: str, constraints_seen: str = ""
+    ) -> None:
         """Remembers that this session's kilograms were written or checked against
-        `stamp` — the value the history shown to the strength planner was built from, not
-        the clock (§9)."""
+        `stamp` and `constraints_seen` — what the strength planner read, not the clock
+        (§9)."""
         with self._get_connection() as conn:
             conn.execute(
-                "INSERT INTO strength_checks (lineage_id, checked_against) VALUES (?, ?) "
+                "INSERT INTO strength_checks (lineage_id, checked_against, constraints_seen) "
+                "VALUES (?, ?, ?) "
                 "ON CONFLICT(lineage_id) DO UPDATE SET "
-                "  checked_against = excluded.checked_against",
-                (lineage_id, stamp),
+                "  checked_against = excluded.checked_against, "
+                "  constraints_seen = excluded.constraints_seen",
+                (lineage_id, stamp, constraints_seen),
             )
             conn.commit()

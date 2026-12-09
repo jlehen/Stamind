@@ -77,11 +77,12 @@ class RevisionProposal:
     # displacement rule must still count them as spoken for
     # (DESIGN_workout_revisions.md §9.1).
     held: Tuple[Tuple[str, str], ...] = ()
-    # What the strength planner weighed, and the stamp the history it read was built from.
+    # What the strength planner weighed, and the stamp and constraints it read.
     # The rows are written when this proposal is applied or recorded as no change, never
     # when it is proposed (DESIGN_strength_tracking.md §9).
     strength_checks: Tuple[Tuple[str, str], ...] = ()
     strength_stamp: str = ""
+    strength_constraints: Tuple[Tuple[str, str], ...] = ()
     # The one sentence the athlete is told when the kilograms were not rechecked, and the
     # entries the output checks dropped — both shown in the preview (§9).
     strength_notice: Optional[str] = None
@@ -104,7 +105,7 @@ class RevisionProposal:
 # (DESIGN_waiting_proposal.md §3, DESIGN_quiet_morning.md §5).
 SAVED_REVISION_FIELDS = (
     "reason", "workouts", "range_start", "range_end", "kind", "held",
-    "covered_constraint_ids", "strength_checks", "strength_stamp",
+    "covered_constraint_ids", "strength_checks", "strength_stamp", "strength_constraints",
 )
 
 
@@ -115,7 +116,10 @@ def revision_to_json(proposal: RevisionProposal) -> Dict[str, Any]:
 
 def revision_from_json(saved: Dict[str, Any]) -> RevisionProposal:
     """The proposal a tap applies, read back from `revision_to_json`'s shape."""
-    return RevisionProposal(**{field: saved[field] for field in SAVED_REVISION_FIELDS})
+    fields = {field: saved.get(field, ()) if field == "strength_constraints" else saved[field]
+              for field in SAVED_REVISION_FIELDS}
+    fields["strength_constraints"] = tuple(tuple(pair) for pair in fields["strength_constraints"])
+    return RevisionProposal(**fields)
 
 
 @dataclass(frozen=True)
@@ -180,6 +184,7 @@ class GenerateProposal:
     # As on `RevisionProposal` above (DESIGN_strength_tracking.md §9).
     strength_checks: Tuple[Tuple[str, str], ...] = ()
     strength_stamp: str = ""
+    strength_constraints: Tuple[Tuple[str, str], ...] = ()
     strength_notice: Optional[str] = None
     strength_dropped: Tuple[str, ...] = ()
 
@@ -197,6 +202,7 @@ def sessions_replaced(proposal: GenerateProposal) -> int:
 SAVED_GENERATE_FIELDS = (
     "reasoning", "workouts", "gen_start", "gen_end", "voids", "covered_constraint_ids",
     "athlete_note", "commitment_end", "strength_checks", "strength_stamp",
+    "strength_constraints",
 )
 
 
@@ -208,11 +214,13 @@ def generate_to_json(proposal: GenerateProposal) -> Dict[str, Any]:
 def generate_from_json(saved: Dict[str, Any]) -> GenerateProposal:
     """The weeks a tap writes, read back from `generate_to_json`'s shape: JSON keeps a
     tuple as a list, so the pairs come back as tuples."""
-    fields = {field: saved[field] for field in SAVED_GENERATE_FIELDS}
+    fields = {field: saved.get(field, ()) if field == "strength_constraints" else saved[field]
+              for field in SAVED_GENERATE_FIELDS}
     fields["workouts"] = tuple(fields["workouts"])
     fields["voids"] = tuple(tuple(void) for void in fields["voids"])
     fields["covered_constraint_ids"] = tuple(fields["covered_constraint_ids"])
     fields["strength_checks"] = tuple(tuple(check) for check in fields["strength_checks"])
+    fields["strength_constraints"] = tuple(tuple(pair) for pair in fields["strength_constraints"])
     return GenerateProposal(**fields)
 
 

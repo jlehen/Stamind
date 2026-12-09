@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 
 # Bump when the DDL below changes, so an existing database picks the change up once.
 # Reusing a number a previous commit already stamped is silent (ARCHITECTURE.md §5).
-SCHEMA_VERSION = 32
+SCHEMA_VERSION = 33
 
 # The append-only rule, as the database enforces it (DESIGN_workout_revisions.md §14).
 # `wipe_workouts` drops both triggers to clear the table and puts them back from here, so
@@ -540,7 +540,8 @@ class SchemaMixin:
             cursor.execute("""
                 CREATE TABLE IF NOT EXISTS strength_checks (
                     lineage_id       INTEGER PRIMARY KEY,
-                    checked_against  TEXT NOT NULL
+                    checked_against  TEXT NOT NULL,
+                    constraints_seen TEXT
                 )
             """)
 

@@ -16,7 +16,7 @@ from stamind.strength.planner_checks import (
     Answer, clean_session, jumps, mark_taper_light, refused_section, same_rows,
 )
 from stamind.strength.planner_prompt import (
-    FILL_LOADS_BRIEF, Session, system_prompt, user_content,
+    FILL_LOADS_BRIEF, Session, constraints_for, system_prompt, user_content,
 )
 from stamind.text import cyan
 from stamind.output import step
@@ -47,23 +47,22 @@ class StrengthPass:
     added: List[Dict[str, Any]] = field(default_factory=list)
     # One sentence per changed session; the proposal's reason when nothing else changed.
     reasons: List[str] = field(default_factory=list)
-    # Each weighed `(date, sport_type)` and the history stamp read; written on apply (§9).
+    # Each weighed `(date, sport_type)`, history stamp and day constraints read (§9).
     checked: List[Tuple[str, str]] = field(default_factory=list)
     stamp: str = ""
+    constraints: Dict[str, str] = field(default_factory=dict)
     # Dates whose other sessions adapt must hold, named here without the week planner (§9).
     held_dates: List[str] = field(default_factory=list)
-    # What the preview and morning briefing say when the kilograms were not rechecked.
     notice: Optional[str] = None
-    # Entries the checks dropped, one line each, for the preview.
     dropped: List[str] = field(default_factory=list)
 
 
 def proposal_fields(pass_: Optional["StrengthPass"]) -> Dict[str, Any]:
-    """What a proposal carries about the strength pass, as keyword arguments, for the
-    three commands that build one. `record_checks` below reads them back."""
+    """Proposal keyword arguments for the strength pass, read back by `record_checks`."""
     return {
         "strength_checks": tuple(pass_.checked) if pass_ else (),
         "strength_stamp": pass_.stamp if pass_ else "",
+        "strength_constraints": tuple(sorted(pass_.constraints.items())) if pass_ else (),
         "strength_notice": pass_.notice if pass_ else None,
         "strength_dropped": tuple(pass_.dropped) if pass_ else (),
     }
@@ -71,14 +70,16 @@ def proposal_fields(pass_: Optional["StrengthPass"]) -> Dict[str, Any]:
 
 def record_checks(db: Any, proposal: Any) -> None:
     """Stamps each weighed session on apply or no-change (never on propose) with the history
-    stamp read during the pass (§9)."""
-    stamp = getattr(proposal, "strength_stamp", "")
-    if not stamp:
+    stamp and day constraints read during the pass (§9)."""
+    checks = getattr(proposal, "strength_checks", ())
+    if not checks:
         return
-    for day, sport_type in getattr(proposal, "strength_checks", ()):
+    stamp = getattr(proposal, "strength_stamp", "")
+    constraints = dict(getattr(proposal, "strength_constraints", ()))
+    for day, sport_type in checks:
         session = db.get_workout(day, sport_type)
         if session and not session.get("removed"):
-            db.record_strength_check(session["id"], stamp)
+            db.record_strength_check(session["id"], stamp, constraints.get(day, ""))
 
 
 class StrengthPlannerFailed(Exception):
@@ -89,9 +90,7 @@ class StrengthPlannerFailed(Exception):
 # --- which sessions this call is about ---
 
 def _brief_now(session: Dict[str, Any]) -> str:
-    """A standing strength session's brief: what stands above the seam. A session written
-    before phase 2 has old prose naming sets and reps there, so only its title line is
-    kept — the exercise lines below replace the rest (§9)."""
+    """A standing strength session's brief above the seam (§9)."""
     if session.get("prescribed_sets"):
         return prescription.brief_of(session.get("description"))
     return prescription.title_line(session.get("description")) or f"[{session['title']}]"
@@ -100,12 +99,7 @@ def _brief_now(session: Dict[str, Any]) -> str:
 def _moved_from(
     entry: Dict[str, Any], live_by_slot: Dict[Tuple[str, str], Dict[str, Any]]
 ) -> Optional[Dict[str, Any]]:
-    """The strength session an entry carries to a new slot, or None when it carries none.
-
-    A move writes the session at its destination under the lineage of the one it replaces
-    (DESIGN_workout_revisions.md §4, §11), so it is the same session and keeps its
-    kilograms.
-    """
+    """The source strength session of a move, or None (DESIGN_workout_revisions.md §4, §11)."""
     named = entry.get("replaces_slot") or entry.get("replaces")
     if not named:
         return None
@@ -121,11 +115,7 @@ def _collect(
     entries: Sequence[Dict[str, Any]], live_sessions: Sequence[Dict[str, Any]],
     span_start: str, span_end: str, held: Sequence[Tuple[str, str]] = (),
 ) -> Tuple[List[Session], List[Session]]:
-    """Splits strength sessions in the span into `(to_write, to_check)` (§9, §11.2).
-
-    `held` marks slots kept on dates the proposal otherwise rewrites; unmentioned sessions
-    on other mentioned dates are being removed and stay out.
-    """
+    """Splits strength sessions in the span into `(to_write, to_check)` (§9, §11.2)."""
     live_by_slot = {
         (w["date"], canonical_sport(w["sport_type"])): w for w in live_sessions
         if not w.get("removed")
@@ -145,10 +135,7 @@ def _collect(
             continue
         answered.add(day)
         kept = bool(entry.get("keep"))
-        # The sets follow the lineage (§9). A session that arrives on a date carrying the
-        # lineage of the one it replaces is the same session, so its kilograms come from
-        # the slot it left, not from whatever stood where it landed. Both `workout
-        # generate` and `workout adapt` say so with `replaces`.
+        # Sets follow the lineage on a move (§9).
         came_from = _moved_from(entry, live_by_slot)
         live = came_from or live_by_date.get(day)
         rows = list(live["prescribed_sets"]) if live else []
@@ -192,30 +179,31 @@ def _collect(
 
 
 def _weighed_before(session: Session, stamp: str, checks: Dict[int, str]) -> bool:
-    """Whether this session's kilograms were already weighed against the evidence standing
-    now — the rule that keeps a "keep" from being asked again the next morning with a fresh
-    draw of randomness (§9)."""
+    """Whether this session's kilograms were already weighed against `stamp` (§9)."""
     lineage_id = session.lineage_id
     return lineage_id is not None and checks.get(lineage_id, "") >= stamp
 
 
-def _evidence(to_check: Sequence[Session]) -> Tuple[str, Dict[int, str]]:
-    """The strength history's stamp, and what each session to check was last weighed
-    against (§9). Marks the sessions weighed before the profile was last edited."""
+def _evidence(
+    to_check: Sequence[Session], constraints: Sequence[Dict[str, Any]]
+) -> Tuple[str, Dict[int, str]]:
+    """History stamp and prior check rows (§9); marks profile-edited and constraint-changed
+    sessions."""
     edited_at = _profile_edited_at()
     stamp = runtime.db.strength_history_stamp()
-    checks = runtime.db.strength_checks_for(
-        [s.lineage_id for s in to_check if s.lineage_id is not None]
-    )
+    lineages = [s.lineage_id for s in to_check if s.lineage_id is not None]
+    checks = runtime.db.strength_checks_for(lineages)
+    seen = runtime.db.strength_constraints_for(lineages)
     for session in to_check:
         weighed = checks.get(session.lineage_id, "") if session.lineage_id else ""
         session.profile_edited = weighed < edited_at
+        before = seen.get(session.lineage_id, "") if session.lineage_id else ""
+        session.constraints_changed = constraints_for(session.date, constraints) != before
     return stamp, checks
 
 
 def _profile_edited_at() -> str:
-    """When an edit to what this call reads of the profile was first seen, or "". A new
-    edit bumps the strength history; the first fingerprint is only stored (§9)."""
+    """When an edit to `PROFILE_KEYS` was first seen, or ""; bumps strength history (§9)."""
     profile = config.user_profile
     seen = json.dumps({key: profile.get(key) for key in PROFILE_KEYS}, sort_keys=True,
                       default=str)
@@ -235,15 +223,18 @@ def _profile_edited_at() -> str:
 def has_work(
     live_sessions: Sequence[Dict[str, Any]], span_start: str, span_end: str
 ) -> bool:
-    """Whether a run in which the week planner changes nothing would still call the
-    strength planner: a strength session in the span with no sets, or one whose kilograms
-    were weighed before the strength history last changed (§9). The morning push asks this
-    before it asks the week planner (DESIGN_quiet_morning.md §3)."""
+    """Whether a run where the week planner changes nothing still calls the strength planner
+    (§9, DESIGN_quiet_morning.md §3)."""
     to_write, to_check = _collect([], live_sessions, span_start, span_end)
     if to_write:
         return True
-    stamp, checks = _evidence(to_check)
-    return any(not _weighed_before(s, stamp, checks) for s in to_check)
+    if not to_check:
+        return False
+    constraints = runtime.db.get_constraints(span_start, span_end)
+    stamp, checks = _evidence(to_check, constraints)
+    return any(
+        not _weighed_before(s, stamp, checks) or s.constraints_changed for s in to_check
+    )
 
 
 def _day_name(day: str) -> str:
@@ -275,8 +266,10 @@ def run(
         return None
     for session in to_check:
         session.asked_again = write_again
-    stamp, checks = _evidence(to_check)
-    fresh_evidence = [s for s in to_check if not _weighed_before(s, stamp, checks)]
+    stamp, checks = _evidence(to_check, constraints)
+    fresh_evidence = [
+        s for s in to_check if not _weighed_before(s, stamp, checks) or s.constraints_changed
+    ]
     written_by_the_week_planner = any(
         s.entry is not None and not s.entry.get("keep") for s in to_write + to_check
     )
@@ -298,7 +291,9 @@ def run(
         return _all_kept(to_check)
     answers, dropped = asked
     mark_taper_light(answers, mesocycles)
-    return _fold_in(answers, dropped, to_write, to_check, stamp, checks, reason_key)
+    return _fold_in(
+        answers, dropped, to_write, to_check, stamp, checks, constraints, reason_key
+    )
 
 
 def fill_loads(
@@ -358,15 +353,7 @@ def _ask(
     system: str, user: str, to_write: Sequence[Session], notice: str,
     lifted: Dict[str, Tuple[str, float]],
 ) -> Optional[Tuple[Dict[str, Answer], List[str]]]:
-    """The call, tried once more when it fails or comes back unusable — a session to write
-    left unanswered, or one whose every exercise failed a check, is a failed call (§9).
-
-    A load far above what the athlete last lifted is refused: asked again with the reason,
-    then held at the load lifted (§9, "Checking the output").
-
-    None when it failed twice with only sessions to check, which is a "keep" for all of
-    them; it raises instead when a session was to be written.
-    """
+    """Retries once on failure or a refused load jump; raises when `to_write` fails (§9)."""
     last: Optional[Exception] = None
     refused = None
     for _attempt in range(MAX_ATTEMPTS):
@@ -429,21 +416,22 @@ def _keep(session: Session) -> None:
 
 def _fold_in(
     answers: Dict[str, Answer], dropped: List[str], to_write: Sequence[Session],
-    to_check: Sequence[Session], stamp: str, checks: Dict[int, str], reason_key: str,
+    to_check: Sequence[Session], stamp: str, checks: Dict[int, str],
+    constraints: Sequence[Dict[str, Any]], reason_key: str,
 ) -> StrengthPass:
-    result = StrengthPass(stamp=stamp, dropped=dropped)
+    day_constraints = {
+        s.date: constraints_for(s.date, constraints) for s in (*to_write, *to_check)
+    }
+    result = StrengthPass(stamp=stamp, constraints=day_constraints, dropped=dropped)
     for session in to_write:
         answer = answers[session.date]
         _write(session, answer.rows, answer.notes, result, reason_key,
                summary=answer.summary)
     for session in to_check:
         answer = answers.get(session.date)
-        # New evidence, a new brief, a new duration or the athlete asking: without one of
-        # those a kept session could come back at 142.5 where it stood at 145, for no reason
-        # anyone can defend.
         weighed_already = (
             _weighed_before(session, stamp, checks) and not session.moved_on
-            and not session.asked_again
+            and not session.asked_again and not session.constraints_changed
         )
         if (answer is None or answer.keep or not answer.rows
                 or weighed_already or same_rows(answer.rows, session.rows)):

@@ -1,7 +1,8 @@
 """The one-off migration that adds `workouts.short_name`, `mesocycles.summary`
 (DESIGN_calendar_miniapp.md §3.6, §3.7), `workouts.summary` (DESIGN_short_messages.md §4),
-`mesocycles.deload_start` (DESIGN_deload_weeks.md §4.1) and `mesocycles.strength_aim`
-(DESIGN_strength_season.md §4).
+`mesocycles.deload_start` (DESIGN_deload_weeks.md §4.1), `mesocycles.strength_aim`
+(DESIGN_strength_season.md §4) and `strength_checks.constraints_seen`
+(DESIGN_strength_tracking.md §9).
 
 The fixture is a database made by the current code with those columns dropped again and
 the stamp put back to 20: the oldest shape a live database can have.
@@ -50,12 +51,14 @@ class AddColumnsTest(unittest.TestCase):
             mesocycles=[{"name": "Build", "start_date": "2026-07-01",
                          "end_date": "2026-07-31", "focus": "f"}],
         )
+        db.record_strength_check(1, "2026-07-01T00:00:00+00:00")
         conn = sqlite3.connect(self.path)
         conn.execute("ALTER TABLE workouts DROP COLUMN short_name")
         conn.execute("ALTER TABLE mesocycles DROP COLUMN summary")
         conn.execute("ALTER TABLE workouts DROP COLUMN summary")
         conn.execute("ALTER TABLE mesocycles DROP COLUMN deload_start")
         conn.execute("ALTER TABLE mesocycles DROP COLUMN strength_aim")
+        conn.execute("ALTER TABLE strength_checks DROP COLUMN constraints_seen")
         conn.execute("DELETE FROM schema_version")
         conn.execute(
             "INSERT INTO schema_version (version, applied_at) VALUES (20, '2026-09-26')"
@@ -67,15 +70,18 @@ class AddColumnsTest(unittest.TestCase):
         self.assertNotIn("short_name", _columns(self.path, "workouts"))
         self.assertNotIn("summary", _columns(self.path, "mesocycles"))
         self.assertNotIn("summary", _columns(self.path, "workouts"))
+        self.assertNotIn("constraints_seen", _columns(self.path, "strength_checks"))
 
         self.assertEqual(migrate.add_columns(self.path),
                          ["workouts.short_name", "mesocycles.summary", "workouts.summary",
-                          "mesocycles.deload_start", "mesocycles.strength_aim"])
+                          "mesocycles.deload_start", "mesocycles.strength_aim",
+                          "strength_checks.constraints_seen"])
         self.assertEqual(migrate.add_columns(self.path), [])
 
         self.assertEqual(_columns(self.path, "workouts").count("short_name"), 1)
         self.assertEqual(_columns(self.path, "mesocycles").count("summary"), 1)
         self.assertEqual(_columns(self.path, "workouts").count("summary"), 1)
+        self.assertEqual(_columns(self.path, "strength_checks").count("constraints_seen"), 1)
 
     def test_the_migrated_database_takes_them(self):
         """The new code opens the migrated file, keeps the old rows, and writes and reads
@@ -108,6 +114,9 @@ class AddColumnsTest(unittest.TestCase):
         mesocycles, _ = db.get_governing_mesocycles("2026-07-01", "2026-12-13")
         self.assertIn("Easy volume back", [m["summary"] for m in mesocycles])
         self.assertIn("hold", [m["strength_aim"] for m in mesocycles])
+        self.assertEqual(db.strength_constraints_for([1]), {1: ""})
+        db.record_strength_check(1, "2026-07-02T00:00:00+00:00", "Tennis elbow")
+        self.assertEqual(db.strength_constraints_for([1]), {1: "Tennis elbow"})
 
 
 if __name__ == "__main__":

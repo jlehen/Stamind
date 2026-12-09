@@ -7,8 +7,10 @@ for (§3.7). `workouts.summary` is a session's short line (DESIGN_short_messages
 `mesocycles.deload_start` is the first day of a mesocycle's deload (DESIGN_deload_weeks.md
 §4.1). `workouts.steps` is a run, a ride or a swim's steps (DESIGN_endurance_steps.md §5).
 `mesocycles.strength_aim` is build, hold or taper (DESIGN_strength_season.md §4).
+`strength_checks.constraints_seen` is the active constraints a strength session's sets were
+last weighed under (DESIGN_strength_tracking.md §9).
 `_init_db` only creates tables and never adds a column to one that exists, so a database made
-before the SCHEMA_VERSION that brought a column (22, 29, 30, 31, 32) needs this script.
+before the SCHEMA_VERSION that brought a column (22, 29, 30, 31, 32, 33) needs this script.
 
 It adds each column whenever it is missing, whatever version the database is stamped with,
 and does nothing when it is already there. It opens the file with plain `sqlite3`: opening
@@ -35,7 +37,7 @@ from stamind.config import CONFIG_PATH, config
 
 COLUMNS = (("workouts", "short_name"), ("mesocycles", "summary"), ("workouts", "summary"),
            ("mesocycles", "deload_start"), ("workouts", "steps"),
-           ("mesocycles", "strength_aim"))
+           ("mesocycles", "strength_aim"), ("strength_checks", "constraints_seen"))
 
 
 def add_columns(db_path: str) -> List[str]:

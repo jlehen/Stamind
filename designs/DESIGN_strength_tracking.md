@@ -1286,6 +1286,16 @@ The first fingerprint an instance ever takes is only stored, because no session 
 against an edit before it. Not handled: an edit to the athlete's science documents, which
 is rare and needs `workout generate --strength-only`.
 
+**A constraint change on that day** is a sixth ground, amended 2026-12-09. Each row of
+`strength_checks` also records `constraints_seen`, the active-constraints text on the
+session's day when the strength planner last weighed it (`""` when none). When a constraint is
+added, edited, extended or removed so that a scheduled gym day's constraints no longer match
+what it was weighed under, `has_work` returns true, the session is re-checked even if the week
+planner leaves its brief unchanged, and its block carries a line saying the constraints on
+that day changed: write it again. A constraint on dates with no scheduled gym session leaves
+unrelated gym days untouched. Proposals carry the day constraints read at prompt time so
+applying a waiting proposal never stamps a constraint added after it was built.
+
 Amended 2026-09-28: `workout generate --strength-only` leaves today out only when today's
 gym is already done. It is Monday September 28. The athlete ran at 07:00 and the gym is at
 18:00. Run at noon, the command writes tonight's gym: it can change no other session, so the

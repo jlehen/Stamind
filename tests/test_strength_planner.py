@@ -688,6 +688,142 @@ class ProfileEditTest(_PlannerCase):
         self.assertIn("right elbow tendinopathy", self.asked[0][1])
 
 
+class ConstraintChangeTest(_PlannerCase):
+    """It is Tuesday. Thursday's gym was weighed this morning, and nothing was lifted since.
+    The athlete adds, edits, extends or removes a constraint touching Thursday: Thursday is
+    weighed again even when the week planner leaves its brief alone (§9)."""
+
+    def setUp(self):
+        super().setUp()
+        self.session = self.gym("2026-09-17", row("SQUAT/BELT_SQUAT", 3, 4, 6, 140.0))
+        test_db.bump_strength_history()
+        test_db.record_strength_check(self.session["id"], test_db.strength_history_stamp())
+        self.assertFalse(self.has_work())
+
+    def has_work(self):
+        live = test_db.get_workouts(start_date=TODAY, end_date=MESO_END)
+        return planner.has_work(live, TODAY, MESO_END)
+
+    def test_adding_a_constraint_on_a_gym_day_triggers_recheck(self):
+        test_db.add_constraint("Tennis elbow", "2026-09-15", "2026-09-25",
+                               description="avoid heavy gripping")
+        self.assertTrue(self.has_work())
+        self.replies = [{"sessions": [
+            answer("2026-09-17", row("SQUAT/BELT_SQUAT", 4, 4, 6, 140.0),
+                   reason="Protect elbow."),
+        ]}]
+        constraints = test_db.get_constraints(TODAY, MESO_END)
+        result = self.strength_pass([], constraints=constraints)
+        self.assertIn(planner_prompt.CONSTRAINTS_CHANGED, self.asked[0][1])
+        self.assertIn("Tennis elbow — avoid heavy gripping", self.asked[0][1])
+        self.assertEqual([r["sets"] for r in result.added[0]["prescribed_sets"]], [4])
+
+    def test_a_constraint_on_a_non_gym_day_leaves_gym_sessions_alone(self):
+        test_db.add_constraint("Dinner out", "2026-09-16", "2026-09-16")
+        self.assertFalse(self.has_work())
+        constraints = test_db.get_constraints(TODAY, MESO_END)
+        self.assertIsNone(self.strength_pass([], constraints=constraints))
+        self.assertEqual(self.asked, [])
+
+    def test_a_constraint_on_one_gym_day_only_flags_that_day(self):
+        monday = self.gym("2026-09-21", row("SQUAT/BELT_SQUAT", 3, 4, 6, 140.0))
+        test_db.record_strength_check(monday["id"], test_db.strength_history_stamp())
+        test_db.add_constraint("Hotel gym", "2026-09-21", "2026-09-21",
+                               description="dumbbells only")
+        self.assertTrue(self.has_work())
+        self.replies = [{"sessions": [
+            answer("2026-09-17", keep=True),
+            answer("2026-09-21", row("SQUAT/GOBLET_SQUAT", 3, 8, 10, 24.0),
+                   reason="Hotel dumbbells."),
+        ]}]
+        self.strength_pass([], constraints=test_db.get_constraints(TODAY, MESO_END))
+        user = self.asked[0][1]
+        thursday_block, monday_block = user.split("- 2026-09-21 Mon")
+        self.assertNotIn(planner_prompt.CONSTRAINTS_CHANGED, thursday_block)
+        self.assertIn(planner_prompt.CONSTRAINTS_CHANGED, monday_block)
+
+    def test_recording_the_check_quiets_future_runs_until_the_constraint_ends(self):
+        """Also holds when the athlete has no strength history yet (stamp == '')."""
+        clear_all_tables(test_db)
+        session = self.gym("2026-09-17", row("SQUAT/BELT_SQUAT", 3, 4, 6, 140.0))
+        cid = test_db.add_constraint("Tennis elbow", "2026-09-15", "2026-09-25")
+        self.assertTrue(self.has_work())
+        self.replies = [{"sessions": [answer("2026-09-17", keep=True)]}]
+        result = self.strength_pass([], constraints=test_db.get_constraints(TODAY, MESO_END))
+
+        class _Proposal:
+            strength_checks = tuple(result.checked)
+            strength_stamp = result.stamp
+            strength_constraints = tuple(sorted(result.constraints.items()))
+
+        planner.record_checks(test_db, _Proposal())
+        self.assertFalse(self.has_work())
+
+        # Shortening the constraint past Thursday triggers a fresh re-check to restore lifts.
+        test_db.update_constraint(cid, end_date="2026-09-16")
+        self.assertTrue(self.has_work())
+        self.assertEqual(test_db.strength_constraints_for([session["id"]]),
+                         {session["id"]: "Tennis elbow"})
+
+    def test_extending_a_constraint_rewrites_gym_in_adapt_when_week_planner_holds(self):
+        objective_id = test_db.add_objective(
+            title="Race", target_date="2026-12-01", sport_type="cycling",
+        )
+        test_db.save_macrocycle(
+            objective_id=objective_id, strategy="Build.", goals_hash="g",
+            constraints_hash="c",
+            mesocycles=[{"name": "Build", "start_date": "2026-09-01",
+                         "end_date": MESO_END, "focus": "Build"}],
+        )
+        cid = test_db.add_constraint("Tennis elbow", "2026-09-10", "2026-09-16")
+        self.assertFalse(self.has_work())
+        # Extending the constraint onto Thursday wakes adapt's strength pass.
+        test_db.update_constraint(cid, end_date="2026-09-25")
+        self.assertTrue(self.has_work())
+        self.replies = [{"sessions": [
+            answer("2026-09-17", row("SQUAT/BELT_SQUAT", 4, 4, 6, 140.0),
+                   reason="Protect elbow."),
+        ]}]
+        with patch("stamind.coach.engine.openrouter_client") as week_planner:
+            week_planner.complete.return_value = {
+                "change_needed": False, "reason": "No adaptation needed.",
+                "adapted_workouts": [],
+            }
+            proposal = coach_service.workout_adapt(TODAY)
+        self.assertEqual(len(proposal.workouts), 1)
+        coach_service.workout_revision_apply(proposal)
+        self.assertFalse(self.has_work())
+
+    def test_a_saved_proposal_stamps_the_constraints_it_actually_saw(self):
+        from stamind.coach.proposals import revision_from_json, revision_to_json
+
+        objective_id = test_db.add_objective(
+            title="Race", target_date="2026-12-01", sport_type="cycling",
+        )
+        test_db.save_macrocycle(
+            objective_id=objective_id, strategy="Build.", goals_hash="g",
+            constraints_hash="c",
+            mesocycles=[{"name": "Build", "start_date": "2026-09-01",
+                         "end_date": MESO_END, "focus": "Build"}],
+        )
+        test_db.bump_strength_history()
+        self.replies = [{"sessions": [
+            answer("2026-09-17", row("SQUAT/BELT_SQUAT", 3, 4, 6, 145.0),
+                   reason="Step up."),
+        ]}]
+        with patch("stamind.coach.engine.openrouter_client") as week_planner:
+            week_planner.complete.return_value = {
+                "change_needed": False, "reason": "No adaptation needed.",
+                "adapted_workouts": [],
+            }
+            proposal = coach_service.workout_adapt(TODAY)
+        saved = revision_from_json(revision_to_json(proposal))
+        # Constraint arrives while the proposal sits waiting.
+        test_db.add_constraint("Tennis elbow", "2026-09-15", "2026-09-25")
+        coach_service.workout_revision_apply(saved)
+        self.assertTrue(self.has_work())
+
+
 class InAdaptTest(_PlannerCase):
     """Where the pass sits inside `workout adapt` (§9)."""
 

@@ -30,6 +30,10 @@ PROFILE_EDITED = (
     "The athlete's preferences, injuries or equipment changed since these sets were written: "
     "write it again."
 )
+# The sixth ground: the constraints on this day changed since these sets were written (§9).
+CONSTRAINTS_CHANGED = (
+    "The constraints on this day changed since these sets were written: write it again."
+)
 # Brief given to `planner.fill_loads` when the athlete asks the coach to pick missing loads
 # for a typed session (DESIGN_typed_strength_session.md §4).
 FILL_LOADS_BRIEF = (
@@ -79,9 +83,9 @@ For each session under SESSIONS TO CHECK, the athlete has already been shown it.
 - The sets on record since it was written say a load should move.
 - The athlete has made a habit of doing something other than what it holds (CHOOSING THE
   EXERCISES).
-- It says to write it again, because its brief, its duration or the athlete's preferences,
-  injuries or equipment changed, or because the athlete asked for it. Then write it again, the
-  way you write a session under SESSIONS TO WRITE.
+- It says to write it again, because its brief, its duration, the constraints on that day,
+  or the athlete's preferences, injuries or equipment changed, or because the athlete asked
+  for it. Then write it again, the way you write a session under SESSIONS TO WRITE.
 When you do change it, return the whole session again and say in one sentence why,
 written for the athlete to read: "Monday's sets all reached 6 at 140; add 5."
 
@@ -229,6 +233,7 @@ class Session:
     to_write: bool = True
     asked_again: bool = False            # the athlete asked for it to be written again
     profile_edited: bool = False         # the profile changed since it was last weighed
+    constraints_changed: bool = False    # that day's constraints changed since last weighed
 
     @property
     def lineage_id(self) -> Optional[int]:
@@ -291,10 +296,14 @@ def _equipment_for(day: str, profile: Optional[Dict[str, Any]]) -> str:
     return ", ".join(str(item) for item in both) if both else "not stated"
 
 
-def _constraints_for(day: str, constraints: Sequence[Dict[str, Any]]) -> str:
+def constraints_for(day: str, constraints: Sequence[Dict[str, Any]]) -> str:
     """The prose of the constraints active that day — where "hotel gym, dumbbells only"
-    would be written (§9)."""
-    active = [c for c in constraints if c["start_date"] <= day <= c["end_date"]]
+    would be written (§9). Ordered deterministically so `strength_checks` can compare it."""
+    active = sorted(
+        (c for c in constraints if c["start_date"] <= day <= c["end_date"]),
+        key=lambda c: (c["start_date"], c["end_date"], c.get("title") or "",
+                       c.get("description") or ""),
+    )
     return "; ".join(
         f"{c['title']}" + (f" — {c['description']}" if c.get("description") else "")
         for c in active
@@ -337,13 +346,15 @@ def _session_block(
         lines.append(f"  {MOVED_ON}")
     elif session.rows and session.profile_edited:
         lines.append(f"  {PROFILE_EDITED}")
+    elif session.rows and session.constraints_changed:
+        lines.append(f"  {CONSTRAINTS_CHANGED}")
     elif session.asked_again:
         lines.append(f"  {ASKED_AGAIN}")
     mesocycle = _mesocycle_for(session.date, mesocycles)
     if mesocycle:
         lines.append(f"  Mesocycle: {mesocycle}")
     lines.append(f"  Equipment that day: {_equipment_for(session.date, profile)}")
-    active = _constraints_for(session.date, constraints)
+    active = constraints_for(session.date, constraints)
     if active:
         lines.append(f"  Constraints that day: {active}")
     if session.rows:
