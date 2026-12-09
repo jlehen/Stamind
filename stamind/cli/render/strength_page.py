@@ -20,8 +20,7 @@ def strength_file(today: str, at: datetime) -> Dict[str, Any]:
         "v": VERSION, "at": at.strftime("%Y-%m-%dT%H:%M"), "today": today,
         "lifts": [{
             "date": day.date, "key": lift.key, "words": vocabulary.words(lift.key),
-            "icon": vocabulary.region_mark(lift.key), "groups": vocabulary.groups(lift.key),
-            "sets": lift.done, "watch": lift.watch,
+            "groups": vocabulary.groups(lift.key), "sets": lift.done, "watch": lift.watch,
             "marks": [[mark.text, mark.way] for mark in lift.marks], "note": lift.note,
         } for day in days for lift in day.lifts],
         "days": [{"date": day.date, "day": fmt_day(day.date), "light": day.light,

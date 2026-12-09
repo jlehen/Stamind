@@ -256,7 +256,7 @@ class RecordTest(_RecordCase):
                                     "note": "easy"}], note="tired")
         content = strength_page.strength_file("2026-12-09", clock.now())
         self.assertEqual(content["lifts"], [{
-            "date": "2026-12-07", "key": BENCH, "words": "bench press", "icon": "💪",
+            "date": "2026-12-07", "key": BENCH, "words": "bench press",
             "groups": {"movement": ["push_horizontal"], "muscle": ["CHEST"]},
             "sets": "1×7 @ 65", "watch": False, "marks": [["new", ""]], "note": "easy",
         }])

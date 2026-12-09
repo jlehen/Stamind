@@ -290,7 +290,7 @@ terminal's words, and uploaded after a command when it changed, as the others (D
 | Key | What |
 |---|---|
 | `v`, `at`, `today` | As the other files |
-| `lifts` | One entry per exercise per day, oldest first: the day, the exercise's key and its words (`vocabulary.words`; `strength_lines.js` prints them through `logic.js::shown`), its region icon, its groups under By movement and under By muscle, the sets as `set_chunks` writes them, "(watch)" when only the watch named it, the marks as words and direction, the card note |
+| `lifts` | One entry per exercise per day, oldest first: the day, the exercise's key and its words (`vocabulary.words`; `strength_lines.js` prints them through `logic.js::shown`), its groups under By movement and under By muscle, the sets as `set_chunks` writes them, "(watch)" when only the watch named it, the marks as words and direction, the card note |
 | `days` | One entry per strength day: light or not, the log's session note |
 | `groups` | Each group's name, icon and place in the fixed order (upper, core, lower, patterns before isolation muscles; §3.4), for both groupings. The tab uses it to break ties; the 🕘 sheet lists a card's sections in it |
 
@@ -347,7 +347,7 @@ choice.
 | 18 | `sm strength log` passes its exercise and `-p` on, with `-w all` (§7) | The old command keeps working | Dropping its arguments | Extended (red-team finding 12, the author took the designer's pick): By movement and By muscle print the group rows unless an exercise or `-p` narrows them, so bare `strength log` stays short |
 | 19 | A tab with no strength set on record prints `strength log`'s sentence (§4.1) | One wording for one fact | Hiding the tab | Objection (thorough review): those sentences name terminal commands (`settings set strength-sets-since`, `strength name DATE`), which mean nothing on the companion athlete's phone; the tab needs a phone wording, e.g. "No lifts on record yet. They appear the morning after a gym session." Ruled by the author (D20): that phone sentence; the terminal keeps its own |
 | 20 | Both instances get it, nothing to configure (§2) | Designed for athletes in general | A setting | Kept by the author (D23) |
-| 21 | A lift's line leads with its region icon on the pages, as a gym card's name does (§3.1, §8); Replace's Not done yet rows keep today's look, without it | §8 puts the icon in the file, and the gym logger already shows it before a name | Leaving the icon out of the file | Made during the code review (2026-12-09); not ruled |
+| 21 | A lift's line leads with its region icon on the pages, as a gym card's name does (§3.1, §8); Replace's Not done yet rows keep today's look, without it | §8 puts the icon in the file, and the gym logger already shows it before a name | Leaving the icon out of the file | Made during the code review (2026-12-09). Ruled by the author (D24): no icon on a lift's line, and the file does not carry it |
 
 ## 10. Not handled
 
@@ -465,6 +465,7 @@ keys saved on the phone do not change, so a session in progress survives each de
 | D21 | The Strength tab's span | It opens on 4 weeks: entering it sets 4 weeks, leaving it sets 3 months; a switch among the four other tabs keeps the span picked, as today; no span remembered between visits | By date over 3 months is about 36 gym days to scroll; 4 weeks matches the 🕘 sheet and the terminal; the existing tabs behave as before | Interview | 2026-12-09 |
 | D22 | Group order (choice 4) | The most recently trained group first; ties in the upper, core, lower order | The group trained last is the one looked at | Interview | 2026-12-09 |
 | D23 | Choices 1, 3, 5, 6, 10, 11, 12, 13, 15, 16 and 20 | Kept as written | Ruled one by one in a short list | Interview | 2026-12-09 |
+| D24 | A lift's region icon (choice 21) | No icon on a lift's line; the lifts file does not carry it | On a gym card the icon shows a superset's pairs; on a past lift it repeats the group's heading, or the card the 🕘 sheet and Replace belong to, and left Replace with two looks | Interview | 2026-12-09 |
 
 ## Dependency Graph & Implementation Order
 

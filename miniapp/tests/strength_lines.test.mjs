@@ -12,7 +12,7 @@ import * as progress from "../progress_logic.js";
 
 // The lifts file as `cli/render/strength_page.py` writes it, cut to four groups each way.
 function lift(date, key, words, groups, sets, marks = [], extra = {}) {
-  return { date, key, words, icon: "", groups, sets, watch: false, marks, note: "", ...extra };
+  return { date, key, words, groups, sets, watch: false, marks, note: "", ...extra };
 }
 const SQUAT = { movement: ["squat"], muscle: ["GLUTES", "QUADS"] };
 const PULLDOWN = { movement: ["pull_vertical"], muscle: ["LATS"] };
@@ -114,8 +114,8 @@ test("a lift's line: its words, its sets, its marks and its note", () => {
   assert.deepEqual(lines.liftLine(FILE.lifts[3], false).marks, []);
   assert.equal(lines.liftLine(FILE.lifts[1]).note, "elbow fine");
   // A chain's movement whose bare name is shared keeps its category, as on the gym card.
-  const chain = { ...FILE.lifts[0], icon: "🦵", words: "kettlebell swing → olympic lift: clean" };
-  assert.equal(lines.liftLine(chain).words, "🦵 Kettlebell swing → [Olympic lift] Clean");
+  const chain = { ...FILE.lifts[0], words: "kettlebell swing → olympic lift: clean" };
+  assert.equal(lines.liftLine(chain).words, "Kettlebell swing → [Olympic lift] Clean");
 });
 
 // ---------------------------------------------------------------------------------------
