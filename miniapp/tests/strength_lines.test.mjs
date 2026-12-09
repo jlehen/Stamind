@@ -1,11 +1,13 @@
 // The lifts as lines (DESIGN_strength_progress.md §3, §4): the Strength tab's switch and what
 // the phone keeps of it, the span on entering and leaving the tab, a group's days and the order
-// of the groups, and a lift's line.
+// of the groups, and a lift's line; on the gym page, the 🕘 sheet's sections and Replace's filter
+// and Done before.
 // Run from the repository root: node --test miniapp/tests/*.test.mjs
 import assert from "node:assert/strict";
 import test from "node:test";
 
 import * as lines from "../strength_lines.js";
+import * as logic from "../logic.js";
 import * as progress from "../progress_logic.js";
 
 // The lifts file as `cli/render/strength_page.py` writes it, cut to four groups each way.
@@ -111,4 +113,82 @@ test("a lift's line: its words, its sets, its marks and its note", () => {
   // Done before draws no marks (choice 10).
   assert.deepEqual(lines.liftLine(FILE.lifts[3], false).marks, []);
   assert.equal(lines.liftLine(FILE.lifts[1]).note, "elbow fine");
+});
+
+// ---------------------------------------------------------------------------------------
+// The gym page (§4.2, §4.3).
+// ---------------------------------------------------------------------------------------
+
+// Catalog rows as `exercises.json` holds them, with their groups.
+const CATALOG = [
+  { k: "PULL_UP/LAT_PULLDOWN", w: "pull up: lat pulldown", p: "pull_vertical", g: "", b: false,
+    mv: ["pull_vertical"], mu: ["LATS"] },
+  { k: "PULL_UP/REVERSE_GRIP_PULLDOWN", w: "pull up: reverse grip pulldown", p: "pull_vertical",
+    g: "", b: false, mv: ["pull_vertical"], mu: ["LATS", "BICEPS"] },
+  { k: "PULL_UP/SINGLE_ARM_LAT_PULLDOWN", w: "pull up: single arm lat pulldown",
+    p: "pull_vertical", g: "", b: false, mv: ["pull_vertical"], mu: ["LATS"] },
+  { k: "CURL/BARBELL_CURL", w: "curl: barbell curl", p: "accessory", g: "", b: false,
+    mv: ["BICEPS"], mu: ["BICEPS"] },
+  { k: "ROW/SEATED_CABLE_ROW", w: "row: seated cable row", p: "pull_horizontal", g: "", b: false,
+    mv: ["pull_horizontal"], mu: ["LATS", "TRAPS"] },
+  { k: "BANDED_EXERCISES/FACE_PULL", w: "banded exercises: face pull", p: "", g: "", b: false,
+    mv: ["other"], mu: ["other"] },
+  { k: "SQUAT/BELT_SQUAT", w: "squat: belt squat", p: "squat", g: "", b: false,
+    mv: ["squat"], mu: ["GLUTES", "QUADS"] },
+];
+
+test("Replace by movement keeps the card's pattern, by muscle any shared main muscle", () => {
+  const byMovement = logic.replaceFilter(CATALOG, "PULL_UP/REVERSE_GRIP_PULLDOWN", "movement");
+  assert.equal(byMovement.words, "pull vertical");
+  assert.deepEqual(CATALOG.filter(byMovement.keep).map((row) => row.k),
+                   ["PULL_UP/LAT_PULLDOWN", "PULL_UP/REVERSE_GRIP_PULLDOWN",
+                    "PULL_UP/SINGLE_ARM_LAT_PULLDOWN"]);
+  // D14: the lat pulldowns are there, the curl too, and the row through its lats.
+  const byMuscle = logic.replaceFilter(CATALOG, "PULL_UP/REVERSE_GRIP_PULLDOWN", "muscle");
+  assert.equal(byMuscle.words, "lats, biceps");
+  assert.deepEqual(CATALOG.filter(byMuscle.keep).map((row) => row.k).slice(3),
+                   ["CURL/BARBELL_CURL", "ROW/SEATED_CABLE_ROW"]);
+  assert.equal(CATALOG.filter(byMuscle.keep).length, 5);
+});
+
+test("a card in Other keeps today's pattern filter, a chain has none", () => {
+  // The face pull has no pattern either, so it has no filter, as today.
+  assert.equal(logic.replaceFilter(CATALOG, "BANDED_EXERCISES/FACE_PULL", "muscle"), null);
+  const other = [...CATALOG, { k: "X/Y", w: "x: y", p: "squat", mv: ["other"], mu: ["other"] }];
+  assert.equal(logic.replaceFilter(other, "X/Y", "movement").words, "squat");
+  assert.equal(logic.replaceFilter(CATALOG, "SQUAT/BELT_SQUAT>CURL/BARBELL_CURL", "muscle"), null);
+  // A chain's groups are its movements' (§8).
+  assert.deepEqual(logic.groupsOf(CATALOG, "SQUAT/BELT_SQUAT>CURL/BARBELL_CURL", "muscle"),
+                   ["GLUTES", "QUADS", "BICEPS"]);
+  assert.deepEqual(logic.groupsOf(CATALOG, "MOON/SQUAT", "movement"), ["other"]);
+});
+
+test("Done before lists the record's hits, the most recent first; the cap cuts the rest", () => {
+  const last = lines.lastTimes(FILE);
+  // The flye was named by the watch alone: not on the record.
+  assert.deepEqual([...last.keys()], ["SQUAT/BELT_SQUAT", "PULL_UP/LAT_PULLDOWN"]);
+  assert.equal(last.get("SQUAT/BELT_SQUAT").date, "2026-12-07");
+  const filter = logic.replaceFilter(CATALOG, "PULL_UP/REVERSE_GRIP_PULLDOWN", "muscle");
+  const hits = logic.searchExercises(CATALOG, "", filter, Infinity);
+  const { done, rest } = lines.doneFirst(hits, last, 3);
+  assert.deepEqual(done.map((row) => row.k), ["PULL_UP/LAT_PULLDOWN"]);
+  assert.equal(rest.length, 2);
+  // Typed words narrow both parts.
+  const typed = lines.doneFirst(logic.searchExercises(CATALOG, "curl", filter, Infinity), last, 3);
+  assert.deepEqual([typed.done.length, typed.rest.map((row) => row.k)],
+                   [0, ["CURL/BARBELL_CURL"]]);
+  assert.equal(lines.dayWords(FILE, "2026-12-07"), "Mon 7 Dec");
+});
+
+test("the 🕘 sheet: a section per group of the card, over the last 4 weeks", () => {
+  assert.equal(lines.fourWeeksFrom("2026-12-09"), "2026-11-16");
+  assert.equal(lines.fourWeeksFrom("2026-12-07"), "2026-11-16");
+  // The belt squat is under Glutes and under Quads by muscle, each with both days.
+  const both = lines.cardSections(FILE, ["GLUTES", "QUADS"], "muscle", "2026-11-16");
+  assert.deepEqual(both.map((section) => [section.name, section.days.length]),
+                   [["Glutes", 2], ["Quads", 2]]);
+  assert.equal(lines.sectionLine(both[0]), "In Glutes.");
+  // A card never done still has its group, with one line for it.
+  const [only] = lines.cardSections(FILE, ["pull_vertical"], "movement", "2026-12-08");
+  assert.equal(lines.sectionLine(only), "Nothing in Vertical pull in the last 4 weeks.");
 });

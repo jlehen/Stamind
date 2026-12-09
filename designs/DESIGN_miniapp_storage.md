@@ -301,7 +301,9 @@ keyboard. Each page's budget shrinks by what storage adds to its own address. Th
 keyboard's worst case was 9,579 bytes, and Telegram accepted 9,921.
 
 The bot adds them only when the config names a bucket and the record says this database
-was published (§6, step 1). Otherwise the addresses are the ones of today.
+was published (§6, step 1). Otherwise the addresses are the ones of today. The gym button
+carries them too, after its session, so the gym page reads the lifts file; the calendar's
+budget gives back 128 bytes for them (added 2026-12-09, DESIGN_strength_progress.md §8).
 
 No journal line, no error message and no output of the commands of §9 holds the page key or
 a button's address. The bot already writes to the journal the text of an error raised

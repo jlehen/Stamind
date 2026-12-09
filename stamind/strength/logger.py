@@ -87,12 +87,13 @@ def session_payload(workout: Workout) -> Dict[str, Any]:
     }
 
 
-def session_url(workout: Workout) -> str:
+def session_url(workout: Workout, storage: str = "") -> str:
     """The page's address with the session in its hash fragment, which a browser never
-    sends to the host serving the page (§3)."""
+    sends to the host serving the page (§3), then `storage`, the way to the lifts file
+    (`page_files.sync.button_params`, DESIGN_strength_progress.md §8)."""
     blob = json.dumps(session_payload(workout), separators=(",", ":"), ensure_ascii=False)
     packed = base64.urlsafe_b64encode(blob.encode("utf-8")).decode("ascii").rstrip("=")
-    return f"{PAGE_URL}#s={packed}"
+    return f"{PAGE_URL}#s={packed}{storage}"
 
 
 def parse_log(text: str) -> Log:

@@ -29,10 +29,13 @@ wins over a newer revision of its day. One nobody has started gives way to it, w
 Each card has an "Insert" button. It puts the new exercise right after that card, so a
 face pull added after the rows does not have to climb up from the bottom one tap at a time.
 The buttons that act on the whole exercise sit with its name, in a block of bare icons on the
-right: ↑ and ↓ on top, ⇆ (Replace) and a red ✕ (Delete) under them, and 📷 in a column of its own
-on the left of ↑ when the exercise has photos. ⇆ puts another exercise in the card's place.
-Its search keeps the card's movement pattern as a filter, and says so beside the "Search
-every exercise" box that lifts it ("— only single leg"); Insert and Add search everything.
+right: ↑ and ↓ on top, ⇆ (Replace) and a red ✕ (Delete) under them, and a column of its own on
+the left: 📷 on top when the exercise has photos, and 🕘 under it, which shows what the athlete
+did lately in the card's group once the lifts file has arrived (DESIGN_strength_progress.md
+§4.2). ⇆ puts another exercise in the card's place. Its search keeps the exercises that share a
+group with the card, and says so beside the "Search every exercise" box that lifts it ("— only
+pull vertical"); it lists first, under "Done before", those on the athlete's record with their
+last time (DESIGN_strength_progress.md §4.3). Insert and Add search everything.
 Under the sets, one row holds four cells: ↶, "Warm-up", "Set" and "⤵ Insert". "Warm-up" and
 "Set" are split pills: a tap on the left half, "−", takes a row away, and a tap on the
 right half, "+", adds one. "Warm-up" is spelled out, in the amber of the rows marked W, so the

@@ -3,7 +3,9 @@
 // "?v=dev" becomes the commit at deploy, like the addresses in index.html (§2).
 import * as logic from "./logic.js?v=dev";
 import { toMarkdown } from "./markdown.js?v=dev";
-import { store } from "./device_storage.js?v=dev";
+import { savedStrengthView, store } from "./device_storage.js?v=dev";
+import * as lines from "./strength_lines.js?v=dev";
+import * as storage from "./storage.js?v=dev";
 
 const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
 // `telegram-web-app.js` loads in a plain browser too, and there it reports platform "unknown".
@@ -47,6 +49,10 @@ const ui = {
   sent: document.getElementById("sent"),
   reset: document.getElementById("reset"),
   searchSheet: document.getElementById("search-sheet"),
+  historySheet: document.getElementById("history-sheet"),
+  historyTitle: document.getElementById("history-title"),
+  historyBody: document.getElementById("history-body"),
+  historyClose: document.getElementById("history-close"),
   searchTitle: document.getElementById("search-title"),
   searchInput: document.getElementById("search-input"),
   searchAll: document.getElementById("search-all"),
@@ -95,7 +101,14 @@ const OPENED_EDITING = "Send again replaces the log the bot holds. A change you 
 let searchMode = "add";
 let searchIndex = null;
 let searchPart = null;
-let replacePattern = null;
+// What Replace and a chip's Replace search within: null, or `{ keep, words }` (logic.js).
+let searchScope = null;
+// The lifts file, null until it arrives; it is never waited for (DESIGN_strength_progress.md
+// §4.2). `lastLifted` is each exercise's last time, which Replace's Done before shows, and
+// `grouping` the one last picked on the Strength tab.
+let lifts = null;
+let lastLifted = new Map();
+let grouping = "movement";
 // The chip whose three buttons show, `{ card, part }`, or null. Not saved.
 let openChip = null;
 // The id of the card whose ✕ waits for its second tap, or null, and the timer that lets it go
@@ -246,7 +259,8 @@ function syncMainButton() {
   if (!inTelegram) {
     return;
   }
-  const sheetUp = !ui.searchSheet.hidden || !ui.outputSheet.hidden || !ui.orderSheet.hidden;
+  const sheetUp = !ui.searchSheet.hidden || !ui.outputSheet.hidden || !ui.orderSheet.hidden
+    || !ui.historySheet.hidden;
   if (sheetUp || (opened && locked)) {
     tg.MainButton.hide();
   } else {
@@ -316,10 +330,13 @@ function exerciseCard(exercise, xi) {
   return card;
 }
 
-// The buttons that act on the whole card, beside its name: ↑ ↓ over ⇆ ✕, and 📷 in a column of
-// its own when the exercise has photos (§1). Their places are `.moves` grid areas (style.css).
+// The buttons that act on the whole card, beside its name: ↑ ↓ over ⇆ ✕, then 📷 over 🕘 in a
+// column of their own (§1, DESIGN_strength_progress.md §4.2). Their places are `.moves` grid
+// areas (style.css); 🕘 shows once the lifts file has arrived.
 function cardMoves(exercise, xi, words, hasPhotos) {
   const moves = el("div", "moves");
+  moves.append(iconButton("🕘", "hist", `What you did lately like ${words}`,
+                          () => openHistory(xi)));
   if (hasPhotos) {
     moves.classList.add("with-photos");
     const shown = photosOpen.has(exercise.n);
@@ -689,10 +706,10 @@ function openSearch(mode, xi = null, part = null) {
   searchMode = mode;
   searchIndex = xi;
   searchPart = part;
-  replacePattern = searchPattern(mode, xi, part);
+  searchScope = scopeOf(mode, xi, part);
   ui.searchTitle.textContent = searchTitle(mode, xi, part);
-  ui.searchAllRow.hidden = !replacePattern;
-  ui.searchAll.checked = !replacePattern;
+  ui.searchAllRow.hidden = !searchScope;
+  ui.searchAll.checked = !searchScope;
   ui.searchInput.value = "";
   ui.searchSheet.hidden = false;
   syncMainButton();
@@ -700,12 +717,14 @@ function openSearch(mode, xi = null, part = null) {
   ui.searchInput.focus();
 }
 
-function searchPattern(mode, xi, part) {
+// The card's Replace keeps the exercises sharing a group with it (DESIGN_strength_progress.md
+// §4.3); a chip's Replace keeps its movement's pattern.
+function scopeOf(mode, xi, part) {
   if (mode === "swap") {
-    return logic.patternOf(catalog, state.x[xi].n);
+    return logic.replaceFilter(catalog, state.x[xi].n, grouping);
   }
   if (mode === "replace") {
-    return logic.patternOf(catalog, logic.partsOf(state.x[xi].n)[part]);
+    return logic.patternFilter(logic.patternOf(catalog, logic.partsOf(state.x[xi].n)[part]));
   }
   return null;
 }
@@ -732,21 +751,92 @@ function closeSearch() {
 }
 
 function renderResults() {
-  const pattern = ui.searchAll.checked ? null : replacePattern;
-  ui.searchFilter.textContent = pattern ? `— only ${pattern.replace(/_/g, " ")}` : "";
-  const hits = logic.searchExercises(catalog, ui.searchInput.value, pattern);
+  const scope = ui.searchAll.checked ? null : searchScope;
+  ui.searchFilter.textContent = scope ? `— only ${scope.words}` : "";
+  // The card's Replace lists first what the athlete has done (DESIGN_strength_progress.md §4.3).
+  const twoParts = searchMode === "swap" && lifts !== null;
+  const hits = logic.searchExercises(catalog, ui.searchInput.value, scope,
+                                     twoParts ? Infinity : logic.SEARCH_LIMIT);
   if (!hits.length) {
     ui.searchResults.replaceChildren(el("p", "empty", "Type a few letters of the exercise."));
     return;
   }
-  ui.searchResults.replaceChildren(...hits.map((row) => {
-    const hit = button("", "result", () => choose(row));
-    hit.append(el("span", "result-name", logic.shown(row.w)));
-    const also = row.a ? `also ${row.a}` : "";
-    const kind = [also, row.p.replace(/_/g, " "), row.g].filter(Boolean).join(" · ");
-    hit.append(el("span", "result-kind", kind));
-    return hit;
-  }));
+  if (!twoParts) {
+    ui.searchResults.replaceChildren(...hits.map(resultButton));
+    return;
+  }
+  const { done, rest } = lines.doneFirst(hits, lastLifted, logic.SEARCH_LIMIT);
+  const shown = [];
+  if (done.length) {
+    shown.push(el("p", "results-part", "Done before"), ...done.map(doneButton));
+  }
+  if (done.length && rest.length) {
+    shown.push(el("p", "results-part", "Not done yet"));
+  }
+  ui.searchResults.replaceChildren(...shown, ...rest.map(resultButton));
+}
+
+function resultButton(row) {
+  const hit = button("", "result", () => choose(row));
+  hit.append(el("span", "result-name", logic.shown(row.w)));
+  const also = row.a ? `also ${row.a}` : "";
+  const kind = [also, row.p.replace(/_/g, " "), row.g].filter(Boolean).join(" · ");
+  hit.append(el("span", "result-kind", kind));
+  return hit;
+}
+
+// An exercise on the record, with its last day, that day's sets and its card note; no marks
+// (choice 10).
+function doneButton(row) {
+  const lift = lastLifted.get(row.k);
+  const hit = button("", "result", () => choose(row));
+  hit.append(el("span", "result-kind", `last ${lines.dayWords(lifts, lift.date)}`),
+             lines.liftElement(lift, false));
+  return hit;
+}
+
+// ---------------------------------------------------------------------------------------
+// The 🕘 sheet (DESIGN_strength_progress.md §4.2): what the athlete did lately in the card's
+// groups, a section per group, over the last 4 weeks.
+// ---------------------------------------------------------------------------------------
+
+function openHistory(xi) {
+  const key = state.x[xi].n;
+  const from = lines.fourWeeksFrom(logic.localDate(Date.now()));
+  const sections = lines.cardSections(lifts, logic.groupsOf(catalog, key, grouping), grouping,
+                                      from);
+  ui.historyTitle.textContent = `${logic.wordsOf(catalog, key)} · last 4 weeks`;
+  ui.historyBody.replaceChildren(...sections.flatMap((section) => [
+    el("p", "sheet-note", lines.sectionLine(section)),
+    ...section.days.map((block) => lines.dayElement(block, false)),
+  ]));
+  ui.historySheet.hidden = false;
+  syncMainButton();
+}
+
+function closeHistory() {
+  ui.historySheet.hidden = true;
+  syncMainButton();
+}
+
+async function loadLifts() {
+  // Only a button with the bucket values reaches the file; the page draws and logs without it.
+  const files = storage.storageFromHash(window.location.hash);
+  if (!files) {
+    return;
+  }
+  try {
+    lifts = await storage.fetchFile(files, storage.STRENGTH);
+  } catch (problem) {
+    console.warn("the lifts file could not be had", problem);
+    return;
+  }
+  lastLifted = lines.lastTimes(lifts);
+  // A class, not a redraw, so a field being typed in is not replaced.
+  document.body.classList.add("has-lifts");
+  if (!ui.searchSheet.hidden) {
+    renderResults();
+  }
 }
 
 function choose(row) {
@@ -966,6 +1056,7 @@ function wire() {
   ui.searchInput.addEventListener("input", renderResults);
   ui.searchAll.addEventListener("change", renderResults);
   ui.searchClose.addEventListener("click", closeSearch);
+  ui.historyClose.addEventListener("click", closeHistory);
   ui.outputClose.addEventListener("click", () => {
     ui.outputSheet.hidden = true;
     syncMainButton();
@@ -1083,6 +1174,8 @@ async function start() {
   wire();
   wireTelegram();
   const catalogLoad = loadCatalog();
+  loadLifts();
+  savedStrengthView().then((saved) => { grouping = lines.viewOf(saved).grouping; });
   if (opened) {
     state = logic.stateFromLog(session, opened);
     showOpened();

@@ -1,6 +1,6 @@
 # Design: strength progress, by date, by movement and by muscle
 
-**Status:** Designed, not built · **Date:** 2026-12-08 · **Branch:** `worktree-strength-progress`
+**Status:** Built · **Date:** 2026-12-08, built 2026-12-09 · **Branch:** `worktree-strength-progress`
 
 Mocks, with the athlete's real lifts of 16 Nov to 7 Dec 2026:
 the three places (https://claude.ai/artifact/LeUDysXeBW7MqzFT7Jdtj6), the groupings

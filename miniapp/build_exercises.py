@@ -23,13 +23,17 @@ def rows():
     """Every class as the page reads it: its key, its words, its pattern, its gear, whether
     it is bodyweight, the mark of its body region when it has one (DESIGN_exercise_table.md
     §3.9), the Free Exercise DB id of its photos when it has one, a mark when it is done one
-    side at a time, the names people use for it when it has some, and its words respelled
-    when they say "one arm" or "single arm", "one leg" or "single leg"."""
+    side at a time, the names people use for it when it has some, its words respelled
+    when they say "one arm" or "single arm", "one leg" or "single leg", and its groups under
+    By movement (`mv`) and By muscle (`mu`), which the 🕘 sheet and Replace read
+    (DESIGN_strength_progress.md §8)."""
     listed = []
     for exercise in vocabulary.all_exercises():
+        groups = vocabulary.groups(exercise.key)
         row = {
             "k": exercise.key, "w": exercise.words, "p": exercise.pattern,
             "g": ", ".join(exercise.gear), "b": exercise.bodyweight,
+            "mv": groups["movement"], "mu": groups["muscle"],
         }
         mark = vocabulary.region_mark(exercise.key)
         if mark:

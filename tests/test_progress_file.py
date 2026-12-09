@@ -189,7 +189,10 @@ class ProgressFileTest(FilesTestCase):
         url = progress_page.progress_url(sync.button_params(test_db))
         self.assertEqual(url, f"{progress_page.PAGE_URL}#k={KEY}&b={BUCKET}&f={FOLDER}")
         self.assertLessEqual(len(url.encode()) + len("📈 Progress".encode()), 256)
-        self.assertEqual(calendar_page.BUDGET_BYTES, 5 * 1024 - 256)
+        # The gym button's bucket values fit the 128 bytes after them
+        # (DESIGN_strength_progress.md §8).
+        self.assertLessEqual(len(sync.button_params(test_db).encode()), 128)
+        self.assertEqual(calendar_page.BUDGET_BYTES, 5 * 1024 - 256 - 128)
 
 
 if __name__ == "__main__":

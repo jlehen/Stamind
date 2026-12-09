@@ -724,9 +724,10 @@ export function clockDisplay(state, now) {
 // ---------------------------------------------------------------------------------------
 // The exercise catalog, `exercises.json` (DESIGN_exercise_table.md §8): one row per class, with
 // its key `k`, its words `w`, its pattern `p`, its gear `g`, whether it is bodyweight `b`, its
-// photos id `f`, `o` when it is done one side at a time, and `a`, the names people use for it
-// (§3.2). The page searches the words and those names, prints the words as `shown` writes
-// them, and stores and sends the key.
+// photos id `f`, `o` when it is done one side at a time, `a`, the names people use for it
+// (§3.2), and its groups under By movement `mv` and By muscle `mu`
+// (DESIGN_strength_progress.md §8). The page searches the words and those names, prints the
+// words as `shown` writes them, and stores and sends the key.
 // ---------------------------------------------------------------------------------------
 
 // The words of "squat: belt squat" after the category, or all of them when there is none.
@@ -748,11 +749,12 @@ function nameRank(name, first) {
 // The hits are ranked on the name after the category, because every entry starts with its
 // category and "curl" would otherwise fill the list with the curl category and hide "leg curl".
 // A name people use ranks like the name (§3.2): "back extension" puts "hyperextension" first.
-export function searchExercises(catalog, query, pattern) {
+// `filter` is null, or the `{ keep, words }` of `patternFilter` or `replaceFilter`.
+export function searchExercises(catalog, query, filter, limit = SEARCH_LIMIT) {
   const tokens = String(query || "").toLowerCase().split(/\s+/)
     .filter((token) => token && token !== "weighted");
-  const scoped = pattern ? catalog.filter((row) => row.p === pattern) : catalog;
-  if (!tokens.length && !pattern) {
+  const scoped = filter ? catalog.filter(filter.keep) : catalog;
+  if (!tokens.length && !filter) {
     return [];
   }
   const first = tokens.length ? tokens[0] : "";
@@ -778,7 +780,50 @@ export function searchExercises(catalog, query, pattern) {
     }
     return a.row.w < b.row.w ? -1 : 1;
   });
-  return hits.slice(0, SEARCH_LIMIT).map((hit) => hit.row);
+  return hits.slice(0, limit).map((hit) => hit.row);
+}
+
+// The exercises of one movement pattern, the filter the chip's Replace keeps, named in the
+// pattern's words; null for none.
+export function patternFilter(pattern) {
+  if (!pattern) {
+    return null;
+  }
+  return { keep: (row) => row.p === pattern, words: pattern.replace(/_/g, " ") };
+}
+
+// A card's groups under the grouping in force, from its movements' rows: "other" for a key the
+// catalog lacks (DESIGN_strength_progress.md §8). The page never works a group out.
+export function groupsOf(catalog, key, grouping) {
+  const field = grouping === "muscle" ? "mu" : "mv";
+  const found = [];
+  for (const part of partsOf(key)) {
+    for (const group of rowOf(catalog, part)?.[field] || ["other"]) {
+      if (!found.includes(group)) {
+        found.push(group);
+      }
+    }
+  }
+  return found;
+}
+
+// The filter of a card's Replace (DESIGN_strength_progress.md §4.3): the exercises sharing a
+// group with the card under the grouping in force, named in its ids' words, "lats, biceps". A
+// card in Other keeps its pattern's filter, and a chain or a key the catalog lacks has none.
+export function replaceFilter(catalog, key, grouping) {
+  const row = rowOf(catalog, key);
+  if (!row) {
+    return null;
+  }
+  const groups = groupsOf(catalog, key, grouping);
+  if (groups.includes("other")) {
+    return patternFilter(row.p);
+  }
+  const field = grouping === "muscle" ? "mu" : "mv";
+  return {
+    keep: (other) => (other[field] || []).some((group) => groups.includes(group)),
+    words: groups.map((group) => group.toLowerCase().replace(/_/g, " ")).join(", "),
+  };
 }
 
 // Free Exercise DB serves its photos from its public repository (DESIGN_gym_logger.md §2).

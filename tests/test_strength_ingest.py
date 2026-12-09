@@ -139,6 +139,12 @@ class PayloadTest(unittest.TestCase):
         decoded = json.loads(base64.urlsafe_b64decode(padded).decode("utf-8"))
         self.assertEqual(decoded, logger.session_payload(workout))
 
+    def test_the_bucket_values_follow_the_session(self):
+        """DESIGN_strength_progress.md §8: the old page reads the session up to the first &."""
+        workout = a_session()
+        url = logger.session_url(workout, "&k=KEY&b=bucket&f=123")
+        self.assertEqual(url, logger.session_url(workout) + "&k=KEY&b=bucket&f=123")
+
 
 class ParseLogTest(unittest.TestCase):
     """The message the page sends when the athlete taps "Finish" (§4)."""

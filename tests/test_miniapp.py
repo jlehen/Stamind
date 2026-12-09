@@ -47,8 +47,12 @@ class ExerciseCatalogTest(unittest.TestCase):
         rows = _rows()
         self.assertTrue(rows)
         for row in rows:
-            self.assertLessEqual({"k", "w", "p", "g", "b"}, set(row))
-            self.assertLessEqual(set(row), {"k", "w", "p", "g", "b", "r", "f", "o", "a", "t"})
+            self.assertLessEqual({"k", "w", "p", "g", "b", "mv", "mu"}, set(row))
+            self.assertLessEqual(set(row), {"k", "w", "p", "g", "b", "r", "f", "o", "a", "t",
+                                            "mv", "mu"})
+            # DESIGN_strength_progress.md §8: the page never works a group out.
+            groups = vocabulary.groups(row["k"])
+            self.assertEqual((row["mv"], row["mu"]), (groups["movement"], groups["muscle"]))
             known = vocabulary.get(row["k"])
             self.assertEqual(row.get("r", ""), vocabulary.region_mark(row["k"]))
             self.assertEqual(row.get("a", ""), ", ".join(known.also_words))

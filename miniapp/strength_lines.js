@@ -105,6 +105,65 @@ export function liftLine(lift, marks = true) {
 }
 
 // ---------------------------------------------------------------------------------------
+// The gym page (§4.2, §4.3): a card's 🕘 sheet, and Replace's Done before.
+// ---------------------------------------------------------------------------------------
+
+export function fourWeeksFrom(today) {
+  // The 🕘 sheet's span: this week and the three before it, from Monday, as the Strength tab's
+  // 4 weeks (§3, D16).
+  const [year, month, day] = today.split("-").map(Number);
+  const date = new Date(year, month - 1, day, 12);
+  date.setDate(date.getDate() - ((date.getDay() + 6) % 7) - 21);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+export function cardSections(file, groups, grouping, from) {
+  // A section per group of the card, in the file's fixed order, each with its days since
+  // `from`; a group the file lacks is left out.
+  return file.groups[grouping].filter((group) => groups.includes(group.id)).map((group) => {
+    const held = liftsFrom(file, from).filter((lift) => lift.groups[grouping].includes(group.id));
+    return { ...group, days: dayBlocks(file, held) };
+  });
+}
+
+export function sectionLine(section) {
+  // What heads a section: "In Vertical pull.", or the whole of an empty one (§8).
+  if (!section.days.length) {
+    return `Nothing in ${section.name} in the last 4 weeks.`;
+  }
+  return `In ${section.name}.`;
+}
+
+export function lastTimes(file) {
+  // Each exercise's last lift on record over the whole record; a name only the watch guessed is
+  // not on it (§4.3, D11).
+  const last = new Map();
+  for (const lift of file.lifts) {
+    if (!lift.watch) {
+      last.set(lift.key, lift);
+    }
+  }
+  return last;
+}
+
+export function doneFirst(hits, last, limit) {
+  // Replace's two parts (§4.3): Done before, the hits on the record, the most recently done
+  // first; then Not done yet in the search's order, cut so the list holds `limit` rows unless
+  // Done before alone holds more.
+  const done = hits.filter((row) => last.has(row.k))
+    .sort((a, b) => last.get(b.k).date.localeCompare(last.get(a.k).date));
+  const rest = hits.filter((row) => !last.has(row.k));
+  return { done, rest: rest.slice(0, Math.max(0, limit - done.length)) };
+}
+
+export function dayWords(file, date) {
+  // "Mon 30 Nov", the file's words for a day.
+  const day = file.days.find((one) => one.date === date);
+  return day ? day.day : date;
+}
+
+// ---------------------------------------------------------------------------------------
 // The DOM: a lift's line and a day's block, the same on both pages (strength_lines.css).
 // ---------------------------------------------------------------------------------------
 
