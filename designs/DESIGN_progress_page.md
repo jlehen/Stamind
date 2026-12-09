@@ -242,8 +242,10 @@ files and Telegram's script, as every page does, and draws its charts as SVG in 
 | Weeks | `sm progress weeks`: one line per week that has ended; `sm progress weeks DATE` that week in full |
 | Mesocycles | `sm progress mesocycles`: every record, newest first, as the tab shows them |
 | Intensity | `sm progress intensity [SPORT…]`: the weekly zone tables, as `-z` printed them; `--mesocycles`, `--hr` and `--power` as before |
+| Strength | `sm progress strength [EXERCISE] [--by date\|movement\|muscle] [-p PATTERN]`: the lifts over the last 4 weeks (DESIGN_strength_progress.md §7) |
 
-`-w N|all`, the weeks either side of today, stays and applies to every view but mesocycles.
+`-w N|all`, the weeks either side of today, stays and applies to every view but mesocycles. The
+strength view counts 4 weeks back, this one counted, unless told otherwise.
 
 The word is not required. A bare `sm progress` is the Fitness view, as the page opens on Fitness
 (choice 1): `progress` joins `settings` and `queue` as a group that acts bare

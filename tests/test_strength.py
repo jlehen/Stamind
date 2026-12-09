@@ -733,77 +733,57 @@ class LogTest(_StrengthCase):
         ))
         self.read()
 
-    def test_a_lifts_sessions_read_oldest_first(self):
+    # `strength log` is `progress strength --by movement -w all` now
+    # (DESIGN_strength_progress.md §7); the view itself is tests/test_strength_progress.py.
+
+    def test_the_rows_count_sessions_by_day_and_skip_unnamed_sets(self):
+        """A split Monday is one session; the squats share their pattern's row."""
+        _, out, _ = run_cli(["strength", "log"])
+        lines = out.split("\n")
+        self.assertEqual(lines[0], "`strength log` is now `progress strength --by movement`.")
+        self.assertEqual(lines[2:4], ["🦵 Squat   2 sessions, 2 exercises · last Mon 14 Sep",
+                                      "🦵 Hinge   1 session, 1 exercise · last Mon 14 Sep"])
+        self.assertNotIn("unnamed", out)
+
+    def test_a_lifts_days_read_newest_first_with_their_marks(self):
         _, out, _ = run_cli(["strength", "log", "belt squat"])
-        self.assertIn("SQUAT: BELT SQUAT — squat · Machine\n", out)
-        self.assertIn("2026-09-13 Sun   1×5 @ 120, 1×5 @ 140", out)
-        self.assertIn("2026-09-14 Mon   1×5 @ 145", out)
-        self.assertLess(out.index("2026-09-13"), out.index("2026-09-14"))
+        lines = out.split("\n")
+        self.assertEqual(lines[3:7], ["  Mon 14 Sep",
+                                      "    squat: belt squat  1×5 @ 145   ▲ 5 kg ▼ 44% vol",
+                                      "  Sun 13 Sep",
+                                      "    squat: belt squat  1×5 @ 120, 1×5 @ 140   new"])
 
     def test_a_name_only_the_watch_guessed_is_marked(self):
         _, out, _ = run_cli(["strength", "log", "barbell deadlift"])
-        self.assertIn("2026-09-14 Mon   1×4 @ 80 (watch)", out)
+        self.assertIn("deadlift: barbell deadlift  1×4 @ 80 (watch)", out)
 
-    def test_the_index_counts_sessions_by_day_and_skips_unnamed_sets(self):
-        _, out, _ = run_cli(["strength", "log"])
-        self.assertIn("YOUR LIFTS — 3 exercises over 2 sessions", out)
-        self.assertIn("belt squat", out)
-        self.assertNotIn("unnamed", out)
-        # Grouped by movement pattern, the two squats under one heading and the pull under
-        # its own.
-        self.assertLess(out.index("squat\n"), out.index("hinge\n"))
-        self.assertIn("2 sessions, last 2026-09-14 Mon", out)
-
-    def test_a_pattern_groups_the_lifts_and_never_merges_them(self):
+    def test_a_pattern_keeps_the_lifts_apart(self):
         _, out, _ = run_cli(["strength", "log", "--pattern", "squat"])
-        self.assertIn("SQUAT: BELT SQUAT — squat · Machine\n", out)
-        self.assertIn("SQUAT: GOBLET SQUAT — squat · Dumbbells\n", out)
-        self.assertNotIn("DEADLIFT", out)
-        # One 140 kg belt squat and one 16 kg goblet squat, never one squat series.
-        self.assertIn("1×12 @ 16", out)
-        self.assertNotIn("1×5 @ 140, 1×12 @ 16", out)
+        self.assertIn("    squat: goblet squat  1×12 @ 16   new", out.split("\n"))
+        self.assertNotIn("deadlift", out)
 
     def test_part_of_a_name_finds_the_lifts_it_is_part_of(self):
         _, out, _ = run_cli(["strength", "log", "SQUAT"])
-        self.assertIn("BELT SQUAT", out)
-        self.assertIn("GOBLET SQUAT", out)
-        self.assertNotIn("DEADLIFT", out)
+        self.assertIn("belt squat", out)
+        self.assertIn("goblet squat", out)
+        self.assertNotIn("deadlift", out)
 
     def test_the_exact_words_find_that_lift_alone(self):
         """"squat: belt squat" is one lift; "squat" alone is every lift whose words hold it."""
         _, out, _ = run_cli(["strength", "log", "Squat: belt squat"])
-        self.assertIn("SQUAT: BELT SQUAT", out)
-        self.assertNotIn("GOBLET SQUAT", out)
+        self.assertIn("squat: belt squat", out)
+        self.assertNotIn("goblet squat", out)
 
-    def test_a_lift_with_no_pattern_has_its_own_group(self):
-        """Squat jacks are a cardio drill: no pattern in the table (§3.4 there)."""
-        self.activity("tue", payload=garmin_sets(lift("CARDIO", "SQUAT_JACKS", 20, None)))
-        self.read()
-        _, out, _ = run_cli(["strength", "log"])
-        self.assertLess(out.index("hinge\n"), out.index("no pattern\n"))
-        self.assertIn("cardio: squat jacks", out)
-        # Its heading has no pattern to show, so its gear stands alone.
-        _, out, _ = run_cli(["strength", "log", "squat jacks"])
-        self.assertIn("CARDIO: SQUAT JACKS — Nothing\n", out)
-
-    def test_a_heading_with_several_pieces_of_gear_lists_them_all(self):
-        self.activity("tue", payload=garmin_sets(lift("SQUAT", "BARBELL_BACK_SQUAT", 5, 70)))
-        self.read()
-        _, out, _ = run_cli(["strength", "log", "barbell back squat"])
-        self.assertIn("SQUAT: BARBELL BACK SQUAT — squat · Barbell, Squat Rack\n", out)
-
-    def test_the_heading_of_a_key_the_table_lacks_is_its_words_alone(self):
-        """A Garmin name from a later firmware is stored as its own key. The table has no
-        pattern and no gear for it, so nothing follows the words (DESIGN_exercise_table.md
-        §6)."""
+    def test_a_key_the_table_lacks_is_under_other(self):
+        """A Garmin name from a later firmware is stored as its own key, with no pattern and
+        no muscle (DESIGN_exercise_table.md §6)."""
         self.activity("tue", payload=garmin_sets(lift("SQUAT", "FOO_BAR_SQUAT", 5, 20)))
         self.read()
         self.assertEqual(test_db.get_exercise_sets("tue")[0]["exercise"], "SQUAT/FOO_BAR_SQUAT")
         _, out, _ = run_cli(["strength", "log", "foo bar squat"])
         lines = out.split("\n")
-        self.assertIn("SQUAT: FOO BAR SQUAT", lines)
-        self.assertEqual(lines[lines.index("SQUAT: FOO BAR SQUAT") + 1],
-                         "  2026-09-15 Tue   1×5 @ 20")
+        self.assertTrue(lines[2].startswith("   Other   1 session"), lines[2])
+        self.assertIn("    squat: foo bar squat  1×5 @ 20   new", lines)
 
     def test_a_name_off_the_record_says_where_to_look(self):
         _, out, _ = run_cli(["strength", "log", "bicep curl"])
@@ -815,10 +795,8 @@ class LogTest(_StrengthCase):
         runtime.prompt = _Prompt(picks=["all"])
         run_cli(["strength", "discard", "2026-09-14"])
         _, out, _ = run_cli(["strength", "log", "belt squat"])
-        self.assertIn("2026-09-13 Sun", out)
-        self.assertNotIn("2026-09-14", out)
-        _, out, _ = run_cli(["strength", "log"])
-        self.assertIn("YOUR LIFTS — 2 exercises over 1 session", out)
+        self.assertIn("Sun 13 Sep", out)
+        self.assertNotIn("14 Sep", out)
 
     def test_an_empty_record_says_how_it_fills(self):
         clear_all_tables(test_db)

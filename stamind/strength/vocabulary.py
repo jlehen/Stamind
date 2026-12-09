@@ -310,6 +310,56 @@ def region_mark(key: str) -> str:
     return "".join(marks)
 
 
+# The two groupings of the lifts and their groups' names (DESIGN_strength_progress.md §3). A
+# group's id is the word it is named for: a pattern, a Garmin muscle, or OTHER.
+GROUPINGS = ("movement", "muscle")
+OTHER = "other"
+MAIN_PATTERNS = tuple(pattern for pattern in PATTERNS if pattern != "accessory")
+PATTERN_NAMES = {
+    "squat": "Squat", "hinge": "Hinge", "single_leg": "Single leg",
+    "push_horizontal": "Horizontal push", "push_vertical": "Vertical push",
+    "pull_horizontal": "Horizontal pull", "pull_vertical": "Vertical pull",
+    "core_carry": "Core and carry",
+}
+
+
+def groups(key: str) -> Dict[str, List[str]]:
+    """The exercise's groups under each grouping, each once, in the order of its movements
+    (DESIGN_strength_progress.md §3.2, §3.3, §8). By movement, a movement of a main pattern goes
+    under it and any other under each of its main muscles; by muscle, under each main muscle.
+    A movement with no main muscle, a key the table lacks among them, goes under OTHER."""
+    found: Dict[str, List[str]] = {by: [] for by in GROUPINGS}
+    for part in parts(key):
+        known = get(part)
+        muscles = list(known.muscles) if known and known.muscles else [OTHER]
+        movement = [known.pattern] if known and known.pattern in MAIN_PATTERNS else muscles
+        for by, ids in (("movement", movement), ("muscle", muscles)):
+            found[by].extend(one for one in ids if one not in found[by])
+    return found
+
+
+def group_name(group: str) -> str:
+    """'Vertical pull', 'Lower back', 'Other'."""
+    return PATTERN_NAMES.get(group) or group.capitalize().replace("_", " ")
+
+
+def group_mark(group: str) -> str:
+    """The group's region mark (§3.9); none for OTHER."""
+    region = PATTERN_REGIONS.get(group) or MUSCLE_REGIONS.get(group)
+    return REGION_MARKS.get(region, "")
+
+
+def group_order(by: str) -> List[str]:
+    """Every group of a grouping in the fixed order: upper, core, lower, the patterns of a region
+    before its muscles, OTHER last (DESIGN_strength_progress.md §3.4, D22)."""
+    ordered: List[str] = []
+    for region in ("upper", "core", "lower"):
+        if by == "movement":
+            ordered += [p for p in MAIN_PATTERNS if PATTERN_REGIONS[p] == region]
+        ordered += [m for m, where in MUSCLE_REGIONS.items() if where == region]
+    return ordered + [OTHER]
+
+
 def _one_sided(key: str) -> bool:
     known = get(key)
     return bool(known and known.per_side)

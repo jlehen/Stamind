@@ -489,8 +489,8 @@ else every exercise whose words contain it. "leg press" still finds "squat: leg 
 "one arm" and "single arm", "one leg" and "single leg", for the same thing, so the search finds
 each spelling under the other: "single arm lateral raise" finds "lateral raise: one arm cable
 lateral raise". Lists
-sort by the words. The heading of `strength log NAME` gives the lift's pattern and its gear. The
-index of `strength exercises` gains a group for the lines with no pattern.
+sort by the words. The index of `strength exercises` gains a group for the lines with no
+pattern.
 
 The page's search lists one entry per class, under the words of its key, and searches those
 words and the other names of §3.2, "one arm" and "single arm" alike. "Pull up" is one

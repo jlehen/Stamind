@@ -213,22 +213,6 @@ class StrengthMixin:
             conn.commit()
         self.bump_strength_history()
 
-    def exercise_history(self) -> List[Dict[str, Any]]:
-        """Every named active set of every activity that counts, oldest day first: the rows
-        `strength log` reads (§7). Ordered so a day with two lifting activities reads as one
-        day (§3). A name only the watch guessed is on the athlete's own record and marked
-        there, which is what tells it apart from one she gave."""
-        with self._get_connection() as conn:
-            rows = conn.execute(
-                "SELECT a.date, s.exercise, s.reps, s.load_kg, s.duration_sec, s.named_by "
-                "FROM exercise_sets s "
-                "JOIN completed_activities a ON a.activity_id = s.activity_id "
-                "WHERE s.set_type = ? AND s.exercise IS NOT NULL AND a.discarded = 0 "
-                "ORDER BY a.date, a.start_time, s.seq",
-                (ACTIVE,),
-            ).fetchall()
-            return [dict(row) for row in rows]
-
     def activity_exercises_by_day(self) -> List[Dict[str, Any]]:
         """Every active set of every activity that was not discarded, newest day first:
         `{date, exercise}` rows, what the recent-exercises answers count (§7). A name only
@@ -324,6 +308,18 @@ class StrengthMixin:
                 (LOG_PREFIX + date,),
             ).fetchone()
             return dict(row) if row else None
+
+    def gym_log_revisions(self, since: str, until: str) -> Dict[str, int]:
+        """Per day from `since` to `until`, the revision its gym log was written against;
+        a log with none is left out (DESIGN_strength_progress.md §5)."""
+        with self._get_connection() as conn:
+            rows = conn.execute(
+                "SELECT a.date, g.revision_id FROM gym_logs g "
+                "JOIN completed_activities a ON a.activity_id = g.activity_id "
+                "WHERE a.date >= ? AND a.date <= ? AND g.revision_id IS NOT NULL",
+                (since, until),
+            ).fetchall()
+            return {row["date"]: row["revision_id"] for row in rows}
 
     def garmin_activity_with_log(self, date: str) -> Optional[Dict[str, Any]]:
         """Garmin's activity of that day once a pull handed it the gym log, or None while
