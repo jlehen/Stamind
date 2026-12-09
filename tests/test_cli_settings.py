@@ -418,6 +418,7 @@ class TestRegistryShape(SettingsTestCase):
             settings.STRENGTH_SETS_SINCE: "2026-09-03",
             settings.LEARNING_QUESTIONS: "off",
             settings.STRENGTH_LOGGER: "off",
+            settings.ROUTER_INTENT: "on",
         }
         self.assertEqual(sorted(samples), sorted(settings.names()),
                          "a new setting needs a sample value here")
@@ -429,6 +430,15 @@ class TestRegistryShape(SettingsTestCase):
                 exit_code, _, _ = self.run_cli(["settings", "reset", name])
                 self.assertEqual(exit_code, 0)
                 self.assertIsNone(settings.stored(name))
+
+    def test_router_intent_defaults_off_and_is_operator_only(self):
+        from stamind.cli.bot.setting import ROUTABLE_SETTINGS
+        self.assertFalse(settings.router_intent())
+        self.assertNotIn(settings.ROUTER_INTENT, ROUTABLE_SETTINGS)
+        self.run_cli(["settings", "set", settings.ROUTER_INTENT, "on"])
+        self.assertTrue(settings.router_intent())
+        self.run_cli(["settings", "reset", settings.ROUTER_INTENT])
+        self.assertFalse(settings.router_intent())
 
 
 if __name__ == "__main__":

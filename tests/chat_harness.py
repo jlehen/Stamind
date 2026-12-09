@@ -12,6 +12,7 @@ import os
 from types import SimpleNamespace
 from unittest import mock
 
+from stamind import settings
 from stamind.chat import callbacks, scheduler, telegram_api
 from stamind.chat.app import ChatBot
 from stamind.config import config
@@ -171,6 +172,8 @@ def build_chat_bot(testcase, allowed=(42,)) -> ChatBot:
         # A tap on a queued answer reads its item's kind from the database; the cases that
         # start a long run say so themselves (DESIGN_long_runs_beside_chat.md §6).
         mock.patch.object(callbacks, "tap_long_run", return_value=None),
+        # `_simple_route` checks `router-intent` against the database; keep handlers off it.
+        mock.patch.object(settings, "router_intent", return_value=False),
     ]
     for patcher in patchers:
         patcher.start()

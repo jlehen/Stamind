@@ -65,6 +65,11 @@ asked a question about what the athlete just wrote comes back after the morning 
 the next morning it is closed. It is 3 by default, and `telegram.confirmation_days` seeds it.
 Like `change-delay`, it stays off `ROUTABLE_SETTINGS`: the operator tunes it.
 
+Amended 2026-12-08: `router-intent`, in the Coach group beside `fast-model`, sends the router's
+chosen intent name (`→ [<intent>]`) as its own italic line above the normal reply on every
+routed message in Telegram chat. It is off by default and stays off `ROUTABLE_SETTINGS`: it is
+an operator inspection knob.
+
 Out, and staying in `config.yaml`: credentials (`llm.api_key`, `garmin.password`), file
 paths (`database`, `science_dir`, `service_account_file`), the web bind address, the
 Telegram plumbing (`bot_token`, `allowed_chat_ids`, timeouts, `wrap_width`), and every

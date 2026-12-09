@@ -75,7 +75,7 @@ class MessageHandlerTest(unittest.IsolatedAsyncioTestCase):
             update, _replied = message_update(text="how's it going")
             await chat_bot.on_message(update, SimpleNamespace(bot=chat_bot.bot))
         self.assertEqual(started, [(42, ["progress", "--chart"], False, "bot")])
-        self.assertTrue(chat_bot.bot.texts()[0].startswith("<i>→ "))
+        self.assertEqual(chat_bot.bot.texts(), ["<i>→ showing your progress</i>"])
 
     async def test_where_the_pages_are_published_progress_points_to_its_page(self):
         chat_bot = build_chat_bot(self)
@@ -122,6 +122,52 @@ class MessageHandlerTest(unittest.IsolatedAsyncioTestCase):
             started, [(42, ["bot", "capture", "note", "the boiler broke"], False, "bot")]
         )
         self.assertNotIn(42, chat_bot.armed)
+
+    async def test_router_intent_setting_sends_intent_before_any_reply_or_command(self):
+        cases = [
+            ("coach_message", [
+                "<i>→ [coach_message]</i>", "<i>→ passing that on to your coach</i>",
+            ]),
+            ("show_week", [
+                "<i>→ [show_week]</i>", routing.ROUTER_PAGE_REPLIES["show_week"],
+            ]),
+        ]
+        for intent, expected in cases:
+            with self.subTest(intent=intent):
+                chat_bot = build_chat_bot(self)
+                record_commands(self, chat_bot)
+                with mock.patch.object(messages.settings, "router_intent", return_value=True), \
+                        routes_to(chat_bot, intent):
+                    update, _replied = message_update(text="something")
+                    await chat_bot.on_message(update, SimpleNamespace(bot=chat_bot.bot))
+                self.assertEqual(chat_bot.bot.texts(), expected)
+                self.assertEqual(chat_bot.bot.sent[0][2].get("parse_mode"), "HTML")
+
+        # Pure typed answer sends the intent line before spawning `bot queue`.
+        chat_bot = build_chat_bot(self)
+        record_commands(self, chat_bot)
+        events = []
+        orig_send = chat_bot.bot.send_message
+        orig_start = chat_bot._start_command
+
+        async def track_send(**kw):
+            events.append(("send", kw.get("text")))
+            return await orig_send(**kw)
+
+        async def track_start(chat_id, argv, *args, **kw):
+            events.append(("start", list(argv)))
+            return await orig_start(chat_id, argv, *args, **kw)
+
+        with mock.patch.object(chat_bot.bot, "send_message", track_send), \
+                mock.patch.object(chat_bot, "_start_command", track_start), \
+                mock.patch.object(messages.settings, "router_intent", return_value=True), \
+                routes_to(chat_bot, "answer", {"item": 12, "action": "a1"}):
+            update, _replied = message_update(text="yes")
+            await chat_bot.on_message(update, SimpleNamespace(bot=chat_bot.bot))
+        self.assertEqual(events, [
+            ("send", "<i>→ [answer]</i>"),
+            ("start", ["bot", "queue", "12", "a1", "--text=yes"]),
+        ])
 
     async def test_an_unroutable_message_without_the_tap_is_turned_away_gently(self):
         chat_bot = build_chat_bot(self)

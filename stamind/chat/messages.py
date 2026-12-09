@@ -18,7 +18,7 @@ import shlex
 import time
 from typing import List, Optional
 
-from stamind import clock, runtime
+from stamind import clock, runtime, settings
 from stamind.chat import runner, telegram_api
 from stamind.chat.keyboards import SIMPLE_HELP, SIMPLE_WELCOME, keyboard_action, typed_tap
 from stamind.chat.routing import (
@@ -50,18 +50,28 @@ def unauthorized_notice(chat_id: int) -> str:
 class MessagesMixin:
     """`ChatBot`'s half that answers a message the athlete typed or tapped a label for."""
 
+    async def _send_echo(self, chat_id: int, text: str) -> None:
+        await self.bot.send_message(
+            chat_id=chat_id, text=f"<i>→ {html.escape(text)}</i>",
+            parse_mode=telegram_api.html_parse_mode(),
+        )
+
     async def _simple_route(
         self, chat_id: int, text: str, armed_tap: bool = False
     ) -> Optional[List[str]]:
         """Maps free text onto argv via the intent router (§5.3).
         Replies itself (page pointer, help text, gentle fallback) and returns None when
         nothing should run; otherwise echoes the routed action and returns the argv.
+        With `router-intent` on, every decision also names the chosen intent
+        (DESIGN_settings.md §1).
 
         `armed_tap` — she just tapped "💬 Talk to me". It never changes a message the
         router could read, so the tap has nothing to explain (§5.2)."""
         route = await self._route_intent(text)
         intent = route["intent"]
         self._log(chat_id, "  ", f"routed: {intent}")
+        if settings.router_intent():
+            await self._send_echo(chat_id, f"[{intent}]")
         # A typed answer runs as its tap, and only a message that also tells the coach
         # goes on (DESIGN_athlete_queue.md §14.2). Refused, the coach does not hear it
         # either, so the athlete can send it again.
@@ -104,10 +114,7 @@ class MessagesMixin:
             argv = ["bot", "capture", "note", text]
             echo = CAPTURE_RESCUE_ECHO
         if echo:
-            await self.bot.send_message(
-                chat_id=chat_id, text=f"<i>→ {html.escape(echo)}</i>",
-                parse_mode=telegram_api.html_parse_mode(),
-            )
+            await self._send_echo(chat_id, echo)
         return argv
 
     def _capture_armed(self, chat_id: int) -> bool:

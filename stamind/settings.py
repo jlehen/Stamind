@@ -29,6 +29,7 @@ CONFIRMATION_DAYS = "confirmation-days"
 STRENGTH_SETS_SINCE = "strength-sets-since"
 LEARNING_QUESTIONS = "learning-questions"
 STRENGTH_LOGGER = "strength-logger"
+ROUTER_INTENT = "router-intent"
 
 # Not a setting: the picture the last `workout adapt` run took of its inputs, as
 # JSON, which the morning push compares with a fresh one (DESIGN_quiet_morning.md §3).
@@ -109,11 +110,9 @@ def _unless_off(stored: Optional[str]) -> Optional[str]:
 
 @dataclass(frozen=True)
 class Setting:
-    """One preference: its name, its storage key, and how a value is read (§3). `parse`
-    raises ValueError with a printable message; `fallback` is None when "unset" means
-    something; `config_default` stands in for `config_path` when the default is not a plain
-    key (the model menu's first entry); `on_change` drops the cache the value invalidates.
-    """
+    """One preference: name, storage key, parser and resolution (§3). `parse` raises ValueError
+    with a printable message; `fallback` is None when unset is meaningful; `config_default`
+    replaces `config_path` for computed defaults; `on_change` invalidates caches."""
     name: str
     key: str
     group: str
@@ -129,8 +128,7 @@ class Setting:
     on_change: Optional[Callable[[], None]] = None
 
     def from_config(self) -> Optional[str]:
-        """What config.yaml says, through the same parser as a typed value, or None when it
-        says nothing (§3)."""
+        """What config.yaml says, through `parse`, or None when absent (§3)."""
         if self.config_default:
             return self.config_default()
         if not self.config_path:
@@ -174,11 +172,20 @@ SETTINGS: List[Setting] = [
         group="Coach",
         summary="Cheaper model that reads free-text chat messages",
         value_hint="NUMBER|ID",
-        # Off-menu identifiers are refused here too: `llm.models` is the one allowlist
-        # both model roles pick from (§4).
+        # Off-menu IDs are refused too: `llm.models` is the one allowlist (§4).
         parse=llm_models.resolve_token,
         config_path=("llm", "fast_model"),
         unset_label=f"(follows {THINKING_MODEL})",
+    ),
+    Setting(
+        name=ROUTER_INTENT,
+        key="router_intent",
+        group="Coach",
+        summary="Show the router's chosen intent name in Telegram chat",
+        value_hint="on|off",
+        parse=parse_switch,
+        fallback="off",
+        coerce=_is_on,
     ),
     Setting(
         name=LEARNING_QUESTIONS,
@@ -198,8 +205,7 @@ SETTINGS: List[Setting] = [
         summary="Timezone every date is computed in",
         value_hint="ZONE",
         parse=clock.resolve,
-        # No config key: a zone is the athlete's, not the install's
-        # (DESIGN_user_timezone.md §3).
+        # No config key: a zone is the athlete's, not the install's (DESIGN_user_timezone.md §3).
         unset_label="(this machine)",
         on_change=clock.reset_cache,
     ),
@@ -249,8 +255,7 @@ SETTINGS: List[Setting] = [
         name=EVENING_TIME,
         key="push_evening_time",
         group="Morning push",
-        # From then to the morning time the bot waits for the athlete to write or tap
-        # (DESIGN_athlete_queue.md §13.2 rule 4, DESIGN_change_heads_up.md §4).
+        # Quiet window (DESIGN_athlete_queue.md §13.2 rule 4, DESIGN_change_heads_up.md §4).
         summary="Local time after which the bot sends nothing on its own",
         value_hint="HH:MM",
         parse=parse_hhmm,
@@ -261,8 +266,7 @@ SETTINGS: List[Setting] = [
         name=EARLIEST_MORNING,
         key="push_earliest_morning",
         group="Morning push",
-        # Off by default: whether it is safe depends on what closes the night on the
-        # athlete's watch (DESIGN_morning_waits_for_night.md §2).
+        # Off by default: watch sleep closure varies (DESIGN_morning_waits_for_night.md §2).
         summary="Local time from which the bot looks for the night, before morning-time",
         value_hint="HH:MM|off",
         parse=parse_hhmm_or_off,
@@ -274,10 +278,8 @@ SETTINGS: List[Setting] = [
         name=ADAPT_FIRST,
         key="push_adapt_first",
         group="Morning push",
-        summary=(
-            "Ask the week planner before the push when something is new, and propose its "
-            "changes (at most one LLM call a morning)"
-        ),
+        summary=("Ask the week planner before the push when something is new, and propose its "
+                 "changes (at most one LLM call a morning)"),
         value_hint="on|off",
         parse=parse_switch,
         config_path=("telegram", "push", "adapt_first"),
@@ -288,8 +290,7 @@ SETTINGS: List[Setting] = [
         name=CONFIRMATION_DAYS,
         key="confirmation_days",
         group="Morning push",
-        # Sent at once, then after the morning message on this many mornings
-        # (DESIGN_chat_questions.md §2).
+        # Sent at once, then on this many mornings (DESIGN_chat_questions.md §2).
         summary="Mornings a question about what the athlete just wrote is asked again",
         value_hint="DAYS",
         parse=parse_days,
@@ -301,8 +302,7 @@ SETTINGS: List[Setting] = [
         name=CHANGE_DELAY,
         key="changes_delay_minutes",
         group="Week changes",
-        # Measured from the newest waiting change, so a second run restarts it
-        # (DESIGN_change_heads_up.md §4).
+        # Measured from the newest waiting change (DESIGN_change_heads_up.md §4).
         summary="Minutes a change to today's sessions waits before the athlete is told",
         value_hint="MINUTES",
         parse=parse_minutes,
@@ -336,8 +336,7 @@ SETTINGS: List[Setting] = [
 
 @dataclass(frozen=True)
 class Resolved:
-    """What a setting currently answers, and why: `source` is 'db', 'config' or 'default'.
-    `config_error` is config.yaml's unreadable value, which the listing shows (§3)."""
+    """Resolved value and source ('db'|'config'|'default'), plus any `config_error` (§3)."""
     value: Optional[str]
     source: str
     set_at: Optional[str] = None
@@ -350,8 +349,7 @@ def names() -> List[str]:
 
 
 def get(name: str) -> Setting:
-    """The setting `name` addresses, exactly or by an unambiguous prefix (DESIGN_cli_noargs.md
-    §d). Raises ValueError with a printable message when it names none, or several."""
+    """Lookup by exact name or unambiguous prefix (DESIGN_cli_noargs.md §d)."""
     token = (name or "").strip().lower()
     if not token:
         raise ValueError(f"Name a setting — {cmd('settings')} lists them.")
@@ -388,16 +386,14 @@ def resolve(name: str) -> Resolved:
 
 
 def value(name: str) -> Any:
-    """The effective value, as callers use it: a bool for an on/off knob, the string
-    otherwise, and None for a setting whose 'unset' is itself meaningful (§3)."""
+    """Effective coerced value, or None when unset is meaningful (§3)."""
     setting = get(name)
     resolved = resolve(name)
     return None if resolved.value is None else setting.coerce(resolved.value)
 
 
 def write(name: str, token: Any) -> str:
-    """Validates `token`, stores it, and drops whatever cache it invalidates. Returns the
-    stored form. Raises ValueError as the setting's parser does, having written nothing."""
+    """Validates, stores and returns the value, calling `on_change`."""
     setting = get(name)
     parsed = setting.parse(token)
     runtime.db.set_setting(setting.key, parsed)
@@ -494,6 +490,10 @@ def learning_questions() -> bool:
 
 
 def strength_logger() -> bool:
-    """Whether the companion keyboard offers the gym logger button (DESIGN_gym_logger.md §6).
-    Operator-only: not in ROUTABLE_SETTINGS."""
+    """Whether the keyboard offers the gym logger (DESIGN_gym_logger.md §6). Operator-only."""
     return value(STRENGTH_LOGGER)
+
+
+def router_intent() -> bool:
+    """Whether chat echoes the router's intent name (DESIGN_settings.md §1). Operator-only."""
+    return value(ROUTER_INTENT)
