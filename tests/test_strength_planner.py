@@ -124,6 +124,7 @@ class _PlannerCase(unittest.TestCase):
             entries, live, TODAY, MESO_END, TODAY, kwargs.pop("profile", None),
             kwargs.pop("constraints", []), reason_key="modification_reason",
             write_again=kwargs.pop("write_again", False),
+            short_list=kwargs.pop("short_list", False),
         )
 
 
@@ -992,6 +993,7 @@ class ThroughAdaptTest(_PlannerCase):
             }
             proposal = coach_service.workout_adapt(TODAY)
 
+        self.assertIn(planner_prompt.SHORT_LIST_NOTE, self.asked[0][0])
         self.assertEqual(len(proposal.workouts), 1)
         self.assertEqual(proposal.reason, "Monday's sets all reached 6 at 140; add 5.")
         # Thursday's intervals are held, so applying the kilogram change does not void them.
@@ -1117,6 +1119,7 @@ class ThroughGenerateTest(_PlannerCase):
         ]}]
         proposal = self.strength_only()
         self.assertIn(planner_prompt.ASKED_AGAIN, self.asked[0][1])
+        self.assertEqual(self.asked[0][0], planner_prompt.system_prompt())
         self.assertEqual(proposal.kind, "generate")
         self.assertEqual([w["sport_type"] for w in proposal.workouts], ["strength_training"])
         self.assertIn(("2026-09-17", "running"), proposal.held)
@@ -1159,6 +1162,7 @@ class ThroughGenerateTest(_PlannerCase):
                                                   "workouts": [thursday]}
             coach_service.workout_generate(fresh=True)
         self.assertIn(planner_prompt.ASKED_AGAIN, self.asked[0][1])
+        self.assertEqual(self.asked[0][0], planner_prompt.system_prompt())
 
     def test_a_run_done_this_morning_leaves_tonights_gym_to_write(self):
         """Today holds a run and a gym. The run is done at 07:00, the gym is tonight, and
@@ -1334,6 +1338,102 @@ class PromptTest(_PlannerCase):
         self.assertIn("can be done with kettlebells", choosing)
 
 
+def listed(system):
+    """What the system prompt shows under EXERCISES STAMIND KNOWS."""
+    return system.split("## EXERCISES STAMIND KNOWS\n")[1].split("\n\n## ")[0]
+
+
+class ShortListTest(_PlannerCase):
+    """`workout adapt` and `workout tweak` show the strength planner only the exercises their
+    message names; the rest keep the full list (DESIGN_exercise_table.md §7). Thursday's gym
+    holds a chain and the dumbbell squat clean, and new sets are on record."""
+    CHAIN = "SQUAT/GOBLET_SQUAT>HIP_RAISE/KETTLEBELL_SWING"
+    NEW = {"sessions": [answer("2026-09-17", row("SQUAT/BELT_SQUAT", 3, 4, 6, 145.0),
+                               reason="Add 5.")]}
+
+    def setUp(self):
+        super().setUp()
+        self.gym("2026-09-17", row("SQUAT/BELT_SQUAT", 3, 4, 6, 140.0),
+                 row("SQUAT/DUMBBELL_SQUAT_CLEAN", 3, 8, 8, 20.0), row(self.CHAIN, 3, 5, 5, 16.0))
+        test_db.bump_strength_history()
+        said = patch.object(planner, "step")
+        self.step = said.start()
+        self.addCleanup(said.stop)
+
+    def said(self):
+        return [call.args[0] for call in self.step.call_args_list]
+
+    def test_the_list_holds_the_keys_of_the_message_in_table_order_then_the_note(self):
+        self.replies = [self.NEW]
+        self.strength_pass([], short_list=True)
+        named = {"SQUAT/BELT_SQUAT", "SQUAT/DUMBBELL_SQUAT_CLEAN", "SQUAT/GOBLET_SQUAT",
+                 "HIP_RAISE/KETTLEBELL_SWING"}
+        lines = [vocabulary.model_line(key) for key in vocabulary.keys() if key in named]
+        self.assertEqual(listed(self.asked[0][0]),
+                         "\n".join(lines) + "\n\n" + planner_prompt.SHORT_LIST_NOTE)
+
+    def test_a_key_inside_another_key_is_not_pulled_in(self):
+        self.assertEqual(planner_prompt.keys_in("SQUAT/DUMBBELL_SQUAT_CLEAN>FLYE 3×8"),
+                         ["SQUAT/DUMBBELL_SQUAT_CLEAN", "FLYE"])
+
+    def test_without_the_short_list_the_prompt_is_the_full_one(self):
+        self.replies = [self.NEW]
+        self.strength_pass([])
+        self.assertEqual(self.asked[0][0], planner_prompt.system_prompt())
+        self.assertNotIn(planner_prompt.SHORT_LIST_NOTE, self.asked[0][0])
+
+    def test_a_message_naming_no_key_sends_the_full_list(self):
+        clear_all_tables(test_db)
+        settings.write(settings.STRENGTH_SETS_SINCE, "2026-08-01")
+        self.gym("2026-09-17")
+        self.replies = [self.NEW]
+        self.strength_pass([], short_list=True)
+        self.assertEqual(self.asked[0][0], planner_prompt.system_prompt())
+
+    def test_asking_for_the_full_list_is_not_a_failed_attempt(self):
+        """The full list keeps its own two attempts: a timeout after the ask still leaves
+        one, and its sessions are the ones written."""
+        self.replies = [{"need_full_list": True, "why": "The brief asks for a sled push."},
+                        RuntimeError("timeout"), self.NEW]
+        result = self.strength_pass([], short_list=True)
+        self.assertEqual(len(self.asked), 3)
+        self.assertEqual(self.asked[1][0], planner_prompt.system_prompt())
+        self.assertEqual(self.asked[2][0], planner_prompt.system_prompt())
+        self.assertIsNone(result.notice)
+        self.assertEqual(result.added[0]["prescribed_sets"][0]["load_kg"], 145.0)
+        self.assertIn("The strength planner asked for the full exercise list: The brief asks "
+                      "for a sled push.", [" ".join(line.split()) for line in self.said()])
+
+    def test_asking_for_the_full_list_while_holding_it_is_a_failed_attempt(self):
+        self.replies = [{"need_full_list": True, "why": "?"}] * 2
+        result = self.strength_pass([])
+        self.assertEqual(len(self.asked), 2)
+        self.assertEqual(result.checked, [])
+        self.assertTrue(result.notice)
+
+    def test_an_unknown_exercise_asks_again_with_the_full_list(self):
+        self.replies = [
+            {"sessions": [answer("2026-09-17", row("SQUAT/BELT_SQUAT", 3, 4, 6, 145.0),
+                                 row("NORDIC/CURL", 3, 6, 8), reason="Add 5.")]},
+            self.NEW,
+        ]
+        result = self.strength_pass([], short_list=True)
+        self.assertEqual(len(self.asked), 2)
+        self.assertEqual(self.asked[1][0], planner_prompt.system_prompt())
+        self.assertEqual(result.dropped, [])
+        self.assertTrue(any("NORDIC/CURL" in line for line in self.said()))
+
+    def test_a_known_exercise_off_the_short_list_stands(self):
+        self.replies = [{"sessions": [answer(
+            "2026-09-17", row("SQUAT/BELT_SQUAT", 3, 4, 6, 145.0),
+            row("LUNGE/REVERSE_LUNGE", 3, 8, 8, 10.0), reason="Add 5.",
+        )]}]
+        result = self.strength_pass([], short_list=True)
+        self.assertEqual(len(self.asked), 1)
+        self.assertEqual([r["exercise"] for r in result.added[0]["prescribed_sets"]],
+                         ["SQUAT/BELT_SQUAT", "LUNGE/REVERSE_LUNGE"])
+
+
 class MesocycleLineTest(_PlannerCase):
     """The plan's mesocycle reaches the call as its own line, read from the mesocycles
     table rather than from the brief's prose (§9)."""
@@ -1475,6 +1575,7 @@ class TypedSessionPlannerTest(_PlannerCase):
         loads = planner.fill_loads(live, rows, TODAY, config.user_profile, [])
         self.assertEqual(loads, {"SQUAT/BELT_SQUAT": 160.0, "SQUAT/WALL_BALL": 99.0})
         self.assertEqual(len(self.asked), 1)
+        self.assertEqual(self.asked[0][0], planner_prompt.system_prompt())
         self.assertIn(planner_prompt.FILL_LOADS_BRIEF, self.asked[0][1])
         self.assertIn("SQUAT/WALL_BALL 2×45", self.asked[0][1])
 

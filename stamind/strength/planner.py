@@ -13,12 +13,13 @@ from stamind.openrouter import openrouter_client
 from stamind.sports import canonical_sport
 from stamind.strength import history, prescription
 from stamind.strength.planner_checks import (
-    Answer, clean_session, jumps, mark_taper_light, refused_section, same_rows,
+    Answer, clean_session, full_list_wanted, jumps, mark_taper_light, refused_section,
+    same_rows,
 )
 from stamind.strength.planner_prompt import (
-    FILL_LOADS_BRIEF, Session, constraints_for, system_prompt, user_content,
+    FILL_LOADS_BRIEF, Session, constraints_for, keys_in, system_prompt, user_content,
 )
-from stamind.text import cyan
+from stamind.text import cyan, wrap_text
 from stamind.output import step
 
 STRENGTH = canonical_sport("strength_training")
@@ -83,8 +84,7 @@ def record_checks(db: Any, proposal: Any) -> None:
 
 
 class StrengthPlannerFailed(Exception):
-    """The call failed twice with a session to write in the proposal. A strength day with a
-    brief and no exercises is worse than yesterday's schedule, so the proposal fails (§9)."""
+    """The call failed twice with a session to write in the proposal, so the proposal fails (§9)."""
 
 
 # --- which sessions this call is about ---
@@ -257,9 +257,11 @@ def run(
     span_start: str, span_end: str, today: str,
     profile: Optional[Dict[str, Any]], constraints: Sequence[Dict[str, Any]],
     reason_key: str, held: Sequence[Tuple[str, str]] = (), write_again: bool = False,
+    short_list: bool = False,
 ) -> Optional[StrengthPass]:
     """Mutates `entries` with strength sessions (kept moved ones return in `added`), or
-    returns None when nothing is new; `write_again` serves `--strength-only`/`--fresh` (§9).
+    returns None when nothing is new; `write_again` serves `--strength-only`/`--fresh` (§9);
+    `short_list` serves `workout adapt` and `workout tweak` (DESIGN_exercise_table.md §7).
     Raises `StrengthPlannerFailed` if a session to write fails twice."""
     to_write, to_check = _collect(entries, live_sessions, span_start, span_end, held)
     if not to_write and not to_check:
@@ -277,7 +279,6 @@ def run(
             and not write_again):
         return None
 
-    system = system_prompt()
     mesocycles = _mesocycles_for(to_write + to_check)
     user = user_content(
         to_write, to_check, history.build(today), today, profile, constraints, mesocycles
@@ -285,8 +286,11 @@ def run(
     step(f"Querying OpenRouter to write {len(to_write)} strength session(s) and check "
          f"{len(to_check)}...", cyan)
 
-    asked = _ask(system, user, to_write, _wait_notice(to_write, to_check),
-                 history.last_lifted())
+    keys: List[str] = []
+    if short_list:
+        keys = keys_in(user)
+    asked = _ask(user, to_write, _wait_notice(to_write, to_check), history.last_lifted(),
+                 keys)
     if asked is None:
         return _all_kept(to_check)
     answers, dropped = asked
@@ -314,7 +318,7 @@ def fill_loads(
     )
     step(f"Querying OpenRouter to pick missing loads for {day}...", cyan)
     try:
-        asked = _ask(system_prompt(), user, [session], "Picking the missing loads", {})
+        asked = _ask(user, [session], "Picking the missing loads", {})
     except StrengthPlannerFailed:
         return {}
     if asked is None:
@@ -333,8 +337,7 @@ def _mesocycles_for(sessions: Sequence[Session]) -> Dict[str, Any]:
 
 
 def _wait_notice(to_write: Sequence[Session], to_check: Sequence[Session]) -> str:
-    """What the chat reads while the call runs: "Writing 2 strength sessions and checking
-    1" (DESIGN_output_verbosity.md §8.2)."""
+    """What the chat reads while the call runs (DESIGN_output_verbosity.md §8.2)."""
     written = _strength_sessions(len(to_write))
     if to_write and to_check:
         return f"Writing {written} and checking {len(to_check)}"
@@ -350,18 +353,31 @@ def _strength_sessions(count: int) -> str:
 
 
 def _ask(
-    system: str, user: str, to_write: Sequence[Session], notice: str,
-    lifted: Dict[str, Tuple[str, float]],
+    user: str, to_write: Sequence[Session], notice: str,
+    lifted: Dict[str, Tuple[str, float]], short_list: Sequence[str] = (),
 ) -> Optional[Tuple[Dict[str, Answer], List[str]]]:
-    """Retries once on failure or a refused load jump; raises when `to_write` fails (§9)."""
+    """Retries once on failure or a refused load jump; raises when `to_write` fails (§9).
+    A reply to the short list that asks for more is asked again with the full list, which
+    keeps attempts of its own (DESIGN_exercise_table.md §7)."""
+    system = system_prompt(short_list)
     last: Optional[Exception] = None
     refused = None
-    for _attempt in range(MAX_ATTEMPTS):
+    attempt = 0
+    while attempt < MAX_ATTEMPTS:
+        attempt += 1
         dropped: List[str] = []
         try:
             reply = _complete(system, user, notice)
         except Exception as e:
             last = e
+            continue
+        why = full_list_wanted(reply, short_list)
+        if why:
+            step(wrap_text(why))
+            short_list, system, attempt = (), system_prompt(), 0
+            continue
+        if reply.get("need_full_list"):
+            last = ValueError("asked for the full exercise list while holding it")
             continue
         answers = {
             str(raw.get("date")): clean_session(raw, dropped)
@@ -392,9 +408,8 @@ def _complete(system: str, user: str, notice: str) -> Dict[str, Any]:
 
 
 def _all_kept(to_check: Sequence[Session]) -> StrengthPass:
-    """A failed call with only sessions to check is a "keep" for all of them: their sets
-    stand, the week planner's changes are applied, and the athlete is told (§9). No check
-    row is written, so the next adapt asks again."""
+    """A failed call with only sessions to check keeps them all, tells the athlete, and
+    writes no check row, so the next adapt asks again (§9)."""
     result = StrengthPass(notice=_notice_for([s.date for s in to_check]))
     for session in to_check:
         _keep(session)
@@ -447,9 +462,8 @@ def _write(
     session: Session, rows: List[Dict[str, Any]], notes: str, result: StrengthPass,
     reason_key: str, reason: str = "", summary: str = "", change: str = "",
 ) -> None:
-    """Puts one written session into the proposal. A session the week planner never
-    mentioned needs a row of its own, and its date's other sessions have to be held or
-    adapt would remove Thursday's intervals over a kilogram (§9)."""
+    """Puts one written session into the proposal. One the week planner never mentioned
+    gets a row of its own, and its date's other sessions are held (§9)."""
     description = prescription.render_description(session.brief, rows, notes)
     result.checked.append((session.date, session.sport_type))
     if reason:

@@ -527,6 +527,45 @@ It is told one new rule: an exercise whose gear holds Dumbbells can be done with
 the same weight, and the reverse. The exercise keeps its key and its history. This is why no
 kettlebell line is added for a dumbbell exercise.
 
+**Which list it is shown.** `workout adapt` and `workout tweak` show the strength planner a short
+list. Everything else shows it the full list: `workout generate`, `workout generate
+--strength-only`, and picking the missing loads of a session the athlete typed.
+
+The short list holds the lines of the table whose key appears in the user message the strength
+planner is sent with it. That message holds the strength history, the preferences, and the sessions
+to write and to check, with their briefs and the sets they hold. A key counts only as a whole key,
+alone or as one movement of a chain: `SUSPENSION/SQUAT_JUMP` in the message does not bring in
+`SUSPENSION/SQUAT`. The lines keep the table's order and the format above. When the message names no
+key, the strength planner gets the full list at once, since an empty list would only cost an ask.
+
+Under the short list, in the same section, a note says three things. The list holds only the
+exercises found in this athlete's history, preferences and sessions. Stamind knows about 1,500 more.
+A session that needs one of them is answered with `{"need_full_list": true, "why": "one sentence"}`
+alone, and the strength planner is asked again with the full list. The full list carries no note.
+
+Two things get the strength planner asked again with the full list:
+- The answer `{"need_full_list": true, ...}`. The run log gets a line with the reason: "The strength
+  planner asked for the full exercise list: the brief asks for a sled push."
+- An answer that names an exercise the table lacks, alone or in a chain. The run log names it. An
+  exercise of the table that was not on the short list is known, and it stands.
+
+Either way the strength planner is asked once more, with the full list and the same user message.
+This is not a failed attempt: under the full list it keeps its own two attempts
+(DESIGN_strength_tracking.md §9). Under the full list nothing changes. A name the table lacks is
+dropped, and `need_full_list` counts as a failed attempt.
+
+So under the short list the strength planner chooses among the exercises the athlete already does,
+and a new one comes in when a brief, an injury or the day's equipment calls for it.
+
+Why. The full list is about 67,000 of the 102,000 input tokens of a median strength planner prompt.
+Replays of logged `workout adapt` prompts with the short list gave equivalent sessions from prompts
+of 19,000 to 35,000 tokens. On the one logged `workout generate --fresh` prompt, the short list only
+brought a request for the full list, a wasted ask, so `workout generate` keeps the full list.
+
+Not handled: a list built by movement pattern or muscle. Not handled: a load jump refused both
+before and after the full list is brought in, which leaves two LOADS REFUSED sections in the last
+ask.
+
 **The naming question.** The model call that proposes names for what the athlete typed
 (`strength/questions.py`) is given the key of every class and answers with keys, checked as the
 strength planner's are. The buttons show the words. Its list goes from 32 kB to 46 kB.

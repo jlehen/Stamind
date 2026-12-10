@@ -465,7 +465,7 @@ class AdaptMixin:
         strength = strength_planner.run(
             structured, strength_sessions, strength_span[0], strength_span[1],
             target_date_str, profile, constraints,
-            reason_key='modification_reason', held=held,
+            reason_key='modification_reason', held=held, short_list=True,
         )
         if strength is not None:
             structured.extend(strength.added)

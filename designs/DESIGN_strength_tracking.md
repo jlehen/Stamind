@@ -1003,10 +1003,16 @@ prints, is the strength planner's reasons, one sentence per session it changed, 
   files, some 7,000 tokens; the science trim's tags are what cuts it later (§10).
 - The profile's `preferences`, whole, when the profile has any. This is where an athlete
   says what they want a strength session to look like (amended 2026-10-04, below).
-- The exercise list: every class of the exercise table, one per line, as its key with its
-  pattern, its main muscles and its gear, and the rule that dumbbells and kettlebells stand
-  in for each other (DESIGN_exercise_table.md §7). It replaced a list that left out the
-  accessory exercises the athlete had never done.
+- The exercise list: the classes of the exercise table, one per line, each as its key with its
+  pattern, its main muscles and its gear, and the rule that dumbbells and kettlebells stand in for
+  each other (DESIGN_exercise_table.md §7). `workout adapt` and `workout tweak` show the short list:
+  only the classes whose key the strength planner's user message names, in table order, with a note
+  under it. Everything else shows every class: `workout generate`, `workout generate
+  --strength-only`, and picking the missing loads of a session the athlete typed. A message that
+  names no key gets every class. An answer `{"need_full_list": true, "why": ...}`, or one that names
+  an exercise the table lacks, is asked once more with every class; that ask is not a failed
+  attempt. So under the short list the strength planner chooses among the exercises the athlete
+  already does, and a new one comes in when a brief, an injury or the day's equipment calls for it.
 - The strength history (§8): the entries per exercise, the not-done lines and the sessions
   as done.
 - For each date it writes: the equipment the athlete profile lists for that weekday and in
@@ -1390,7 +1396,10 @@ that fails is dropped with a line in the preview — "Mon Sep 21: 'Nordic curl' 
 exercise Stamind knows or a chain it accepts, left out" — and the rest of the session is
 written. A session to write whose every entry fails counts as a failed call, and
 a session to check whose every entry fails is a "keep". When the strength planner's call
-fails it is tried once more. What a second failure costs depends on what was asked.
+fails it is tried once more. What a second failure costs depends on what was asked. Under
+the short list of `workout adapt` and `workout tweak`, a name the table lacks first gets the
+strength planner asked again with the full list, outside this count
+(DESIGN_exercise_table.md §7).
 
 **A load far above what the athlete lifted is refused.** The check weighs every load against
 the heaviest one the athlete lifted on the last day they did that exercise, never against
@@ -1471,13 +1480,12 @@ session today, without the description, so kilograms written before it would be 
 unseen. Phase 2 prints the exercise lines under each strength session, in both personas.
 `workout adapt`'s preview already shows how a description changed.
 
-**Cost.** About 97 kB of names, some 25,000 tokens (DESIGN_exercise_table.md §7), 2,000 of
-entries per exercise, 1,500 of sessions as done, 1,000 of shipped science, the athlete's own
-science files, 7,000 for this athlete and nothing for one without them, and 200 to 300 per
-session. A `workout generate` over a five-week mesocycle with ten strength sessions sends
-about 40,000 tokens and gets about 2,500 back, more when the sessions are as long as the
-athlete's own: about as much as one `workout adapt` prompt. It uses the same model as every
-other call, since Stamind picks one model per process.
+**Cost.** The full exercise list is about 67,000 of the 102,000 input tokens of a median strength
+planner prompt, measured on the logged prompts. `workout adapt` and `workout tweak` send the short
+list, which takes nearly all of that off (DESIGN_exercise_table.md §7). The rest is the
+instructions, the shipped science, the athlete's own science files, the strength history and 200 to
+300 tokens per session: 21,000 to 48,000 tokens across the two athletes of the logs. It uses the
+same model as every other call, since Stamind picks one model per process.
 
 **What adherence becomes.** Revision 7 compared prescribed and done sets in code. It had
 three deviations and two thresholds, a load more than 10% off and reps more than half the

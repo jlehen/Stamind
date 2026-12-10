@@ -289,7 +289,7 @@ flow for each lives in [§10](#10-key-data-flows).
 | The Progress page (the chat's "📈 Progress") | `cli/render/progress_page.py` (the file, the address), `cli/render/strength_page.py` (the lifts file the Strength tab reads), `page_files/sync.py` (`PROGRESS`, `STRENGTH`), `miniapp/progress.html` + `progress.js` + `progress_logic.js`, `miniapp/strength_lines.js` + `.css` (a lift's line, shared with the gym page), `miniapp/device_storage.js` (the phone's storage, shared with the gym page), `chat/keyboards.py` (`PROGRESS_LABEL`), `chat/app.py:_page_buttons`, `chat/routing.py:PUBLISHED_PAGE_REPLIES`; the terminal's views are `cli/progress*.py`. DESIGN_progress_page.md |
 | A gym session logged on the phone | `miniapp/` (`strength_lines.js` and `device_storage.js` shared with the Progress page: a card's 🕘 sheet and Replace's Done before read the lifts file, DESIGN_strength_progress.md §4.2, §4.3), `strength/logger.py` (`session_url` takes the bucket values), `cli/strength_ingest.py`, `strength/sets.py::take_over_logs`, `db/strength.py` (`gym_logs`, `upsert_logged_activity`, `save_gym_log`, `gym_log_for_day`, `garmin_activity_with_log`, `move_gym_log`). DESIGN_gym_logger.md ([§16](#16-gym-logger-telegram-mini-app)) |
 | A past strength session against its planned lines | `strength/comparison.py`, `db/strength.py::attach_lifted`, `analytics/adherence.py` (`_discrepancy_reasons`, `_pairing_order`, `is_ambiguous_match`), `cli/common.py` (`strength_table`, `simple_comparison_lines`), `strength/sets.py::done_text`. DESIGN_strength_planned_vs_done.md |
-| What a strength session prescribes | `strength/planner.py` (`run`, `fill_loads`), `strength/planner_prompt.py`, `strength/planner_checks.py` (`clean_exercise`, `mark_taper_light`), `strength/progression.md` (build, hold or taper: `mesocycles.strength_aim`, DESIGN_strength_season.md), `strength/history.py`, `strength/prescription.py` (`ATHLETE_WRITTEN_MARKER`), `cli/strength_write.py` (`typed_session` kind, DESIGN_typed_strength_session.md), `prescribed_sets` + `strength_checks` in `db/schema.py`, `db/workout_change.py::WorkoutChange`, the pass's place in `coach/service/generate.py` and `coach/service/adapt.py`. DESIGN_strength_tracking.md §9 |
+| What a strength session prescribes | `strength/planner.py` (`run`, `fill_loads`), `strength/planner_prompt.py` (`keys_in`, the short list of `workout adapt` and `workout tweak`, DESIGN_exercise_table.md §7), `strength/planner_checks.py` (`clean_exercise`, `mark_taper_light`, `full_list_wanted`), `strength/progression.md` (build, hold or taper: `mesocycles.strength_aim`, DESIGN_strength_season.md), `strength/history.py`, `strength/prescription.py` (`ATHLETE_WRITTEN_MARKER`), `cli/strength_write.py` (`typed_session` kind, DESIGN_typed_strength_session.md), `prescribed_sets` + `strength_checks` in `db/schema.py`, `db/workout_change.py::WorkoutChange`, the pass's place in `coach/service/generate.py` and `coach/service/adapt.py`. DESIGN_strength_tracking.md §9 |
 | A chain: several movements done as one set, one key joined with `>` | `strength/vocabulary.py` (`parts`, `words`, `side_mark`, `shared_load`, `shared_names`), `strength/logger.py::parse_log`, `strength/planner_checks.py::_known_key` + the prompt's chain paragraph, `strength/progression.md` ("A chain"), `miniapp/logic.js` (`partsOf`, `chipsOf`, `replacePart`, `removePart`, `chainAfter`), `miniapp/app.js::cardTitle`. Everything else keys on the string. DESIGN_strength_combos.md |
 | A CLI command | `stamind/cli/<family>.py` (`run_*`), the dispatcher in `stamind_cli.py` ([§7](#7-cli-commands-reference)) |
 | A message telling the athlete to run something | `text.cmd()` inside the line's colour call, emitted with `output.aside` |
@@ -1527,8 +1527,8 @@ replan; the rest of the mesocycle does (`DESIGN_plan_staleness.md` §3–§4).
    (a `rest` constraint's row, §5.5 there; coverage, DESIGN_runway_nudge.md §2.1).
 5. The strength planner (`strength/planner.py::run`, DESIGN_strength_tracking.md §9)
    writes every strength session that has no prescribed sets yet from its brief and checks
-   the ones the athlete was already shown, in one call. A week with nothing to write costs
-   no call.
+   the ones the athlete was already shown, in one call shown the whole exercise table. A
+   week with nothing to write costs no call.
 6. The result is a `GenerateProposal`, nothing written: the sessions, the voids with their
    reasons, and a `StandingLine` per session the athlete was told about, computed from
    what apply will write. The CLI prints them through the same `session_table` as
@@ -1568,7 +1568,9 @@ replan; the rest of the mesocycle does (`DESIGN_plan_staleness.md` §3–§4).
    (`guards.py:_enforce_rest_windows_revision`, DESIGN_constraints.md §6).
    `_resolve_moves` reads each entry's `replaces` (DESIGN_workout_revisions.md §4), then
    the strength planner runs on the same `strength/planner.py::run`
-   (DESIGN_strength_tracking.md §9). The result is a `RevisionProposal`
+   (DESIGN_strength_tracking.md §9), shown only the exercises its user message names
+   (`short_list=True`), and asked once more with the whole table when it needs more
+   (DESIGN_exercise_table.md §7). The result is a `RevisionProposal`
    ([§3](#coachservice)); the caller asks about each extracted constraint and signal
    candidate (`cli/candidates.py`: on the spot on a terminal, queued in the chat). A
    constraint candidate with `end_unknown` gets its end date there, from
