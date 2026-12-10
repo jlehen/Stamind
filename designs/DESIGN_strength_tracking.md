@@ -990,12 +990,18 @@ Two things follow from its place in `workout_adapt`. Adapt reads a date the prop
 mentions as holding only the sessions named for it, and removes the rest
 (DESIGN_workout_revisions.md §9.1). The week planner knows that and names what it keeps. The
 strength planner's change to Thursday's gym arrives after the week planner has spoken, on a
-day it may not have mentioned. So when the strength planner changes a session the week
-planner did not mention, code holds that date's other sessions, the way a keep marker does,
-or Thursday's intervals would be removed because the belt squat went up 5 kg. And when the
-week planner changed nothing, the proposal's reason, which is what the morning briefing
-prints, is the strength planner's reasons, one sentence per session it changed, in place of
-"No adaptation needed.".
+day it may not have mentioned. So when the strength planner changes a session on a date the
+week planner wrote nothing for, code holds that date's other sessions, the way a keep marker
+does, or Thursday's intervals would be removed because the belt squat went up 5 kg. A keep
+marker alone writes nothing, so a date with keep markers only still gets the hold.
+
+A date the week planner did write for gets no hold. Thursday holds a swim and the gym. The
+week planner writes a ride in place of the swim and keeps the gym with a keep marker. Its
+answer already says what Thursday keeps, so code holds nothing more and the swim goes.
+
+And when the week planner changed nothing, the proposal's reason, which is what the morning
+briefing prints, is the strength planner's reasons, one sentence per session it changed, in
+place of "No adaptation needed.".
 
 **What it is given.**
 

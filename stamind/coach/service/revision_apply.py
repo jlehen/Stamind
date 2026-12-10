@@ -18,7 +18,7 @@ a change ran.
 It is one mixin of :class:`CoachService` — see coach/service/__init__.py.
 """
 from contextlib import nullcontext
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 from stamind.types import Workout
 from stamind.analytics import intensity
@@ -141,7 +141,8 @@ class RevisionApplyMixin:
 
     @staticmethod
     def _hold_around(
-        days: List[str], window_workouts: List[Dict[str, Any]]
+        days: List[str], window_workouts: List[Dict[str, Any]],
+        written: Sequence[Dict[str, Any]] = (),
     ) -> List[Tuple[str, str]]:
         """The other sessions of a date the strength planner named on its own.
 
@@ -149,13 +150,16 @@ class RevisionApplyMixin:
         and voids the rest (DESIGN_workout_revisions.md §9.1). The week planner knows that
         and names what it keeps; a kilogram change arrives after it has spoken, on a day it
         may never have mentioned, so Thursday's intervals would be removed because the belt
-        squat went up 5 kg (DESIGN_strength_tracking.md §9).
+        squat went up 5 kg (DESIGN_strength_tracking.md §9). A date one of the week
+        planner's `written` rows names is left out: its answer already says what it keeps.
         """
         strength = canonical_sport('strength_training')
+        written_dates = {w['date'] for w in written}
         return [
             (w['date'], canonical_sport(w['sport_type']))
             for w in window_workouts
-            if w['date'] in days and canonical_sport(w['sport_type']) != strength
+            if w['date'] in days and w['date'] not in written_dates
+            and canonical_sport(w['sport_type']) != strength
         ]
 
     def workout_revision_apply(

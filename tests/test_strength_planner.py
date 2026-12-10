@@ -1258,6 +1258,65 @@ class ThroughAdaptTest(_PlannerCase):
         self.assertEqual([r["exercise"] for r in gyms["2026-09-17"]["prescribed_sets"]],
                          ["PLANK/PLANK"])
 
+    def test_a_kilogram_change_does_not_bring_back_a_session_the_week_planner_swapped(self):
+        """Thursday holds a swim and the gym. On Tuesday the week planner swaps the swim for
+        a ride and keeps the gym, and the strength planner raises the belt squat. Thursday
+        ends with the ride and the gym: the hold is for a day the week planner left alone,
+        and it already said what Thursday keeps (DESIGN_workout_revisions.md §9.1)."""
+        thursday = "2026-09-17"
+        save_workout(test_db, thursday, "swimming", "Easy swim", duration_minutes=45)
+        self.gym(thursday, row("SQUAT/BELT_SQUAT", 3, 4, 6, 140.0))
+        test_db.bump_strength_history()
+        self.replies = [{"sessions": [
+            answer(thursday, row("SQUAT/BELT_SQUAT", 3, 4, 6, 145.0), reason="Add 5."),
+        ]}]
+        ride = {"date": thursday, "sport_type": "cycling", "title": "Easy ride",
+                "description": "[Easy ride]\n45 min easy.", "duration_minutes": 45,
+                "rpe": 3, "tss": 30, "change_reason": "The pool is closed."}
+        with patch("stamind.coach.engine.openrouter_client") as week_planner:
+            week_planner.complete.return_value = {
+                "change_needed": True, "reason": "The pool is closed on Thursday.",
+                "adapted_workouts": [
+                    ride, {"date": thursday, "sport_type": "strength_training", "keep": True},
+                ],
+            }
+            proposal = coach_service.workout_adapt(TODAY)
+        coach_service.workout_revision_apply(proposal)
+
+        sports = {w["sport_type"] for w in test_db.get_workouts(thursday, thursday)}
+        self.assertEqual(sports, {"cycling", "strength_training"})
+        gym = test_db.get_workout(thursday, "strength_training")
+        self.assertEqual([r["load_kg"] for r in gym["prescribed_sets"]], [145.0])
+
+    def test_a_date_with_keep_markers_only_still_holds_its_other_sessions(self):
+        """Thursday holds a swim and the gym. The week planner writes Wednesday's run and
+        only keeps Thursday's gym, and the strength planner raises the belt squat. A keep
+        marker writes nothing, so Thursday still gets the hold and the swim stands (§9)."""
+        thursday = "2026-09-17"
+        save_workout(test_db, thursday, "swimming", "Easy swim", duration_minutes=45)
+        self.gym(thursday, row("SQUAT/BELT_SQUAT", 3, 4, 6, 140.0))
+        test_db.bump_strength_history()
+        self.replies = [{"sessions": [
+            answer(thursday, row("SQUAT/BELT_SQUAT", 3, 4, 6, 145.0), reason="Add 5."),
+        ]}]
+        run = {"date": "2026-09-16", "sport_type": "running", "title": "Easy run",
+               "description": "[Easy run]\n30 min easy.", "duration_minutes": 30,
+               "rpe": 3, "tss": 25}
+        with patch("stamind.coach.engine.openrouter_client") as week_planner:
+            week_planner.complete.return_value = {
+                "change_needed": True, "reason": "An easy run on Wednesday.",
+                "adapted_workouts": [
+                    run, {"date": thursday, "sport_type": "strength_training", "keep": True},
+                ],
+            }
+            proposal = coach_service.workout_adapt(TODAY)
+        coach_service.workout_revision_apply(proposal)
+
+        sports = {w["sport_type"] for w in test_db.get_workouts(thursday, thursday)}
+        self.assertEqual(sports, {"swimming", "strength_training"})
+        gym = test_db.get_workout(thursday, "strength_training")
+        self.assertEqual([r["load_kg"] for r in gym["prescribed_sets"]], [145.0])
+
     def test_a_gym_the_strength_planner_writes_again_keeps_its_short_name(self):
         """The week planner holds Thursday, so the strength planner builds the new row
         from the live session, short name included (DESIGN_calendar_miniapp.md §3.6)."""

@@ -477,8 +477,10 @@ class AdaptMixin:
             reason_key='modification_reason', held=held, short_list=True, nearest=nearest,
         )
         if strength is not None:
+            # Before `strength.added` joins: only the week planner's rows say a date is
+            # written for (DESIGN_strength_tracking.md §9).
+            held.extend(self._hold_around(strength.held_dates, window_workouts, structured))
             structured.extend(strength.added)
-            held.extend(self._hold_around(strength.held_dates, window_workouts))
             # When only the strength planner changed something, its sentences are what the
             # morning briefing prints, in place of "No adaptation needed." (§9).
             if strength.reasons and not week_planner_changed:

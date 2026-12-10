@@ -41,7 +41,8 @@ class StrengthPass:
     checked: List[Tuple[str, str]] = field(default_factory=list)
     stamp: str = ""
     constraints: Dict[str, str] = field(default_factory=dict)
-    # Dates whose other sessions adapt must hold, named here without the week planner (§9).
+    # The date of each row in `added`; `_hold_around` holds their other sessions unless the
+    # week planner wrote for the date (§9).
     held_dates: List[str] = field(default_factory=list)
     notice: Optional[str] = None
     dropped: List[str] = field(default_factory=list)
@@ -303,8 +304,8 @@ def _write(
     session: Session, rows: List[Dict[str, Any]], notes: str, result: StrengthPass,
     reason_key: str, reason: str = "", summary: str = "", change: str = "",
 ) -> None:
-    """Puts one written session into the proposal. One the week planner never mentioned
-    gets a row of its own, and its date's other sessions are held (§9)."""
+    """Puts one written session into the proposal. One the week planner wrote no row for
+    gets a row of its own, and its date goes in `held_dates` for `_hold_around` (§9)."""
     description = prescription.render_description(session.brief, rows, notes)
     result.checked.append((session.date, session.sport_type))
     if reason:
