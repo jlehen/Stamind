@@ -90,6 +90,22 @@ class PayloadTest(unittest.TestCase):
             {"n": "PULL_UP/PULL_UP", "s": 3, "lo": 6, "hi": 8, "kg": None},
         ])
 
+    def test_the_payload_includes_unit_only_for_seconds_and_metres(self):
+        wall_sit = {"exercise": "SQUAT/BODY_WEIGHT_WALL_SQUAT", "sets": 2, "reps_low": 30,
+                    "reps_high": 45, "load_kg": None, "unit": "s"}
+        carry = {"exercise": "CARRY/SUITCASE_CARRY", "sets": 2, "reps_low": 30, "reps_high": 40,
+                 "load_kg": 36.0, "unit": "m"}
+        workout = a_session(
+            description=("Lower.\n\nSquat: belt squat 3×4–6 @ 140 kg\n"
+                         "Squat: body weight wall squat 2×30–45s\n"
+                         "Carry: suitcase carry 2×30–40m/side @ 36 kg"),
+            prescribed=(BELT_SQUAT, wall_sit, carry),
+        )
+        payload = logger.session_payload(workout)
+        self.assertNotIn("u", payload["x"][0])
+        self.assertEqual(payload["x"][1]["u"], "s")
+        self.assertEqual(payload["x"][2]["u"], "m")
+
     def test_the_notes_are_what_sits_under_the_exercise_lines(self):
         """The brief above the seam is left out, and so are the exercise lines (§3)."""
         workout = a_session(

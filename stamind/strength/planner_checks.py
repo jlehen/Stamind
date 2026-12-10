@@ -54,8 +54,12 @@ def clean_exercise(raw: Any) -> Optional[Dict[str, Any]]:
             return None
         if load < 0:
             return None
+    raw_unit = raw.get("unit")
+    unit = str(raw_unit).strip().lower() if raw_unit is not None else ""
+    if unit not in ("s", "m"):
+        unit = None
     return {"exercise": name, "sets": count, "reps_low": low, "reps_high": high,
-            "load_kg": load}
+            "unit": unit, "load_kg": load}
 
 
 @dataclass
@@ -142,7 +146,7 @@ def same_rows(written: Sequence[Dict[str, Any]], stored: Sequence[Dict[str, Any]
     sets and not from the words, so wording alone never touches the kilograms (§9)."""
     def key(row):
         return (row["exercise"], row["sets"], row["reps_low"], row["reps_high"],
-                row.get("load_kg"), bool(row.get("light")))
+                row.get("unit") or None, row.get("load_kg"), bool(row.get("light")))
     return [key(r) for r in written] == [key(r) for r in stored]
 
 

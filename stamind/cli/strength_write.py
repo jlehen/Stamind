@@ -51,8 +51,9 @@ READ_PROMPT = (
     "- Put any line missing its sets or reps in \"incomplete\" (the athlete's words) and leave\n"
     "  it out of \"exercises\".\n"
     "- Keep a rep range (\"3x4-6\") as reps_low=4, reps_high=6. For a fixed count, set reps_high\n"
-    "  equal to reps_low, never null. For seconds or metres (\"3x45 s\", \"3x40 m\"), put the\n"
-    "  number into reps_low and reps_high.\n"
+    "  equal to reps_low, never null. For seconds (\"3x45 s\") set \"unit\": \"s\" and put the\n"
+    "  seconds in reps_low and reps_high; for metres (\"3x40 m\") set \"unit\": \"m\" and put the\n"
+    "  metres there. Omit \"unit\" for ordinary reps.\n"
     "- Keep every ramp or load step as its own entry in the order typed. Set \"load_kg\" to null\n"
     "  when no load was typed for that line.\n"
     "- Set \"date\" to YYYY-MM-DD when the message names a day (\"today\", \"tomorrow\",\n"
@@ -67,7 +68,7 @@ READ_PROMPT = (
     "{{\n"
     '  "date": "YYYY-MM-DD or null",\n'
     '  "exercises": [{{"exercise": "SQUAT/BELT_SQUAT", "sets": 3, "reps_low": 5, '
-    '"reps_high": 5, "load_kg": 140}}],\n'
+    '"reps_high": 5, "unit": "s or m (omit for reps)", "load_kg": 140}}],\n'
     '  "unknown": ["athlete words for any unmatched exercise"],\n'
     '  "incomplete": ["athlete words for any line missing sets or reps"],\n'
     '  "notes": "session notes in the athlete\'s own words, or null"\n'

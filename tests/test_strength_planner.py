@@ -46,17 +46,20 @@ TUESDAY_8AM = datetime(2026, 9, 15, 8, 0).astimezone()
 BRIEF = "[Full-Body Strength]\nHeavy full-body strength, second week of the build."
 
 
-def row(exercise, count, low, high, load=None, light=False):
+def row(exercise, count, low, high, load=None, light=False, unit=None):
     return {"exercise": exercise, "sets": count, "reps_low": low, "reps_high": high,
-            "load_kg": load, "light": light}
+            "load_kg": load, "light": light, "unit": unit}
 
 
 def answer(day, *exercises, keep=False, reason="", notes="2–3 min rests.", light=False,
            summary="", change=""):
     body = {"date": day, "keep": keep, "light": light, "notes": notes,
             "exercises": [
-                {"exercise": e["exercise"], "sets": e["sets"], "reps_low": e["reps_low"],
-                 "reps_high": e["reps_high"], "load_kg": e["load_kg"]}
+                {k: v for k, v in {
+                    "exercise": e["exercise"], "sets": e["sets"], "reps_low": e["reps_low"],
+                    "reps_high": e["reps_high"], "load_kg": e["load_kg"],
+                    "unit": e.get("unit"),
+                }.items() if k != "unit" or v is not None}
                 for e in exercises
             ]}
     if reason:
@@ -523,6 +526,48 @@ class OutputChecksTest(_PlannerCase):
         ]}]
         result = self.strength_pass([])
         self.assertTrue(all(r["light"] for r in result.added[0]["prescribed_sets"]))
+
+    def test_unit_accepts_seconds_and_metres_only_and_renders_before_side(self):
+        """`clean_exercise` keeps only `s` and `m`, treats anything else as reps, `same_rows`
+        sees a unit change, and `spec` prints `s`/`m` before `/side`."""
+        self.assertEqual(
+            planner_checks.clean_exercise(
+                {"exercise": "SQUAT/BODY_WEIGHT_WALL_SQUAT", "sets": 2, "reps_low": 30,
+                 "reps_high": 45, "unit": " S "}
+            )["unit"],
+            "s",
+        )
+        self.assertEqual(
+            planner_checks.clean_exercise(
+                {"exercise": "CARRY/FARMERS_WALK", "sets": 2, "reps_low": 30,
+                 "reps_high": 40, "load_kg": 36, "unit": "m"}
+            )["unit"],
+            "m",
+        )
+        for other in (None, "", "reps", "sec", "seconds", "metres"):
+            cleaned = planner_checks.clean_exercise(
+                {"exercise": "SQUAT/BELT_SQUAT", "sets": 3, "reps_low": 5, "reps_high": 5,
+                 "unit": other}
+            )
+            self.assertIsNotNone(cleaned, other)
+            self.assertIsNone(cleaned["unit"], other)
+
+        reps_row = row("SQUAT/BODY_WEIGHT_WALL_SQUAT", 2, 30, 45)
+        sec_row = row("SQUAT/BODY_WEIGHT_WALL_SQUAT", 2, 30, 45, unit="s")
+        self.assertFalse(planner_checks.same_rows([sec_row], [reps_row]))
+        self.assertEqual(prescription.spec([sec_row]), "2×30–45s")
+        self.assertEqual(
+            prescription.spec([row("PLANK/COPENHAGEN_PLANK", 2, 15, 25, unit="s")]),
+            "2×15–25s/side",
+        )
+        self.assertEqual(
+            prescription.spec([row("CARRY/FARMERS_WALK", 2, 40, 40, 72.0, unit="m")]),
+            "2×40m @ 72",
+        )
+        self.assertEqual(
+            prescription.spec([row("CARRY/SUITCASE_CARRY", 2, 30, 40, 36.0, unit="m")]),
+            "2×30–40m/side @ 36",
+        )
 
 
 class FailureTest(_PlannerCase):
@@ -1436,6 +1481,8 @@ class PromptTest(_PlannerCase):
             "exercise, write that range instead of repeating the exact reps last done.",
             system,
         )
+        self.assertIn("`prescribed 2×30–45s: 2×45` is two holds of 45 seconds.", system)
+        self.assertIn("give each exercise its `unit`", task)
 
 
 def listed(system):

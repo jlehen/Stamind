@@ -80,7 +80,7 @@ test("a new state prefills every set with the top of the rep range and the writt
   ]);
   assert.equal(state.x[1].sets[0].kg, null);
   assert.deepEqual(positions(state), [[1], [2]]);
-  assert.deepEqual(state.x[0].lines, [{ p: 1, s: 3, lo: 4, hi: 6, kg: 140 }]);
+  assert.deepEqual(state.x[0].lines, [{ p: 1, s: 3, lo: 4, hi: 6, kg: 140, u: null }]);
 });
 
 test("the prescription line reads the way the coach wrote it", () => {
@@ -957,6 +957,42 @@ test("an edited chain keeps its sets, ticked or not, and loses its written load"
   const after = logic.swapExercise(state, 0, key);
   assert.equal(after.x[0].n, "SQUAT/BELT_SQUAT>SQUAT/LEG_PRESS");
   assert.deepEqual(after.x[0].sets, state.x[0].sets);
-  assert.deepEqual(after.x[0].lines, [{ p: 1, s: 3, lo: 4, hi: 6, kg: null }]);
+  assert.deepEqual(after.x[0].lines, [{ p: 1, s: 3, lo: 4, hi: 6, kg: null, u: null }]);
   assert.equal(logic.buildLog(after, END).x[0].n, key);
+});
+
+test("prescribed units format on the card, step by 5, and survive a swap", () => {
+  const session = {
+    v: 2, r: 9, d: "2026-09-24", t: "Gym",
+    x: [
+      { n: "SQUAT/BODY_WEIGHT_WALL_SQUAT", s: 2, lo: 30, hi: 45, kg: null, u: "s" },
+      { n: "PLANK/COPENHAGEN_PLANK", s: 2, lo: 15, hi: 25, kg: null, u: "s" },
+      { n: "CARRY/SUITCASE_CARRY", s: 2, lo: 30, hi: 40, kg: 36, u: "m" },
+    ],
+  };
+  const state = logic.newState(session);
+  assert.equal(logic.unitOf(state.x[0]), "s");
+  assert.equal(logic.unitOf(state.x[2]), "m");
+  assert.equal(logic.prescriptionLine(state.x[0], false), "2×30–45s");
+  assert.equal(logic.prescriptionLine(state.x[1], true), "2×15–25s/side");
+  assert.equal(logic.prescriptionLine(state.x[2], true), "2×30–40m/side @ 36 kg");
+  assert.deepEqual(logic.repStepperSpec(state.x[0], false),
+                   { unit: "s", label: "seconds", step: logic.TIMED_STEP });
+  assert.deepEqual(logic.repStepperSpec(state.x[1], true),
+                   { unit: "s/side", label: "seconds per side", step: logic.TIMED_STEP });
+  assert.deepEqual(logic.repStepperSpec(state.x[2], false),
+                   { unit: "m", label: "metres", step: logic.TIMED_STEP });
+  assert.deepEqual(logic.repStepperSpec(state.x[2], true),
+                   { unit: "m/side", label: "metres per side", step: logic.TIMED_STEP });
+  assert.equal(logic.TIMED_STEP, 5);
+  // Swapping keeps the unit and clears the load.
+  const swapped = logic.swapExercise(state, 2, "CARRY/FARMERS_WALK");
+  assert.equal(logic.unitOf(swapped.x[2]), "m");
+  assert.equal(logic.prescriptionLine(swapped.x[2], false), "2×30–40m");
+  const fromLog = logic.stateFromLog(session, {
+    v: 2, r: 9, d: "2026-09-24", st: "18:00", en: "18:45",
+    x: [{ n: "CARRY/FARMERS_WALK", p: 3, sets: [[40, 32, 60]], w: [] }],
+  });
+  assert.equal(logic.unitOf(fromLog.x[0]), "m");
+  assert.equal(logic.prescriptionLine(fromLog.x[0], false), "2×30–40m");
 });

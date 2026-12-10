@@ -4,6 +4,7 @@
 export const MAX_LOG_BYTES = 4096;
 export const KG_STEP = 2.5;
 export const REP_STEP = 1;
+export const TIMED_STEP = 5;
 // An added exercise has no prescription, so it starts at three sets of eight; a loaded one
 // starts at 20 kg and the athlete taps the number to type the real load.
 export const ADDED_SETS = 3;
@@ -165,7 +166,7 @@ function mergeAdjacent(pieces) {
 function writtenPiece(rows, p) {
   const row = rows[p - 1];
   const line = { p, s: Math.max(1, Number(row.s) || 1), lo: row.lo ?? null, hi: row.hi ?? null,
-                 kg: row.kg ?? null };
+                 kg: row.kg ?? null, u: row.u || null };
   const reps = clampReps(line.hi ?? line.lo ?? ADDED_REPS);
   const w = isWarmup(rows, row.n, line.kg);
   const sets = Array.from({ length: line.s },
@@ -259,6 +260,35 @@ export function keepsSaved(saved, session) {
     || saved.x.some((card) => card.sets.some((set) => set.done));
 }
 
+// First prescribed unit ("s" or "m") among the card's lines, or null for ordinary reps (§1).
+export function unitOf(exercise) {
+  return exercise.lines.find((line) => line.u)?.u || null;
+}
+
+// Unit label, accessible name, and tap step for a card's first stepper (§1).
+export function repStepperSpec(exercise, perSide = false) {
+  const unit = unitOf(exercise);
+  if (unit === "s") {
+    return {
+      unit: perSide ? `s${SIDE_MARK}` : "s",
+      label: perSide ? "seconds per side" : "seconds",
+      step: TIMED_STEP,
+    };
+  }
+  if (unit === "m") {
+    return {
+      unit: perSide ? `m${SIDE_MARK}` : "m",
+      label: perSide ? "metres per side" : "metres",
+      step: TIMED_STEP,
+    };
+  }
+  return {
+    unit: perSide ? SIDE_MARK : "reps",
+    label: perSide ? "reps per side" : "reps",
+    step: REP_STEP,
+  };
+}
+
 // Every written line of the card, "1×5 @ 120 kg, 3×4–6 @ 140 kg", or "added" for none; a line
 // reads "3×8–10/side @ 30 kg" when the exercise is done one side at a time (`perSideOf`).
 export function prescriptionLine(exercise, perSide = false) {
@@ -277,8 +307,9 @@ function writtenLine(line, perSide) {
   } else if (lo !== null || hi !== null) {
     reps = String(hi ?? lo);
   }
+  const unit = line.u || "";
   const side = perSide ? SIDE_MARK : "";
-  const scheme = reps ? `${line.s}×${reps}${side}` : `${line.s} sets`;
+  const scheme = reps ? `${line.s}×${reps}${unit}${side}` : `${line.s} sets`;
   if (line.kg === null) {
     return scheme;
   }

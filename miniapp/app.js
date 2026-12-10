@@ -524,14 +524,13 @@ function setRow(exercise, xi, set, si, number) {
   row.classList.toggle("warmup", set.w);
   row.append(setMark(exercise, xi, set, si, number));
 
-  const perSide = logic.perSideOf(catalog, exercise.n);
+  const repSpec = logic.repStepperSpec(exercise, logic.perSideOf(catalog, exercise.n));
   row.append(stepper({
     value: String(set.reps),
-    // A set of an exercise done one side at a time is both sides, and its reps are per side.
-    unit: perSide ? logic.SIDE_MARK : "reps",
-    label: perSide ? "reps per side" : "reps",
-    onMinus: () => apply(logic.bumpReps(state, xi, si, -logic.REP_STEP), id),
-    onPlus: () => apply(logic.bumpReps(state, xi, si, logic.REP_STEP), id),
+    unit: repSpec.unit,
+    label: repSpec.label,
+    onMinus: () => apply(logic.bumpReps(state, xi, si, -repSpec.step), id),
+    onPlus: () => apply(logic.bumpReps(state, xi, si, repSpec.step), id),
     onType: (text, field) => {
       applyQuiet(logic.setReps(state, xi, si, parseFloat(text)), id);
       field.value = String(state.x[xi].sets[si].reps);

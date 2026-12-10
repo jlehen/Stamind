@@ -108,7 +108,12 @@ For each session under SESSIONS TO CHECK, the athlete has already been shown it.
   the session against the constraints now active on that day, or their removal. Keep it if
   they do not affect it; otherwise write it again.
 When you do change it, return the whole session again and say in one sentence why,
-written for the athlete to read: "Monday's sets all reached 6 at 140; add 5."
+written for the athlete to read: "Monday's sets all reached 6 at 140; add 5." When you
+return a session, give each exercise its `unit` again: one left out is removed.
+
+For a timed hold (such as a wall sit or plank), set `"unit": "s"` and put the seconds in
+`reps_low`/`reps_high`. For a distance carry (such as a suitcase carry), set `"unit": "m"`
+and put the metres there. Omit `"unit"` for ordinary reps.
 
 ### WRITING THE LOADS
 Follow HOW TO PROGRESS below, and the athlete's own guidelines where the two disagree.
@@ -237,6 +242,8 @@ You MUST respond with a JSON object containing:
           "sets": 3,
           "reps_low": 4, (per side on an exercise marked "per side")
           "reps_high": 6, (equal to "reps_low" for a fixed rep count)
+          "unit": "s", (OPTIONAL: "s" for seconds on a timed hold, "m" for metres on a
+            distance carry; omit for ordinary reps)
           "load_kg": 140 (the weight moved in one rep; null for a bodyweight exercise with
             nothing added)
         }}

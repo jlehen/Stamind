@@ -46,7 +46,8 @@ number of reps for one of these exercises.
 history shows both: `prescribed 3×8–12 @ 16: 3×12 @ 8`. When they differ, the athlete chose
 the load in the gym, lighter or heavier, and theirs is the new basis. In that example the
 next session starts from 8: one step up to the next bell after those three sets of 12, and
-never back to 16 because 16 was once written.
+never back to 16 because 16 was once written. The history shows a hold or a carry the
+athlete did as a bare number: `prescribed 2×30–45s: 2×45` is two holds of 45 seconds.
 
 **The load goes up by one step in the session after every working set reached the top of the
 range with the reserve intact.** A step is the smallest the equipment allows: 2.5 kg for the
