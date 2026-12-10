@@ -197,7 +197,7 @@ class TestRevisionBehaviour(unittest.TestCase):
         return self.db.get_workout_changes()[0]["id"]
 
     def _revisions(self):
-        return self.db.get_plan_revisions()
+        return self.db.get_slot_history()[0]
 
     def test_an_adapt_undone_by_rollback_stops_counting(self):
         """The `restored_from` jump: an adapt rolled back a minute later must not leave
@@ -440,11 +440,11 @@ class TestShortName(unittest.TestCase):
 
     def test_a_short_name_alone_is_not_a_change(self):
         self._write("generate", "Easy run", 45, short_name="Easy")
-        before = len(self.db.get_plan_revisions())
+        before = len(self.db.get_slot_history()[0])
 
         self._write("adapt", "Easy run", 45, short_name="Z2")
 
-        self.assertEqual(len(self.db.get_plan_revisions()), before)
+        self.assertEqual(len(self.db.get_slot_history()[0]), before)
         self.assertEqual(self._live()["short_name"], "Easy")
 
     def test_rollback_brings_the_short_name_back(self):
@@ -484,11 +484,11 @@ class TestShortLine(unittest.TestCase):
 
     def test_a_short_line_alone_is_not_a_change(self):
         self._write_line("generate", "Easy run", 45, summary="Easy 45 min, chatty pace.")
-        before = len(self.db.get_plan_revisions())
+        before = len(self.db.get_slot_history()[0])
 
         self._write_line("adapt", "Easy run", 45, summary="45 easy minutes.")
 
-        self.assertEqual(len(self.db.get_plan_revisions()), before)
+        self.assertEqual(len(self.db.get_slot_history()[0]), before)
         self.assertEqual(self._live()["summary"], "Easy 45 min, chatty pace.")
 
     def test_rollback_brings_the_short_line_back(self):

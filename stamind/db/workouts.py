@@ -310,7 +310,7 @@ class WorkoutsMixin:
 
         There is no `include_archived` any more: a superseded revision is not a flagged
         row but an older sibling in its slot, and the history surfaces read it through
-        `get_plan_revisions` / `get_workout_changes` (§5, §10).
+        `get_slot_history` / `get_workout_changes` (§5, §10).
         """
         query = "SELECT * FROM live_workouts WHERE 1=1"
         params: List[Any] = []

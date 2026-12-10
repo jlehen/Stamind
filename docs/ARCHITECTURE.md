@@ -534,13 +534,13 @@ signatures are read off the mixin in `stamind/db/`. Only what the convention doe
   (the live revision plus what its lineage derives); `get_workout_by_id` takes a lineage
   id; voids are excluded unless `include_removed=True`; `get_cancelled_workouts` is the
   wider read `workout tweak` needs (DESIGN_workout_tweak.md §3.1). The history readers
-  (`workout_history.py`): `get_plan_revisions`, `get_workout_changes`, the heads-up
-  readers `waiting_changes`/`changes_with_lines` with `mark_changes_told`
-  (DESIGN_change_heads_up.md §6), `newest_change_with_sessions`, `get_slot_history` (every version of a window with its
-  change, what the written week is walked from, DESIGN_week_as_written.md §3), and the push
-  recorders
-  `mark_workout_pushed`/`mark_workout_adherence_pushed`, the only writers of the two
-  signatures, which write `workout_calendar_state`. `add_session_note` keeps the
+  (`workout_history.py`): `get_workout_changes`, the heads-up readers
+  `waiting_changes`/`changes_with_lines` with `mark_changes_told` (DESIGN_change_heads_up.md
+  §6), `newest_change_with_sessions`, `get_slot_history` (every version of a window with its
+  change: what the written week is walked from, DESIGN_week_as_written.md §3, and what `plan
+  show` takes a plan version's sessions from, DESIGN_plan_rollback.md §7), and the push
+  recorders `mark_workout_pushed`/`mark_workout_adherence_pushed`, the only writers of the
+  two signatures, which write `workout_calendar_state`. `add_session_note` keeps the
   athlete's words with a session (DESIGN_session_notes.md).
 - **Completed Activities** (`activities.py`): `save_completed_activity` upserts on
   `activity_id` naming its columns, so it never touches the strength columns;
@@ -665,7 +665,7 @@ DESIGN_workout_revisions.md.
 | `void`                  | INTEGER    | 0/1 — 1 ⟺ this slot holds no session as of this revision. When it is the newest revision in the slot there is no session that day; when it is not, it is history like any other row. |
 | `reason`                | TEXT       | This revision's note: why it changed, or why it was cancelled. The change kind says which. |
 | `restored_from`         | INTEGER    | Only on a `rollback`/`reinstate`/`reprint` copy: the revision it duplicates. The adaptation tally follows it to skip spans that were undone. |
-| `macrocycle_id`         | INTEGER    | Plan version this revision belongs to — the per-date tag every scoping read uses (goal stand-down, `plan show`). |
+| `macrocycle_id`         | INTEGER    | Plan version this revision belongs to — the per-date tag every scoping read uses (goal stand-down, `plan rollback`). |
 | `created_at`            | TEXT       | UTC ISO — when the SESSION entered the plan, carried across its revisions. Distinct from the change's own timestamp. |
 | `benchmark_type`        | TEXT       | Benchmark identity: non-NULL ⟺ this session is a fitness test (`ftp_20min`, `run_5k_tt`, `e1rm`, …). Creation-time intent, carried forward by the append merge so a partial re-save preserves it; `change.append(clear_benchmark=True)` is the one way to blank it, used when an adaptation replaces a test with something that is no longer that test (`DESIGN_benchmark_workouts.md` §4.2). Rendered as `[BENCHMARK]` in `workout list`. |
 | `planned_zone_currency` | TEXT       | `hr` \| `power` (`DESIGN_intensity_distribution.md` §9.8) |

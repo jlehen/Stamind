@@ -233,6 +233,16 @@ doesn't require guessing ids):
   The comparison itself lives in `stamind/plan_versions.py`; `plan versions`' footer points
   at it.
 
+Under each mesocycle, `plan show` counts the sessions scheduled in its dates, rest days
+aside, and `-w` lists them. It takes the schedule as it stood when the version ended: now
+for the active version, the moment it was superseded for an old one. It does not read the
+`macrocycle_id` tag. A session a later version kept still carries the older version's tag,
+and so does every adapt of it. A removal copies the tag of the session it ends.
+
+Not handled: two plans over the same dates both count the same sessions. That happens when
+a called-off goal's plan stays active, or when a new goal's plan starts today over the
+dates of a later goal's plan.
+
 **Redo** is just a rollback to a *newer* version id: `set_active_macrocycle` swaps
 active↔superseded in either direction, and the target version's workouts were archived
 as one batch when it was last superseded, so restoring its `MAX(archived_at)` batch
@@ -291,8 +301,8 @@ makes an adapt undoable on its own.
 
 The active macrocycle is **not** touched: this is an undo of a workout write, not of a
 plan decision. A restored session keeps the `macrocycle_id` of the version that created
-it, so it can be older than the active plan — harmless, since nothing reads workouts
-through that tag except `plan show`'s per-version listing. It stays its own inverse: the
+it, so it can be older than the active plan — harmless for `plan show`, which finds a
+version's sessions by date and time, not by that tag (§7). It stays its own inverse: the
 rollback is itself a change, so calling it again undoes the undo.
 
 ### The date floor (bug fix)

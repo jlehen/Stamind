@@ -57,21 +57,6 @@ class WorkoutHistoryMixin:
             ).fetchone()
             return dict(row) if row else None
 
-    def get_plan_revisions(self) -> List[Dict[str, Any]]:
-        """Every revision ever appended, raw, flagged with whether it is still live.
-
-        `plan show`'s per-version listing, which is history rather than plan: it asks what
-        a plan version scheduled, including what a later version displaced (§5)."""
-        with self._get_connection() as conn:
-            rows = conn.execute(
-                "SELECT w.*, "
-                "  (w.id = (SELECT MAX(w2.id) FROM workouts w2 "
-                "           WHERE w2.date = w.date "
-                "             AND w2.sport_canonical = w.sport_canonical)) AS live "
-                "FROM workouts w ORDER BY w.date ASC, w.id ASC"
-            ).fetchall()
-            return [dict(r) for r in rows]
-
     def get_lineage_revisions(self, lineage_id: int) -> List[Dict[str, Any]]:
         """Every form one session has ever had, oldest first, with its change joined.
 
@@ -83,7 +68,8 @@ class WorkoutHistoryMixin:
     def get_slot_history(
         self, start: Optional[str] = None, end: Optional[str] = None
     ) -> Tuple[List[Dict[str, Any]], Dict[int, Dict[str, Any]]]:
-        """What the written week is walked from (DESIGN_week_as_written.md §3, §9).
+        """What the written week is walked from (DESIGN_week_as_written.md §3, §9), and what
+        `plan show` takes a plan version's sessions from (DESIGN_plan_rollback.md §7).
 
         Returns every version dated from `start` to `end`, every one without a window, oldest
         first, with its change's `kind` and `change_created_at`; and, keyed by lineage, the

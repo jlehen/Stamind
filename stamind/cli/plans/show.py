@@ -144,18 +144,26 @@ def _fmt_duration(minutes: float) -> str:
     return f"{int(minutes)}min"
 
 
-def _plan_workouts(macrocycle: dict) -> List[dict]:
-    """Every revision the given plan version appended, live or since superseded.
-
-    History rather than plan, so it reads the raw revisions instead of the live view: the
-    question is what this version scheduled, including what a later one displaced
-    (DESIGN_workout_revisions.md §5). Revisions carry the `macrocycle_id` of the version
-    that created them; a database wholly predating that column has none, so its rows are
-    matched on dates alone."""
-    rows = runtime.db.get_plan_revisions()
-    if any(w.get('macrocycle_id') is not None for w in rows):
-        return [w for w in rows if w.get('macrocycle_id') == macrocycle['id']]
-    return rows
+def _plan_workouts(macrocycle: dict, mesocycles: List[dict]) -> List[dict]:
+    """The sessions scheduled in the plan's dates, rest days aside, as they stood at this
+    version's end: now while it is active, else when it was superseded
+    (DESIGN_plan_rollback.md §7)."""
+    if not mesocycles:
+        return []
+    versions, _ = runtime.db.get_slot_history(
+        min(m['start_date'] for m in mesocycles), max(m['end_date'] for m in mesocycles)
+    )
+    end = macrocycle.get('superseded_at')
+    newest = {}
+    # Oldest first, so the newest revision of each slot wins.
+    for v in versions:
+        if end is not None and v['change_created_at'] > end:
+            continue
+        newest[(v['date'], v['sport_canonical'])] = v
+    return sorted(
+        (v for v in newest.values() if not v['void'] and v['sport_canonical'] != 'rest'),
+        key=lambda v: v['date'],
+    )
 
 
 def _print_mesocycle_workouts(
@@ -164,24 +172,22 @@ def _print_mesocycle_workouts(
     """Summarises (and with `detail`, lists) the workouts falling inside a mesocycle."""
     inside = [w for w in workouts if meso['start_date'] <= w['date'] <= meso['end_date']]
     if not inside:
-        print(pad + gray("no workouts generated"))
+        print(pad + gray("no workouts scheduled"))
         return
     minutes = sum(w.get('duration_minutes') or 0 for w in inside)
     load = sum(planned_load(w) for w in inside)
     print(pad + gray(
-        f"{len(inside)} workouts · {_fmt_duration(minutes)} · load {load:.0f}"
+        f"{len(inside)} workout{'s' if len(inside) != 1 else ''} · "
+        f"{_fmt_duration(minutes)} · load {load:.0f}"
     ))
     if not detail:
         return
     for w in inside:
-        tail = [f"{w.get('duration_minutes') or 0:.0f}min", f"load {planned_load(w):.0f}"]
-        if not w.get('live'):
-            tail.append("superseded")
-        elif w.get('void'):
-            tail.append("cancelled")
         print_hanging(
             f"{pad}  {cyan(fmt_date(w['date']))} ",
-            f"[{w['sport_type']}] {w.get('title') or ''} ({' · '.join(tail)})", width, gray,
+            f"[{w['sport_type']}] {w.get('title') or ''} "
+            f"({w.get('duration_minutes') or 0:.0f}min · load {planned_load(w):.0f})",
+            width, gray,
         )
 
 
@@ -239,7 +245,7 @@ def print_plan(next_goal: dict, macrocycle: dict, args: argparse.Namespace) -> N
     mesocycles = runtime.db.get_mesocycles_for_macrocycle(macrocycle['id'])
     show_workouts = getattr(args, 'workouts', False)
     verbose = getattr(args, 'verbose', 0)
-    workouts = _plan_workouts(macrocycle)
+    workouts = _plan_workouts(macrocycle, mesocycles)
     retrospectives = runtime.db.get_retrospectives(next_goal['id']) if verbose > 1 else []
 
     is_superseded = macrocycle.get('status') == 'superseded'

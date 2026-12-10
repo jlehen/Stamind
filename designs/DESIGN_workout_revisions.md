@@ -97,7 +97,7 @@ and deduplicated again at display time.
 
 `macrocycle_id` deliberately lives at both levels, doing different jobs. The row-level
 `workouts.macrocycle_id` column stays: it is the per-date tag every scoping read uses
-(goal stand-down, `plan show`), a generate spanning two plans writes two values across
+(goal stand-down, `plan rollback`), a generate spanning two plans writes two values across
 its rows exactly as today, and `change.append` takes it per row like any other field.
 The change-level copy here is context for `workout batches`; a generate spanning two
 plans stamps the version governing the span's start.
@@ -371,11 +371,11 @@ athlete will actually do is the eased one in row 87. With lineage ids the id the
 reads is the id the command needs.
 
 `archived_at` is the one key that disappears from the dict. Its history readers
-(`workout batches`, `workout rollback`, `plan show`'s archived listing) move to
-`change_id` (§10). It has one non-history reader too: `clear_honored_after`
-(`db/constraints.py`) un-honors constraints by comparing their `honored_at` against the
-restored batch's `archived_at`. That comparison survives, re-keyed to the target change's
-`created_at` (§10).
+(`workout batches`, `workout rollback`) move to `change_id` (§10); `plan show` no longer
+lists archived sessions (DESIGN_plan_rollback.md §7). It has one non-history reader too:
+`clear_honored_after` (`db/constraints.py`) un-honors constraints by comparing their
+`honored_at` against the restored batch's `archived_at`. That comparison survives, re-keyed
+to the target change's `created_at` (§10).
 
 One consequence for the type pin: `Workout` now describes the hydrated dict, not the
 physical table, so `test_types.py` can no longer check it against

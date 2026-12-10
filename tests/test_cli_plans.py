@@ -581,7 +581,7 @@ class TestCliPlans(unittest.TestCase):
         self.assertIn("Second Goal", stdout)
         self.assertNotIn("Unplanned Goal", stdout)
         # Summarised by default, expanded with --workouts.
-        self.assertIn("1 workouts · 1h00 · load 45", stdout)
+        self.assertIn("1 workout · 1h00 · load 45", stdout)
         self.assertNotIn("Easy Run", stdout)
 
         exit_code, stdout, _ = self.run_cli(
@@ -592,6 +592,130 @@ class TestCliPlans(unittest.TestCase):
 
         exit_code, stdout, _ = self.run_cli(["plan", "show", "--all", "--goal", str(first)])
         self.assertIn("cannot be combined", stdout)
+
+    def test_plan_show_counts_each_session_once_and_no_removal(self):
+        """A 60-minute ride eased to 45 by an adapt, and a 40-minute run the same adapt
+        replaced with a rest day: the mesocycle holds one session of 45 minutes, not four
+        revisions, and neither rest day counts."""
+        oid = test_db.add_objective(
+            title="Counted Goal", target_date="2026-08-01", sport_type="cycling",
+        )
+        macro = self._plan(oid, "Ride")
+        save_workout(test_db, date="2026-06-03", sport_type="rest", title="Rest Day",
+                     duration_minutes=0, tss=0, macrocycle_id=macro)
+        save_workout(test_db, date="2026-06-04", sport_type="cycling", title="Long ride",
+                     duration_minutes=60, tss=60, macrocycle_id=macro)
+        save_workout(test_db, date="2026-06-05", sport_type="running", title="Easy run",
+                     duration_minutes=40, tss=40, macrocycle_id=macro)
+        with test_db.workout_change(kind="adapt", summary="Tired legs.") as change:
+            change.append(date="2026-06-04", sport_type="cycling", title="Long ride",
+                          duration_minutes=45, tss=45)
+            change.void(date="2026-06-05", sport_type="running", reason="Rest instead.")
+            change.append(date="2026-06-05", sport_type="rest", title="Rest Day",
+                          duration_minutes=0, tss=0)
+
+        exit_code, stdout, _ = self.run_cli(["plan", "show", "--goal", str(oid), "-w"])
+        self.assertEqual(exit_code, 0)
+        self.assertIn("1 workout · 45min · load 45", stdout)
+        self.assertIn("Long ride (45min · load 45)", stdout)
+        self.assertNotIn("60min", stdout)
+        self.assertNotIn("Easy run", stdout)
+        self.assertNotIn("Rest Day", stdout)
+
+    def _plan(self, oid: int, strategy: str, start="2026-06-01", end="2026-06-28") -> int:
+        """A plan version of one mesocycle."""
+        return test_db.save_macrocycle(
+            objective_id=oid, strategy=strategy, goals_hash="g", constraints_hash="c",
+            mesocycles=[{"name": "Base", "start_date": start, "end_date": end,
+                         "focus": "Aerobic volume."}],
+        )
+
+    def _two_versions(self) -> tuple:
+        """Version A writes a Thursday ride of 60', a Friday run of 40' and a Saturday ride of
+        30'. Then `plan generate` makes version B, whose `workout generate` writes its own
+        Thursday ride of 90', drops the Friday run and keeps the Saturday ride."""
+        oid = test_db.add_objective(
+            title="Replanned Goal", target_date="2026-08-01", sport_type="cycling",
+        )
+        first = self._plan(oid, "A")
+        with test_db.workout_change(kind="generate", macrocycle_id=first) as change:
+            for day, sport, title, minutes in (
+                ("2026-06-04", "cycling", "Long ride", 60),
+                ("2026-06-05", "running", "Easy run", 40),
+                ("2026-06-06", "cycling", "Short ride", 30),
+            ):
+                change.append(date=day, sport_type=sport, title=title,
+                              duration_minutes=minutes, tss=minutes, macrocycle_id=first)
+        second = self._plan(oid, "B")
+        with test_db.workout_change(kind="generate", macrocycle_id=second) as change:
+            change.void(date="2026-06-05", sport_type="running", reason="Dropped.")
+            change.append(date="2026-06-04", sport_type="cycling", title="Tempo ride",
+                          duration_minutes=90, tss=90, macrocycle_id=second)
+        return oid, first, second
+
+    def test_the_active_plan_counts_the_sessions_it_kept(self):
+        """B kept A's Saturday ride, which still carries A's tag: B counts it, and counts
+        it as an adapt later left it."""
+        oid, _, _ = self._two_versions()
+
+        exit_code, stdout, _ = self.run_cli(["plan", "show", "--goal", str(oid), "-w"])
+        self.assertEqual(exit_code, 0)
+        self.assertIn("2 workouts · 2h00 · load 120", stdout)
+        self.assertIn("Tempo ride (90min · load 90)", stdout)
+        self.assertIn("Short ride (30min · load 30)", stdout)
+
+        with test_db.workout_change(kind="adapt", summary="Short on time.") as change:
+            change.append(date="2026-06-06", sport_type="cycling", title="Short ride",
+                          duration_minutes=20, tss=20)
+        exit_code, stdout, _ = self.run_cli(["plan", "show", "--goal", str(oid)])
+        self.assertIn("2 workouts · 1h50 · load 110", stdout)
+
+    def test_a_superseded_plan_shows_its_schedule_as_it_stood_when_superseded(self):
+        """`plan show -M A` shows A's three sessions: what B replaced, what B dropped and
+        what B kept alike."""
+        _, first, _ = self._two_versions()
+
+        exit_code, stdout, _ = self.run_cli(
+            ["plan", "show", "--macrocycle", str(first), "-w"]
+        )
+        self.assertEqual(exit_code, 0)
+        self.assertIn("SUPERSEDED", stdout)
+        self.assertIn("3 workouts · 2h10 · load 130", stdout)
+        self.assertIn("Long ride (60min · load 60)", stdout)
+        self.assertIn("Easy run (40min · load 40)", stdout)
+        self.assertIn("Short ride (30min · load 30)", stdout)
+        self.assertNotIn("Tempo ride", stdout)
+
+    def test_a_plan_rolled_away_from_still_shows_its_own_sessions(self):
+        """`plan rollback` to A stamps B superseded before it writes the change that brings
+        A's ride back, so `plan show -M B` still lists B's own ride. The sessions lie ahead
+        of today, as the rollback restores nothing earlier."""
+        oid = test_db.add_objective(
+            title="Rolled Goal", target_date="2026-12-15", sport_type="cycling",
+        )
+        first = self._plan(oid, "A", "2026-09-07", "2026-10-04")
+        with test_db.workout_change(kind="generate", macrocycle_id=first) as change:
+            change.append(date="2026-09-10", sport_type="cycling", title="Long ride",
+                          duration_minutes=60, tss=60, macrocycle_id=first)
+        second = self._plan(oid, "B", "2026-09-07", "2026-10-04")
+        with test_db.workout_change(kind="generate", macrocycle_id=second) as change:
+            change.append(date="2026-09-10", sport_type="cycling", title="Tempo ride",
+                          duration_minutes=90, tss=90, macrocycle_id=second)
+
+        exit_code, _, _ = self.run_cli(
+            ["plan", "rollback", "--goal", str(oid), "--macrocycle", str(first), "-y"]
+        )
+        self.assertEqual(exit_code, 0)
+        self.assertEqual(test_db.get_workout("2026-09-10", "cycling")["title"], "Long ride")
+
+        exit_code, stdout, _ = self.run_cli(
+            ["plan", "show", "--macrocycle", str(second), "-w"]
+        )
+        self.assertEqual(exit_code, 0)
+        self.assertIn("SUPERSEDED", stdout)
+        self.assertIn("1 workout · 1h30 · load 90", stdout)
+        self.assertIn("Tempo ride (90min · load 90)", stdout)
+        self.assertNotIn("Long ride", stdout)
 
     def test_plan_show_thresholds_snapshot(self):
         """The threshold anchors a plan was generated against are shown among its inputs."""

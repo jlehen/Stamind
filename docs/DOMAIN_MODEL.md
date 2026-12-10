@@ -766,7 +766,7 @@ that differs from the live one only in its short name is not written
 | `void` | 1 ⇔ this slot holds **no session** as of this revision. The way a cancellation, a departure and a dropped day are all recorded. |
 | `reason` | Why *this session* changed — or, on a void, why it went. |
 | `restored_from` | Set when the revision is a copy of an earlier one, put back by a `rollback` or a `reinstate` change. |
-| `macrocycle_id` | The plan version that wrote this revision. |
+| `macrocycle_id` | The plan version whose `workout generate` last wrote the session. An adapt, a tweak or a removal carries it forward unchanged, so it can name an older version than the one in force when this revision was written. A session an adapt adds takes the version in force on its date. |
 | `created_at` | When the *session* first entered the plan, carried across its lineage. Distinct from `date` and from the change's own timestamp. |
 
 **The change row** (`workout_changes`) — one per command invocation that wrote sessions:
