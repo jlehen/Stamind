@@ -134,6 +134,15 @@ inside the two hours during which Stamind normally does not pull again. If Garmi
 reached, it uses what is stored. After the pull it tests rule 3 again, and writes nothing when
 the proposal is now out of date. "Keep it as planned" pulls nothing and answers at once.
 
+A tap less than 15 minutes after the proposal was saved pulls nothing. Rule 3 only counts an
+activity that started after the proposal was saved. No session starts, ends and reaches Garmin
+within 15 minutes, so the pull cannot change the answer. Rule 3 still runs, against the activities
+already stored. A tap 15 minutes or more after the proposal was saved pulls as above. "Schedule
+them", on weeks saved by `workout generate --propose`, follows the same rule. On Tuesday 8 December
+the athlete tapped "Change it" 49 seconds after the proposal was saved, 10 seconds after it reached
+the chat. The pull took 7 of the tap's 15 seconds and found nothing. Under this rule the same tap
+pulls nothing (amended 2026-12-10).
+
 ## 5. The morning push
 
 With `adapt-first` on, the push asks the week planner as it does today. Then:

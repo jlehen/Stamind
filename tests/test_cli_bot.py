@@ -1001,6 +1001,14 @@ class RouteCommandTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(self._intent(out), "show_week")
 
+    def test_the_router_asks_for_low_reasoning_effort(self):
+        with patch(
+            "stamind.openrouter.OpenRouterClient.complete",
+            return_value={"intent": "show_week"},
+        ) as complete:
+            run_cli(["bot", "route", "what's on this week?"])
+        self.assertEqual(complete.call_args.kwargs["reasoning_effort"], "low")
+
     def test_unknown_intent_degrades_to_unclear(self):
         with patch(
             "stamind.openrouter.OpenRouterClient.complete",

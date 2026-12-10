@@ -329,6 +329,7 @@ class OpenRouterClient:
     def complete(
         self, system_content: str, user_content: str, label: str = "exchange",
         wait_notice: Optional[str] = "Working on it",
+        reasoning_effort: Optional[str] = None,
     ) -> dict[str, Any]:
         """Sends a request to OpenRouter, expecting a structured JSON object back.
 
@@ -340,6 +341,8 @@ class OpenRouterClient:
             wait_notice: What the chat reads while this call runs, before the estimate:
                 "Writing your sessions" (DESIGN_output_verbosity.md §8.2). None for a
                 call whose output nobody is watching.
+            reasoning_effort: Sent as OpenRouter's `reasoning.effort` ("low", …). None
+                sends no `reasoning` key, so the model thinks at its default effort.
 
         Returns:
             The parsed JSON response dictionary from the model.
@@ -380,6 +383,8 @@ class OpenRouterClient:
             "messages": messages,
             "response_format": {"type": "json_object"},
         }
+        if reasoning_effort is not None:
+            payload["reasoning"] = {"effort": reasoning_effort}
 
         response = None
         resp_data = None

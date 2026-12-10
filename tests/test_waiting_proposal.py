@@ -114,9 +114,9 @@ class _Case(unittest.TestCase):
     def outcome(self, item):
         return test_db.get_queue_item(item["id"])["outcome"]
 
-    def trained_at_noon(self):
+    def trained_at(self, time="12:00:00"):
         test_db.save_completed_activity(
-            activity_id="a-ride", date=THURSDAY, start_time=f"{THURSDAY} 12:00:00",
+            activity_id="a-ride", date=THURSDAY, start_time=f"{THURSDAY} {time}",
             activity_name="Ride", activity_type="cycling", duration_sec=5400,
             distance_km=40.0, elevation_gain_m=0.0, avg_hr=140, max_hr=160, rpe=None,
             tss=90.0,
@@ -190,6 +190,7 @@ class AnswerTest(_Case):
 
     def test_keep_it_as_planned_writes_nothing_and_pulls_nothing(self):
         item = self.save()
+        self.at(15)
         out = self.tap(item, "a2")
         # No briefing stood above a proposal about today, so the reply shows today (§4).
         reply = out[out.index(saved_proposal.KEPT_LINE):]
@@ -576,9 +577,30 @@ class OutOfDateTest(_Case):
         """08:00 the proposal, 12:00 the ride, 15:00 the tap. The tap pulls today's
         activities past the throttle before it decides."""
         item = self.save()
-        self.garmin.ensure_data.side_effect = lambda *args, **kwargs: self.trained_at_noon()
+        self.garmin.ensure_data.side_effect = lambda *args, **kwargs: self.trained_at()
         self.at(15)
         self.refused(item)
+        self.garmin.ensure_data.assert_called_once_with(THURSDAY, THURSDAY, force=True)
+
+    def test_a_tap_within_15_minutes_pulls_nothing(self):
+        """08:00 the proposal, 08:14 "Change it": no session was trained since."""
+        item = self.save()
+        self.at(8, 14)
+        self.assertIn(saved_proposal.APPLIED_LINE, self.tap(item))
+        self.garmin.ensure_data.assert_not_called()
+
+    def test_a_tap_within_15_minutes_still_reads_what_is_stored(self):
+        """An activity already stored that started at 08:03 still puts it out of date."""
+        item = self.save()
+        self.trained_at("08:03:00")
+        self.at(8, 5)
+        self.assertTrue(saved_proposal._spoiled_today(item, saved_proposal.out_of_date))
+        self.garmin.ensure_data.assert_not_called()
+
+    def test_a_tap_15_minutes_later_pulls(self):
+        item = self.save()
+        self.at(8, 15)
+        self.tap(item)
         self.garmin.ensure_data.assert_called_once_with(THURSDAY, THURSDAY, force=True)
 
     def test_garmin_out_of_reach_uses_what_is_stored(self):
@@ -590,6 +612,7 @@ class OutOfDateTest(_Case):
     def test_a_proposal_about_another_day_pulls_nothing(self):
         save_workout(test_db, SATURDAY, "cycling", "Long ride", duration_minutes=180)
         item = self.save(day=SATURDAY)
+        self.at(15)
         self.assertIn(saved_proposal.APPLIED_LINE, self.tap(item))
         self.garmin.ensure_data.assert_not_called()
 
@@ -779,7 +802,7 @@ class MorningPushTest(_Case):
     def test_a_proposal_on_a_day_already_trained_brings_no_button_about_today(self):
         """Thursday's ride is done at noon and the push proposes to ease Saturday's."""
         save_workout(test_db, SATURDAY, "cycling", "Long ride", duration_minutes=180)
-        self.trained_at_noon()
+        self.trained_at()
         self.at(15)
         _coach, out = self.push(self.eased(day=SATURDAY))
         self.assertNotIn(BUTTONS_SENTINEL, out)
@@ -877,7 +900,7 @@ class MorningPushTest(_Case):
         ride was done as planned and nothing else is new, so the push asks nothing and the
         proposal keeps waiting with its buttons (DESIGN_quiet_morning.md §5)."""
         save_workout(test_db, SATURDAY, "cycling", "Long ride", duration_minutes=180)
-        self.trained_at_noon()
+        self.trained_at()
         self.at(21)
         evening = self.save(day=SATURDAY, seen=picture.take(test_db, THURSDAY))
         self.at(8, days=1)

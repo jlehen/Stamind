@@ -260,6 +260,15 @@ class TestOpenRouterClient(unittest.TestCase):
         # System/user split is what makes prompt caching possible.
         roles = [m["role"] for m in kwargs["json"]["messages"]]
         self.assertEqual(roles, ["system", "user"])
+        # Every call but the one that asks thinks at the model's default effort.
+        self.assertNotIn("reasoning", kwargs["json"])
+
+    @patch("stamind.openrouter.requests.post")
+    def test_a_reasoning_effort_rides_in_the_request(self, mock_post):
+        mock_post.return_value = _ok_response('{"ok": true}')
+        with patch.object(self.client, "_log_exchange"):
+            self.client.complete("SYSTEM", "USER", label="test", reasoning_effort="low")
+        self.assertEqual(mock_post.call_args.kwargs["json"]["reasoning"], {"effort": "low"})
 
     @patch("stamind.openrouter.requests.post")
     def test_missing_api_key_raises_before_any_request(self, mock_post):

@@ -218,7 +218,7 @@ One line per module; the rule each keeps is the part worth knowing before openin
 | `settings.py` | — | The preference registry: one `Setting` per runtime knob with its validator, and the one resolver over the stored row, `config.yaml` and the default; the single writer of `settings` rows (DESIGN_settings.md) |
 | `morning_message.py` | — | When the morning message goes out: the `push_morning_last` marker (`sent_on`, `sent_at`, `mark_sent`), the two-hour mark `night_deadline`, and the scheduler's `window`, which opens at `earliest-morning` when the message waits (DESIGN_morning_waits_for_night.md) |
 | `llm_models.py` | — | Which model to query: the `llm.models` menu and the stored choice (`list_models`, `active_model`, `resolve_token`, DESIGN_model_selection.md) |
-| `openrouter.py` | `openrouter_client` | The OpenRouter client: `json_object` replies, the last of two objects wins; prints the wait notice and the flush before every call |
+| `openrouter.py` | `openrouter_client` | The OpenRouter client: `json_object` replies, the last of two objects wins; prints the wait notice and the flush before every call; `complete(reasoning_effort=)` sends a `reasoning.effort`, which only `bot route` asks for ("low", DESIGN_bot_simple_frontend.md §5.3) |
 | `sports.py` | — | The canonical sport vocabulary (`SPORT_MAPPING`, `canonical_sport`, `STRENGTH_SPORTS`); dependency-free so `db` and adherence share it |
 | `plan_inputs.py` | — | What shapes a plan and how it is fingerprinted and diffed (`plan_profile`, `plan_config_hash`, the goal and constraint cleaners). Flat and pure so the dashboard hashes the config without the coach; the judgment is `coach/service/staleness.py` (DESIGN_plan_staleness.md) |
 | `plan_versions.py` | — | A plan's versions and what changed between two: `plan_lineage` (by macrocycle id, never a date query, DESIGN_plan_rollback.md §6.1) and `reported_mesocycles` (the governing plan's and the previous goal's, which intensity per mesocycle reports), `resolve_versions`, `diff_plans`, `input_snapshots`. Format-free; `plan diff` and `/api/plan/diff` both render it |
@@ -1587,7 +1587,9 @@ replan; the rest of the mesocycle does (`DESIGN_plan_staleness.md` §3–§4).
    proposal to the athlete queue (`cli/workouts/proposal.py:save`). The run's questions go
    out first, one per tap, and `cli/queue.py:send_own_questions` sends the proposal after
    the last one (`athlete_queue.held_back`); "Change it" writes it through
-   `workout_revision_apply` unless it is out of date. One proposal is open at a time: every
+   `workout_revision_apply` unless it is out of date. On a proposal that changes today, it
+   first pulls today's activities from Garmin, unless the proposal was saved less than 15
+   minutes before (`proposal.PULL_AFTER`). One proposal is open at a time: every
    run reads the one sent (`proposal.open_proposal`) and shows it to the week planner
    (`proposal.shown_to_week_planner`), and saving one closes the others
    (DESIGN_waiting_proposal.md §2, §3, §6, §7).
