@@ -20,6 +20,10 @@ PROFILE_KEYS = ("preferences", "chronic_injuries", "equipment", "weekly_schedule
 PROFILE_SEEN_KEY = "strength_profile_seen"
 PROFILE_EDITED_KEY = "strength_profile_edited_at"
 
+# How many of the nearest gym sessions a check reaches; a farther kept one waits (§9, "Only the
+# two nearest are checked").
+NEAREST_CHECKED = 2
+
 
 def _brief_now(session: Dict[str, Any]) -> str:
     """A standing strength session's brief above the seam (§9)."""
@@ -110,6 +114,40 @@ def collect(
     return to_write, to_check
 
 
+def nearest_dates(
+    live_sessions: Sequence[Dict[str, Any]], span_start: str, span_end: str
+) -> List[str]:
+    """The dates of the two nearest gym sessions of the span, which `workout tweak` takes
+    before it narrows the span to its own days (§9)."""
+    return _two_earliest(*collect([], live_sessions, span_start, span_end))
+
+
+def _two_earliest(to_write: Sequence[Session], to_check: Sequence[Session]) -> List[str]:
+    return sorted({s.date for s in (*to_write, *to_check)})[:NEAREST_CHECKED]
+
+
+def limit(
+    to_write: Sequence[Session], to_check: Sequence[Session],
+    nearest: Optional[Sequence[str]] = None,
+) -> List[Session]:
+    """The sessions to check the strength planner is asked about: the two nearest, counted
+    over `to_write` and `to_check` unless `nearest` names them, those `written_this_run`, and
+    those whose day's constraints changed. Runs after `evidence`, which marks the last (§9,
+    "Only the two nearest are checked")."""
+    if nearest is None:
+        nearest = _two_earliest(to_write, to_check)
+    return [
+        s for s in to_check
+        if s.date in nearest or written_this_run(s) or s.constraints_changed
+    ]
+
+
+def written_this_run(session: Session) -> bool:
+    """Whether the week planner wrote, rewrote or moved this session in this run: its entry is
+    not a keep. A move is an entry of its own, never a keep (§9)."""
+    return session.entry is not None and not session.entry.get("keep")
+
+
 def weighed_before(session: Session, stamp: str, checks: Dict[int, str]) -> bool:
     """Whether this session's kilograms were already weighed against `stamp` (§9)."""
     lineage_id = session.lineage_id
@@ -165,5 +203,6 @@ def has_work(
     constraints = runtime.db.get_constraints(span_start, span_end)
     stamp, checks = evidence(to_check, constraints)
     return any(
-        not weighed_before(s, stamp, checks) or s.constraints_changed for s in to_check
+        not weighed_before(s, stamp, checks) or s.constraints_changed
+        for s in limit(to_write, to_check)
     )

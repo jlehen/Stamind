@@ -877,6 +877,40 @@ class QuietMorningTest(unittest.TestCase):
         self.assertIn(("Asking the week planner: the strength planner has work", "info"),
                       lines)
 
+    def _gyms_with_todays_done(self, due, done=True):
+        """Gym today, done this morning unless `done` is false, and in two and four days;
+        every check but those of the days in `due` made at the current stamp."""
+        self._plan()
+        squat = [{"exercise": "SQUAT/BELT_SQUAT", "sets": 3, "reps_low": 4, "reps_high": 6,
+                  "load_kg": 140.0, "light": False}]
+        test_db.bump_strength_history()
+        for offset in (0, 2, 4):
+            gym = save_workout(test_db, shift(self.today, offset), "strength_training", "Gym",
+                               duration_minutes=60, tss=40, prescribed_sets=squat)
+            if offset not in due:
+                test_db.record_strength_check(gym, test_db.strength_history_stamp())
+        if done:
+            self._activity(self.today, tss=40.0, minutes=60, sport="strength_training",
+                           name="Gym")
+        self._remember()
+
+    def test_a_far_gym_due_runs_when_todays_gym_is_done(self):
+        """Today's gym is done, so the two nearest are in two and four days, and the one in
+        four days is due: the morning runs, as `workout adapt` would check it."""
+        self._gyms_with_todays_done(due=(4,))
+        _asked, lines = self._push()
+        self._asked(lines, "the strength planner has work")
+
+    def test_todays_gym_still_to_do_and_due_runs(self):
+        self._gyms_with_todays_done(due=(0,), done=False)
+        _asked, lines = self._push()
+        self._asked(lines, "the strength planner has work")
+
+    def test_todays_done_gym_alone_due_is_quiet(self):
+        self._gyms_with_todays_done(due=(0,))
+        asked, _lines = self._push()
+        self.assertFalse(asked)
+
     # --- the night ---
 
     def test_a_night_not_normal_after_the_last_one_in_hand_runs(self):

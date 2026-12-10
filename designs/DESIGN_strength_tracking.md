@@ -1039,9 +1039,11 @@ prints, is the strength planner's reasons, one sentence per session it changed, 
   and a kept session written before phase 2, whose old prose stands in for the brief.
 - The sessions to check: every other strength session in the span that has prescribed sets,
   whether the week planner kept or revised it or it arrived from another date with its
-  lineage (below), with the brief it has now and those sets. One whose brief or duration is
-  not the one its sets were written under says so on a line of its own (below).
-- Every strength session in the span is one of these two. A change the athlete asks for in
+  lineage (below), with the brief it has now and those sets. One the week planner kept is
+  sent only when it is one of the two nearest (below). One whose brief or duration is not the
+  one its sets were written under says so on a line of its own (below).
+- Every strength session in the span is one of these two, or a kept one beyond the two
+  nearest, which waits. A change the athlete asks for in
   one, through `workout tweak`, reaches the strength planner through the brief
   (DESIGN_workout_tweak.md §4).
 
@@ -1134,20 +1136,20 @@ same job, the leg press, and the notes say what is new, why, and what it replace
 are new. The plan wants single-leg work for skiing. They take the place of the leg press."
 Everything else in the session stays as the athlete does it.
 
-**Twice makes a habit.** A variation can be a one-off for no reason at all: the step-up box
-was taken. So where what the athlete did differs from what was prescribed that day, the
-difference counts from the second time it happens in comparable sessions among the days the
-sessions as done show. It is Thursday October 1. The session says step-ups, and the athlete
-does the leg press. Friday morning the strength planner sees one not-done line and one "(not
-prescribed)" mark. That is once, and Thursday October 8 keeps its step-ups. On October 8 the
-athlete does the leg press again. Friday morning the strength planner sees the same swap
-twice, and the leg press goes into every Thursday left in the mesocycle (below). The same
-count applies to an exercise the athlete adds, one they skip, and a number of sets they do
-differently: three sets written and four done, twice, means four. An activity with no "(not
-prescribed)" mark to get, because the day had no prescribed sets or because the day's other
-activity was the attempt at them (§8), has nothing to differ from. Everything in it was the
-athlete's choice and counts at once. That is every activity of this athlete's September, all
-done before a kilogram was prescribed.
+**Twice makes a habit.** A variation can be a one-off for no reason at all: the step-up box was
+taken. So where what the athlete did differs from what was prescribed that day, the difference
+counts from the second time it happens in comparable sessions among the days the sessions as
+done show. It is Thursday October 1. The session says step-ups, and the athlete does the leg
+press. Friday morning the strength planner sees one not-done line and one "(not prescribed)"
+mark. That is once, and Thursday October 8 keeps its step-ups. On October 8 the athlete does
+the leg press again. Friday morning the strength planner sees the same swap twice, and the leg
+press goes into the Thursdays ahead: those among the two nearest gym days that morning, and
+each later one as it comes near (below). The same count applies to an exercise the athlete
+adds, one they skip, and a number of sets they do differently: three sets written and four
+done, twice, means four. An activity with no "(not prescribed)" mark to get, because the day
+had no prescribed sets or because the day's other activity was the attempt at them (§8), has
+nothing to differ from. Everything in it was the athlete's choice and counts at once. That is
+every activity of this athlete's September, all done before a kilogram was prescribed.
 
 The count is a config key, `strength.habit_after`, 2 when unset, beside `recent_days` (§8)
 and formatted into the TASK. The plan gets no exemption: after two refusals the step-ups go,
@@ -1226,14 +1228,16 @@ something (above).
 
 A kept session's exercises go stale the same way, and the same check renews them. A `workout
 generate` wrote step-ups into every Thursday of the mesocycle: October 1, 8, 15, 22 and 29.
-`workout adapt` hands the strength planner every strength session from today to the last day
-of the mesocycle, not the coming week's. The athlete does the leg press in the step-ups'
-place on October 1. On October 2 the strength planner is asked about all four Thursdays left
-and answers "keep" for each: once is not a habit (above). The athlete does the leg press
-again on October 8. On October 9 the strength planner is asked about October 15, 22 and 29,
-sees the swap twice, and returns the three sessions with the leg press in the step-ups'
-place and the reason "You did the leg press in place of the step-ups twice, so I wrote it
-in." So a habit reaches the rest of the mesocycle in one morning.
+Take an athlete who lifts on Thursdays only. `workout adapt` hands the strength planner the
+strength sessions from today to the last day of the mesocycle, the kept ones among them only
+when they are the two nearest (below). The athlete does the leg press in the step-ups' place on
+October 1. On October 2 the strength planner is asked about October 8 and 15 and answers "keep"
+for each: once is not a habit (above). The athlete does the leg press again on October 8. On
+October 9 the strength planner is asked about October 15 and 22, sees the swap twice, and
+returns both with the leg press in the step-ups' place and the reason "You did the leg press in
+place of the step-ups twice, so I wrote it in." October 29 gets it the morning after October
+15, when it is one of the two nearest. So a habit reaches the next two sessions in one morning,
+and each later one as it comes near.
 
 The check of a kept session has three grounds for a change. The sets on record say the load
 should move. The athlete has done something else than what is written as many times as make
@@ -1283,7 +1287,8 @@ time it runs, and each time the morning push asks whether it has work, it takes 
 of those four keys and compares it with the one in the `settings` row `strength_profile_seen`.
 A new fingerprint bumps `strength_history_changed_at` and is written to
 `strength_profile_edited_at`. So every session weighed before the edit is new evidence again,
-and the morning push runs `workout adapt` for it. Each such session also carries a line saying
+and the morning push runs `workout adapt` for it. The two nearest are weighed at once, and the
+rest as they come near (below). Each such session also carries a line saying
 the preferences, injuries or equipment changed: write it again. Say that on
 Wednesday November 4 the athlete's preferences stop saying "two-arm overhead press" and say
 "one kettlebell held in both hands", and the next `workout generate` weighs Saturday's
@@ -1306,7 +1311,9 @@ So a constraint that does not touch the lifts (such as "Parents visiting") is ke
 redrawing the kilograms, while "Tennis elbow" lets the strength planner swap the exercises.
 Editing, extending or removing a constraint works the same way, so ending "Tennis elbow"
 early triggers a fresh check to restore the barbell lifts. A constraint on dates with no
-scheduled gym session leaves unrelated gym days untouched. Proposals carry the day
+scheduled gym session leaves unrelated gym days untouched. This ground reaches a session
+however far away: the limit to the two nearest (below) does not apply to it, because the
+constraint is about that day and the athlete expects to see it applied. Proposals carry the day
 constraints read at prompt time so applying a waiting proposal never stamps a constraint
 added after it was built.
 
@@ -1379,14 +1386,50 @@ reason, and so does a session that arrived with its lineage, which the row follo
 
 The same checks say when the strength planner runs at all: when the week planner wrote or
 revised at least one strength session, when a strength session in the span has no prescribed
-sets, when the stamp is later than the row of a strength session in the span (including after
-a profile edit), when a strength session's day constraints no longer match its
-`constraints_seen`, or when the athlete asked for sessions to be written again. Otherwise
-there is nothing new to write from, and a morning adapt in a week with no lifting costs no
+sets, when the stamp is later than the row of one of the two nearest strength sessions
+(including after a profile edit; below), when a strength session's day constraints no longer
+match its `constraints_seen`, or when the athlete asked for sessions to be written again.
+Otherwise there is nothing new to write from, and a morning adapt in a week with no lifting costs no
 call. An adapt whose week planner changed nothing still becomes a proposal when the strength
 planner updates a kept session. The same test, asked of the database alone
 (`strength/planner_sessions.py:has_work`), is one of the questions the morning push asks before it
 asks the week planner: a yes alone makes the morning run (DESIGN_quiet_morning.md §3).
+
+**Only the two nearest are checked.** Amended 2026-12-10. A strength session that already has
+sets, and that the week planner left as it was in this run, is checked only when it is one of
+the two nearest strength sessions, or when its own day's constraints changed since its last
+check (the sixth ground, above). The two nearest are the two earliest dates among every
+strength session of the span that the athlete did not type, with sets or without. `workout
+adapt` starts its span today and leaves out a session already done today, so they are the
+next two gym days still to do. `workout tweak` counts them over its whole window from today,
+not over its own days, so a tweak on a far day does not bring a check of the gym session it
+keeps there. A session further out keeps its sets and its kilograms. No `strength_checks` row
+is written for it, so its check stays due, and the first run in which it is one of the two
+nearest checks it.
+
+The limit is for a check that is due only because the strength history or the profile
+changed: those concern every session, and they reach the two nearest first. It does not touch
+four things. A session with no sets is written wherever it sits. A session the week planner
+wrote, rewrote or moved in this run is checked however far away, because its brief or its day
+changed and its old sets may no longer fit. A session whose day's constraints changed is
+checked however far away. And `workout generate --strength-only` and `--fresh` send every
+session, as above. `has_work` applies the same limit. The morning push drops a gym session of
+today graded "done" before it calls `has_work` (DESIGN_quiet_morning.md §3), so a far session
+due only on new lifting does not make the morning run.
+The sessions to check are most of what the strength planner writes, and so most of its time:
+replays of three logged `workout adapt` prompts with the two nearest took 47 to 77 seconds,
+where logged calls with every session took up to 139.
+
+It is Tuesday December 15. The gym days ahead are Tuesday 15, Monday 21 and Saturday 26. The
+athlete lifted on Monday 14, so on Tuesday morning the strength history has changed and all
+three checks are due. `workout adapt` asks the strength planner about Tuesday 15 and Monday
+21. Saturday 26 keeps the kilograms it has, and no row is written for it. The athlete lifts on
+Tuesday. On Wednesday Monday 21 and Saturday 26 are the two nearest, and Saturday 26 is
+checked then. Had the athlete added "Hotel gym, dumbbells only" for Saturday 26 on Monday
+evening, Saturday 26 would have been checked on Tuesday too.
+
+So a session beyond the two nearest can show kilograms that predate the athlete's latest lifts
+until it comes near.
 
 **Checking the output.** Every exercise name is looked up in the vocabulary. Sets and reps
 must be whole numbers above zero, with the lowest reps not above the highest, and a load
@@ -1931,8 +1974,8 @@ Open:
   "(not prescribed)" marks and decides whether the same departure happened twice in
   comparable sessions. If it adopts a one-off, or keeps writing what was refused twice, the
   count moves into code. The marks are already made per day, so that is a small step. The
-  check reaches every strength session left in the mesocycle, so a wrong count changes all of
-  them on one morning.
+  check reaches the two nearest strength sessions on one morning (§9), so a wrong count
+  changes two sessions on one morning, then each later one as it comes near.
 - Whether sessions written in kilograms get followed. On September 7 and 10 the athlete did
   other exercises than the week planner's prose named, and on the 10th did sets of 10 where
   4 were written and kettlebell swings where "no swings" was. The strength planner is shown

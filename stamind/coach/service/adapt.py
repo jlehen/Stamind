@@ -29,7 +29,7 @@ from stamind.coach.revisions import (
     structure_revision,
 )
 from stamind.db.workout_change import ATHLETE_VOID_KINDS
-from stamind.strength import planner as strength_planner
+from stamind.strength import planner as strength_planner, planner_sessions
 
 
 # The least a tweak reaches past today, whatever mesocycle the days fall in
@@ -448,8 +448,8 @@ class AdaptMixin:
         # known to be the same session, and before the revisions are paired, so the preview
         # shows what apply will write (DESIGN_strength_tracking.md §9).
         week_planner_changed = bool(structured)
-        # A tweak shows the strength planner its own days only, and nothing when the week
-        # planner changed nothing (DESIGN_workout_tweak.md §3.2).
+        # A tweak shows the strength planner its own days only, nothing when the week planner
+        # changed nothing; the two nearest count over the window (DESIGN_workout_tweak.md §3.2).
         # A session already trained today is locked history, so a later constraint or strength
         # check never rewrites it (DESIGN_strength_tracking.md §9).
         strength_sessions = [
@@ -457,7 +457,9 @@ class AdaptMixin:
             if (w["date"], canonical_sport(w["sport_type"])) not in completed_keys
         ]
         strength_span = (target_date_str, range_end)
+        nearest = None
         if tweak:
+            nearest = planner_sessions.nearest_dates(strength_sessions, *strength_span)
             strength_sessions = [w for w in strength_sessions if w['date'] in tweak_days]
             strength_span = ("", "")
             if structured:
@@ -465,7 +467,7 @@ class AdaptMixin:
         strength = strength_planner.run(
             structured, strength_sessions, strength_span[0], strength_span[1],
             target_date_str, profile, constraints,
-            reason_key='modification_reason', held=held, short_list=True,
+            reason_key='modification_reason', held=held, short_list=True, nearest=nearest,
         )
         if strength is not None:
             structured.extend(strength.added)

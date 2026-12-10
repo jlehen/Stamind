@@ -94,11 +94,12 @@ def run(
     span_start: str, span_end: str, today: str,
     profile: Optional[Dict[str, Any]], constraints: Sequence[Dict[str, Any]],
     reason_key: str, held: Sequence[Tuple[str, str]] = (), write_again: bool = False,
-    short_list: bool = False,
+    short_list: bool = False, nearest: Optional[Sequence[str]] = None,
 ) -> Optional[StrengthPass]:
     """Mutates `entries` with strength sessions (kept moved ones return in `added`), or
     returns None when nothing is new; `write_again` serves `--strength-only`/`--fresh` (§9);
-    `short_list` serves `workout adapt` and `workout tweak` (DESIGN_exercise_table.md §7).
+    `short_list` serves `workout adapt` and `workout tweak` (DESIGN_exercise_table.md §7);
+    `nearest` names the two nearest gym days when `workout tweak` narrowed the span.
     Raises `StrengthPlannerFailed` if a session to write fails twice."""
     to_write, to_check = planner_sessions.collect(
         entries, live_sessions, span_start, span_end, held
@@ -108,12 +109,14 @@ def run(
     for session in to_check:
         session.asked_again = write_again
     stamp, checks = planner_sessions.evidence(to_check, constraints)
+    if not write_again:
+        to_check = planner_sessions.limit(to_write, to_check, nearest)
     fresh_evidence = [
         s for s in to_check
         if not planner_sessions.weighed_before(s, stamp, checks) or s.constraints_changed
     ]
     written_by_the_week_planner = any(
-        s.entry is not None and not s.entry.get("keep") for s in to_write + to_check
+        planner_sessions.written_this_run(s) for s in to_write + to_check
     )
     if (not to_write and not fresh_evidence and not written_by_the_week_planner
             and not write_again):

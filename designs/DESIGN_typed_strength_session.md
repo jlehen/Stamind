@@ -40,8 +40,8 @@ wrote." Monday's session now holds these lines, and the 🏋️ button opens it.
 page shows six cards, the wall ball's kg box empty, and the log is graded against them.
 
 The same works ahead of time. It is Wednesday evening, and the athlete types "Tomorrow: …".
-Thursday's 06:30 morning run re-weighs the kilograms of every strength session ahead when new
-sets have come in (DESIGN_strength_tracking.md §9). It leaves this one alone, because the
+Thursday's 06:30 morning run re-weighs the kilograms of the two nearest strength sessions ahead
+when new sets have come in (DESIGN_strength_tracking.md §9). It leaves this one alone, because the
 athlete wrote it (§5).
 
 ## 2. What is read, and what is filled

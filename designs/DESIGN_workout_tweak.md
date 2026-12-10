@@ -146,7 +146,10 @@ and Stamind does not take its word for it:
   later. The reason for the seven days is below.
 - Every proposed session on another date is dropped. So is a move whose other end is on
   another date.
-- The strength planner runs over those days only.
+- The strength planner runs over those days only. A kept gym session among them is checked
+  only when it is one of the two nearest gym days counted from today over the whole window,
+  not over these days, or when its day's constraints changed since its last check
+  (DESIGN_strength_tracking.md §9).
 - A tweak marks no constraint as honoured. That mark means "a coach pass had authority over
   every remaining day of this constraint", and a tweak has authority over a few days.
 
@@ -321,7 +324,7 @@ unrelated parts of the message into a brief, or drops the request.
 | `coach/service/workouts.py` | Manual sessions as standing sessions outside the commitment window. The manual clause of the voids. The notice "Replaced the session you added". |
 | `coach/formatting.py` | The `[ADDED BY THE ATHLETE]` and `[athlete-added]` tags. |
 | `coach/engine/adapt.py` | The "[athlete-added]" paragraph of the adapt TASK. |
-| `strength/planner.py` | Sessions "shown as context": every strength session is written or checked. |
+| `strength/planner.py` | Sessions "shown as context": every strength session is written or checked (a kept one only among the two nearest, DESIGN_strength_tracking.md §9). |
 | `gcal/reconcile.py` | The manual clause of `leaves_trace`. |
 | `gcal/event.py` | The `[Manual]` title tag. `add` as a reason to say `[Deleted]`. |
 | `gcal/history.py` | The labels "Added by hand", "Replaced by hand" and `rm`'s "Cancelled". |

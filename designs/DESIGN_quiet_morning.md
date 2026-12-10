@@ -80,7 +80,15 @@ no sets, or one whose kilograms were checked before the strength history last ch
 (`strength/planner.py:run`, DESIGN_strength_tracking.md §9). That history changes on answers
 that create no activity: naming a set the watch guessed, "yes, final", a discard. The decision
 reads only the database, so it is split out of `run` and the push asks it. If it says there is
-work, the morning runs. This also covers a strength day with a brief and no exercises, which
+work, the morning runs. Amended 2026-12-10: the test weighs the sessions a run would check:
+the two nearest gym sessions still to do, and any whose day's constraints changed
+(DESIGN_strength_tracking.md §9, "Only the two nearest are checked"). The push drops a gym
+session of today graded "done" before it asks; `workout adapt` leaves out a session already
+trained today (§8 says where the two differ). The athlete lifted on Monday 14 December, and the
+gym days ahead are Tuesday 15, Monday 21 and Saturday 26. On Tuesday morning the sets of
+Monday 14 are in, the checks of Tuesday 15 and Monday 21 are due, and the morning runs. Had
+only Saturday 26 been due, the morning would be quiet, and Saturday 26 would wait until it is
+one of the next two. This also covers a strength day with a brief and no exercises, which
 `workout generate` normally never leaves behind.
 
 **A clean activity is not new.** An activity is clean when the coach has nothing to look at in
@@ -220,6 +228,10 @@ The picture is JSON in one settings row; its lists are compared as sets.
   graded night the morning after, every day. There is no setting to run blind instead.
 - A night whose HRV was scored but whose sleep was not is unknown: `night` and the grading
   follow the sleep score alone.
+- A gym session of today graded "partial" after its planned time was spent still counts in
+  the strength planner's test, while `workout adapt` leaves it out as trained. It shows only
+  when an earlier run today already saw that activity, and costs one week planner call or one
+  day's delay of a check.
 - An unanswered proposal in a week with a gym session and new lifted sets makes the mornings
   run until it is answered or a run changes nothing. A saved proposal records no strength
   checks, so the strength planner's test keeps finding work. Not a regression: today every
@@ -264,7 +276,7 @@ One step. It works on its own and removes what it replaces.
 | `stamind/coach/proposals.py` | `RevisionProposal.seen` replaces `sleep_seen`. The saved proposal's payload does not carry it, and a tap writes no picture |
 | `stamind/coach/service/revision_apply.py` | `workout_revision_apply` and `workout_revision_record_no_change` write the picture to `adapt_last_seen` when the run was evaluated on today and the proposal carries one |
 | `stamind/cli/workouts/proposal.py` | `save` writes the picture from the live proposal; `saw_the_night_on` and the payload's `sleep_seen` go |
-| `stamind/strength/planner_sessions.py` | The "anything to write or recheck" decision of `run` becomes a function the push can call without a proposal; `run` calls it |
+| `stamind/strength/planner_sessions.py` | The "anything to write or recheck" decision of `run` becomes a function the push can call without a proposal, `has_work`; it and `run` both use `collect`, `evidence` and `limit` |
 | `stamind/cli/bot/views.py` | `_morning_adaptation`: forced pull, then the gate in its own `try`, then the run; the journal note; `_adapted_this_morning` goes |
 | `stamind/db/workout_change.py`, `db/schema.py` | The INSERT stops naming `sleep_seen`; the column leaves the CREATE text |
 | `stamind/db/workout_history.py` | A sibling of `newest_change_with_sessions` that leaves out kind `adapt`; `newest_adapt` stays |
