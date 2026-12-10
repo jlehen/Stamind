@@ -24,7 +24,7 @@ from stamind.config import config
 from stamind.gcal.event import WORKOUT_EVENT_TAG, event_body, event_day
 from stamind.output import Progress, aside, warn
 from stamind.types import Workout
-from stamind.workout_state import calendar_signature
+from stamind.workout_state import adherence_signature, calendar_signature
 
 # Events fetched per Calendar API page during a signal sync (the response is paged
 # through with pageToken regardless, so this only tunes round-trips vs payload size).
@@ -78,6 +78,11 @@ class CalendarSyncer:
         """
         google_event_id = workout.get('google_event_id')
         body = event_body(workout, adherence)
+        # What the event now carries, recorded so a later pass can skip an identical write.
+        signature = calendar_signature(workout)
+        marked = None
+        if adherence:
+            marked = adherence_signature(workout, adherence)
 
         # If we have a saved google_event_id, try updating it
         if google_event_id:
@@ -88,11 +93,9 @@ class CalendarSyncer:
                     body=body
                 ).execute()
 
-                # Record the push: store the event handle + the signature of what we
-                # just pushed, so the row derives as `synced` until edited again.
                 if workout.get('id') is not None:
                     runtime.db.mark_workout_pushed(
-                        workout['id'], google_event_id, calendar_signature(workout)
+                        workout['id'], google_event_id, signature, marked
                     )
                 return google_event_id
             except HttpError as e:
@@ -116,12 +119,8 @@ class CalendarSyncer:
                 f"({workout['sport_type']})."
             )
 
-        # Record the push: store the new event handle + the signature of what we
-        # just pushed, so the row derives as `synced` until edited again.
         if workout.get('id') is not None:
-            runtime.db.mark_workout_pushed(
-                workout['id'], new_event_id, calendar_signature(workout)
-            )
+            runtime.db.mark_workout_pushed(workout['id'], new_event_id, signature, marked)
         return str(new_event_id)
 
     def sync_multiple(self, workouts: List[Workout]) -> List[Optional[str]]:

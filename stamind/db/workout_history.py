@@ -363,37 +363,25 @@ class WorkoutHistoryMixin:
             return dict(row) if row else None
 
     def mark_workout_pushed(
-        self, lineage_id: int, google_event_id: str, signature: str
+        self, lineage_id: int, google_event_id: str, signature: str,
+        adherence_signature: Optional[str] = None,
     ) -> None:
-        """Records a successful Google Calendar push: the event handle and the signature
-        of the content that was pushed. Freshness is derived by comparing that signature
-        against the live content (see stamind.workout_state), so this is the *only*
-        method that marks a session `synced`. Keyed by lineage, because there is one
-        event per session and it must follow it across edits and date moves (§8)."""
+        """Records a successful Google Calendar push: the event handle, the signature of
+        the content that was pushed, and the adherence signature of the planned-versus-done
+        mark it carried, NULL for a push with no mark. Freshness is derived by comparing
+        `signature` against the live content (see stamind.workout_state), so this is the
+        *only* method that marks a session `synced`. Keyed by lineage, because there is one
+        event per session and it must follow it across edits and date moves
+        (DESIGN_workout_revisions.md §8)."""
         with self._get_connection() as conn:
             conn.execute(
-                "INSERT INTO workout_calendar_state "
-                "  (lineage_id, google_event_id, pushed_signature) VALUES (?, ?, ?) "
+                "INSERT INTO workout_calendar_state (lineage_id, google_event_id, "
+                "  pushed_signature, adherence_pushed_signature) VALUES (?, ?, ?, ?) "
                 "ON CONFLICT(lineage_id) DO UPDATE SET "
                 "  google_event_id = excluded.google_event_id, "
-                "  pushed_signature = excluded.pushed_signature",
-                (lineage_id, google_event_id, signature),
-            )
-            conn.commit()
-
-    def mark_workout_adherence_pushed(self, lineage_id: int, signature: str) -> None:
-        """Records a successful `workout compare --mark` push: the adherence-inclusive
-        signature (see stamind.workout_state.adherence_signature), so a later compare
-        over the same range can skip a no-op Calendar update when the event already
-        carries the same verdict. Orthogonal to `pushed_signature` — the underlying
-        `sync_workout` already refreshed that (§8)."""
-        with self._get_connection() as conn:
-            conn.execute(
-                "INSERT INTO workout_calendar_state "
-                "  (lineage_id, adherence_pushed_signature) VALUES (?, ?) "
-                "ON CONFLICT(lineage_id) DO UPDATE SET "
+                "  pushed_signature = excluded.pushed_signature, "
                 "  adherence_pushed_signature = excluded.adherence_pushed_signature",
-                (lineage_id, signature),
+                (lineage_id, google_event_id, signature, adherence_signature),
             )
             conn.commit()
 

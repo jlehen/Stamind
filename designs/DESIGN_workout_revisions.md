@@ -631,12 +631,14 @@ about which of the two pushes it belongs to, and does not even match its own wri
 
 | Column | What it records |
 |---|---|
-| `pushed_signature` | what the last ordinary push sent to Calendar |
-| `adherence_pushed_signature` | what the last `compare --mark` adherence push sent |
+| `pushed_signature` | what the last push sent to Calendar |
+| `adherence_pushed_signature` | the verdict mark the last push sent; NULL when it sent none |
 
 Both are skip-the-redundant-write memos. The second one earns its keep on `sm data pull`,
 which stamps adherence verdicts onto past events as a ride-along on every pull; without it a
 `sm data pull -d 30d` over a settled range issues thirty identical Calendar writes.
+An ordinary push rewrites the whole event, so it forgets `adherence_pushed_signature`, and
+`workout push` marks the past days it pushed again.
 
 One property that is currently hand-rolled now falls out. `save_workout` deliberately never
 touches `pushed_signature`, so that any content change reads as `stale`. Under revisions the

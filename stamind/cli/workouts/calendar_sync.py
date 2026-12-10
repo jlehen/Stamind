@@ -6,10 +6,11 @@ from datetime import datetime, timedelta
 from stamind import runtime
 from stamind.workout_state import calendar_status
 from stamind.text import cmd, cyan, dim, green, red
-from stamind.output import notice, step
+from stamind.output import notice, step, warn
 from stamind.clock import fmt_date, fmt_span, today_str as _today_str
 from stamind.cli.windows import resolve_window
 from stamind.gcal.event import event_day
+from stamind.gcal.reconcile import mark_adherence_range
 
 
 def warn_stale_before(start_date: str) -> None:
@@ -76,11 +77,22 @@ def run_workout_push(args: argparse.Namespace) -> None:
         return
 
     step(f"Syncing {len(to_push)} workouts to Google Calendar...")
+    pushed = False
     try:
         runtime.calendar_syncer.sync_multiple(to_push)
         print(green("Google Calendar synchronization completed."))
+        pushed = True
     except Exception as e:
         notice(f"Error syncing to Google Calendar: {e}", red)
+    # The push wrote each event without its planned-versus-done mark, so the past days get
+    # it back now (DESIGN_workout_revisions.md §8).
+    if pushed and start_date <= today_str:
+        try:
+            marked = mark_adherence_range(start_date, min(end_date or today_str, today_str))
+            if marked:
+                print(green(f"Marked {marked} past Calendar event(s) with adherence."))
+        except Exception as e:
+            warn(f"adherence Calendar marking skipped: {e}")
     warn_stale_before(start_date)
 
 

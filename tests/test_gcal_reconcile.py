@@ -273,10 +273,11 @@ class TestMarkingAdherenceOnPastEvents(unittest.TestCase):
         self.assertEqual(call.kwargs["adherence"]["status"], "done")
 
     def test_mark_adherence_from_results_skips_noop_when_already_marked(self):
-        # Re-marking a settled past event is a no-op: the first pass writes and
-        # records the adherence signature; a second pass with that signature
-        # stored on the row skips the Calendar update entirely.
+        # Re-marking a settled past event is a no-op: the first pass writes the mark,
+        # and the push records its adherence signature; a second pass with that
+        # signature stored on the row skips the Calendar update entirely.
         from stamind.gcal.reconcile import mark_adherence_from_results
+        from stamind.workout_state import adherence_signature
 
         today = "2026-06-20"
 
@@ -295,26 +296,21 @@ class TestMarkingAdherenceOnPastEvents(unittest.TestCase):
                 },
             }]
 
-        # First pass: nothing recorded yet -> pushes and stamps the signature.
-        with patch("stamind.runtime.calendar_syncer") as mock_syncer, \
-                patch("stamind.runtime.db") as mock_db:
-            first = make_results()
-            marked = mark_adherence_from_results(first, today_str=today)
+        # First pass: nothing recorded yet -> pushes the event with its verdict.
+        with patch("stamind.runtime.calendar_syncer") as mock_syncer:
+            marked = mark_adherence_from_results(make_results(), today_str=today)
             self.assertEqual(marked, 1)
             self.assertEqual(mock_syncer.sync_workout.call_count, 1)
-            mock_db.mark_workout_adherence_pushed.assert_called_once()
-            wid, signature = mock_db.mark_workout_adherence_pushed.call_args.args
-            self.assertEqual(wid, 7)
+            call = mock_syncer.sync_workout.call_args
+            signature = adherence_signature(call.args[0], call.kwargs["adherence"])
 
         # Second pass: the row now carries that signature -> skipped, no write.
-        with patch("stamind.runtime.calendar_syncer") as mock_syncer, \
-                patch("stamind.runtime.db") as mock_db:
+        with patch("stamind.runtime.calendar_syncer") as mock_syncer:
             second = make_results()
             second[0]["planned"]["adherence_pushed_signature"] = signature
             marked = mark_adherence_from_results(second, today_str=today)
             self.assertEqual(marked, 0)
             mock_syncer.sync_workout.assert_not_called()
-            mock_db.mark_workout_adherence_pushed.assert_not_called()
 
 
 if __name__ == "__main__":

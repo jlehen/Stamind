@@ -61,12 +61,12 @@ def adherence_signature(workout, adherence) -> str:
     """Stable hash of a workout's calendar fields *plus* its backward-looking
     adherence verdict, as rendered by `workout compare --mark`.
 
-    `mark_adherence_from_results` stores this on each adherence push and compares
-    the prospective signature against it to skip a no-op Calendar update when the
-    event already carries the same verdict. Kept distinct from `calendar_signature`
-    (and stored in its own `adherence_pushed_signature` column) because the adherence verdict
-    isn't a workout field — folding it into the freshness hash would make every
-    marked past row read `stale`. `adherence` is the dict built in
+    `sync_workout` stores this with each push that carries a mark, and
+    `mark_adherence_from_results` compares the prospective signature against it to skip a
+    no-op Calendar update when the event already carries the same verdict. Kept distinct
+    from `calendar_signature` (and stored in its own `adherence_pushed_signature` column)
+    because the adherence verdict isn't a workout field — folding it into the freshness
+    hash would make every marked past row read `stale`. `adherence` is the dict built in
     `mark_adherence_from_results`: ``{"status", "actual", "reasons"}``.
     """
     payload = [calendar_signature(workout)]

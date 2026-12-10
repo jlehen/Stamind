@@ -539,9 +539,9 @@ signatures are read off the mixin in `stamind/db/`. Only what the convention doe
   §6), `newest_change_with_sessions`, `get_slot_history` (every version of a window with its
   change: what the written week is walked from, DESIGN_week_as_written.md §3, and what `plan
   show` takes a plan version's sessions from, DESIGN_plan_rollback.md §7), and the push
-  recorders `mark_workout_pushed`/`mark_workout_adherence_pushed`, the only writers of the
-  two signatures, which write `workout_calendar_state`. `add_session_note` keeps the
-  athlete's words with a session (DESIGN_session_notes.md).
+  recorder `mark_workout_pushed`, the only writer of the two signatures, which writes
+  `workout_calendar_state`. `add_session_note` keeps the athlete's words with a session
+  (DESIGN_session_notes.md).
 - **Completed Activities** (`activities.py`): `save_completed_activity` upserts on
   `activity_id` naming its columns, so it never touches the strength columns;
   `get_baseline(date)` and `get_baselines(start, end)` return the closest prior baseline(s);
@@ -709,8 +709,8 @@ alone would double the table.
 |------------------------------|------------|------------------------------------------|
 | `lineage_id`                 | INTEGER PK |                                          |
 | `google_event_id`            | TEXT       | Non-NULL ⟺ a Calendar event exists (may be stale) |
-| `pushed_signature`           | TEXT       | What the last ordinary push sent. Only writer: `mark_workout_pushed`. |
-| `adherence_pushed_signature` | TEXT       | What the last `compare --mark` adherence push sent. Only writer: `mark_workout_adherence_pushed`. |
+| `pushed_signature`           | TEXT       | What the last push sent. Only writer: `mark_workout_pushed`. |
+| `adherence_pushed_signature` | TEXT       | The verdict mark the last push sent. Written with `pushed_signature` by `mark_workout_pushed`; NULL after a push that carried no mark. |
 
 #### Workout state = three orthogonal axes (not one enum)
 
@@ -744,8 +744,8 @@ exists (DESIGN_workout_revisions.md §7).
 `revision_id`, so any appended revision moves the hash (DESIGN_calendar_lineage.md §6).
 Stale persists until a push lands; `warn_stale_before` (`cli/workouts/calendar_sync.py`)
 names the past ones. The past-looking pass, `mark_adherence_range` (`gcal/reconcile.py`),
-stamps `adherence_pushed_signature` on `data pull` and `workout compare` (`--no-mark`
-skips).
+stamps the verdict on past events after `data pull`, `workout compare` (`--no-mark`
+skips) and `workout push`.
 
 **3. Removed?** = the live revision is a **void**. Nothing is deleted; `get_workouts`
 excludes voids unless `include_removed=True`, so they vanish from every listing and are
@@ -1314,7 +1314,7 @@ instead (DESIGN_cli_noargs.md §a3).
 | `workout`    | `notify`     | `w n`    | List the changes to the athlete's week not yet told, and on a `y` (`-y`) ask the bot to send them on its next wake (`changes_notify_upto`); `--all` lists every change over `-d RANGE` with its `sent`/`not sent yet`/`undone, never sent` tag and sends nothing, `--sent` keeps the sent ones (DESIGN_change_heads_up.md §4) |
 | `workout`    | `adapt`      | `w a`    | Run daily adaptation check (`-d/--date` one day: `YYYY-MM-DD`, `today`, `-1d`; `-m` athlete note — kept, since adapt takes no mesocycle selector; `--lookback DAYS` overrides `metrics_lookback_days` for this run; `-y` auto-apply). Draws the same end-of-schedule hint `status` does, and **refuses** outright when every mesocycle of the plan is behind today (DESIGN_runway_nudge.md §4). From the terminal it asks the same replace question as `workout generate` — counting itself as reaching every day from the one it adapts, since only the week planner's answer says which days it writes — presents `-m` to the week planner as the athlete's coach's note, and prints under the reason when it reaches the athlete (DESIGN_change_heads_up.md §3, §5, §8). The `-m` note is also stored with the day's session, and the command asks which session when the day has several (DESIGN_session_notes.md §3) |
 | `workout`    | `tweak`      | `w t`    | Ask the coach for a change the athlete decided (`MESSAGE` positional, e.g. `"Saturday: a 4 hour hike instead of the ride"`): shorter or harder, another sport, other exercises in a strength session, a session added, dropped or brought back, moved, two days swapped. `workout adapt`'s flow, preview and apply with a narrower job: only the days the request is about may change, each between today and the end of the current mesocycle, or a week ahead when that is later (DESIGN_workout_tweak.md §3.2). `-d DATE` names a day and may be given more than once; without it the week planner reads the days off the message. `-y` applies without asking; `--no-pull` and the LLM debug flags as on `adapt`. Recorded as kind `tweak`, undone by `workout rollback` (DESIGN_workout_tweak.md §3) |
-| `workout`    | `push`       | `w p`    | Sync planned workouts to Google Calendar. Defaults to today onward; pushes only unsynced unless `-f`/`--force` re-pushes already-synced ones. |
+| `workout`    | `push`       | `w p`    | Sync planned workouts to Google Calendar. Defaults to today onward; pushes only unsynced unless `-f`/`--force` re-pushes already-synced ones; past days get their verdict mark back. |
 | `workout`    | `wipe`       | —        | Delete all workouts                                                      |
 | `workout`    | `prune-calendar` | —    | Delete Calendar workout events that no local row references — the orphans a fresh DB, a restored backup, or a wipe that never reached Calendar leaves behind. Ownership read from the `source=stamind` tag, not from stored ids; events of soft-removed workouts are kept. `-d RANGE` windows it (as on `data wipe`), `-n`/`--dry-run` previews, `-y` skips the prompt |
 | `data`       | `pull`       | `d p`    | Fetch Garmin activities/metrics and Google Calendar signals (`-d RANGE`/`--metrics-only`/`--activities-only`/`--sleep`). Defaults to the last 2 days ending today. |

@@ -223,8 +223,6 @@ def mark_adherence_from_results(
             continue
         try:
             runtime.calendar_syncer.sync_workout(w, adherence=adherence)
-            if w.get('id') is not None:
-                runtime.db.mark_workout_adherence_pushed(w['id'], signature)
             marked += 1
         except Exception as e:
             warn(f"could not mark {fmt_date(w['date'])} on Calendar: {e}")

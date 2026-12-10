@@ -78,7 +78,8 @@ class Workout(TypedDict):
     # Hash of the calendar fields at the last push; freshness is derived from it, not
     # stored (stamind.workout_state).
     pushed_signature: Optional[str]
-    adherence_pushed_signature: Optional[str]  # calendar fields + verdict at the last `compare --mark`
+    # Hash of the calendar fields + the verdict on the event; NULL if the event is unmarked.
+    adherence_pushed_signature: Optional[str]
     modification_reason: Optional[str]  # this revision's note; NULL on a void, where the note is removed_reason
     adaptation_summary: Optional[str]  # the batch rationale of the change that appended this revision
     change_kind: Optional[str]  # what kind of change this session's live form is (§7); replaces modification_state
