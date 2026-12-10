@@ -3,10 +3,11 @@
 A `rest` constraint is the one edge that never reaches the model, so its days are forced
 to rest here (DESIGN_constraints.md §5, §6). Every date of a generated span must carry a
 row, so an empty one is backfilled (DESIGN_runway_nudge.md §2.1). A mesocycle boundary
-that ended up with no benchmark is warned about rather than filled in
-(DESIGN_benchmark_workouts.md §4.1). An entry dated outside the days a run writes is dropped
-with a notice (DESIGN_mesocycle_boundary.md §7). `workout generate` and `workout adapt` both
-pass their sessions through these.
+that ended up with no benchmark is warned about rather than filled in, and `workout adapt`
+keeps one entry per date and sport, a fitness test winning (DESIGN_benchmark_workouts.md
+§4.1). An entry dated outside the days a run writes is dropped with a notice
+(DESIGN_mesocycle_boundary.md §7). `workout generate` and `workout adapt` both pass their
+sessions through these.
 
 It is one mixin of :class:`CoachService` — see coach/service/__init__.py.
 """
@@ -17,7 +18,9 @@ from stamind.types import Constraint, Workout
 from stamind.benchmarks import MIN_RETEST_DAYS
 from stamind.clock import fmt_date
 from stamind.sports import canonical_sport
-from stamind.output import notice
+from stamind.output import notice, step
+from stamind.text import yellow
+from stamind.coach.revisions import tests_first
 
 
 class GuardsMixin:
@@ -37,6 +40,30 @@ class GuardsMixin:
                 f"({', '.join(fmt_date(d) for d in outside)}) — leaving those days as they are.",
             )
         return [w for w in workouts if first <= w.get('date', '') <= last]
+
+    def _one_per_slot(self, workouts: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """One entry per date and sport, in the week planner's order. `workout adapt`
+        writes every entry, so a second one would stand over the first; the first wins, a
+        fitness test ahead of the rest and a keep marker behind
+        (DESIGN_benchmark_workouts.md §4.1). `workout generate` makes its own cut inside
+        `_resolve_standing`. A dropped entry that only kept its session as planned is not
+        reported (DESIGN_workout_revisions.md §9.1)."""
+        winners: Dict[Tuple[str, str], Dict[str, Any]] = {}
+        for w in sorted(tests_first(workouts), key=self._is_keep_marker):
+            winners.setdefault((w.get('date'), canonical_sport(w.get('sport_type', ''))), w)
+        kept = []
+        for w in workouts:
+            if winners[(w.get('date'), canonical_sport(w.get('sport_type', '')))] is w:
+                kept.append(w)
+                continue
+            if self._is_keep_marker(w) or not self._revision_is_change(w):
+                continue
+            step(
+                f"Two {w.get('sport_type', '')} sessions came back for "
+                f"{fmt_date(w.get('date', ''))} — dropping \"{w.get('title', '')}\".",
+                yellow,
+            )
+        return kept
 
     @staticmethod
     def _rest_workout(

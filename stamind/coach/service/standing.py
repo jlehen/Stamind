@@ -14,9 +14,13 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from stamind.types import Workout
 from stamind.coach.proposals import StandingLine
-from stamind.coach.revisions import prescription_matches, replaces_source, rest_in_place_of
+from stamind.coach.revisions import (
+    prescription_matches, replaces_source, rest_in_place_of, tests_first,
+)
 from stamind.sports import canonical_sport
-from stamind.output import notice
+from stamind.clock import fmt_date
+from stamind.output import notice, step
+from stamind.text import yellow
 
 
 # What a void says when nothing the week planner answered explains it: the second and later
@@ -100,10 +104,7 @@ class StandingMixin:
                 )
                 continue
             entries.append(cls._dropped_rest(w, source))
-        # Sessions are keyed on (date, sport) and the first entry claims its slot, so a
-        # fitness test goes first: it wins over any other session of its sport that day
-        # (DESIGN_benchmark_workouts.md §4.1).
-        entries.sort(key=lambda e: not e.get('benchmark_type'))
+        entries = tests_first(entries)
 
         def source_of(entry: Dict[str, Any]) -> Optional[Tuple[str, str]]:
             """The standing slot an entry takes a session out of, or None."""
@@ -155,10 +156,15 @@ class StandingMixin:
                 continue
             source = source_of(entry)
             if slot in taken:
-                notice(
-                    f"Two {entry.get('sport_type', '')} sessions came back for {slot[0]}"
-                    f" — dropping \"{entry.get('title', '')}\".",
-                )
+                # A dropped entry that only re-lists its session as planned is not reported
+                # (DESIGN_benchmark_workouts.md §4.1).
+                live = by_slot.get(slot)
+                if live is None or not prescription_matches(entry, live):
+                    step(
+                        f"Two {entry.get('sport_type', '')} sessions came back for "
+                        f"{fmt_date(slot[0])} — dropping \"{entry.get('title', '')}\".",
+                        yellow,
+                    )
                 # Two sessions on one date, both dropped: the second rest day has nowhere
                 # to land, but the session it stood for is still gone.
                 if source in by_slot and source not in answered:

@@ -28,6 +28,16 @@ def replaces_source(entry: Dict[str, Any]) -> Optional[Tuple[str, str]]:
     return None if named == slot else named
 
 
+def tests_first(entries: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """`entries` with every fitness test ahead of the rest, the order otherwise kept.
+
+    Sessions are keyed on (date, sport) and the first entry claims its slot, so a test wins
+    over any other session of its sport that day, in `workout generate` and `workout adapt`
+    alike (DESIGN_benchmark_workouts.md §4.1).
+    """
+    return sorted(entries, key=lambda e: not e.get('benchmark_type'))
+
+
 def rest_in_place_of(
     source: Dict[str, Any], reason: str, fallback: str
 ) -> Dict[str, Any]:

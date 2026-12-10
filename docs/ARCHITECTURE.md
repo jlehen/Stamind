@@ -1525,8 +1525,9 @@ replan; the rest of the mesocycle does (`DESIGN_plan_staleness.md` §3–§4).
    `ask_week_planner` as generate.
 5. Any proposal dated outside the range (the mesocycle firewall's write side,
    `guards.py:_keep_inside` with a notice, the same drop `workout generate` runs on its
-   span; DESIGN_mesocycle_boundary.md §1, §7) or targeting a completed session is dropped;
-   a session under a `rest = 1` constraint is eased to rest
+   span; DESIGN_mesocycle_boundary.md §1, §7), targeting a completed session, or sharing a
+   date and sport with another (`guards.py:_one_per_slot` keeps one, a fitness test first)
+   is dropped; a session under a `rest = 1` constraint is eased to rest
    (`guards.py:_enforce_rest_windows_revision`, DESIGN_constraints.md §6).
    `_resolve_moves` reads each entry's `replaces` (DESIGN_workout_revisions.md §4), then
    the strength planner runs on the same `strength/planner.py::run`

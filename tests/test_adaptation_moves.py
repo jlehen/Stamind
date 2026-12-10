@@ -423,6 +423,89 @@ class TestAdaptMoves(unittest.TestCase):
         self.assertIsNone(proposal.workouts[0]["replaces_slot"])
 
     @patch("stamind.coach.engine.openrouter_client")
+    def test_a_fitness_test_wins_its_day_over_a_ride_listed_after_it(self, mock_client):
+        """It is Wednesday 10 June and Saturday holds a long ride. The week planner answers
+        with an FTP test on Saturday, then an easy ride on Saturday. One cycling session
+        fits a day, and the test wins it: the preview shows the test alone, and Saturday
+        holds the test, flagged. A second run with the same answer leaves the test alone
+        (DESIGN_benchmark_workouts.md §4.1)."""
+        saturday = "2026-06-13"
+        save_workout(test_db,
+            saturday, "cycling", "Long Ride", "[Long Ride]\n3 h in zone 2.",
+            duration_minutes=180, rpe=5, tss=150,
+        )
+
+        def answer():
+            return [
+                {
+                    "date": saturday, "sport_type": "cycling", "title": "FTP Test",
+                    "description": "[FTP Test]\n20-min test.",
+                    "change_reason": "Fresh enough to test.",
+                    "duration_minutes": 75, "rpe": 9, "tss": 90,
+                    "benchmark_type": "ftp_20min",
+                },
+                {
+                    "date": saturday, "sport_type": "cycling", "title": "Easy Ride",
+                    "description": "[Easy Ride]\n60 min in zone 1.",
+                    "change_reason": "Keep the legs fresh.",
+                    "duration_minutes": 60, "rpe": 3, "tss": 40,
+                },
+            ]
+
+        service = CoachService(db_instance=test_db)
+
+        # The first run: the test takes the long ride's place, and the easy ride is dropped.
+        with patch("stamind.coach.service.guards.step") as step:
+            proposal = self._adapt_returning(mock_client, "Testing on Saturday.", answer())
+        self.assertEqual(
+            [(p.proposal["title"], p.original["title"]) for p in proposal.pairs],
+            [("FTP Test", "Long Ride")],
+        )
+        self.assertIn('dropping "Easy Ride"', step.call_args.args[0])
+        with redirect_stdout(io.StringIO()):
+            service.workout_revision_apply(proposal)
+        ride = test_db.get_workout(saturday, "cycling")
+        self.assertEqual((ride["title"], ride["benchmark_type"]), ("FTP Test", "ftp_20min"))
+
+        # The second run, same answer: the test stands as planned, and the easy ride is
+        # dropped again.
+        with patch("stamind.coach.service.guards.step") as step:
+            proposal = self._adapt_returning(mock_client, "Testing on Saturday.", answer())
+        self.assertEqual(proposal.pairs, ())
+        self.assertIn('dropping "Easy Ride"', step.call_args.args[0])
+        with redirect_stdout(io.StringIO()):
+            service.workout_revision_apply(proposal)
+        ride = test_db.get_workout(saturday, "cycling")
+        self.assertEqual((ride["title"], ride["benchmark_type"]), ("FTP Test", "ftp_20min"))
+
+    @patch("stamind.coach.engine.openrouter_client")
+    def test_a_session_beats_a_keep_marker_for_its_slot(self, mock_client):
+        """Saturday holds a long ride. The week planner holds it with a keep marker, then
+        rewrites it as an easy ride. The easy ride wins, as a full entry beats a keep in
+        `workout generate`, and the dropped marker is not reported
+        (DESIGN_workout_revisions.md §9.1)."""
+        saturday = "2026-06-13"
+        save_workout(test_db,
+            saturday, "cycling", "Long Ride", "[Long Ride]\n3 h in zone 2.",
+            duration_minutes=180, rpe=5, tss=150,
+        )
+        with patch("stamind.coach.service.guards.step") as step:
+            proposal = self._adapt_returning(mock_client, "Tired legs.", [
+                {"date": saturday, "sport_type": "cycling", "keep": True},
+                {
+                    "date": saturday, "sport_type": "cycling", "title": "Easy Ride",
+                    "description": "[Easy Ride]\n60 min in zone 1.",
+                    "change_reason": "Tired legs.",
+                    "duration_minutes": 60, "rpe": 3, "tss": 40,
+                },
+            ])
+        self.assertEqual(
+            [(p.proposal["title"], p.original["title"]) for p in proposal.pairs],
+            [("Easy Ride", "Long Ride")],
+        )
+        step.assert_not_called()
+
+    @patch("stamind.coach.engine.openrouter_client")
     def test_a_session_already_trained_cannot_be_moved_off_its_day(self, mock_client):
         """The athlete lifted on Wednesday morning and the coach then tries to carry
         Wednesday's session to Friday. History is not movable: the completed session

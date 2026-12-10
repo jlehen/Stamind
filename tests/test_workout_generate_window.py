@@ -384,7 +384,7 @@ class TestTheConflictRules(WindowTestCase):
 
     def test_a_fitness_test_wins_its_day_over_a_ride_listed_before_it(self):
         """DESIGN_benchmark_workouts.md §4.1."""
-        with patch("stamind.coach.service.standing.notice") as notice:
+        with patch("stamind.coach.service.standing.step") as step:
             self.generate(
                 self.session(_days_out(4), sport="cycling", title="Easy ride"),
                 self.session(_days_out(4), sport="cycling", title="FTP test",
@@ -392,7 +392,7 @@ class TestTheConflictRules(WindowTestCase):
             )
         ride = test_db.get_workout(_days_out(4), "cycling")
         self.assertEqual((ride["title"], ride["benchmark_type"]), ("FTP test", "ftp_20min"))
-        self.assertIn('dropping "Easy ride"', notice.call_args.args[0])
+        self.assertIn('dropping "Easy ride"', step.call_args.args[0])
 
     def test_a_destination_outside_the_span_is_refused_and_the_source_stands(self):
         self.ride(_days_out(2))

@@ -358,6 +358,9 @@ class AdaptMixin:
         normalize_load_fields(adapted)
 
         adapted = self._keep_inside(adapted, target_date_str, range_end)
+        # Cut before every later pass, so the preview and the write keep the same session of
+        # a date and sport (DESIGN_benchmark_workouts.md §4.1).
+        adapted = self._one_per_slot(adapted)
 
         # Drop any proposal that targets an already-completed session — those are locked
         # history (see completed_keys above). This is the load-bearing guard: it holds even
