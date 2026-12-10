@@ -2138,11 +2138,8 @@ button carries the bucket values after its session, and the page reads the lifts
 waiting for it (DESIGN_strength_progress.md §8). The region icon
 before a name (DESIGN_exercise_table.md §3.9) is `vocabulary.region_mark`, shipped as the
 catalog's `r`, so the page and the description lines show the same one.
-`strength/logger.py` is the two payloads, pure and strict: `session_url` compresses the
-session with `zlib` under `#z=` (`NOTES_LIMIT = 800`, carrying optional `u`/`cue`/`opt` on
-entries of `x`; the page still reads `#s=` for past logs opened from the calendar, shows card
-cues, `s`/`m` 5-unit steppers, `· optional` on optional cards, and scrollable `#head-notes`).
-`cli/strength_ingest.py` is the
+`strength/logger.py` is the two payloads, pure and strict (`#z=` zlib-compressed; the page
+also reads `#s=` for past logs opened from the calendar). `cli/strength_ingest.py` is the
 hidden `bot strength_ingest FILE` command (writes the placeholder activity `log:<date>`;
 ingesting the same day twice replaces the earlier log). `strength/sets.py::read_new_activities`
 runs the takeover

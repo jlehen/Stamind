@@ -576,7 +576,7 @@ class StrengthWriteTest(unittest.TestCase):
         updated = test_db.get_workout(self.MONDAY, "strength_training")
         self.assertEqual(updated["prescribed_sets"][0]["load_kg"], 9.0)
 
-    def test_units_are_saved(self):
+    def test_unit_cue_and_optional_are_saved(self):
         started_from(self, "terminal")
         self._gym()
         reply = {
@@ -585,40 +585,7 @@ class StrengthWriteTest(unittest.TestCase):
                 {"exercise": "SQUAT/BODY_WEIGHT_WALL_SQUAT", "sets": 2, "reps_low": 30,
                  "reps_high": 45, "unit": "s", "load_kg": None},
                 {"exercise": "CARRY/SUITCASE_CARRY", "sets": 2, "reps_low": 30,
-                 "reps_high": 40, "unit": "m", "load_kg": 36},
-            ],
-            "unknown": [], "incomplete": [], "notes": None,
-        }
-        out, _ = self._run_write(reply, extra_args=("-y",))
-        self.assertIn("Done.", out)
-        saved = test_db.get_workout(self.MONDAY, "strength_training")
-        self.assertEqual([r["unit"] for r in saved["prescribed_sets"]], ["s", "m"])
-        self.assertIn("2×30–45s", saved["description"])
-        self.assertIn("2×30–40m/side @ 36 kg", saved["description"])
-
-    def test_cues_are_saved(self):
-        started_from(self, "terminal")
-        self._gym()
-        reply = {
-            "date": self.MONDAY,
-            "exercises": [
-                {"exercise": "LUNGE/DUMBBELL_BULGARIAN_SPLIT_SQUAT", "sets": 3, "reps_low": 6,
-                 "reps_high": 8, "load_kg": 24, "cue": "2 RIR; 3 s down"},
-            ],
-            "unknown": [], "incomplete": [], "notes": None,
-        }
-        out, _ = self._run_write(reply, extra_args=("-y",))
-        self.assertIn("Done.", out)
-        saved = test_db.get_workout(self.MONDAY, "strength_training")
-        self.assertEqual(saved["prescribed_sets"][0]["cue"], "2 RIR; 3 s down")
-        self.assertIn("— 2 RIR; 3 s down", saved["description"])
-
-    def test_optional_lines_are_saved(self):
-        started_from(self, "terminal")
-        self._gym()
-        reply = {
-            "date": self.MONDAY,
-            "exercises": [
+                 "reps_high": 40, "unit": "m", "load_kg": 36, "cue": "2 RIR; tall"},
                 {"exercise": "ROW/FACE_PULL", "sets": 2, "reps_low": 12, "reps_high": 15,
                  "load_kg": 20, "optional": True},
             ],
@@ -627,7 +594,12 @@ class StrengthWriteTest(unittest.TestCase):
         out, _ = self._run_write(reply, extra_args=("-y",))
         self.assertIn("Done.", out)
         saved = test_db.get_workout(self.MONDAY, "strength_training")
-        self.assertEqual(saved["prescribed_sets"][0]["optional"], 1)
+        rows = saved["prescribed_sets"]
+        self.assertEqual([r["unit"] for r in rows], ["s", "m", None])
+        self.assertEqual(rows[1]["cue"], "2 RIR; tall")
+        self.assertEqual([r["optional"] for r in rows], [0, 0, 1])
+        self.assertIn("2×30–45s", saved["description"])
+        self.assertIn("2×30–40m/side @ 36 kg — 2 RIR; tall", saved["description"])
         self.assertIn("(optional)", saved["description"])
 
     def test_read_back_and_fill_loads_keep_unit_cue_and_optional(self):

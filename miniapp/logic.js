@@ -45,13 +45,7 @@ export function encodeSession(session) {
 }
 
 export function decodeSession(encoded) {
-  const padded = encoded.replace(/-/g, "+").replace(/_/g, "/");
-  const binary = atob(padded + "=".repeat((4 - (padded.length % 4)) % 4));
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i += 1) {
-    bytes[i] = binary.charCodeAt(i);
-  }
-  return JSON.parse(new TextDecoder().decode(bytes));
+  return JSON.parse(new TextDecoder().decode(base64urlBytes(encoded)));
 }
 
 export function sessionFromHash(hash) {
@@ -283,32 +277,23 @@ export function cueOf(exercise) {
   return [...new Set(exercise.lines.map((line) => line.cue).filter(Boolean))].join("; ");
 }
 
-// Whether every written line of the card is optional (§1).
-export function isOptional(exercise) {
-  return exercise.lines.length > 0 && exercise.lines.every((line) => line.opt);
-}
+const UNIT_WORDS = { s: "seconds", m: "metres" };
 
 // Unit label, accessible name, and tap step for a card's first stepper (§1).
 export function repStepperSpec(exercise, perSide = false) {
   const unit = unitOf(exercise);
-  if (unit === "s") {
+  const word = UNIT_WORDS[unit];
+  if (!word) {
     return {
-      unit: perSide ? `s${SIDE_MARK}` : "s",
-      label: perSide ? "seconds per side" : "seconds",
-      step: TIMED_STEP,
-    };
-  }
-  if (unit === "m") {
-    return {
-      unit: perSide ? `m${SIDE_MARK}` : "m",
-      label: perSide ? "metres per side" : "metres",
-      step: TIMED_STEP,
+      unit: perSide ? SIDE_MARK : "reps",
+      label: perSide ? "reps per side" : "reps",
+      step: REP_STEP,
     };
   }
   return {
-    unit: perSide ? SIDE_MARK : "reps",
-    label: perSide ? "reps per side" : "reps",
-    step: REP_STEP,
+    unit: perSide ? `${unit}${SIDE_MARK}` : unit,
+    label: perSide ? `${word} per side` : word,
+    step: TIMED_STEP,
   };
 }
 
@@ -320,7 +305,7 @@ export function prescriptionLine(exercise, perSide = false) {
     return "added";
   }
   const text = exercise.lines.map((line) => writtenLine(line, perSide)).join(", ");
-  return isOptional(exercise) ? `${text} · optional` : text;
+  return exercise.lines.every((line) => line.opt) ? `${text} · optional` : text;
 }
 
 function writtenLine(line, perSide) {

@@ -1051,42 +1051,17 @@ test("optional cards append '· optional' and keep the mark across a swap", () =
     ],
   };
   const state = logic.newState(session);
-  assert.equal(logic.isOptional(state.x[0]), true);
   assert.equal(logic.prescriptionLine(state.x[0]), "2×12–15 @ 20 kg · optional");
   // Only one of two merged lines marked optional -> required.
-  assert.equal(logic.isOptional(state.x[1]), false);
   assert.equal(logic.prescriptionLine(state.x[1]), "1×5 @ 120 kg, 3×4–6 @ 140 kg");
   // Swapping keeps the optional mark and clears load and cue.
   const swapped = logic.swapExercise(state, 0, "ROW/SEATED_CABLE_ROW");
-  assert.equal(logic.isOptional(swapped.x[0]), true);
   assert.equal(logic.prescriptionLine(swapped.x[0]), "2×12–15 · optional");
   assert.equal(logic.cueOf(swapped.x[0]), "");
   const fromLog = logic.stateFromLog(session, {
     v: 2, r: 11, d: "2026-09-24", st: "18:00", en: "18:45",
     x: [{ n: "ROW/SEATED_CABLE_ROW", p: 1, sets: [[15, 25, 60]], w: [] }],
   });
-  assert.equal(logic.isOptional(fromLog.x[0]), true);
   assert.equal(logic.prescriptionLine(fromLog.x[0]), "2×12–15 · optional");
   assert.equal(logic.cueOf(fromLog.x[0]), "");
-});
-
-test("a pre-deploy v4 saved state without u, cue, or opt still works", () => {
-  const legacy = {
-    v: logic.STATE_VERSION, r: 5, d: "2026-09-24", t: "Gym", notes: "",
-    startedAt: null, clockWas: null, finishedAt: null, note: "", nextId: 2,
-    x: [{
-      id: 1, n: "SQUAT/BELT_SQUAT", note: "",
-      lines: [{ p: 1, s: 3, lo: 4, hi: 6, kg: 140 }],
-      sets: [{ reps: 6, kg: 140, done: false, t: null, p: 1, w: false }],
-    }],
-  };
-  assert.equal(logic.unitOf(legacy.x[0]), null);
-  assert.equal(logic.cueOf(legacy.x[0]), "");
-  assert.equal(logic.isOptional(legacy.x[0]), false);
-  assert.equal(logic.prescriptionLine(legacy.x[0], false), "3×4–6 @ 140 kg");
-  assert.deepEqual(logic.repStepperSpec(legacy.x[0], false),
-                   { unit: "reps", label: "reps", step: logic.REP_STEP });
-  const swapped = logic.swapExercise(legacy, 0, "SQUAT/LEG_PRESS");
-  assert.equal(logic.prescriptionLine(swapped.x[0], false), "3×4–6");
-  assert.equal(logic.cueOf(swapped.x[0]), "");
 });

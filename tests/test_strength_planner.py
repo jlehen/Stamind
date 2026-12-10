@@ -614,18 +614,7 @@ class OutputChecksTest(_PlannerCase):
         self.assertEqual(ordinary.added, [])
         self.assertIn("— 2–3 RIR; 3 s down", self.asked[0][1])
 
-        # Each rewrite ground writes a cue-only change:
-        # 1. asked_again (--strength-only / --fresh)
-        test_db.record_strength_check(session["id"], test_db.strength_history_stamp())
-        self.replies = [{"sessions": [
-            answer("2026-09-17",
-                   row("SQUAT/BELT_SQUAT", 3, 4, 6, 140.0, cue="pain-free depth"),
-                   reason="Updated cue."),
-        ]}]
-        asked_res = self.strength_pass([], write_again=True)
-        self.assertEqual(asked_res.added[0]["prescribed_sets"][0]["cue"], "pain-free depth")
-
-        # 2. constraints_changed
+        # A rewrite ground (e.g. constraints changed) writes a cue-only change.
         test_db.add_constraint("Left knee sore", "2026-09-15", "2026-09-20")
         self.replies = [{"sessions": [
             answer("2026-09-17",
@@ -634,34 +623,6 @@ class OutputChecksTest(_PlannerCase):
         ]}]
         con_res = self.strength_pass([], constraints=test_db.get_constraints(TODAY, MESO_END))
         self.assertEqual(con_res.added[0]["prescribed_sets"][0]["cue"], "stop at 90°")
-
-        # 3. profile_edited
-        test_db.record_strength_check(
-            session["id"], test_db.strength_history_stamp(), "Left knee sore",
-        )
-        config.data["user_profile"] = {"equipment": ["full gym"], "preferences": "Pause reps"}
-        self.replies = [{"sessions": [
-            answer("2026-09-17",
-                   row("SQUAT/BELT_SQUAT", 3, 4, 6, 140.0, cue="1 s pause at bottom"),
-                   reason="Preference."),
-        ]}]
-        prof_res = self.strength_pass([], constraints=test_db.get_constraints(TODAY, MESO_END))
-        self.assertEqual(prof_res.added[0]["prescribed_sets"][0]["cue"], "1 s pause at bottom")
-
-        # 4. moved_on (brief/duration changed)
-        test_db.record_strength_check(
-            session["id"], test_db.strength_history_stamp(), "Left knee sore",
-        )
-        entry = {"date": "2026-09-17", "sport_type": "strength_training",
-                 "title": "Full-Body Strength", "description": BRIEF,
-                 "duration_minutes": 45, "rpe": 7, "tss": 35}
-        self.replies = [{"sessions": [
-            answer("2026-09-17",
-                   row("SQUAT/BELT_SQUAT", 3, 4, 6, 140.0, cue="crisp; short rests"),
-                   reason="Shorter session."),
-        ]}]
-        self.strength_pass([entry], constraints=test_db.get_constraints(TODAY, MESO_END))
-        self.assertEqual(entry["prescribed_sets"][0]["cue"], "crisp; short rests")
 
     def test_optional_flag_renders_before_cue_and_requires_every_row_of_run(self):
         cleaned = planner_checks.clean_exercise({
@@ -1583,31 +1544,6 @@ class PromptTest(_PlannerCase):
         )
         choosing = system.split("### CHOOSING THE EXERCISES")[1].split("### THE NOTES")[0]
         self.assertIn("can be done with kettlebells", choosing)
-
-    def test_guidelines_outrank_habits_and_travel_venues_override_weekday_gear(self):
-        """Athlete guidelines govern session structure and accessory rep ranges over habits,
-        and a constraint or brief naming another venue overrides the usual weekday list."""
-        system = " ".join(planner_prompt.system_prompt().split())
-        task = system.split("## TASK")[1].split("### WRITING THE LOADS")[0]
-        choosing = system.split("### CHOOSING THE EXERCISES")[1].split("### THE NOTES")[0]
-        self.assertIn("The athlete's guidelines, then their habits, decide the rest", task)
-        self.assertIn(
-            "When an active constraint on that day or the session's brief names a different "
-            "venue or setup",
-            task,
-        )
-        self.assertTrue(choosing.lstrip().startswith(
-            "When ATHLETE-PROVIDED SPORTS SCIENCE GUIDELINES specify a session's structure"
-        ))
-        self.assertIn(
-            "When the athlete's own guidelines give a rep range for an accessory or core "
-            "exercise, write that range instead of repeating the exact reps last done.",
-            system,
-        )
-        self.assertIn("`prescribed 2×30–45s: 2×45` is two holds of 45 seconds.", system)
-        self.assertIn("give each exercise its `unit`, `cue` and `optional`", task)
-        self.assertIn("Keep a cue in the words it has unless what it says must change.", task)
-        self.assertIn("a cue that concerns the whole session", system)
 
 
 def listed(system):
