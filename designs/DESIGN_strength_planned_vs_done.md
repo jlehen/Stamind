@@ -74,8 +74,9 @@ column is one mark:
 - **sets 1/2**: fewer sets were lifted than planned.
 - **not done**: nothing lifted for it.
 - **optional 0/2** (in grey): an optional exercise (`optional = 1` on every planned line of
-  it) that was skipped, cut short or done lighter (even if swapped). An optional exercise
-  done in full gets **✓** (or **swapped** if another exercise was done in its place).
+  it, the rule the description's "(optional)" and the gym card's "· optional" follow too)
+  that was skipped, cut short or done lighter (even if swapped). An optional exercise done
+  in full gets **✓** (or **swapped** if another exercise was done in its place).
 - **not planned**: lifted, and not asked for.
 
 The last line counts the required planned sets that counted, and the required planned
@@ -86,9 +87,11 @@ contradiction (§4).
 
 The companion sees the same comparison as plain text, under the session's line in "Done
 lately". It keeps the four glyphs of DESIGN_bot_simple_frontend.md §6 and the spelling of the
-table, and lists only what differed; an optional exercise skipped or cut short prints no
-`❌` line (when done in full it appears on the `✅` line). The exercises done as planned
-share one line:
+table, and lists only what differed; an optional exercise prints no `❌` line. Skipped, it
+prints nothing; with sets lifted short of its plan, it prints one neutral line, "➕ Face pull
+2×15 @ 12 (optional)", or "➕ Rear delt fly instead of face pull … (optional)" when another
+exercise was lifted on its card; done in full, it appears on the `✅` line. The exercises
+done as planned share one line:
 
 ```
 Thu 24 · ✅ 🏋️ Strength — Light, Legs Fresh — 50 min (you did 38 min)

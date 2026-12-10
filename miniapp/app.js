@@ -989,17 +989,18 @@ function startOver() {
 // Start-up.
 // ---------------------------------------------------------------------------------------
 
+// A session the page cannot read is null, so `start` shows the out-of-date line (§3).
 async function sessionFromUrl() {
+  if (!logic.carriesSession(window.location.hash)) {
+    // A bare URL shows the demo session, so the page can be opened without the bot (§2).
+    return logic.demoSession();
+  }
   try {
-    const session = await logic.readSession(window.location.hash);
-    if (session) {
-      return session;
-    }
+    return await logic.readSession(window.location.hash);
   } catch (problem) {
     console.warn("the session in the URL could not be read", problem);
+    return null;
   }
-  // A bare URL shows the demo session, so the page can be opened without the bot (§2).
-  return logic.demoSession();
 }
 
 function logFromUrl() {

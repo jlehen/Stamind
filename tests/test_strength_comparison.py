@@ -335,6 +335,15 @@ class RenderTest(unittest.TestCase):
             )
         self.assertIn("optional 0/2", table[3])
 
+        # Optional done well under its load: no set counts, but the sets still show.
+        lifted_light = lifted_skip + [dict(watched("ROW/FACE_PULL", 15, 12.0), card=2)] * 2
+        comp_light = comparison.compare(planned, lifted_light)
+        self.assertEqual(session_lines.simple_comparison_lines(comp_light, by_sets=True), [
+            "3 of 3 planned sets · 1 of 1 exercises",
+            "✅ Squat: belt squat",
+            "➕ Row: face pull 2×15 @ 12 (optional)",
+        ])
+
         # Swapped optional cut short: OPTIONAL, not SWAPPED (no ❌ in chat).
         lifted_swap_short = lifted_skip + [
             dict(watched("ROW/SEATED_CABLE_ROW", 12, 40.0), card=2),
@@ -347,6 +356,7 @@ class RenderTest(unittest.TestCase):
         self.assertEqual(session_lines.simple_comparison_lines(comp_short, by_sets=True), [
             "3 of 3 planned sets · 1 of 1 exercises (+1 optional set)",
             "✅ Squat: belt squat",
+            "➕ Row: seated cable row instead of row: face pull 1×12 @ 40 (optional)",
         ])
 
         # Completed optional: DONE, appears on ✅ line, suffix says (+2 optional sets).

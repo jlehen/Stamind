@@ -116,6 +116,10 @@ For a timed hold (such as a wall sit or plank), set `"unit": "s"` and put the se
 `reps_low`/`reps_high`. For a distance carry (such as a suitcase carry), set `"unit": "m"`
 and put the metres there. Omit `"unit"` for ordinary reps.
 
+Optional is about the whole exercise. To mark an exercise optional, set `"optional": true` on
+every entry of that exercise in the session, warm-up entries included. A mark on some of its
+entries only does nothing.
+
 ### WRITING THE LOADS
 Follow HOW TO PROGRESS below, and the athlete's own guidelines where the two disagree.
 Every load must be one you could defend from the history, the equipment or the starting-point
@@ -246,16 +250,31 @@ You MUST respond with a JSON object containing:
           "sets": 3,
           "reps_low": 4, (per side on an exercise marked "per side")
           "reps_high": 6, (equal to "reps_low" for a fixed rep count)
-          "unit": "s", (OPTIONAL: "s" for seconds on a timed hold, "m" for metres on a
-            distance carry; omit for ordinary reps)
           "load_kg": 140, (the weight moved in one rep; null for a bodyweight exercise with
             nothing added)
-          "cue": "2–3 RIR; bar speed slows", (OPTIONAL: brief effort target — RIR or feel —
+          "cue": "2–3 RIR; bar speed slows" (OPTIONAL: brief effort target — RIR or feel —
             plus any exercise-specific tempo, depth or injury cue, up to about 60 characters;
             on a warm-up ramp, put it on the working-sets entry and omit on warm-up rows)
+        }},
+        {{
+          "exercise": "SQUAT/BODY_WEIGHT_WALL_SQUAT",
+          "sets": 2,
+          "reps_low": 30,
+          "reps_high": 45,
+          "unit": "s", (OPTIONAL: "s" for seconds on a timed hold, "m" for metres on a
+            distance carry; omit for ordinary reps)
+          "load_kg": null
+        }},
+        {{
+          "exercise": "ROW/FACE_PULL",
+          "sets": 2,
+          "reps_low": 12,
+          "reps_high": 15,
+          "load_kg": 20,
           "optional": true (OPTIONAL: true when the athlete's guidelines, preferences or
             brief mark this exercise optional — such as "cut first if rushed" or "if time
-            allows"; omit when false)
+            allows"; then on every entry of the exercise, warm-up entries included; omit
+            when false)
         }}
       ]
     }}

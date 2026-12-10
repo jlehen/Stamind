@@ -816,7 +816,7 @@ cascaded away with their `workouts` row.
 | `light`      | INTEGER | 1 on every row of a light week's or a taper's session, which the history marks "(light)" (DESIGN_strength_season.md §5) |
 | `unit`       | TEXT    | NULL for ordinary reps; `'s'` for timed holds (seconds); `'m'` for distance carries (metres) |
 | `cue`        | TEXT    | Short per-exercise effort target (RIR/feel) and execution cue; NULL when none |
-| `optional`   | INTEGER | `NOT NULL DEFAULT 0`; 1 when optional ("cut first if rushed") — excluded from the 80% `DONE` denominator and `NOT DONE` |
+| `optional`   | INTEGER | `NOT NULL DEFAULT 0`; 1 when optional ("cut first if rushed"). An exercise is optional when every one of its rows in the session is (`prescription.optional_exercises`): left out of the 80% `DONE` denominator and `NOT DONE` |
 
 ### strength_checks
 Which evidence each strength session's kilograms were last weighed against

@@ -57,6 +57,11 @@ export function sessionFromHash(hash) {
   return decodeSession(match[1]);
 }
 
+// Whether the address carries a session, read or not: only one with none draws the demo (§3).
+export function carriesSession(hash) {
+  return /(?:^|[#&])[zs]=/.test(hash || "");
+}
+
 // Reads either a zlib-compressed session (`#z=`, §3) or an uncompressed one (`#s=`, used by
 // past logs opened from the calendar and pre-deploy buttons).
 export async function readSession(hash) {

@@ -58,6 +58,16 @@ test("a URL with no session in it reads as nothing", () => {
   assert.equal(logic.sessionFromHash("#other=1"), null);
 });
 
+test("only an address with no session in it draws the demo session", async () => {
+  assert.equal(logic.carriesSession(""), false);
+  assert.equal(logic.carriesSession("#other=1"), false);
+  assert.equal(logic.carriesSession(EXAMPLE_HASH), true);
+  // An unreadable session is still a session: the page says it is out of date instead.
+  assert.equal(logic.carriesSession("#z=not-zlib"), true);
+  await assert.rejects(logic.readSession("#z=not-zlib"));
+  assert.equal(logic.carriesSession("#s=bad&l=bad"), true);
+});
+
 test("encoding a session and reading it back gives the same session", () => {
   const session = logic.demoSession();
   const round = logic.decodeSession(logic.encodeSession(session));

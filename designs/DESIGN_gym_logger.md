@@ -45,10 +45,12 @@ pill says what the W stands for. Each number box says what it holds under the nu
 the `−`/`+` buttons step by 5 (`TIMED_STEP`, while typing still accepts any integer from 1
 to 999). When a card carries a per-exercise cue, it renders directly under the prescription
 line in muted text. An optional card (every line marked `opt`) ends its prescription line
-with `· optional` (`2×12–15 @ 20 kg · optional`). Replacing an exercise (`⇆` or a past log
-swap) keeps the slot's numbers, unit and optional mark and clears the previous exercise's
-load and cue. Above the cards, `#head-notes` grows with the session's notes up to about four
-and a half lines and scrolls inside itself past that, preserving line breaks.
+with `· optional` (`2×12–15 @ 20 kg · optional`). The bot marks `opt` on every row of an
+exercise whose every row in the session is optional (DESIGN_strength_tracking.md §9), so the
+card and the grading follow one rule. Replacing an exercise (`⇆` or a past log swap) keeps
+the slot's numbers, unit and optional mark and clears the previous exercise's load and cue.
+Above the cards, `#head-notes` grows with the session's notes up to about four and a half
+lines and scrolls inside itself past that, preserving line breaks.
 
 ✕ takes two taps, because a mistaken tap must not delete a card. It is Tuesday, between two
 sets of bench press. The athlete reaches for ↓ and touches ✕ instead. The ✕ turns into a red
@@ -217,7 +219,11 @@ The gym button's URL is `<PAGE_URL>#z=<base64url(zlib(JSON))>` (level 9 `zlib.co
 so a full session with cues and an 800-character note still fits inside Telegram's 9.9 KB
 reply-keyboard budget. The hash fragment is never sent to the host serving the page. The page
 reads both `#z=` and uncompressed `#s=` (`readSession`), because the calendar's day sheet
-still builds `#s=` addresses to open a past log (`loggedAddress`).
+still builds `#s=` addresses to open a past log (`loggedAddress`). Only an address with no
+`z=` and no `s=` draws the demo session (`carriesSession`); one whose session cannot be read
+shows the out-of-date line, so the athlete never logs against the demo. The page's deploy
+must be live before the bots restart on code that writes `#z=`: a page deployed before knows
+only `#s=` and shows the demo session for a `#z=` address.
 
 ```json
 {"v": 2, "r": 727, "d": "2026-09-24", "t": "Gym: lower body strength",
@@ -232,7 +238,8 @@ still builds `#s=` addresses to open a past log (`loggedAddress`).
 `r` is the revision id of the session (`workouts.id`), `d` its date, `t` its title, `x` the
 `prescribed_sets` rows in position order (`n` the exercise's key, `s` the number of sets,
 `lo`/`hi` the count range, `kg` the load or null, optional `u`: `"s"` or `"m"` omitted for
-reps, optional `cue` omitted when empty, optional `opt: true` omitted when false), and
+reps, optional `cue` omitted when empty, `opt: true` on every row of an exercise optional in
+the session and omitted otherwise), and
 `notes` the text under the exercise lines of the description, cut to 800 characters
 (`NOTES_LIMIT = 800`). The brief is left out: the page is for the gym, not for reading.
 

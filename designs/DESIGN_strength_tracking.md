@@ -1091,7 +1091,13 @@ no load for a bodyweight exercise with nothing added), an optional brief `cue` (
 feel plus exercise-specific tempo, depth or injury cues, up to about 60 characters; placed on
 the working-sets entry of a ramp and omitted on warm-up rows), and an optional `optional`
 flag (`true` when the athlete's guidelines, preferences or brief mark the exercise optional,
-omitted when false). Several entries may share an exercise, because a warm-up ramp and the
+omitted when false). `clean_exercise` reads the plain spellings of a unit ("sec", "seconds",
+"metres") as `s` or `m`, "reps" as no unit, and drops an entry with any other unit; it cuts a
+cue to 120 characters (`CUE_LIMIT`), because the cue rides in the gym button's address.
+Optional is about the whole exercise: an exercise is optional in a session when every one of
+its rows in that session is (`prescription.optional_exercises`), so the prompts ask for the
+flag on every entry of the exercise, warm-ups included, and a mark on some entries only does
+nothing. Several entries may share an exercise, because a warm-up ramp and the
 working sets are one exercise at several loads. With them come the session's notes: the
 rests, the warm-up, any cue that concerns the whole session, and the starting point for
 anything with no history, and whether it wrote the session as a light one, which the rows
@@ -1199,10 +1205,10 @@ the athlete reads and the kilograms stored as data cannot disagree, because both
 rendered from the same rows. Each merged exercise renders on one line: `spec()` prints any
 `unit` (`s` or `m`) directly after the count or range before `/side` (`2×30–45s`,
 `2×15–25s/side`, `2×30–40m/side @ 36`), and `exercise_lines()` adds `(optional)` after the
-kilograms when every row of the run is optional, followed by `— {cue}` with unique non-empty
-cues joined by `"; "` (both in athlete prose and in `Written now as:` with `keys=True`, while
-`spec()` itself leaves `cue` out). Monday September 14 after the strength planner, shown the
-history of §8 with its accessories and Monday's "full featured gym":
+kilograms when the exercise is optional in the session (above), followed by `— {cue}` with
+unique non-empty cues joined by `"; "` (both in athlete prose and in `Written now as:` with
+`keys=True`, while `spec()` itself leaves `cue` out). Monday September 14 after the strength
+planner, shown the history of §8 with its accessories and Monday's "full featured gym":
 
 ```
 [Full-Body Strength (Heavy, Non-Failure)]
@@ -1355,8 +1361,11 @@ paired since.
 
 Code decides whether an answer changes a session, from the sets and not from the words.
 The exercises returned are compared with the stored prescribed sets as a list
-(`same_rows`: exercise, sets, rep range, `unit`, `load_kg`, `optional`, `light`). `same_rows`
-leaves `cue` out on ordinary checks so cue wording drift alone never rewrites a kept session.
+(`same_rows`: exercise, sets, rep range, `unit`, `load_kg`, `optional`, `light`). It compares
+`optional` and `cue` as the exercise lines print them, the exercise's flag and each run's
+merged cues, because the strength planner sees them merged under "Written now as:" and cannot
+return them on the same rows. `same_rows` leaves `cue` out on ordinary checks so cue wording
+drift alone never rewrites a kept session.
 The one exception is in `planner._fold_in`: when the session's prompt block carried an
 explicit rewrite ground (`Session.rewrite_ground`: `moved_on`, `profile_edited`,
 `constraints_changed`, or `asked_again`), `same_rows` compares `cue` too, so a knee
@@ -1467,7 +1476,8 @@ must be whole numbers above zero, with the lowest reps not above the highest, an
 must not be negative. A chain passes when every movement is known and they share an
 implement, or when the athlete has done that chain (DESIGN_strength_combos.md §4). An entry
 that fails is dropped with a line in the preview — "Mon Sep 21: 'Nordic curl' is not an
-exercise Stamind knows or a chain it accepts, left out" — and the rest of the session is
+exercise Stamind knows or a chain it accepts, or its unit is not one Stamind reads, left out"
+— and the rest of the session is
 written. A session to write whose every entry fails counts as a failed call, and
 a session to check whose every entry fails is a "keep". When the strength planner's call
 fails it is tried once more. What a second failure costs depends on what was asked. Under

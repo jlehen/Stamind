@@ -70,8 +70,10 @@ def _notes(workout: Workout) -> str:
 def session_payload(workout: Workout) -> Dict[str, Any]:
     """Today's session as the page reads it (§3): the revision id, the day, the title, the
     prescribed exercises in position order, and the notes under them."""
+    rows = workout.get("prescribed_sets") or []
+    optional = prescription.optional_exercises(rows)
     exercises = []
-    for row in workout.get("prescribed_sets") or []:
+    for row in rows:
         entry: Dict[str, Any] = {
             "n": row["exercise"], "s": row["sets"], "lo": row["reps_low"],
             "hi": row["reps_high"], "kg": row.get("load_kg"),
@@ -80,7 +82,7 @@ def session_payload(workout: Workout) -> Dict[str, Any]:
             entry["u"] = row["unit"]
         if row.get("cue"):
             entry["cue"] = row["cue"]
-        if row.get("optional"):
+        if row["exercise"] in optional:
             entry["opt"] = True
         exercises.append(entry)
     return {

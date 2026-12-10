@@ -59,7 +59,8 @@ READ_PROMPT = (
     "- Copy what a line says about how to do that exercise ('2 RIR', '3 s down') into its\n"
     "  \"cue\", in the athlete's words, or omit it when none.\n"
     "- Set \"optional\" to true on a line the athlete calls optional ('optional', 'if time'),\n"
-    "  or omit it.\n"
+    "  or omit it. Optional is about the whole exercise: set it on every entry of that exercise,\n"
+    "  warm-up entries included. A mark on some of its entries only does nothing.\n"
     "- Set \"date\" to YYYY-MM-DD when the message names a day (\"today\", \"tomorrow\",\n"
     "  \"Thursday\"), or null when it names none.\n"
     "- Copy anything the message says about the session beyond the lines (such as \"superset\n"
@@ -71,10 +72,14 @@ READ_PROMPT = (
     "You MUST respond with a JSON object containing:\n"
     "{{\n"
     '  "date": "YYYY-MM-DD or null",\n'
-    '  "exercises": [{{"exercise": "SQUAT/BELT_SQUAT", "sets": 3, "reps_low": 5, '
-    '"reps_high": 5, "unit": "s or m (omit for reps)", "load_kg": 140, '
-    '"cue": "effort or execution cue (omit if none)", '
-    '"optional": true}}],\n'
+    '  "exercises": [\n'
+    '    {{"exercise": "SQUAT/BELT_SQUAT", "sets": 3, "reps_low": 5, "reps_high": 5,\n'
+    '     "load_kg": 140}},\n'
+    '    {{"exercise": "SQUAT/BODY_WEIGHT_WALL_SQUAT", "sets": 2, "reps_low": 30,\n'
+    '     "reps_high": 45, "unit": "s", "load_kg": null, "cue": "effort or execution cue"}},\n'
+    '    {{"exercise": "ROW/FACE_PULL", "sets": 2, "reps_low": 12, "reps_high": 15,\n'
+    '     "load_kg": 20, "optional": true}}\n'
+    '  ],\n'
     '  "unknown": ["athlete words for any unmatched exercise"],\n'
     '  "incomplete": ["athlete words for any line missing sets or reps"],\n'
     '  "notes": "session notes in the athlete\'s own words, or null"\n'

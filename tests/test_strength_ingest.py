@@ -171,7 +171,7 @@ class PayloadTest(unittest.TestCase):
         self.assertEqual(payload["x"][1]["cue"], "2–3 RIR; bar speed slows")
         self.assertEqual(payload["notes"], "Rest three minutes.")
 
-    def test_the_payload_includes_opt_only_for_optional_rows(self):
+    def test_the_payload_includes_opt_only_for_optional_exercises(self):
         face_pull = {"exercise": "ROW/FACE_PULL", "sets": 2, "reps_low": 12, "reps_high": 15,
                      "load_kg": 20.0, "optional": True}
         workout = a_session(

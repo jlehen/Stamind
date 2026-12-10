@@ -77,8 +77,8 @@ def strength_table(w: Dict[str, Any], act: Dict[str, Any]) -> List[str]:
 
 
 def _difference_line(row: comparison.Row) -> Optional[str]:
-    """One exercise that did not go as planned, in companion words; None for one that did
-    (DESIGN_strength_planned_vs_done.md §2)."""
+    """One exercise that did not go as planned, in companion words; None for one that did,
+    and for an optional one with nothing lifted (DESIGN_strength_planned_vs_done.md §2)."""
     words = vocabulary.words(row.exercise)
     name = capitalized(words)
     done = sets.done_text(row.sets, row.exercise)
@@ -97,7 +97,13 @@ def _difference_line(row: comparison.Row) -> Optional[str]:
         return f"❌ {name}, not done"
     if row.mark == comparison.NOT_PLANNED:
         return f"➕ {name} {done}"
-    return None
+    if row.mark != comparison.OPTIONAL or not row.sets:
+        return None
+    if not row.swapped:
+        return f"➕ {name} {done} (optional)"
+    instead = next(one["exercise"] for one in row.sets if one["exercise"] != row.exercise)
+    done = sets.done_text(row.sets, instead)
+    return f"➕ {capitalized(vocabulary.words(instead))} instead of {words} {done} (optional)"
 
 
 def simple_comparison_lines(compared: comparison.Comparison, by_sets: bool) -> List[str]:
