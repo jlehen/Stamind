@@ -7,11 +7,13 @@ athlete's data was changed.
 This report names two companions: `ledger.md` and the files under `raw/`. Both live in
 `~/stamind_review/`, outside the repository.
 
-**Status on 3 November.** The worktree `code-review-2026-10` is rebased onto `main` at
-`bc46305`. Bugs 1, 2, 3, 7, 8 and 9 of section 6 are fixed and committed there. The web
-dashboard (row 1 of section 3) is cut, which also closes bugs 4 and 5 and three rows of
-section 5. Fixing bug 7 turned up bug 13, which is open. Nothing is on `main` yet. Every other
-finding is still open. A finding that is done says so where it is listed.
+**Status on 10 December.** The worktree `code-review-2026-10` is rebased onto `main` at
+`16e3d1b`. Every bug of section 6 is fixed and committed there, or gone. Fixing them turned up
+bugs 13 to 16, which are fixed too. The web dashboard (row 1 of section 3) is cut, which also
+closes bugs 4 and 5 and three rows of section 5. Nothing is on `main` yet. Sections 3, 4, 5
+and 7 are still open. On 9 December their findings were checked against the code again; most
+still hold, and the few that changed are not yet rewritten here. A finding that is done says so
+where it is listed.
 
 Three things were done: tools that measure without reading (option 1), a ledger of every
 feature with its cost and its real use (option 2), and seven reviewers who each followed one
@@ -43,7 +45,8 @@ that. Section 3 lists them with their run counts. The verdict on each is yours.
 the long ones down to the project's own rule (one line of why, plus a pointer to the design)
 would remove about 3,600 lines with no risk to behaviour.
 
-**The review found bugs on the way.** Twelve are listed in section 6. Two matter most. On a
+**The review found bugs on the way.** Twelve are listed in section 6, with four more found
+while fixing them. Two matter most. On a
 day with two sessions, `workout adapt` can show a session as removed and then leave it
 standing. And one chat path runs the week planner on the fast model, the cheap model meant
 for routing messages.
@@ -161,7 +164,8 @@ date.
 
 - **In `workout adapt`:** the keep markers, the held list, the strength planner's special case
   and the second copy of the rule go. That is about 130 lines of code and 100 of test. Bug 1
-  came from the two copies disagreeing. It is fixed since 8 October, but both copies remain.
+  came from the two copies disagreeing. Since 10 December the write takes its pairs and
+  removals from the preview's function (bug 14), so one copy is left; the rest still stands.
 - **In `workout generate`:** the `keep` and `drop` fields go, about 90 lines of code and 15 of
   prompt. The reviewer did not read the preview code, so this half is less certain.
 - **The cost:** an answer that changes a session's sport without `replaces` would leave two
@@ -285,9 +289,16 @@ every site and I did not repeat it.
 5. **The dashboard's "config changed" banner checks one of the five things that make a plan
    stale.** A new threshold 8% up makes `sm status` say the plan is stale, and the banner stays
    hidden. Reviewer's finding. **Gone on 3 November**, with the dashboard.
-6. **`plan show -w` counts every revision as a session.** A ride adapted once prints as two
+6. **`plan show` counts every revision as a session.** A ride adapted once prints as two
    workouts with twice the minutes. The listing of old revisions is intended by the design; the
-   total is what looks wrong. The flag was passed in 0 of 70 runs. I read the code.
+   total is what looks wrong. I read the code. The total prints on every `plan show`, not only
+   with `-w`.
+   **Fixed on 10 December.** A ride eased from 60 to 45 minutes and a removed run printed
+   "4 workouts · 3h05"; it now prints "1 workout · 45min". The same cause also left out the
+   sessions a `workout generate` kept after a `plan generate`, and counted rest days. A plan
+   version now shows its schedule as it stood when it ended (now, for the current one), one
+   session per day and sport, removals and rest days left out. `-w` lists exactly those
+   sessions; the "superseded" and "cancelled" lines of earlier revisions are gone.
 7. **A fitness test can be dropped in favour of an ordinary session.** When the week planner
    returns two same-sport sessions on one date, an earlier pass keeps the first. If the ordinary
    ride is listed before the test, the test is the one dropped. The guard written for this case
@@ -308,18 +319,55 @@ every site and I did not repeat it.
    and checks that its evidence lands in that week.
 10. **`workout push -f` over past days can lose the planned-versus-done mark on an event**, and
    `workout compare --mark` then cannot restore it. Reviewer's finding, inferred.
+   **Fixed on 10 December.** A test reproduced it. A push now records the mark it sent, none for
+   an ordinary push, so the next marking pass writes it again; `workout push` runs that pass
+   over the past days of its range, so the mark is back before the command ends.
 11. **The morning run skips one check that a chat run makes**: whether a session was written
    while the week planner was thinking. No design asks for the difference. Reviewer's finding,
    inferred.
+   **Gone by 9 December.** The week lock of 20 October holds the morning run from its start to
+   its save, as it holds a chat run, and both save their proposal with the same stamp a tap
+   checks.
 12. **A fragile spot.** `calendar_page._done_lines` removes a day prefix by rebuilding the same
     date format that `simple_compare_lines` writes. A format change in one breaks the other
     silently. Reviewer's finding.
+    **Fixed on 10 December.** The page asks for one day's lines without the day word, so
+    nothing is stripped. Every line reads as before.
 13. **`workout adapt` can also lose a fitness test to an ordinary session.** Found on
     3 November while fixing bug 7. It is Wednesday. `workout adapt` returns Saturday's FTP test
     first, then an easy ride, both cycling. `workout adapt` does not share the pass that fixes
     bug 7: it writes every session it gets, in order, so the later one stands. Saturday shows
     the easy ride. The easy ride may also inherit the test's flag, because each revision carries
     the flag forward. Read, not run.
+    **Fixed on 10 December.** A test reproduced both halves. `workout adapt` and `workout tweak`
+    now keep one entry per day and sport before the preview and the write, a fitness test first
+    and a keep marker last. The "Two … sessions came back" line goes to the terminal and the
+    journal, no longer to the chat, in `workout generate` too.
+14. **`workout adapt` gives the wrong history to a second swap on one day.** Found on
+    9 December. Saturday holds a run and a swim, and the answer is a ride and a gym session. The
+    preview shows run → ride and swim → gym. The write handed on only the run's history: the
+    swim ended in a bare removal, and the gym session started a history of its own, with a new
+    Calendar event and "dropped" instead of "replaced" when the week is graded.
+    **Fixed on 10 December.** A test reproduced it. The write now takes its pairs and its
+    removals from `pair_revisions`, the preview's function.
+15. **`plan rollback` can restore nothing.** Found on 10 December while fixing bug 6. Version A
+    has a Thursday ride and a Friday run. Version B's `workout generate` writes its own Thursday
+    ride and drops the run. The removal carries A's tag, so the rollback took B's change for A's
+    last write and undid nothing.
+    **Fixed on 10 December.** A test reproduced it. The rollback no longer reads the tag. It
+    undoes every change from the first `workout generate` or rollback written after A was
+    replaced, from today on, so an adapt or a tweak made before the new plan wrote sessions is
+    kept.
+16. **A kilogram change can bring back a session `workout adapt` swapped away.** Found on
+    10 December while reviewing bug 14. Thursday holds a swim and the gym. The week planner
+    writes a ride in place of the swim and keeps the gym; the strength planner raises the belt
+    squat. The hold meant for a day only the strength planner touched held the swim too, so
+    Thursday ended with three sessions.
+    **Fixed on 10 December.** A test reproduced it. The hold now skips a day the week planner
+    wrote for.
+
+Seen while fixing, not checked: calling a goal off still finds its sessions by the plan-version
+tag, which a session kept by a later `workout generate` keeps from the older plan.
 
 ## 7. Prose: docstrings and docs
 
