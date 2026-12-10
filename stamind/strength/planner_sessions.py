@@ -62,6 +62,11 @@ def collect(
     to_write: List[Session] = []
     to_check: List[Session] = []
     answered: Set[str] = set()
+    # A session a move came from stands on its new day: it is no session of its old day (§9).
+    moved_away = {
+        source["id"] for source in (_moved_from(entry, live_by_slot) for entry in entries)
+        if source is not None
+    }
 
     for entry in entries:
         if canonical_sport(entry.get("sport_type", "")) != STRENGTH:
@@ -72,8 +77,9 @@ def collect(
         answered.add(day)
         kept = bool(entry.get("keep"))
         # Sets follow the lineage on a move (§9).
-        came_from = _moved_from(entry, live_by_slot)
-        live = came_from or live_by_date.get(day)
+        live = _moved_from(entry, live_by_slot)
+        if live is None and live_by_date.get(day, {}).get("id") not in moved_away:
+            live = live_by_date.get(day)
         rows = list(live["prescribed_sets"]) if live else []
         brief = (
             _brief_now(live) if kept and live
@@ -100,6 +106,8 @@ def collect(
         if day in answered or not (span_start <= day <= span_end):
             continue
         if day in mentioned and day not in held_here:
+            continue
+        if live["id"] in moved_away:
             continue
         brief = _brief_now(live)
         if brief.startswith(prescription.ATHLETE_WRITTEN_MARKER):

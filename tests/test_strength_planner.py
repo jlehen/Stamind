@@ -1008,6 +1008,83 @@ class ThroughAdaptTest(_PlannerCase):
         self.assertIsNotNone(test_db.get_workout("2026-09-17", "running"))
         self.assertEqual(test_db.get_strength_check(gym["id"]), proposal.strength_stamp)
 
+    def test_the_day_a_gym_session_moved_away_from_is_not_sent(self):
+        """Thursday holds intervals and the gym. The week planner moves the gym to Friday
+        and leaves Thursday's intervals unnamed, so no entry names Thursday. Only Friday is
+        sent, and after apply one gym session stands (§9, "The sets follow the lineage")."""
+        save_workout(test_db, "2026-09-17", "running", "Intervals", duration_minutes=60)
+        self.gym("2026-09-17", row("SQUAT/BELT_SQUAT", 3, 4, 6, 140.0))
+        test_db.bump_strength_history()
+        friday = {"date": "2026-09-18", "sport_type": "strength_training",
+                  "title": "Full-Body Strength", "description": BRIEF,
+                  "duration_minutes": 70, "rpe": 7, "tss": 50,
+                  "replaces": {"date": "2026-09-17", "sport_type": "strength_training"},
+                  "modification_reason": "Moved to Friday."}
+        self.replies = [{"sessions": [
+            answer(day, row("SQUAT/BELT_SQUAT", 3, 4, 6, 145.0), reason="Add 5.")
+            for day in ("2026-09-18", "2026-09-17")
+        ]}]
+        with patch("stamind.coach.engine.openrouter_client") as week_planner:
+            week_planner.complete.return_value = {
+                "change_needed": True, "reason": "Gym to Friday.",
+                "adapted_workouts": [friday],
+            }
+            proposal = coach_service.workout_adapt(TODAY)
+        self.assertNotIn("2026-09-17 Thu", self.asked[0][1])
+        with patch("stamind.runtime.calendar_syncer"):
+            coach_service.workout_revision_apply(proposal)
+        gyms = [w for w in test_db.get_workouts(start_date="2026-09-17", end_date="2026-09-18")
+                if w["sport_type"] == "strength_training" and not w.get("removed")]
+        self.assertEqual([w["date"] for w in gyms], ["2026-09-18"])
+
+    def test_a_new_session_on_the_day_another_moved_away_from_is_written(self):
+        """The week planner moves Thursday's gym to Friday and writes a new gym session on
+        Thursday with no `replaces`. Thursday is a session to write, with no sets and no
+        lineage from the moved one; Friday carries the sets (§9)."""
+        moved = self.gym("2026-09-17", row("SQUAT/BELT_SQUAT", 3, 4, 6, 140.0))
+        thursday = {"date": "2026-09-17", "sport_type": "strength_training", "title": "Core",
+                    "description": "[Core]\nShort core session.", "duration_minutes": 30}
+        friday = {"date": "2026-09-18", "sport_type": "strength_training",
+                  "title": "Full-Body Strength", "description": BRIEF, "duration_minutes": 70,
+                  "replaces_slot": ("2026-09-17", "strength_training")}
+        live = test_db.get_workouts(start_date=TODAY, end_date=MESO_END)
+        to_write, to_check = planner_sessions.collect(
+            [thursday, friday], live, TODAY, MESO_END)
+        [new] = to_write
+        self.assertEqual((new.date, new.rows, new.live), ("2026-09-17", [], None))
+        self.assertEqual([(s.date, s.lineage_id) for s in to_check],
+                         [("2026-09-18", moved["id"])])
+
+    def test_a_new_session_and_a_move_from_its_day_through_apply(self):
+        save_workout(test_db, "2026-09-17", "running", "Intervals", duration_minutes=60)
+        moved = self.gym("2026-09-17", row("SQUAT/BELT_SQUAT", 3, 4, 6, 140.0))
+        thursday = {"date": "2026-09-17", "sport_type": "strength_training", "title": "Core",
+                    "description": "[Core]\nShort core session.", "duration_minutes": 30,
+                    "rpe": 5, "tss": 20, "modification_reason": "Core on Thursday."}
+        friday = {"date": "2026-09-18", "sport_type": "strength_training",
+                  "title": "Full-Body Strength", "description": BRIEF,
+                  "duration_minutes": 70, "rpe": 7, "tss": 50,
+                  "replaces": {"date": "2026-09-17", "sport_type": "strength_training"},
+                  "modification_reason": "Moved to Friday."}
+        self.replies = [{"sessions": [
+            answer("2026-09-17", row("PLANK/PLANK", 3, 30, 30)),
+            answer("2026-09-18", keep=True),
+        ]}]
+        with patch("stamind.coach.engine.openrouter_client") as week_planner:
+            week_planner.complete.return_value = {
+                "change_needed": True, "reason": "Gym to Friday, core on Thursday.",
+                "adapted_workouts": [thursday, friday],
+            }
+            proposal = coach_service.workout_adapt(TODAY)
+        with patch("stamind.runtime.calendar_syncer"):
+            coach_service.workout_revision_apply(proposal)
+        gyms = {w["date"]: w for w in test_db.get_workouts(
+            start_date="2026-09-17", end_date="2026-09-18")
+            if w["sport_type"] == "strength_training" and not w.get("removed")}
+        self.assertEqual(gyms["2026-09-18"]["id"], moved["id"])
+        self.assertEqual([r["exercise"] for r in gyms["2026-09-17"]["prescribed_sets"]],
+                         ["PLANK/PLANK"])
+
     def test_a_gym_the_strength_planner_writes_again_keeps_its_short_name(self):
         """The week planner holds Thursday, so the strength planner builds the new row
         from the live session, short name included (DESIGN_calendar_miniapp.md §3.6)."""
