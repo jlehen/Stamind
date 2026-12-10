@@ -295,7 +295,8 @@ prompt is hashed into the **evidence fingerprint**
 deleted signal invalidates the cached reconstruction. That is two things, not one:
 the window-scoped `daily_signals` rows, *and* the `signal_days` section below —
 which deliberately reads the athlete's full history, not `[from, until]`, and so
-is hashed **as computed** rather than via its inputs. Hashing only the
+is hashed **as computed** rather than via its inputs, for `data bootstrap`; `data
+reflect` hashes the section as sent (DESIGN_quantitative_signal_impact.md §8). Hashing only the
 window-scoped rows would have left a signal edited outside the window changing the
 prompt without changing the fingerprint. See
 `DESIGN_quantitative_signal_impact.md` §8.

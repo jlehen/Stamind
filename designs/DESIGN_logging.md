@@ -514,7 +514,14 @@ no microsecond field. Nothing needs them to agree except §10, which only ever l
 leading `YYYYMMDD_HHMMSS`.)
 
 **Each call emits an `llm.call` record** carrying model, label, prompt/completion/total
-tokens, elapsed milliseconds, success or failure, and the path to the markdown file. Two
+tokens, elapsed milliseconds, success or failure, and the path to the markdown file. It
+also carries what the call cost, read from OpenRouter's `usage` object, which every reply
+holds unasked: `cost` (US dollars, exact as billed), `reasoning_tokens`
+(`completion_tokens_details.reasoning_tokens`) and `cached_tokens`
+(`prompt_tokens_details.cached_tokens`). A reply without them leaves them out. The
+record's one-line message shows the cost to four decimals after the token count. Not
+handled: an operator who attaches a provider key of their own to OpenRouter, where `cost`
+may not be the whole bill. Two
 of the three asides in `openrouter.py` — the "Querying OpenRouter with model" line and the
 token-usage line — become that one record, keeping their printed form on a terminal. This
 is the join that does not exist today: from a run you reach its prompts, and from a prompt
@@ -583,7 +590,7 @@ run 5a0e1d99 · plan generate -g 2
    +0.3s  info   note         Auto-syncing Garmin 2026-08-22..2026-08-24...
    +6.1s  info   garmin.pull  3 activities, 3 days of metrics
    +6.2s  info   note         Querying OpenRouter to generate macrocycle and mesocycles...
-  +94.9s  info   llm.call     plan_generate · claude-opus-4 · 210,412 tok · 88.4s
+  +94.9s  info   llm.call     plan_generate · claude-opus-4 · 210,412 tok · $0.8733 · 88.4s
                               logs/llm_exchanges/20260824_192213_512044_5a0e1d99_plan_generate.md
   +96.3s  error  run.end      failed · KeyError: 'mesocycles'
                               Traceback (most recent call last):
@@ -691,10 +698,9 @@ each with the flag that brings it back. A legend is one of the lines §3 of
 **Tokens, not money.** The rollup counts tokens because tokens are what the response
 carries today. Read it as a volume, not a bill: prompt caching means the two are not
 proportional, and verifying that caching works is what `openrouter.py`'s token aside was
-added for in the first place. OpenRouter can also return the charged cost of a call when
-the request asks for it; if that turns out to work as documented, `--cost` gains a currency
-column and the record gains one field. It is a small follow-up, not a reason to hold the
-design.
+added for in the first place. Each `llm.call` record also carries the charged cost (§6);
+`--cost` does not add it up. A currency column there is a small follow-up, not a reason
+to hold the design.
 
 ### 7.3 A row that is not `ok` says why
 

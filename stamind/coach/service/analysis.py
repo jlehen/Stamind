@@ -1,7 +1,7 @@
 import hashlib
 import json
 from datetime import datetime, timedelta, timezone
-from typing import Any, List, Optional, Dict
+from typing import Any, List, Optional, Dict, Tuple
 from stamind.config import config
 from stamind.types import CompletedActivity, Constraint
 from stamind import garmin
@@ -14,6 +14,8 @@ from stamind.clock import today_date as _today_date
 
 # Fallback look-back for `reflect` when no watermark exists yet (bootstrap not run).
 DEFAULT_REFLECT_WEEKS = 4
+# Signal-day episodes per category a `data reflect` shows (DESIGN_quantitative_signal_impact.md §6).
+REFLECT_EPISODES_SHOWN = 10
 
 
 def _nonblank(value: Any) -> bool:
@@ -316,24 +318,15 @@ class DataAnalysisMixin:
         # ones (DESIGN_calendar_signal_ingest.md §7).
         daily_signals = self._db.get_daily_signals(start_date=from_str, end_date=until_str)
 
-        # Quantitative signal-impact rows cover the athlete's FULL history of signal-days,
-        # not just [from,until]: an incremental reflect window holds almost no drinking
-        # history to find a pattern in (DESIGN_quantitative_signal_impact.md §6). Computed
-        # before the fingerprint because they are hashed into it (§8).
-        signal_days = weekly_evidence.signal_days(
-            daily_signals=self._db.get_daily_signals(),
-            metrics=self._db.get_metrics_cache(),
-            activities=self._db.get_completed_activities(),
-            baseline_for=self._db.get_baseline,
-            k=config.signal_days_lookahead,
-            min_signal_days=config.signal_days_min_days,
-        )
+        # Built before the fingerprint because it is hashed into it
+        # (DESIGN_quantitative_signal_impact.md §8).
+        signal_days, episodes_on_record = self._signal_section(from_date, until_str, horizon)
 
         # Reuse path: if the evidence is unchanged since the last analysis, return the
         # cached reconstruction instead of paying for another LLM pass (unless --force).
         fingerprint = self._get_evidence_fingerprint(
             completed_activities, metrics, from_str, until_str, constraints, daily_signals,
-            signal_days
+            signal_days, episodes_on_record
         )
         cached = self._db.get_analysis_cache(horizon)
         evidence_unchanged = bool(cached and cached.get("fingerprint") == fingerprint)
@@ -553,6 +546,7 @@ class DataAnalysisMixin:
             profile=profile,
             weekly_summaries=weekly_summaries,
             signal_days=signal_days,
+            episodes_on_record=episodes_on_record,
             learnings=self._get_learnings_text(),
             context=context,
             label=label,
@@ -600,18 +594,52 @@ class DataAnalysisMixin:
 
         return decision
 
+    def _signal_section(
+        self, from_date, until_str: str, horizon: str
+    ) -> Tuple[Dict[str, List[Dict[str, Any]]], Dict[str, int]]:
+        """The signal-day episodes the model is shown, and the number on record of each
+        category cut short. `data bootstrap` (horizon `long`) shows every episode; `data
+        reflect` shows none without a signal day in its window or the `k` days before it,
+        else the most recent REFLECT_EPISODES_SHOWN per category
+        (DESIGN_quantitative_signal_impact.md §6)."""
+        k = config.signal_days_lookahead
+        # A signal up to k days before the window has mornings inside it (§6).
+        reach = (from_date - timedelta(days=k)).strftime("%Y-%m-%d")
+        nearby = self._db.get_daily_signals(start_date=reach, end_date=until_str)
+        if horizon != "long" and not nearby:
+            return {}, {}
+        signal_days = weekly_evidence.signal_days(
+            daily_signals=self._db.get_daily_signals(),
+            metrics=self._db.get_metrics_cache(),
+            activities=self._db.get_completed_activities(),
+            baseline_for=self._db.get_baseline,
+            k=k,
+            min_signal_days=config.signal_days_min_days,
+        )
+        if horizon == "long":
+            return signal_days, {}
+        shown: Dict[str, List[Dict[str, Any]]] = {}
+        on_record: Dict[str, int] = {}
+        for category, episodes in signal_days.items():
+            shown[category] = episodes[-REFLECT_EPISODES_SHOWN:]
+            if len(episodes) > REFLECT_EPISODES_SHOWN:
+                on_record[category] = len(episodes)
+        return shown, on_record
+
     def _get_evidence_fingerprint(
         self, completed_activities: List[CompletedActivity],
         metrics: List[Dict[str, Any]], window_start: str, window_end: str,
         constraints: Optional[List[Constraint]] = None,
         daily_signals: Optional[List[Dict[str, Any]]] = None,
-        signal_days: Optional[Dict[str, Any]] = None
+        signal_days: Optional[Dict[str, Any]] = None,
+        episodes_on_record: Optional[Dict[str, int]] = None
     ) -> str:
         """Fingerprints the *evidence* a backward evaluation reconstructs from — the
         completed activities + daily metrics (+ overlapping constraints) within a window —
         so a re-run over unchanged data can be detected (see DESIGN_backward_evaluation.md
-        §5, §8). `signal_days` is the *full-history* episode mesocycle, hashed as computed
-        because it is built outside the window (DESIGN_quantitative_signal_impact.md §8).
+        §5, §8). `signal_days` and `episodes_on_record` are the signal section as the model
+        is shown it, hashed as sent because it reaches outside the window
+        (DESIGN_quantitative_signal_impact.md §8).
 
         We hash the load-bearing fields (not just activity ids) so that a re-pull which
         *corrects* a value also shifts the fingerprint. Hashing the concrete activity-id
@@ -654,7 +682,8 @@ class DataAnalysisMixin:
         serialized = json.dumps(
             {'window': [window_start, window_end],
              'activities': act_digest, 'metrics': met_digest, 'constraints': evt_digest,
-             'daily_signals': sig_digest, 'signal_days': signal_days or {}},
+             'daily_signals': sig_digest, 'signal_days': signal_days or {},
+             'episodes_on_record': episodes_on_record or {}},
             sort_keys=True
         )
         return hashlib.sha256(serialized.encode('utf-8')).hexdigest()

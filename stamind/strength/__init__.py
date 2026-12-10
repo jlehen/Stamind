@@ -8,8 +8,9 @@ next session asks them to lift.
   was this group the watch could not name.
 - `history.py` — the recent lifting written out for the strength planner to read.
 - `prescription.py` — a strength session's description, built from its prescribed sets.
-- `planner.py` — the strength planner: the sessions the call is about, the call, and what is
-  done with the answers.
+- `planner_sessions.py` — which sessions the strength planner is asked about, and
+  `has_work`, the same test asked by the morning push.
+- `planner.py` — the strength planner: the call, and what is done with the answers.
 - `planner_prompt.py` — what that call tells the model. `progression.md` beside it is the
   shipped science only this call reads.
 - `planner_checks.py` — the checks on what comes back.

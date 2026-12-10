@@ -10,7 +10,7 @@ imports the list of kinds these are in.
 """
 import contextlib
 import io
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from stamind import clock, runtime
@@ -40,6 +40,10 @@ APPLIED_LINE = "Done — your week is updated. 💪"
 KEPT_LINE = "Okay — nothing changed."
 OUT_OF_DATE_LINE = "That proposal is out of date, so I left your week as it is."
 REPLACES_LINE = "This replaces my earlier proposal."
+
+# A tap sooner than this after the proposal was saved pulls nothing from Garmin: nobody trains
+# and uploads a session that fast (DESIGN_waiting_proposal.md §4).
+PULL_AFTER = timedelta(minutes=15)
 
 
 def made_at(item: Dict[str, Any]) -> datetime:
@@ -83,12 +87,14 @@ def _pull_today(today: str) -> None:
 def _spoiled_today(
     item: Dict[str, Any], is_out_of_date: Callable[[Dict[str, Any]], bool]
 ) -> bool:
-    """Whether an item that writes today went out of date since it was saved, checked
-    after today's activities are pulled. It is then closed as stale (§4)."""
+    """Whether an item that writes today went out of date since it was saved; it is then
+    closed as stale. Today's activities are pulled first, unless the item was saved within
+    `PULL_AFTER` (§4)."""
     today = today_str()
     if today not in item["payload"]["dates"]:
         return False
-    _pull_today(today)
+    if clock.now() - made_at(item) >= PULL_AFTER:
+        _pull_today(today)
     if not is_out_of_date(item):
         return False
     runtime.db.close_queue_item(item["id"], STALE, clock.now())

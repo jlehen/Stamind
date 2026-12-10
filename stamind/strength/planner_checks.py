@@ -7,13 +7,22 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 from stamind.strength import sets, vocabulary
 
 
-def _known_key(said: str) -> Optional[str]:
-    """The key a returned name stands for, or None when it fails the check. A Garmin name of
-    the table that is not a key is taken as the key of its class (DESIGN_exercise_table.md
-    §7). A chain's movements are each resolved so, and must share an implement unless the
-    athlete has done that chain (DESIGN_strength_combos.md §4)."""
+def _resolved(said: str) -> Optional[List[str]]:
+    """The keys of a returned name's movements, or None when the table lacks one. A Garmin
+    name of the table that is not a key is taken as the key of its class
+    (DESIGN_exercise_table.md §7)."""
     resolved = [vocabulary.key_of(part.strip()) for part in vocabulary.parts(said)]
     if None in resolved:
+        return None
+    return resolved
+
+
+def _known_key(said: str) -> Optional[str]:
+    """The key a returned name stands for, or None when it fails the check. A chain's
+    movements must share an implement unless the athlete has done that chain
+    (DESIGN_strength_combos.md §4)."""
+    resolved = _resolved(said)
+    if resolved is None:
         return None
     key = vocabulary.CHAIN_JOINER.join(resolved)
     if vocabulary.shared_load(resolved) or key in sets.own_exercises():
@@ -84,6 +93,37 @@ def clean_session(raw: Dict[str, Any], dropped: List[str]) -> Answer:
         summary=str(raw.get("summary") or "").strip(),
         change=str(raw.get("change") or "").strip(),
     )
+
+
+def _unknown_names(reply: Dict[str, Any]) -> List[str]:
+    """The exercises a reply names that the table lacks, alone or in a chain: the ones that
+    send a reply to the short list back with the full list (DESIGN_exercise_table.md §7)."""
+    found = []
+    for raw in reply.get("sessions") or []:
+        if not isinstance(raw, dict):
+            continue
+        for entry in raw.get("exercises") or []:
+            if not isinstance(entry, dict):
+                continue
+            said = str(entry.get("exercise") or "").strip().upper()
+            if said and _resolved(said) is None:
+                found.append(said)
+    return found
+
+
+def full_list_wanted(reply: Dict[str, Any], short_list: Sequence[str]) -> str:
+    """The step line saying why a reply to the short list is asked again with the full list,
+    or "" (DESIGN_exercise_table.md §7). A key off the short list is known and stands."""
+    if not short_list:
+        return ""
+    if reply.get("need_full_list"):
+        why = str(reply.get("why") or "no reason given").strip()
+        return f"The strength planner asked for the full exercise list: {why}"
+    unknown = _unknown_names(reply)
+    if unknown:
+        return ("The strength planner named an exercise Stamind does not know "
+                f"({', '.join(dict.fromkeys(unknown))}); asking again with the full exercise list")
+    return ""
 
 
 def mark_taper_light(answers: Dict[str, Answer], mesocycles: Dict[str, Any]) -> None:

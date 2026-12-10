@@ -156,6 +156,8 @@ def run_bot_route(args: argparse.Namespace) -> None:
             # last JSON line; a wait notice would reach nobody
             # (DESIGN_output_verbosity.md §8).
             wait_notice=None,
+            # The athlete waits on this call in the chat (DESIGN_bot_simple_frontend.md §5.3).
+            reasoning_effort="low",
         )
         intent, answer = _read_reply(data, questions)
     except Exception as e:

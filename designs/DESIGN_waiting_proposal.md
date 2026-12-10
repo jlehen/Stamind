@@ -134,6 +134,15 @@ inside the two hours during which Stamind normally does not pull again. If Garmi
 reached, it uses what is stored. After the pull it tests rule 3 again, and writes nothing when
 the proposal is now out of date. "Keep it as planned" pulls nothing and answers at once.
 
+A tap less than 15 minutes after the proposal was saved pulls nothing. Rule 3 only counts an
+activity that started after the proposal was saved. No session starts, ends and reaches Garmin
+within 15 minutes, so the pull cannot change the answer. Rule 3 still runs, against the activities
+already stored. A tap 15 minutes or more after the proposal was saved pulls as above. "Schedule
+them", on weeks saved by `workout generate --propose`, follows the same rule. On Tuesday 8 December
+the athlete tapped "Change it" 49 seconds after the proposal was saved, 10 seconds after it reached
+the chat. The pull took 7 of the tap's 15 seconds and found nothing. Under this rule the same tap
+pulls nothing (amended 2026-12-10).
+
 ## 5. The morning push
 
 With `adapt-first` on, the push asks the week planner as it does today. Then:
@@ -204,7 +213,8 @@ answers holds the line until the next morning time.
 planner only when something is new since the last run or a night since the last one in hand
 is not normal. Saving a proposal writes the run's picture, so the push after it is quiet
 unless something new happened, whatever the proposal's answer, and a tap writes no picture
-(§5 there).
+(§5 there). Amended 2026-12-10: when the strength planner's work is all that is new and no
+proposal waits, the push asks the strength planner alone (§2 there).
 
 ## 6. A message to the coach from the chat
 
@@ -529,7 +539,9 @@ day sends nothing.
 ## 7. Gym sessions
 
 The strength planner is the model call that writes a gym session's exercises and kilograms. It
-runs inside `workout adapt`, after the week planner, and its rows join the same proposal.
+runs inside `workout adapt`, after the week planner, and its rows join the same proposal. On a
+morning whose only news is its own work and no proposal waits, it runs without the week planner
+(amended 2026-12-10, DESIGN_quiet_morning.md §2).
 
 - **The week planner changed nothing, the kilograms moved.** Written at once, and the athlete is
   told in one sentence, as the morning push does today. The strength planner follows what the

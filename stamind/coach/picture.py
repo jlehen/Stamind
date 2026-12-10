@@ -18,7 +18,10 @@ from stamind.analytics.load import activity_load
 from stamind.clock import shift
 from stamind.config import config
 from stamind.plan_inputs import athlete_science_documents, clean_constraints_all, goals_hash
-from stamind.strength import planner as strength_planner
+from stamind.strength import planner_sessions
+
+# The one reason that, alone, runs the strength planner and not the week planner (§2).
+STRENGTH_WORK = "the strength planner has work"
 
 
 def _hash(value: Any) -> str:
@@ -123,15 +126,22 @@ def _missed(db: Any, since: str, today: str, verdicts: Dict[int, Dict[str, Any]]
     ]
 
 
-def _strength_work(db: Any, now: Dict[str, Any]) -> bool:
-    """The strength planner's own work test, asked live: a gym session ahead with no sets, or
-    one whose sets were checked before the strength history, profile or that day's
-    constraints last changed (§3)."""
+def _strength_work(
+    db: Any, now: Dict[str, Any], verdicts: Dict[int, Dict[str, Any]]
+) -> bool:
+    """The strength planner's own work test, asked live: a gym session ahead with no sets, one
+    of the two nearest whose sets were checked before the strength history or the profile
+    last changed, or one whose day's constraints changed since (§3). A session of today graded
+    "done" is left out; `workout adapt` leaves out a locked one, which also covers a "partial"
+    whose planned time was spent (§8)."""
     if not now["plan"]:
         return False
     range_end = now["plan"][2]
-    live = db.get_workouts(start_date=now["date"], end_date=range_end)
-    return strength_planner.has_work(live, now["date"], range_end)
+    live = [
+        w for w in db.get_workouts(start_date=now["date"], end_date=range_end)
+        if w["date"] != now["date"] or (verdicts.get(w["id"]) or {}).get("status") != "done"
+    ]
+    return planner_sessions.has_work(live, now["date"], range_end)
 
 
 def news(db: Any, before: Dict[str, Any], now: Dict[str, Any]) -> List[str]:
@@ -153,8 +163,8 @@ def news(db: Any, before: Dict[str, Any], now: Dict[str, Any]) -> List[str]:
         reasons.append("a daily signal changed")
     if now["benchmarks"] > before["benchmarks"]:
         reasons.append("a benchmark was logged")
-    if _strength_work(db, now):
-        reasons.append("the strength planner has work")
+    if _strength_work(db, now, verdicts):
+        reasons.append(STRENGTH_WORK)
     return reasons
 
 

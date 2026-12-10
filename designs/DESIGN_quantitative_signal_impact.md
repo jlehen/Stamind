@@ -9,6 +9,10 @@
 > and folds the reference-day contrast into every episode, so separate reference
 > rows are dropped. See §3, §4, §10.
 
+> **Amended 2026-12-10:** `data reflect` shows the section only when a signal day falls
+> in its window or the `k` days before it, and then the 10 most recent episodes per
+> category; the JSON is written without indentation. See §4, §6, §8, §10.
+
 This is the build-out of the **"Later (quantitative)"** path deferred in
 `DESIGN_calendar_signal_ingest.md` §7. Today the coach uses external daily
 signals (alcohol, a big meal, …) **qualitatively**, but the way they reach
@@ -215,7 +219,15 @@ Two scope rules keep the facts honest:
 
 A compact section beside `weekly_summaries`: per signal category, the aligned
 **episode rows** (§3) — each a dose sequence plus its before/during/after morning
-strip. Nothing is fitted or summarized.
+strip. Nothing is fitted or summarized. `data bootstrap` hands every episode; `data
+reflect` hands the 10 most recent per category (§6). The JSON is written on one line,
+without indentation; the example below is indented only for reading. A category cut
+short gets one line above the JSON, so the model can still weigh how many episodes
+exist (§5):
+
+```
+alcohol: 14 episodes on record, the 10 most recent shown
+```
 
 ```json
 "signal_days": {
@@ -244,7 +256,7 @@ strip. Nothing is fitted or summarized.
 This one episode reads top-to-bottom: three mornings near baseline (z≈0) *before* the
 run, recovery sinking deeper as the dose accumulates (4→2→6 drinks) *during*, then
 clearing over ~2 days *after* the last drink. A lone signal-day is the same shape with
-a one-entry `days` list and a `2k+1`-morning strip.
+a one-entry `days` list and a `2k`-morning strip.
 
 **Why both load and dose, day-aligned.** Showing them side by side is what lets the
 LLM do the confound separation *and* spot synergy without any coded model: it can
@@ -277,7 +289,8 @@ a missing channel/morning as "no data," never as zero.
 **Both the section and its prompt guide are gated on a non-empty `signal_days`.** When
 nothing is logged (or every category sits below the floor, §5) neither is rendered, so
 the absence reads as "nothing logged" rather than "logged and unremarkable," and the
-model is never given instructions for a section it wasn't handed.
+model is never given instructions for a section it wasn't handed. A `data reflect` with
+no signal day in its window or the `k` days before it renders neither either (§6).
 
 ---
 
@@ -287,9 +300,11 @@ There is no slope to test, so the old identifiability/significance gates are gon
 Honesty now rests on **what we show** plus the LLM's instructed caution:
 
 - **Count is visible.** The LLM sees how many episodes (and how many constituent
-  signal-days) back each category; the prompt tells it that a handful is weak
-  evidence. Grouping makes the count coarser — a three-night bender is one episode,
-  not three trials — which is the honest direction. (A `min_signal_days` floor —
+  signal-days) back each category it is shown whole. Where `data reflect` cuts a
+  category short, the count line (§4) gives the number of episodes on record, not of
+  signal-days. The prompt tells it that a handful is weak evidence. Grouping makes the
+  count coarser — a three-night bender is one episode, not three trials — which is the
+  honest direction. (A `min_signal_days` floor —
   `signal_days_min_days`, counting **signal-days** not episodes — gates whether
   a category is worth including at all. It ships at **default 1**, i.e. "show whatever
   exists and let the LLM weigh the visible count"; raise it to suppress prompting on one
@@ -305,15 +320,17 @@ Honesty now rests on **what we show** plus the LLM's instructed caution:
 
 ---
 
-## 6. Scope: full history of signal-days, windowed citation
+## 6. Scope: episodes from the whole history, windowed citation
 
-The rows cover **all signal-days available** (full history), not just the analysis
-window — the whole point is to let the LLM see the entire pattern. So
-`_signal_days` **fetches its own full-history data independently of the analysis
-window** (`from_str`/`until_str`); it does *not* reuse the window-scoped data loaded
-for the weekly summaries. A windowed fetch would be wrong: on an incremental
-`data reflect` the window is only the new weeks, containing almost none of the
-drinking history the LLM needs to see a pattern.
+The rows are built from **all signal-days on record** (full history), not just the
+analysis window — the point is to let the LLM see the pattern. So `_signal_section`
+(`coach/service/analysis.py`) **fetches its own full-history data independently of the
+analysis window** and hands it to `analytics/weekly_evidence.py::signal_days` to align
+(`from_str`/`until_str`); it does *not* reuse the window-scoped data loaded for the
+weekly summaries. A windowed fetch would be wrong: on an incremental `data reflect` the
+window is only the new weeks, containing almost none of the drinking history the LLM
+needs to see a pattern. How many of those episodes reach the prompt depends on the
+command (Volume, below).
 
 Where the LLM authors a durable conclusion ("higher alcohol suppresses next-day HRV,
 worse on hard days"), it **cites the weeks inside the analysis window where
@@ -323,12 +340,37 @@ normal week-keyed basis. The facts are the *grounding*; the **learning is still
 LLM-authored and the app still counts weeks** — and the global/windowed split mirrors
 how global baselines already feed a windowed analysis.
 
-**Volume.** Signal-days are sparse (you don't drink daily) and grouping collapses
-runs, so full history is typically a few-tens of episodes, each a short dose sequence
-plus a `streak_length − 1 + 2k` morning strip — still small. A chronic
-every-other-day pattern can merge into one long episode (§3.0); that is one genuine
-confounded period, so we keep it whole. If a long history ever makes the section bulky,
-cap to the most recent N **episodes** before trimming k; noted, not built (§10).
+**Volume.** Each episode is a short dose sequence plus a `streak_length − 1 + 2k`
+morning strip, but a category logged every week grows by an episode a week. The rule:
+
+- `data bootstrap` shows **every episode**. It runs once, over the whole history, and is
+  the run that should see the whole pattern.
+- `data reflect` with **no signal day dated inside its window, nor in the `k` days
+  before its first day**, shows no section and no reading guide. The model has no week
+  in the window where a signal shows, so it can conclude nothing new about one. The `k`
+  days count because an episode's morning strip runs `k` mornings past its last signal
+  day, so those mornings fall inside the window. Story: the window runs Monday to
+  Sunday. The Sunday before it carries a signal. Monday's morning is low. Without the
+  `k` days, the week has no signal of its own, the section is left out, and the model
+  sees the dip with nothing beside it: the cross-week case of §1.
+- Any other `data reflect` shows **every category, each with its 10 most recent
+  episodes**, in date order (`REFLECT_EPISODES_SHOWN` in `coach/service/analysis.py`, not
+  a config key). A category cut short gets its count line (§4).
+
+The gate is all or nothing: one signal day in that reach brings every category. `k` and
+the morning strip are never trimmed. A chronic every-other-day pattern can merge into
+one long episode (§3.0); that is one genuine confounded period, so it stays whole and
+counts as one of the 10.
+
+Not handled: "most recent" means most recent as of today, not as of the window. With
+`--from`/`--until` on an old window, or on a first run after a pause longer than the 10
+most recent episodes cover, the episodes inside the window may not be among those shown.
+
+Worked example: one athlete's weekly `data reflect` sent a section of 95,855 characters.
+The run logged 68,690 prompt tokens, and JSON costs about 2.4 characters per token, so the
+section was about 40,000 tokens, 58% of the prompt. One category held 35 episodes since
+January (72,519 characters); the other four held 1 to 4 episodes each. With the 10 most
+recent episodes per category and no indentation, the section is about 17,000 characters.
 
 ### 6.1 Which flows compute it, and when — no separate trigger
 
@@ -337,8 +379,8 @@ has exactly two entry points; those are the only flows this change touches:
 
 | Command | Behaviour change |
 |---------|------------------|
-| `data bootstrap` | builds `signal_days` over full history; feeds it to the analysis prompt |
-| `data reflect`   | **same** — rebuilds over full history (§6), not just the new weeks |
+| `data bootstrap` | builds `signal_days` over full history; feeds every episode to the analysis prompt |
+| `data reflect`   | no signal day in its window or the `k` days before it: no section. Otherwise rebuilds over full history (§6), not just the new weeks, and feeds the 10 most recent episodes per category |
 
 `plan generate` and `status` are unaffected: they read durable *learnings*, not the
 facts, so they inherit the conclusions for free.
@@ -359,9 +401,10 @@ attribution never reaches the decision that moves load. (Plumbing only: no learn
 authored here; daily adaptation stays read-only w.r.t. learnings.)
 
 There is **no dedicated "analyse my drinking" command**, and the athlete triggers
-nothing manually. Because the section is rebuilt full-history every run, the picture
-**sharpens automatically** as signal-days accumulate — each routine `data reflect`
-shows the LLM the whole history, even though it only analyses the newest weeks.
+nothing manually. Because the section is rebuilt from the full history every run, the
+picture **sharpens automatically** as signal-days accumulate — each `data reflect` with a
+signal day in its reach (§6) shows the LLM the most recent episodes of every category, even
+though it only analyses the newest weeks.
 
 ---
 
@@ -386,7 +429,7 @@ that learning earns confidence over time.**
 
 ## 8. Caching / fingerprint
 
-`CoachEngine._get_evidence_fingerprint` (`coach/engine/prompt.py`) hashes the
+`CoachService._get_evidence_fingerprint` (`coach/service/analysis.py`) hashes the
 `completed_activities`, `metrics`, `constraints` and `daily_signals` of the analysis
 **window**. That is not enough for this mesocycle: `signal_days` is built over **full
 history** (§6), so a signal, activity or metric added, edited or deleted *outside*
@@ -395,14 +438,18 @@ fingerprint would not move and `data reflect` would silently reuse a reconstruct
 built from a now-stale section — precisely the case §6 says matters, since an incremental
 window contains almost none of the signal history.
 
-So **the computed `signal_days` section is itself folded into the fingerprint**. It is
+So **the `signal_days` section is itself folded into the fingerprint, as sent**: after
+the `data reflect` rules of §6, with the episode count of each category cut short. It is
 built *before* the reuse check and hashed as-is, which keeps the project invariant
 exact — everything rendered into the analysis prompt is hashed — with no field-by-field
-mirror of `_signal_days`' inputs to drift out of date: if the section the LLM would see
+mirror of the alignment's inputs to drift out of date: if the section the LLM would see
 differs, the fingerprint differs, whatever moved (a drink logged last spring, a
 re-pulled load on a bracketing morning, a changed `k`). Conversely a change that leaves
-the section identical costs nothing. The extra work is three unbounded reads plus the
-alignment on the reuse path — local SQLite, negligible against the LLM call it guards.
+the section identical costs nothing: an edit to an episode `data reflect` does not
+show forces no model call, unless it changes the category's episode count. The extra
+work is three unbounded reads plus the alignment on the reuse path — local SQLite,
+negligible against the LLM call it guards — and one windowed read on a `data reflect`
+with no signal day in its reach.
 
 **Accepted consequence: the two knobs of §5 are now fingerprinted, transitively.**
 `signal_days_lookahead` and `signal_days_min_days` shape the section, so editing
@@ -431,7 +478,8 @@ z values are hashed as computed.
     (shared per-day z; pure, unit-testable). `_week_response_features` then averages
     it over the week's days; the alignment uses it per morning.
   - **Add**
-    `_signal_days(daily_signals, metrics, activities, baseline_for, k, min_signal_days=1)`
+    `weekly_evidence.signal_days(daily_signals, metrics, activities, baseline_for, k,
+    min_signal_days=1)`
     `-> dict`. `baseline_for` is a **callable**, not a list of rows: `db.get_baseline`,
     which returns the baseline valid on (or closest prior to) a given morning, so each
     morning is normalized against the baseline in force *then*.
@@ -442,14 +490,18 @@ z values are hashed as computed.
     value-tier pass-through (§3.1) and the construct→channel exclusion map (§3.2).
     **No statistics** — pure clustering + join + the existing z. No separate
     reference rows (the leading mornings are the contrast; §4). The `min_signal_days`
-    floor is applied here (§5); the most-recent-N-episode cap is not built (§6, §10).
+    floor is applied here (§5).
+  - `_signal_section` applies the `data reflect` rules of §6 at the call site: no
+    section without a signal day in the window or the `k` days before it, else the 10
+    most recent episodes per category and the count of each category cut short.
   - Render `signal_days` into the analysis payload next to `weekly_summaries`, and
     build it **before** the cache-reuse check so it can be hashed (§8).
-- `coach/engine/prompt.py::_get_evidence_fingerprint` — take `signal_days` and hash it
-  alongside the windowed evidence (§8).
-- `coach/engine/analysis.py::_data_analyze_logic` — accept a `signal_days` argument,
-  render it into the user content beside `weekly_summaries` (both the section and the
-  guide gated on it being non-empty; §4), and add one TASK paragraph (§4):
+- `coach/service/analysis.py::_get_evidence_fingerprint` — take `signal_days` and the
+  counts and hash them alongside the windowed evidence (§8).
+- `coach/engine/analysis.py::_data_analyze_logic` — accept `signal_days` and
+  `episodes_on_record`, render them into the user content beside `weekly_summaries` (both
+  the section and the guide gated on `signal_days` being non-empty; §4), and add one TASK
+  paragraph (§4):
   read each morning's preceding-day dose (via `days`) and `prev_day_load_tss`
   together; read the before→during→after arc for persistence and the cumulative cost
   of consecutive days; weigh the episode count; missing = no data, not zero.
@@ -491,10 +543,14 @@ need; it's a join plus the z arithmetic already in the codebase.
   before-mornings of every episode are the temporally-matched local "normal," and
   `vs_normal` is already baseline-relative, so the separate `value: 0` reference rows
   (and the question of how to sample them) are dropped. Decided 2026-06-14 (§4).
+- **Volume cap — built for `data reflect` only.** No section without a signal day in
+  the window or the `k` days before it; otherwise the 10 most recent episodes per
+  category, with a count line for each category cut short. `data bootstrap` keeps every
+  episode. A weekly reflect leans
+  toward recent behaviour; the once-only bootstrap still sees the whole pattern. Decided
+  2026-12-10 (§6).
 
 **Open:**
-- **Volume cap (§6).** If full history grows large, cap to most-recent-N **episodes**?
-  What N, and does it bias toward recent behaviour?
 - **Default `k` (§3).** 3 is the starting default; it now also sets the *before*
   window and the episode-merge gap, so it is worth revisiting once real sections are
   inspected — long enough to watch a heavy session clear and to bracket a run,

@@ -189,22 +189,27 @@ def debug(ev: str, msg: str = "", **d: Any) -> None:
 def llm_call(
     label: str, model: str, ms: int, ok: bool,
     prompt_tokens: Optional[int] = None, completion_tokens: Optional[int] = None,
-    total_tokens: Optional[int] = None, path: Optional[str] = None,
-    error: Optional[str] = None,
+    total_tokens: Optional[int] = None, cost: Optional[float] = None,
+    reasoning_tokens: Optional[int] = None, cached_tokens: Optional[int] = None,
+    path: Optional[str] = None, error: Optional[str] = None,
 ) -> None:
     """One model call, and the run rollup it feeds (§6). ``path`` is the exchange
-    markdown file, which is the join from a run to its prompts."""
+    markdown file, which is the join from a run to its prompts. ``cost`` is what
+    OpenRouter billed, in US dollars, stored exact and rounded only in the message."""
     run = current()
     if run is not None:
         run.llm_calls += 1
         run.llm_tokens += total_tokens or 0
     shown = f"{total_tokens:,} tok" if total_tokens else "tokens unknown"
+    if cost is not None:
+        shown += f" · ${cost:.4f}"
     record(
         "llm.call", f"{label} · {model} · {shown} · {ms / 1000:.1f}s",
         lvl="info" if ok else "error",
         label=label, model=model, ms=ms, ok=ok,
         prompt_tokens=prompt_tokens, completion_tokens=completion_tokens,
-        tokens=total_tokens, file=path, error=error,
+        tokens=total_tokens, cost=cost, reasoning_tokens=reasoning_tokens,
+        cached_tokens=cached_tokens, file=path, error=error,
     )
 
 

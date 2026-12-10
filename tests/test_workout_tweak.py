@@ -469,5 +469,84 @@ class StrengthRequestTest(_TweakCase):
         self.assertEqual((span_start, span_end), (THURSDAY, THURSDAY))
 
 
+class TweakNearestGymTest(_TweakCase):
+    """The two nearest gym days are counted over the whole window, not over the tweak's own
+    days (DESIGN_strength_tracking.md §9). Gym on Tuesday, Thursday and Saturday; the
+    strength history changed and this morning's run checked Tuesday and Thursday."""
+
+    SQUAT = StrengthRequestTest.BELT_SQUAT
+
+    def setUp(self):
+        super().setUp()
+        settings.write(settings.STRENGTH_SETS_SINCE, "2026-08-01")
+        self.ride(TUESDAY, "Easy spin", 90, 60)
+        self.gyms = {}
+        for day in (TUESDAY, THURSDAY, SATURDAY):
+            with test_db.workout_change(kind="generate") as change:
+                change.append(
+                    date=day, sport_type="strength_training", title="Gym",
+                    description=prescription.render_description(
+                        "[Gym]\nHeavy.", [self.SQUAT], "2–3 min rests."),
+                    duration_minutes=60, rpe=7, tss=50, prescribed_sets=[self.SQUAT],
+                )
+            self.gyms[day] = test_db.get_workout(day, "strength_training")["id"]
+        test_db.bump_strength_history()
+        self.asked = []
+
+    def weigh(self, *days):
+        for day in days:
+            test_db.record_strength_check(self.gyms[day], test_db.strength_history_stamp())
+
+    def strength_planner_reply(self, system, user, notice):
+        self.asked.append(user)
+        return {"sessions": [{"date": TUESDAY, "keep": True}]}
+
+    def shorter(self, day, title):
+        return {"date": day, "sport_type": "cycling", "title": title,
+                "description": f"[{title}]\n60 min.", "duration_minutes": 60, "rpe": 5,
+                "tss": 50, "change_reason": "On request: 60 minutes."}
+
+    def test_a_tweak_on_a_far_gym_day_brings_no_strength_planner_call(self):
+        self.weigh(TUESDAY, THURSDAY)
+        keep_gym = {"date": SATURDAY, "sport_type": "strength_training", "keep": True}
+        with patch.object(planner, "_complete", side_effect=self.strength_planner_reply):
+            proposal = self.tweak(
+                reply(self.shorter(SATURDAY, "Long ride"), keep_gym, days=[SATURDAY]),
+                message="make the long ride on Saturday 60 minutes",
+            )
+        self.assertEqual(self.asked, [])
+        self.assertEqual(self.written(proposal), [(SATURDAY, "cycling")])
+
+    def test_todays_gym_already_done_takes_none_of_the_two_places(self):
+        """Today's gym is done, so Tuesday and Thursday are the two nearest: a tweak on
+        Thursday checks Thursday's gym, whose check is due."""
+        with test_db.workout_change(kind="generate") as change:
+            change.append(
+                date=TODAY, sport_type="strength_training", title="Gym",
+                description=prescription.render_description(
+                    "[Gym]\nHeavy.", [self.SQUAT], "2–3 min rests."),
+                duration_minutes=60, rpe=7, tss=50, prescribed_sets=[self.SQUAT],
+            )
+        test_db.save_completed_activity(
+            "gym-today", TODAY, f"{TODAY} 07:00:00", "Gym", "strength_training",
+            3600.0, 0.0, None, 115, 140, 7, 50.0,
+        )
+        self.weigh(TUESDAY)
+        keep_gym = {"date": THURSDAY, "sport_type": "strength_training", "keep": True}
+        with patch.object(planner, "_complete", side_effect=self.strength_planner_reply):
+            self.tweak(reply(SHORTER_THURSDAY, keep_gym, days=[THURSDAY]),
+                       message="make Thursday's ride 45 minutes")
+        self.assertEqual(len(self.asked), 1)
+
+    def test_a_tweak_on_a_near_gym_day_still_checks_it(self):
+        keep_gym = {"date": TUESDAY, "sport_type": "strength_training", "keep": True}
+        with patch.object(planner, "_complete", side_effect=self.strength_planner_reply):
+            self.tweak(
+                reply(self.shorter(TUESDAY, "Easy spin"), keep_gym, days=[TUESDAY]),
+                message="make Tuesday's spin 60 minutes",
+            )
+        self.assertEqual(len(self.asked), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

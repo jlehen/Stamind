@@ -331,6 +331,16 @@ buttons are live, each with its answers, and returns beside the intent which one
 answers, if any. The intent table gains `answer`, a message that answers a question and says
 nothing else (DESIGN_athlete_queue.md §14).
 
+Amended 2026-12-10: the router's request asks the model for low reasoning effort
+(`"reasoning": {"effort": "low"}`, OpenRouter's request field). The athlete waits on this call
+in the chat. At the model's default effort a routing call took up to 22 seconds. Seven logged
+routing messages, sent again at low effort on the same model, answered in 1.0 to 2.7 seconds.
+Six gave the logged intent. The seventh, "… just record the signal.", gave `add_signal`, where
+the logged call gave `coach_message` and started a whole `workout adapt`: the athlete asked for
+`add_signal`. Every other model call sends no reasoning setting. In the same replays, the week
+planner and the strength planner did worse at low effort. Not handled: a routing model that
+does not reason unless asked, where this setting would switch reasoning on.
+
 ### 5.4 The fast model
 
 A *role*, read by `sm bot route` and by the capture calls of §12.2: the `fast-model`

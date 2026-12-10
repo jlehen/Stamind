@@ -1,10 +1,12 @@
 """What the strength planner tells the model (DESIGN_strength_tracking.md §9).
 
-`planner.py` is the pass: which sessions the call is about, the call, and what is done with
-the answers; `planner_checks.py` checks what comes back. Here: the system prompt, the user
-message's blocks, and `Session` (the prompt is written from it).
+`planner_sessions.py` picks the sessions the strength planner is asked about. `planner.py`
+asks it and puts its answers into the proposal. `planner_checks.py` checks what comes back.
+Here: the system prompt, the user message's blocks, and `Session` (the prompt is written from
+it).
 """
 import os
+import re
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any, Dict, List, Optional, Sequence
@@ -53,6 +55,16 @@ INJURIES_HEADING = (
     "Long-standing injuries or physical limits from the athlete's profile. Protect them when "
     "picking exercises and loads."
 )
+# A key of the exercise table as a whole word, alone or as one movement of a chain, so that
+# SUSPENSION/SQUAT_JUMP is never read as SUSPENSION/SQUAT (DESIGN_exercise_table.md §7).
+KEY_PATTERN = re.compile(r"\b[A-Z][A-Z0-9_]*(?:/[A-Z0-9_]+)?\b")
+# What follows the short list in the system prompt (DESIGN_exercise_table.md §7).
+SHORT_LIST_NOTE = """\
+This list holds only the exercises found in this athlete's history, preferences and sessions.
+Stamind knows about 1,500 more. If a session you must write needs an exercise that is not on
+this list (gear the athlete has not trained with, a substitution for an injury, an exercise the
+brief or the preferences ask for), do not improvise with the wrong exercise: answer only
+{"need_full_list": true, "why": "one sentence"} and you will be asked again with the full list."""
 
 SYSTEM_PROMPT = """You are Stamind's strength planner. You write the exercises, sets, reps \
 and kilograms of one athlete's strength sessions.
@@ -277,10 +289,17 @@ def _athlete_science() -> str:
     )
 
 
-def _exercise_list() -> str:
-    """Every class of the table, one per line in table order, as its key and its tags
-    (DESIGN_exercise_table.md §7)."""
-    return "\n".join(vocabulary.model_line(key) for key in vocabulary.keys())
+def _exercise_list(keys: Sequence[str] = ()) -> str:
+    """The classes `keys` names, else every class of the table, one per line in table order,
+    as its key and its tags (DESIGN_exercise_table.md §7)."""
+    return "\n".join(vocabulary.model_line(key) for key in keys or vocabulary.keys())
+
+
+def keys_in(text: str) -> List[str]:
+    """The keys of the table that `text` names, alone or in a chain, in table order: the
+    short list of `workout adapt` and `workout tweak` (DESIGN_exercise_table.md §7)."""
+    named = set(KEY_PATTERN.findall(text))
+    return [key for key in vocabulary.keys() if key in named]
 
 
 def _equipment_for(day: str, profile: Optional[Dict[str, Any]]) -> str:
@@ -331,11 +350,15 @@ def _mesocycle_for(day: str, mesocycles: Dict[str, Any]) -> str:
     return line
 
 
-def system_prompt() -> str:
-    """The strength planner's system prompt (§9)."""
+def system_prompt(short_list: Sequence[str] = ()) -> str:
+    """The strength planner's system prompt (§9): the full exercise list, or the `short_list`
+    keys followed by `SHORT_LIST_NOTE` (DESIGN_exercise_table.md §7)."""
+    exercises = _exercise_list(short_list)
+    if short_list:
+        exercises += f"\n\n{SHORT_LIST_NOTE}"
     return SYSTEM_PROMPT.format(
         science=_shipped_science(), guidelines=_athlete_science(),
-        exercises=_exercise_list(), habit_after=config.strength_habit_after,
+        exercises=exercises, habit_after=config.strength_habit_after,
     )
 
 

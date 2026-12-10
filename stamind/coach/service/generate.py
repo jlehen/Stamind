@@ -24,6 +24,7 @@ from stamind.sports import canonical_sport
 from stamind.gcal.reconcile import verbose_events
 from stamind.analytics import intensity
 from stamind.strength import planner as strength_planner
+from stamind.strength import planner_sessions
 from stamind.text import cmd, keep_whole
 from stamind.output import notice, step
 from stamind.clock import fmt_date, shift, today_str as _today_str
@@ -422,7 +423,7 @@ class WorkoutGenMixin:
         # Today's gym already done is history; the day's other sessions do not count (§9).
         done_today = self._db.get_completed_activities(start_date=today_str, end_date=today_str)
         if start == today_str and self._today_workout_completed(
-            today_str, done_today, sport=strength_planner.STRENGTH
+            today_str, done_today, sport=planner_sessions.STRENGTH
         ):
             start = (date.fromisoformat(today_str) + timedelta(days=1)).isoformat()
         span = self._db.get_workouts(start_date=start, end_date=end_date)

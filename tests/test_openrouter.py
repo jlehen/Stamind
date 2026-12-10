@@ -220,6 +220,29 @@ class TestOpenRouterClient(unittest.TestCase):
         self.assertNotIn("error_msg", log.call_args.kwargs)
         self.assertIs(rec.call_args.args[2], True)
 
+    def test_the_record_carries_cost_reasoning_and_cached_tokens(self):
+        usage = {
+            "prompt_tokens": 65533, "completion_tokens": 3126, "total_tokens": 68659,
+            "cost": 0.324652, "prompt_tokens_details": {"cached_tokens": 0},
+            "completion_tokens_details": {"reasoning_tokens": 909},
+        }
+        with patch.object(journal, "llm_call") as call:
+            self.client._record_call("test", 0.0, True, {"usage": usage})
+        d = call.call_args.kwargs
+        self.assertEqual(
+            (d["cost"], d["reasoning_tokens"], d["cached_tokens"]), (0.324652, 909, 0)
+        )
+
+    def test_a_reply_without_usage_details_records_none(self):
+        no_details = {"prompt_tokens_details": None, "completion_tokens_details": None}
+        for response_data in (None, {}, {"usage": {"total_tokens": 2}}, {"usage": no_details}):
+            with patch.object(journal, "llm_call") as call:
+                self.client._record_call("test", 0.0, False, response_data)
+            d = call.call_args.kwargs
+            self.assertEqual(
+                (d["cost"], d["reasoning_tokens"], d["cached_tokens"]), (None, None, None)
+            )
+
     @patch("stamind.openrouter.requests.post")
     def test_request_carries_auth_json_mode_and_timeout(self, mock_post):
         mock_post.return_value = _ok_response('{"ok": true}')
@@ -237,6 +260,15 @@ class TestOpenRouterClient(unittest.TestCase):
         # System/user split is what makes prompt caching possible.
         roles = [m["role"] for m in kwargs["json"]["messages"]]
         self.assertEqual(roles, ["system", "user"])
+        # Every call but the one that asks thinks at the model's default effort.
+        self.assertNotIn("reasoning", kwargs["json"])
+
+    @patch("stamind.openrouter.requests.post")
+    def test_a_reasoning_effort_rides_in_the_request(self, mock_post):
+        mock_post.return_value = _ok_response('{"ok": true}')
+        with patch.object(self.client, "_log_exchange"):
+            self.client.complete("SYSTEM", "USER", label="test", reasoning_effort="low")
+        self.assertEqual(mock_post.call_args.kwargs["json"]["reasoning"], {"effort": "low"})
 
     @patch("stamind.openrouter.requests.post")
     def test_missing_api_key_raises_before_any_request(self, mock_post):

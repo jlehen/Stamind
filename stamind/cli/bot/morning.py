@@ -3,9 +3,10 @@
 
 `bot morning` stamps its per-day marker and, with `adapt-first` on, waits for the night
 (DESIGN_morning_waits_for_night.md §5), asks the week planner before it renders when
-something is new since the last run or a night is not normal (DESIGN_quiet_morning.md §2),
-and saves what it would change as a proposal (DESIGN_waiting_proposal.md §5). `bot today` is
-that message while it has not gone out, else today's sessions.
+something is new since the last run or a night is not normal, the strength planner alone when
+its work is all that is new (DESIGN_quiet_morning.md §2), and saves what it would change as a
+proposal (DESIGN_waiting_proposal.md §5). `bot today` is that message while it has not gone
+out, else today's sessions.
 """
 import argparse
 from typing import Any, Dict, Optional, Tuple
@@ -69,36 +70,47 @@ def _warn_quietly(text: str) -> None:
     journal.note(text, lvl="warn")
 
 
-def _asks(date_str: str) -> bool:
-    """Whether this morning asks the week planner: something is new since the last run, a
-    night since the last one in hand is not normal, or the strength planner has work
-    (DESIGN_quiet_morning.md §2, §3, §4). The journal gets one line either way (§5). Its
-    own `try`, apart from the run's: a gate that breaks asks, and says so at warn level
-    (§6)."""
+# The three kinds of morning `_kind_of_morning` tells apart (DESIGN_quiet_morning.md §2).
+QUIET, STRENGTH_ONLY, ASK = "quiet", "strength only", "ask"
+
+
+def _kind_of_morning(date_str: str) -> str:
+    """Which morning this is. ASK when something is new since the last run or a night since
+    the last one in hand is not normal; STRENGTH_ONLY when the strength planner's work is
+    all that is new and no proposal waits; else QUIET (DESIGN_quiet_morning.md §2, §3, §4).
+    The journal gets one line either way (§5). Its own `try`, apart from the run's: a gate
+    that breaks asks, and says so at warn level (§6)."""
     try:
         before = picture.last(runtime.db)
         if before is None:
             _warn_quietly("Asking the week planner: no picture of the last run")
-            return True
+            return ASK
         reasons = picture.news(runtime.db, before, picture.take(runtime.db, date_str))
         graded = picture.nights(runtime.db, before["night"], date_str)
         reasons += [why for why in graded.values() if why]
         since = picture.taken(before)
     except Exception as e:
         _warn_quietly(f"Asking the week planner: the gate failed: {e}")
-        return True
+        return ASK
+    if reasons == [picture.STRENGTH_WORK]:
+        if saved_proposal.open_proposal() is None:
+            step("Not asking the week planner: only the strength planner has work, nothing "
+                 f"else is new since {since}")
+            return STRENGTH_ONLY
+        reasons.append("a proposal waits for an answer")
     if reasons:
         step("Asking the week planner: " + "; ".join(reasons))
-        return True
+        return ASK
     if graded:
         step(f"Quiet morning: the night is normal and nothing is new since {since}")
     else:
         step(f"Quiet morning: nothing is new since {since} and no night since has a reading")
-    return False
+    return QUIET
 
 
 def _morning_adaptation(date_str: str) -> Tuple[Optional[str], Optional[Dict[str, Any]]]:
-    """Asks the week planner about today when something is new or a night is not normal
+    """Asks the week planner about today when something is new or a night is not normal, the
+    strength planner alone when its work is all that is new and no proposal waits
     (DESIGN_quiet_morning.md §2), and returns (the follow-up message after the briefing,
     the saved proposal's item); a quiet morning returns neither. A session that would
     change is saved as a proposal, and kilograms that moved alone are written at once
@@ -122,7 +134,8 @@ def _morning_adaptation(date_str: str) -> Tuple[Optional[str], Optional[Dict[str
 
 def _ask_week_planner(date_str: str) -> Tuple[Optional[str], Optional[Dict[str, Any]]]:
     """`_morning_adaptation`'s look at the week, under the week lock."""
-    if not _asks(date_str):
+    morning = _kind_of_morning(date_str)
+    if morning == QUIET:
         return None, None
     written_upto = newest_written()
     # The proposal that still waits is shown to the week planner, and a new one replaces it
@@ -132,7 +145,8 @@ def _ask_week_planner(date_str: str) -> Tuple[Optional[str], Optional[Dict[str, 
     # (DESIGN_output_verbosity.md §8.4).
     with openrouter_client.unannounced():
         proposal = runtime.coach_service.workout_adapt(
-            date_str, **saved_proposal.shown_to_week_planner(still_open)
+            date_str, skip_week_planner=morning == STRENGTH_ONLY,
+            **saved_proposal.shown_to_week_planner(still_open)
         )
     if not proposal.workouts:
         runtime.coach_service.workout_revision_record_no_change(proposal)

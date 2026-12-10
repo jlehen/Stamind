@@ -22,7 +22,9 @@ import stamind_cli  # noqa: F401 — the CLI binds its handles at import, before
 from stamind import runtime, settings
 from stamind.config import config
 from stamind.coach.service import coach_service
-from stamind.strength import planner, planner_checks, planner_prompt, prescription, sets, vocabulary
+from stamind.strength import (
+    planner, planner_checks, planner_prompt, planner_sessions, prescription, sets, vocabulary,
+)
 
 if os.path.exists(TEST_DB_PATH):
     os.remove(TEST_DB_PATH)
@@ -124,6 +126,7 @@ class _PlannerCase(unittest.TestCase):
             entries, live, TODAY, MESO_END, TODAY, kwargs.pop("profile", None),
             kwargs.pop("constraints", []), reason_key="modification_reason",
             write_again=kwargs.pop("write_again", False),
+            short_list=kwargs.pop("short_list", False),
         )
 
 
@@ -652,7 +655,7 @@ class ProfileEditTest(_PlannerCase):
 
     def has_work(self):
         live = test_db.get_workouts(start_date=TODAY, end_date=MESO_END)
-        return planner.has_work(live, TODAY, MESO_END)
+        return planner_sessions.has_work(live, TODAY, MESO_END)
 
     def edit(self):
         config.data["user_profile"] = {"equipment": ["full gym", "a pair of dumbbells"]}
@@ -703,7 +706,7 @@ class ConstraintChangeTest(_PlannerCase):
 
     def has_work(self):
         live = test_db.get_workouts(start_date=TODAY, end_date=MESO_END)
-        return planner.has_work(live, TODAY, MESO_END)
+        return planner_sessions.has_work(live, TODAY, MESO_END)
 
     def test_adding_a_constraint_on_a_gym_day_triggers_recheck(self):
         test_db.add_constraint("Tennis elbow", "2026-09-15", "2026-09-25",
@@ -992,6 +995,7 @@ class ThroughAdaptTest(_PlannerCase):
             }
             proposal = coach_service.workout_adapt(TODAY)
 
+        self.assertIn(planner_prompt.SHORT_LIST_NOTE, self.asked[0][0])
         self.assertEqual(len(proposal.workouts), 1)
         self.assertEqual(proposal.reason, "Monday's sets all reached 6 at 140; add 5.")
         # Thursday's intervals are held, so applying the kilogram change does not void them.
@@ -1003,6 +1007,83 @@ class ThroughAdaptTest(_PlannerCase):
         self.assertIn("Squat: belt squat 3×4–6 @ 145 kg", gym["description"])
         self.assertIsNotNone(test_db.get_workout("2026-09-17", "running"))
         self.assertEqual(test_db.get_strength_check(gym["id"]), proposal.strength_stamp)
+
+    def test_the_day_a_gym_session_moved_away_from_is_not_sent(self):
+        """Thursday holds intervals and the gym. The week planner moves the gym to Friday
+        and leaves Thursday's intervals unnamed, so no entry names Thursday. Only Friday is
+        sent, and after apply one gym session stands (§9, "The sets follow the lineage")."""
+        save_workout(test_db, "2026-09-17", "running", "Intervals", duration_minutes=60)
+        self.gym("2026-09-17", row("SQUAT/BELT_SQUAT", 3, 4, 6, 140.0))
+        test_db.bump_strength_history()
+        friday = {"date": "2026-09-18", "sport_type": "strength_training",
+                  "title": "Full-Body Strength", "description": BRIEF,
+                  "duration_minutes": 70, "rpe": 7, "tss": 50,
+                  "replaces": {"date": "2026-09-17", "sport_type": "strength_training"},
+                  "modification_reason": "Moved to Friday."}
+        self.replies = [{"sessions": [
+            answer(day, row("SQUAT/BELT_SQUAT", 3, 4, 6, 145.0), reason="Add 5.")
+            for day in ("2026-09-18", "2026-09-17")
+        ]}]
+        with patch("stamind.coach.engine.openrouter_client") as week_planner:
+            week_planner.complete.return_value = {
+                "change_needed": True, "reason": "Gym to Friday.",
+                "adapted_workouts": [friday],
+            }
+            proposal = coach_service.workout_adapt(TODAY)
+        self.assertNotIn("2026-09-17 Thu", self.asked[0][1])
+        with patch("stamind.runtime.calendar_syncer"):
+            coach_service.workout_revision_apply(proposal)
+        gyms = [w for w in test_db.get_workouts(start_date="2026-09-17", end_date="2026-09-18")
+                if w["sport_type"] == "strength_training" and not w.get("removed")]
+        self.assertEqual([w["date"] for w in gyms], ["2026-09-18"])
+
+    def test_a_new_session_on_the_day_another_moved_away_from_is_written(self):
+        """The week planner moves Thursday's gym to Friday and writes a new gym session on
+        Thursday with no `replaces`. Thursday is a session to write, with no sets and no
+        lineage from the moved one; Friday carries the sets (§9)."""
+        moved = self.gym("2026-09-17", row("SQUAT/BELT_SQUAT", 3, 4, 6, 140.0))
+        thursday = {"date": "2026-09-17", "sport_type": "strength_training", "title": "Core",
+                    "description": "[Core]\nShort core session.", "duration_minutes": 30}
+        friday = {"date": "2026-09-18", "sport_type": "strength_training",
+                  "title": "Full-Body Strength", "description": BRIEF, "duration_minutes": 70,
+                  "replaces_slot": ("2026-09-17", "strength_training")}
+        live = test_db.get_workouts(start_date=TODAY, end_date=MESO_END)
+        to_write, to_check = planner_sessions.collect(
+            [thursday, friday], live, TODAY, MESO_END)
+        [new] = to_write
+        self.assertEqual((new.date, new.rows, new.live), ("2026-09-17", [], None))
+        self.assertEqual([(s.date, s.lineage_id) for s in to_check],
+                         [("2026-09-18", moved["id"])])
+
+    def test_a_new_session_and_a_move_from_its_day_through_apply(self):
+        save_workout(test_db, "2026-09-17", "running", "Intervals", duration_minutes=60)
+        moved = self.gym("2026-09-17", row("SQUAT/BELT_SQUAT", 3, 4, 6, 140.0))
+        thursday = {"date": "2026-09-17", "sport_type": "strength_training", "title": "Core",
+                    "description": "[Core]\nShort core session.", "duration_minutes": 30,
+                    "rpe": 5, "tss": 20, "modification_reason": "Core on Thursday."}
+        friday = {"date": "2026-09-18", "sport_type": "strength_training",
+                  "title": "Full-Body Strength", "description": BRIEF,
+                  "duration_minutes": 70, "rpe": 7, "tss": 50,
+                  "replaces": {"date": "2026-09-17", "sport_type": "strength_training"},
+                  "modification_reason": "Moved to Friday."}
+        self.replies = [{"sessions": [
+            answer("2026-09-17", row("PLANK/PLANK", 3, 30, 30)),
+            answer("2026-09-18", keep=True),
+        ]}]
+        with patch("stamind.coach.engine.openrouter_client") as week_planner:
+            week_planner.complete.return_value = {
+                "change_needed": True, "reason": "Gym to Friday, core on Thursday.",
+                "adapted_workouts": [thursday, friday],
+            }
+            proposal = coach_service.workout_adapt(TODAY)
+        with patch("stamind.runtime.calendar_syncer"):
+            coach_service.workout_revision_apply(proposal)
+        gyms = {w["date"]: w for w in test_db.get_workouts(
+            start_date="2026-09-17", end_date="2026-09-18")
+            if w["sport_type"] == "strength_training" and not w.get("removed")}
+        self.assertEqual(gyms["2026-09-18"]["id"], moved["id"])
+        self.assertEqual([r["exercise"] for r in gyms["2026-09-17"]["prescribed_sets"]],
+                         ["PLANK/PLANK"])
 
     def test_a_gym_the_strength_planner_writes_again_keeps_its_short_name(self):
         """The week planner holds Thursday, so the strength planner builds the new row
@@ -1117,6 +1198,7 @@ class ThroughGenerateTest(_PlannerCase):
         ]}]
         proposal = self.strength_only()
         self.assertIn(planner_prompt.ASKED_AGAIN, self.asked[0][1])
+        self.assertEqual(self.asked[0][0], planner_prompt.system_prompt())
         self.assertEqual(proposal.kind, "generate")
         self.assertEqual([w["sport_type"] for w in proposal.workouts], ["strength_training"])
         self.assertIn(("2026-09-17", "running"), proposal.held)
@@ -1159,6 +1241,7 @@ class ThroughGenerateTest(_PlannerCase):
                                                   "workouts": [thursday]}
             coach_service.workout_generate(fresh=True)
         self.assertIn(planner_prompt.ASKED_AGAIN, self.asked[0][1])
+        self.assertEqual(self.asked[0][0], planner_prompt.system_prompt())
 
     def test_a_run_done_this_morning_leaves_tonights_gym_to_write(self):
         """Today holds a run and a gym. The run is done at 07:00, the gym is tonight, and
@@ -1334,6 +1417,102 @@ class PromptTest(_PlannerCase):
         self.assertIn("can be done with kettlebells", choosing)
 
 
+def listed(system):
+    """What the system prompt shows under EXERCISES STAMIND KNOWS."""
+    return system.split("## EXERCISES STAMIND KNOWS\n")[1].split("\n\n## ")[0]
+
+
+class ShortListTest(_PlannerCase):
+    """`workout adapt` and `workout tweak` show the strength planner only the exercises their
+    message names; the rest keep the full list (DESIGN_exercise_table.md §7). Thursday's gym
+    holds a chain and the dumbbell squat clean, and new sets are on record."""
+    CHAIN = "SQUAT/GOBLET_SQUAT>HIP_RAISE/KETTLEBELL_SWING"
+    NEW = {"sessions": [answer("2026-09-17", row("SQUAT/BELT_SQUAT", 3, 4, 6, 145.0),
+                               reason="Add 5.")]}
+
+    def setUp(self):
+        super().setUp()
+        self.gym("2026-09-17", row("SQUAT/BELT_SQUAT", 3, 4, 6, 140.0),
+                 row("SQUAT/DUMBBELL_SQUAT_CLEAN", 3, 8, 8, 20.0), row(self.CHAIN, 3, 5, 5, 16.0))
+        test_db.bump_strength_history()
+        said = patch.object(planner, "step")
+        self.step = said.start()
+        self.addCleanup(said.stop)
+
+    def said(self):
+        return [call.args[0] for call in self.step.call_args_list]
+
+    def test_the_list_holds_the_keys_of_the_message_in_table_order_then_the_note(self):
+        self.replies = [self.NEW]
+        self.strength_pass([], short_list=True)
+        named = {"SQUAT/BELT_SQUAT", "SQUAT/DUMBBELL_SQUAT_CLEAN", "SQUAT/GOBLET_SQUAT",
+                 "HIP_RAISE/KETTLEBELL_SWING"}
+        lines = [vocabulary.model_line(key) for key in vocabulary.keys() if key in named]
+        self.assertEqual(listed(self.asked[0][0]),
+                         "\n".join(lines) + "\n\n" + planner_prompt.SHORT_LIST_NOTE)
+
+    def test_a_key_inside_another_key_is_not_pulled_in(self):
+        self.assertEqual(planner_prompt.keys_in("SQUAT/DUMBBELL_SQUAT_CLEAN>FLYE 3×8"),
+                         ["SQUAT/DUMBBELL_SQUAT_CLEAN", "FLYE"])
+
+    def test_without_the_short_list_the_prompt_is_the_full_one(self):
+        self.replies = [self.NEW]
+        self.strength_pass([])
+        self.assertEqual(self.asked[0][0], planner_prompt.system_prompt())
+        self.assertNotIn(planner_prompt.SHORT_LIST_NOTE, self.asked[0][0])
+
+    def test_a_message_naming_no_key_sends_the_full_list(self):
+        clear_all_tables(test_db)
+        settings.write(settings.STRENGTH_SETS_SINCE, "2026-08-01")
+        self.gym("2026-09-17")
+        self.replies = [self.NEW]
+        self.strength_pass([], short_list=True)
+        self.assertEqual(self.asked[0][0], planner_prompt.system_prompt())
+
+    def test_asking_for_the_full_list_is_not_a_failed_attempt(self):
+        """The full list keeps its own two attempts: a timeout after the ask still leaves
+        one, and its sessions are the ones written."""
+        self.replies = [{"need_full_list": True, "why": "The brief asks for a sled push."},
+                        RuntimeError("timeout"), self.NEW]
+        result = self.strength_pass([], short_list=True)
+        self.assertEqual(len(self.asked), 3)
+        self.assertEqual(self.asked[1][0], planner_prompt.system_prompt())
+        self.assertEqual(self.asked[2][0], planner_prompt.system_prompt())
+        self.assertIsNone(result.notice)
+        self.assertEqual(result.added[0]["prescribed_sets"][0]["load_kg"], 145.0)
+        self.assertIn("The strength planner asked for the full exercise list: The brief asks "
+                      "for a sled push.", [" ".join(line.split()) for line in self.said()])
+
+    def test_asking_for_the_full_list_while_holding_it_is_a_failed_attempt(self):
+        self.replies = [{"need_full_list": True, "why": "?"}] * 2
+        result = self.strength_pass([])
+        self.assertEqual(len(self.asked), 2)
+        self.assertEqual(result.checked, [])
+        self.assertTrue(result.notice)
+
+    def test_an_unknown_exercise_asks_again_with_the_full_list(self):
+        self.replies = [
+            {"sessions": [answer("2026-09-17", row("SQUAT/BELT_SQUAT", 3, 4, 6, 145.0),
+                                 row("NORDIC/CURL", 3, 6, 8), reason="Add 5.")]},
+            self.NEW,
+        ]
+        result = self.strength_pass([], short_list=True)
+        self.assertEqual(len(self.asked), 2)
+        self.assertEqual(self.asked[1][0], planner_prompt.system_prompt())
+        self.assertEqual(result.dropped, [])
+        self.assertTrue(any("NORDIC/CURL" in line for line in self.said()))
+
+    def test_a_known_exercise_off_the_short_list_stands(self):
+        self.replies = [{"sessions": [answer(
+            "2026-09-17", row("SQUAT/BELT_SQUAT", 3, 4, 6, 145.0),
+            row("LUNGE/REVERSE_LUNGE", 3, 8, 8, 10.0), reason="Add 5.",
+        )]}]
+        result = self.strength_pass([], short_list=True)
+        self.assertEqual(len(self.asked), 1)
+        self.assertEqual([r["exercise"] for r in result.added[0]["prescribed_sets"]],
+                         ["SQUAT/BELT_SQUAT", "LUNGE/REVERSE_LUNGE"])
+
+
 class MesocycleLineTest(_PlannerCase):
     """The plan's mesocycle reaches the call as its own line, read from the mesocycles
     table rather than from the brief's prose (§9)."""
@@ -1372,6 +1551,103 @@ class MesocycleLineTest(_PlannerCase):
         self.assertNotIn("Mesocycle:", self._ask_about("2026-09-17"))
 
 
+class NearestTwoTest(_PlannerCase):
+    """Only the two nearest gym sessions are checked (§9). It is Tuesday. Thursday, Monday,
+    the next Thursday and the Monday after hold sets, and the history changed since all
+    four were weighed."""
+
+    DAYS = ["2026-09-17", "2026-09-21", "2026-09-24", "2026-09-28"]
+
+    def setUp(self):
+        super().setUp()
+        self.lineages = {}
+        for day in self.DAYS:
+            self.lineages[day] = self.gym(day, row("SQUAT/BELT_SQUAT", 3, 4, 6, 140.0))["id"]
+        test_db.bump_strength_history()
+
+    def sent(self, entries=(), start=TODAY):
+        """The dates the strength planner is asked to write, and those it is asked to check."""
+        live = test_db.get_workouts(start_date=start, end_date=MESO_END)
+        to_write, to_check = planner_sessions.collect(entries, live, start, MESO_END)
+        planner_sessions.evidence(to_check, test_db.get_constraints(start, MESO_END))
+        checked = planner_sessions.limit(to_write, to_check)
+        return [s.date for s in to_write], sorted(s.date for s in checked)
+
+    def weigh(self, *days):
+        stamp = test_db.strength_history_stamp()
+        for day in days:
+            test_db.record_strength_check(self.lineages[day], stamp)
+
+    def test_the_far_two_keep_their_sets_and_get_no_check_row(self):
+        kept = {"date": self.DAYS[2], "sport_type": "strength_training", "keep": True}
+        moved_up = [answer(day, row("SQUAT/BELT_SQUAT", 3, 4, 6, 145.0), reason="Add 5.")
+                    for day in self.DAYS]
+        self.replies = [{"sessions": moved_up}]
+        result = self.strength_pass([kept])
+        self.assertEqual([a["date"] for a in result.added], self.DAYS[:2])
+        self.assertEqual([day for day, _ in result.checked], self.DAYS[:2])
+        self.assertNotIn("prescribed_sets", kept)
+
+    def test_a_near_session_with_no_sets_takes_one_of_the_two_places(self):
+        self.gym("2026-09-16")
+        self.assertEqual(self.sent(), (["2026-09-16"], self.DAYS[:1]))
+
+    def test_a_far_session_with_no_sets_is_still_written(self):
+        self.gym("2026-10-01")
+        self.assertEqual(self.sent(), (["2026-10-01"], self.DAYS[:2]))
+
+    def test_a_far_session_the_week_planner_rewrote_or_moved_is_still_checked(self):
+        rewritten = {"date": self.DAYS[2], "sport_type": "strength_training",
+                     "title": "Gym", "description": "[Gym]\nA lighter week.",
+                     "duration_minutes": 70}
+        moved = {"date": "2026-09-29", "sport_type": "strength_training", "title": "Gym",
+                 "description": BRIEF, "duration_minutes": 70,
+                 "replaces_slot": (self.DAYS[3], "strength_training")}
+        _, checked = self.sent([rewritten, moved])
+        self.assertEqual(checked, self.DAYS[:3] + ["2026-09-29"])
+
+    def test_the_two_nearest_are_counted_over_gym_sessions_only(self):
+        save_workout(test_db, "2026-09-16", "cycling", "Ride", duration_minutes=60)
+        live = test_db.get_workouts(start_date=TODAY, end_date=MESO_END)
+        self.assertEqual(planner_sessions.nearest_dates(live, TODAY, MESO_END), self.DAYS[:2])
+
+    def test_strength_only_sends_all_four(self):
+        self.replies = [{"sessions": [
+            answer(day, row("SQUAT/BELT_SQUAT", 3, 4, 6, 145.0), reason="Add 5.")
+            for day in self.DAYS
+        ]}]
+        with patch("stamind.coach.engine.openrouter_client"):
+            proposal = coach_service.workout_generate_strength(TODAY, MESO_END)
+        self.assertEqual([w["date"] for w in proposal.workouts], self.DAYS)
+
+    def test_has_work_only_for_a_near_session_and_the_third_once_the_first_is_past(self):
+        self.weigh(*self.DAYS[:2])
+        live = test_db.get_workouts(start_date=TODAY, end_date=MESO_END)
+        self.assertFalse(planner_sessions.has_work(live, TODAY, MESO_END))
+        friday = "2026-09-18"
+        self.assertEqual(self.sent(start=friday)[1], self.DAYS[1:3])
+        live = test_db.get_workouts(start_date=friday, end_date=MESO_END)
+        self.assertTrue(planner_sessions.has_work(live, friday, MESO_END))
+
+    def test_a_constraint_on_a_far_gym_day_still_rewrites_that_session(self):
+        """All four were weighed. The athlete adds "Hotel gym, dumbbells only" for the 26th
+        to the 29th, and the week planner changes nothing: the 28th is checked against it,
+        and the 24th, with no constraint change, still waits."""
+        self.weigh(*self.DAYS)
+        test_db.add_constraint("Hotel gym, dumbbells only", "2026-09-26", "2026-09-29")
+        live = test_db.get_workouts(start_date=TODAY, end_date=MESO_END)
+        self.assertTrue(planner_sessions.has_work(live, TODAY, MESO_END))
+        self.replies = [{"sessions": [
+            answer(self.DAYS[3], row("SQUAT/DUMBBELL_SQUAT", 3, 8, 10, 24.0),
+                   reason="Dumbbells only at the hotel."),
+        ]}]
+        result = self.strength_pass(
+            [], constraints=test_db.get_constraints(TODAY, MESO_END),
+        )
+        self.assertEqual([a["date"] for a in result.added], [self.DAYS[3]])
+        self.assertNotIn(self.DAYS[2], [day for day, _ in result.checked])
+
+
 class WaitNoticeTest(unittest.TestCase):
     """What the chat reads while the strength planner runs (DESIGN_output_verbosity.md
     §8.2). Only the counts matter, so any object stands in for a session."""
@@ -1408,19 +1684,19 @@ class TypedSessionPlannerTest(_PlannerCase):
         live = self._typed_gym()
         test_db.bump_strength_history()
         # Unmentioned by week planner
-        self.assertEqual(planner._collect([], [live], TODAY, MESO_END), ([], []))
+        self.assertEqual(planner_sessions.collect([], [live], TODAY, MESO_END), ([], []))
         # Explicitly kept by `keep: True`
         kept = [{**live, "keep": True}]
-        self.assertEqual(planner._collect(kept, [live], TODAY, MESO_END), ([], []))
+        self.assertEqual(planner_sessions.collect(kept, [live], TODAY, MESO_END), ([], []))
         # Held beside another session rewritten on the same day
         self.assertEqual(
-            planner._collect(
+            planner_sessions.collect(
                 [{"date": self.THU, "sport_type": "running", "description": "Easy."}],
                 [live], TODAY, MESO_END, held=[(self.THU, "strength_training")],
             ),
             ([], []),
         )
-        self.assertFalse(planner.has_work([live], TODAY, MESO_END))
+        self.assertFalse(planner_sessions.has_work([live], TODAY, MESO_END))
         proposal = coach_service.workout_generate_strength(TODAY, MESO_END)
         self.assertEqual(proposal.workouts, [])
         self.assertEqual(self.asked, [])
@@ -1430,7 +1706,7 @@ class TypedSessionPlannerTest(_PlannerCase):
         rewrite = [{"date": self.THU, "sport_type": "strength_training",
                     "title": "Light gym", "duration_minutes": 45,
                     "description": "Knee sore: go lighter."}]
-        to_write, to_check = planner._collect(rewrite, [live], TODAY, MESO_END)
+        to_write, to_check = planner_sessions.collect(rewrite, [live], TODAY, MESO_END)
         self.assertEqual(to_write, [])
         self.assertEqual(len(to_check), 1)
         self.assertTrue(to_check[0].moved_on)
@@ -1439,7 +1715,7 @@ class TypedSessionPlannerTest(_PlannerCase):
                  "title": live["title"], "duration_minutes": 70,
                  "description": "Moved to Friday.",
                  "replaces": {"date": self.THU, "sport_type": "strength_training"}}]
-        to_write, to_check = planner._collect(move, [live], TODAY, MESO_END)
+        to_write, to_check = planner_sessions.collect(move, [live], TODAY, MESO_END)
         self.assertEqual(to_write, [])
         self.assertEqual([s.date for s in to_check], [self.FRI])
 
@@ -1475,6 +1751,7 @@ class TypedSessionPlannerTest(_PlannerCase):
         loads = planner.fill_loads(live, rows, TODAY, config.user_profile, [])
         self.assertEqual(loads, {"SQUAT/BELT_SQUAT": 160.0, "SQUAT/WALL_BALL": 99.0})
         self.assertEqual(len(self.asked), 1)
+        self.assertEqual(self.asked[0][0], planner_prompt.system_prompt())
         self.assertIn(planner_prompt.FILL_LOADS_BRIEF, self.asked[0][1])
         self.assertIn("SQUAT/WALL_BALL 2×45", self.asked[0][1])
 

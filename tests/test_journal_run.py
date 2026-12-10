@@ -297,6 +297,21 @@ class TestRunBracket(JournalTestCase):
         self.assertEqual(end["d"]["llm_calls"], 1)
         self.assertEqual(end["d"]["tokens"], 1200)
 
+    def test_a_call_records_its_cost_exact_and_shows_it_rounded(self):
+        journal.llm_call(
+            label="x", model="m", ms=10, ok=True, total_tokens=68659, cost=0.324652,
+            reasoning_tokens=909, cached_tokens=0,
+        )
+        journal.llm_call(label="y", model="m", ms=10, ok=True, total_tokens=2)
+        priced, unpriced = [r for r in journal.iter_records() if r["ev"] == "llm.call"]
+        self.assertEqual(priced["d"]["cost"], 0.324652)
+        self.assertEqual(priced["d"]["reasoning_tokens"], 909)
+        self.assertEqual(priced["d"]["cached_tokens"], 0)
+        self.assertIn("68,659 tok · $0.3247 ·", priced["msg"])
+        for key in ("cost", "reasoning_tokens", "cached_tokens"):
+            self.assertNotIn(key, unpriced["d"])
+        self.assertNotIn("$", unpriced["msg"])
+
 
 if __name__ == "__main__":
     unittest.main()

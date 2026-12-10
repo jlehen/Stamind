@@ -218,7 +218,7 @@ One line per module; the rule each keeps is the part worth knowing before openin
 | `settings.py` | — | The preference registry: one `Setting` per runtime knob with its validator, and the one resolver over the stored row, `config.yaml` and the default; the single writer of `settings` rows (DESIGN_settings.md) |
 | `morning_message.py` | — | When the morning message goes out: the `push_morning_last` marker (`sent_on`, `sent_at`, `mark_sent`), the two-hour mark `night_deadline`, and the scheduler's `window`, which opens at `earliest-morning` when the message waits (DESIGN_morning_waits_for_night.md) |
 | `llm_models.py` | — | Which model to query: the `llm.models` menu and the stored choice (`list_models`, `active_model`, `resolve_token`, DESIGN_model_selection.md) |
-| `openrouter.py` | `openrouter_client` | The OpenRouter client: `json_object` replies, the last of two objects wins; prints the wait notice and the flush before every call |
+| `openrouter.py` | `openrouter_client` | The OpenRouter client: `json_object` replies, the last of two objects wins; prints the wait notice and the flush before every call; `complete(reasoning_effort=)` sends a `reasoning.effort`, which only `bot route` asks for ("low", DESIGN_bot_simple_frontend.md §5.3) |
 | `sports.py` | — | The canonical sport vocabulary (`SPORT_MAPPING`, `canonical_sport`, `STRENGTH_SPORTS`); dependency-free so `db` and adherence share it |
 | `plan_inputs.py` | — | What shapes a plan and how it is fingerprinted and diffed (`plan_profile`, `plan_config_hash`, the goal and constraint cleaners). Flat and pure so the dashboard hashes the config without the coach; the judgment is `coach/service/staleness.py` (DESIGN_plan_staleness.md) |
 | `plan_versions.py` | — | A plan's versions and what changed between two: `plan_lineage` (by macrocycle id, never a date query, DESIGN_plan_rollback.md §6.1) and `reported_mesocycles` (the governing plan's and the previous goal's, which intensity per mesocycle reports), `resolve_versions`, `diff_plans`, `input_snapshots`. Format-free; `plan diff` and `/api/plan/diff` both render it |
@@ -243,7 +243,7 @@ One line per module; the rule each keeps is the part worth knowing before openin
 | `analytics/` | module functions | Training maths over rows the caller fetched: opens no database, calls no model (`tests/test_layering.py`). `load.py` (the load model), `pmc.py` (CTL/ATL/TSB), `adherence.py` and `compare.py` (the verdict on a planned session), `written_week.py` (an ended week against its sessions as `workout generate` wrote them, DESIGN_week_as_written.md), `intensity.py`, `zone_tables.py` and `mesocycle_report.py` (time in zone, DESIGN_intensity_distribution.md), `progression.py`, `timeline.py` and `chart.py` (the progress timeline, DESIGN_progress_timeline.md), `runway.py` (DESIGN_runway_nudge.md §2), `weekly_evidence.py`, `baselines.py`. `__init__.py` re-exports nothing |
 | `garmin/` | module functions | `client.py` (login, fetch), `sync.py` (`pull`, `ensure_data`, the `sync_state` watermark, the Calendar ride-along, §13), `derived.py` (where a handle meets the maths: `recompute_derived`, `backfill_tss`, `warmup_cutoff`). `__init__.py` still re-exports everything: debt, not precedent (AGENTS.md) |
 | `gcal/` | `CalendarSyncer` | Google Calendar, both ways: `event.py` (what an event says, no Google import), `history.py`, `client.py` (the only file that calls the API), `reconcile.py` (the pass after every change, DESIGN_workout_revisions.md §8); `__init__.py` maps them and re-exports nothing ([§15](#15-design-rationale--history)) |
-| `strength/` | — | Strength tracking (DESIGN_strength_tracking.md): the exercise table (`vocabulary.py`, DESIGN_exercise_table.md), Garmin's sets (`sets.py`), the lifts by date, movement and muscle with their marks (`progress.py`, DESIGN_strength_progress.md), the strength planner (`planner.py` + `planner_prompt.py` + `planner_checks.py`, §9), the gym logger's payloads (`logger.py`, §16), planned against done (`comparison.py`, DESIGN_strength_planned_vs_done.md); `__init__.py` maps the rest. Rows in `db/strength.py` |
+| `strength/` | — | Strength tracking (DESIGN_strength_tracking.md): the exercise table (`vocabulary.py`, DESIGN_exercise_table.md), Garmin's sets (`sets.py`), the lifts by date, movement and muscle with their marks (`progress.py`, DESIGN_strength_progress.md), the strength planner (`planner.py` + `planner_sessions.py` + `planner_prompt.py` + `planner_checks.py`, §9), the gym logger's payloads (`logger.py`, §16), planned against done (`comparison.py`, DESIGN_strength_planned_vs_done.md); `__init__.py` maps the rest. Rows in `db/strength.py` |
 | `page_files/` | — | The pages' encrypted files in a bucket (DESIGN_miniapp_storage.md): `recipe.py`, `bucket.py`, `sync.py` (`after_command`, `page_button`, `data publish`/`unpublish`); `__init__.py` maps them |
 | `chat/` | `ChatBot` | The Telegram front-end (above) |
 
@@ -283,13 +283,13 @@ flow for each lives in [§10](#10-key-data-flows).
 | A long run beside the chat | `chat/routing.py:long_run`, `chat/runner.py` (`_keep_behind`, `_start_kept`, `KEPT_LINES`), `chat/callbacks.py:tap_long_run`, `queue_kind.Kind.long_run`/`confirmation`, `athlete_queue.long_run_name`/`lived_out`, `cli/queue_commands.py:GOES_ON`, `cli/bot/hand_off.py` (`pass_to_coach`, `adjust_week`), `cli/workouts/proposal.py` (`schedule`, `replace_sessions`), `cli/strength_write.py` (`typed_session`), `cli/workouts/generate.py:propose_weeks`, `coach/proposals.py` (`generate_to_json`/`generate_from_json`), `cli/bot/morning.py:_morning_adaptation`. DESIGN_long_runs_beside_chat.md |
 | A proposal that waits for the athlete's answer | `cli/workouts/proposal.py` (the `proposal` kind, `save`, `open_proposal`, `shown_to_week_planner`, `out_of_date`), `coach/proposals.py` (`week_planner_changed`, `revision_to_json`/`revision_from_json`), `coach/engine/notes.py:open_proposal_task`, `cli/queue.py:send_alone`, `cli/workouts/adapt.py:_settle`, `cli/bot/morning.py:_morning_adaptation`. DESIGN_waiting_proposal.md |
 | When the morning message goes out | `stamind/morning_message.py`, `cli/bot/morning.py` (`run_bot_morning`, `run_bot_today`, `_may_wait`, `_night_in`), `garmin/client.py:get_sleep_score`, `chat/scheduler.py` (`scheduler_wake`, `morning_try_due`), `chat/routing.py:TODAY_ARGV` + `chat/messages.py` (a tap during the bot's try), `athlete_queue.py:day_turned_at`. DESIGN_morning_waits_for_night.md |
-| Whether the morning push asks the week planner | `coach/picture.py` (`take`, `news`, `nights`, `remember`), `cli/bot/morning.py:_asks`, `strength/planner.py:has_work`, `db/workout_history.py:newest_change_with_sessions(exclude_kind)`, `RevisionProposal.seen`, the `adapt_last_seen` row of `settings`. DESIGN_quiet_morning.md |
+| Whether the morning push asks the week planner | `coach/picture.py` (`take`, `news`, `nights`, `remember`), `cli/bot/morning.py:_kind_of_morning`, `workout_adapt(skip_week_planner)`, `strength/planner_sessions.py:has_work`, `db/workout_history.py:newest_change_with_sessions(exclude_kind)`, `RevisionProposal.seen`, the `adapt_last_seen` row of `settings`. DESIGN_quiet_morning.md |
 | A strength activity's sets | `strength/sets.py`, `strength/vocabulary.py` + `exercises.tsv` (then rebuild `miniapp/exercises.json` with `miniapp/build_exercises.py`), `strength/questions.py`, `db/strength.py`, `cli/strength.py`, `cli/strength_log.py`, the `strength-sets-since` setting. DESIGN_strength_tracking.md, DESIGN_exercise_table.md |
 | The lifts by date, movement or muscle, and their ▲/▼ marks | `strength/progress.py` (`record`, `mark`, `grouped`), `strength/vocabulary.py` (`groups`, `group_order`), `strength/history.py::prescriptions` (which session a day stood for, shared with the strength history), `cli/progress_strength.py`. DESIGN_strength_progress.md |
 | The Progress page (the chat's "📈 Progress") | `cli/render/progress_page.py` (the file, the address), `cli/render/strength_page.py` (the lifts file the Strength tab reads), `page_files/sync.py` (`PROGRESS`, `STRENGTH`), `miniapp/progress.html` + `progress.js` + `progress_logic.js`, `miniapp/strength_lines.js` + `.css` (a lift's line, shared with the gym page), `miniapp/device_storage.js` (the phone's storage, shared with the gym page), `chat/keyboards.py` (`PROGRESS_LABEL`), `chat/app.py:_page_buttons`, `chat/routing.py:PUBLISHED_PAGE_REPLIES`; the terminal's views are `cli/progress*.py`. DESIGN_progress_page.md |
 | A gym session logged on the phone | `miniapp/` (`strength_lines.js` and `device_storage.js` shared with the Progress page: a card's 🕘 sheet and Replace's Done before read the lifts file, DESIGN_strength_progress.md §4.2, §4.3), `strength/logger.py` (`session_url` takes the bucket values), `cli/strength_ingest.py`, `strength/sets.py::take_over_logs`, `db/strength.py` (`gym_logs`, `upsert_logged_activity`, `save_gym_log`, `gym_log_for_day`, `garmin_activity_with_log`, `move_gym_log`). DESIGN_gym_logger.md ([§16](#16-gym-logger-telegram-mini-app)) |
 | A past strength session against its planned lines | `strength/comparison.py`, `db/strength.py::attach_lifted`, `analytics/adherence.py` (`_discrepancy_reasons`, `_pairing_order`, `is_ambiguous_match`), `cli/common.py` (`strength_table`, `simple_comparison_lines`), `strength/sets.py::done_text`. DESIGN_strength_planned_vs_done.md |
-| What a strength session prescribes | `strength/planner.py` (`run`, `fill_loads`), `strength/planner_prompt.py`, `strength/planner_checks.py` (`clean_exercise`, `mark_taper_light`), `strength/progression.md` (build, hold or taper: `mesocycles.strength_aim`, DESIGN_strength_season.md), `strength/history.py`, `strength/prescription.py` (`ATHLETE_WRITTEN_MARKER`), `cli/strength_write.py` (`typed_session` kind, DESIGN_typed_strength_session.md), `prescribed_sets` + `strength_checks` in `db/schema.py`, `db/workout_change.py::WorkoutChange`, the pass's place in `coach/service/generate.py` and `coach/service/adapt.py`. DESIGN_strength_tracking.md §9 |
+| What a strength session prescribes | `strength/planner.py` (`run`, `fill_loads`), `strength/planner_sessions.py` (`collect`: which sessions are written and which checked; `limit`: a kept one only among the two nearest or on a day whose constraints changed; `nearest_dates`, what `workout tweak` counts over the whole window; `evidence`, `has_work`), `strength/planner_prompt.py` (`keys_in`, the short list of `workout adapt` and `workout tweak`, DESIGN_exercise_table.md §7), `strength/planner_checks.py` (`clean_exercise`, `mark_taper_light`, `full_list_wanted`), `strength/progression.md` (build, hold or taper: `mesocycles.strength_aim`, DESIGN_strength_season.md), `strength/history.py`, `strength/prescription.py` (`ATHLETE_WRITTEN_MARKER`), `cli/strength_write.py` (`typed_session` kind, DESIGN_typed_strength_session.md), `prescribed_sets` + `strength_checks` in `db/schema.py`, `db/workout_change.py::WorkoutChange`, the pass's place in `coach/service/generate.py` and `coach/service/adapt.py`. DESIGN_strength_tracking.md §9 |
 | A chain: several movements done as one set, one key joined with `>` | `strength/vocabulary.py` (`parts`, `words`, `side_mark`, `shared_load`, `shared_names`), `strength/logger.py::parse_log`, `strength/planner_checks.py::_known_key` + the prompt's chain paragraph, `strength/progression.md` ("A chain"), `miniapp/logic.js` (`partsOf`, `chipsOf`, `replacePart`, `removePart`, `chainAfter`), `miniapp/app.js::cardTitle`. Everything else keys on the string. DESIGN_strength_combos.md |
 | A CLI command | `stamind/cli/<family>.py` (`run_*`), the dispatcher in `stamind_cli.py` ([§7](#7-cli-commands-reference)) |
 | A message telling the athlete to run something | `text.cmd()` inside the line's colour call, emitted with `output.aside` |
@@ -427,7 +427,9 @@ one line each here; the flows are [§10](#10-key-data-flows).
   and signal candidates (DESIGN_constraints.md §8, DESIGN_signal_extraction.md). The
   rules its sessions pass are [§10](#daily-adaptation-workout-adapt) step 5 and
   DESIGN_workout_revisions.md §9.1; it raises when no mesocycle covers the date
-  (DESIGN_mesocycle_boundary.md §6).
+  (DESIGN_mesocycle_boundary.md §6). `skip_week_planner=True`, passed by the morning push
+  alone, takes "no change" in place of the week planner's call (DESIGN_quiet_morning.md §2)
+  and stamps no constraint (§9 choice 8 there).
 - **`constraint_plan_impact` / `constraint_is_plan_shaping`** — the magnitude heuristic
   behind the replan proposal of `constraint add`/`edit`; its two thresholds are
   [§9](#9-configuration-configyaml) keys; human-confirmed, never an automatic
@@ -795,7 +797,7 @@ session again. Rows cascade with their `completed_activities` row.
 What the strength planner — or `strength write` — wrote for one revision of one strength
 session (DESIGN_strength_tracking.md §9, DESIGN_typed_strength_session.md §4). A session the
 athlete typed opens its brief with `Written by the athlete:`
-(`prescription.ATHLETE_WRITTEN_MARKER`), so `planner._collect` skips it while kept until the
+(`prescription.ATHLETE_WRITTEN_MARKER`), so `planner_sessions.collect` skips it while kept until the
 week planner writes a new brief (§5). The session's description is rendered from these rows, so
 the kilograms the athlete reads and the kilograms stored as data cannot disagree. Planned
 sessions are append-only, so the rows belong to a revision and go with it: they are written
@@ -1150,7 +1152,7 @@ consults; `_maybe_warn_stale_analysis()` says when the window falls
 |------------------|------------|----------------------------------------------------|
 | `id`             | INTEGER PK |                                                    |
 | `horizon`        | TEXT       | `long` \| `short` — UNIQUE; the cache slot         |
-| `fingerprint`    | TEXT       | Hash of the per-activity load fields (`date`, type, `duration_sec`, `tss`, `rpe`, `zone1..5_sec` — not merely the id set, so a corrected re-pull invalidates the cache) + metrics + overlapping constraints + the window's `daily_signals` + the full-history `signal_days` section as computed + window |
+| `fingerprint`    | TEXT       | Hash of the per-activity load fields (`date`, type, `duration_sec`, `tss`, `rpe`, `zone1..5_sec` — not merely the id set, so a corrected re-pull invalidates the cache) + metrics + overlapping constraints + the window's `daily_signals` + the `signal_days` section as sent, count lines included + window |
 | `window_start`   | TEXT       | YYYY-MM-DD                                         |
 | `window_end`     | TEXT       | YYYY-MM-DD                                         |
 | `reconstruction` | TEXT       | JSON: inferred cycles + physiological insights     |
@@ -1431,7 +1433,7 @@ but the credentials is optional and falls back to the default shown:
 | `logging.retain_days` / `logging.retain_exchange_days` | int | Days each directory keeps (default 90 each). The sweep runs at most once a UTC day, off the first command to finish; `sm journal prune` forces one |
 | `llm.fast_model`       | str  | Cheaper model the bot's free-text router (`sm bot route`) and its capture extractions (`sm bot capture`) use; a role, not a `settings list thinking-model` entry. Absent → the active thinking model (DESIGN_bot_simple_frontend.md §5.4, §12.2) |
 | `telegram.operator_name` | str | What the companion calls the human who runs the CLI. "Coach" is already the app in the athlete's vocabulary, so the operator gets a word of their own; absent → "the person who set this up for you" (DESIGN_render_persona.md §5) |
-| `telegram.push.*`      | —    | Morning push: `enabled` (default true), `morning_time` (`08:00`), `morning_deadline` (`15:00`), `evening_time` (`21:00`, from when the bot sends no queued item and no notice on its own), `adapt_first` (default false → wait for the night's sleep score until two hours after `morning_time`, DESIGN_morning_waits_for_night.md §5, then ask the week planner before rendering, when something is new since the last run or a night since the last one in hand is not normal, else the morning is quiet, DESIGN_quiet_morning.md §2; a session it would change is saved as a proposal the athlete answers with a tap, DESIGN_waiting_proposal.md §5), `earliest_morning` (`off`; with `adapt_first`, the earlier hour from which the bot looks for the night; terminal only, `settings set earliest-morning`) |
+| `telegram.push.*`      | —    | Morning push: `enabled` (default true), `morning_time` (`08:00`), `morning_deadline` (`15:00`), `evening_time` (`21:00`, from when the bot sends no queued item and no notice on its own), `adapt_first` (default false → wait for the night's sleep score until two hours after `morning_time`, DESIGN_morning_waits_for_night.md §5, then ask the week planner before rendering, when something is new since the last run or a night since the last one in hand is not normal (the strength planner alone when its work is all that is new), else the morning is quiet, DESIGN_quiet_morning.md §2; a session it would change is saved as a proposal the athlete answers with a tap, DESIGN_waiting_proposal.md §5), `earliest_morning` (`off`; with `adapt_first`, the earlier hour from which the bot looks for the night; terminal only, `settings set earliest-morning`) |
 | `telegram.bot_token` / `telegram.allowed_chat_ids` | — | The bot's token (or the `TELEGRAM_BOT_TOKEN` env var) and the numeric chat-id allowlist that gates every chat |
 | `telegram.command_timeout_seconds` / `telegram.prompt_timeout_seconds` | — | The silent-run watchdog (180) and the idle-prompt cancel (300) |
 | `telegram.send_retry_seconds` | float | How long a call Telegram failed to answer is tried again before the bot gives up and journals one warning (default 180; 0 = off). The poll is not affected. DESIGN_telegram_send_retry.md §3 |
@@ -1527,8 +1529,10 @@ replan; the rest of the mesocycle does (`DESIGN_plan_staleness.md` §3–§4).
    (a `rest` constraint's row, §5.5 there; coverage, DESIGN_runway_nudge.md §2.1).
 5. The strength planner (`strength/planner.py::run`, DESIGN_strength_tracking.md §9)
    writes every strength session that has no prescribed sets yet from its brief and checks
-   the ones the athlete was already shown, in one call. A week with nothing to write costs
-   no call.
+   the ones the athlete was already shown, in one call shown the whole exercise table. A kept
+   session is checked only when it is one of the two nearest or its day's constraints changed
+   (`planner_sessions.limit`, after `evidence`); `--strength-only` and `--fresh` check them
+   all. A week with nothing to write costs no call.
 6. The result is a `GenerateProposal`, nothing written: the sessions, the voids with their
    reasons, and a `StandingLine` per session the athlete was told about, computed from
    what apply will write. The CLI prints them through the same `session_table` as
@@ -1568,7 +1572,9 @@ replan; the rest of the mesocycle does (`DESIGN_plan_staleness.md` §3–§4).
    (`guards.py:_enforce_rest_windows_revision`, DESIGN_constraints.md §6).
    `_resolve_moves` reads each entry's `replaces` (DESIGN_workout_revisions.md §4), then
    the strength planner runs on the same `strength/planner.py::run`
-   (DESIGN_strength_tracking.md §9). The result is a `RevisionProposal`
+   (DESIGN_strength_tracking.md §9), shown only the exercises its user message names
+   (`short_list=True`), and asked once more with the whole table when it needs more
+   (DESIGN_exercise_table.md §7). The result is a `RevisionProposal`
    ([§3](#coachservice)); the caller asks about each extracted constraint and signal
    candidate (`cli/candidates.py`: on the spot on a terminal, queued in the chat). A
    constraint candidate with `end_unknown` gets its end date there, from
@@ -1585,17 +1591,21 @@ replan; the rest of the mesocycle does (`DESIGN_plan_staleness.md` §3–§4).
    proposal to the athlete queue (`cli/workouts/proposal.py:save`). The run's questions go
    out first, one per tap, and `cli/queue.py:send_own_questions` sends the proposal after
    the last one (`athlete_queue.held_back`); "Change it" writes it through
-   `workout_revision_apply` unless it is out of date. One proposal is open at a time: every
+   `workout_revision_apply` unless it is out of date. On a proposal that changes today, it
+   first pulls today's activities from Garmin, unless the proposal was saved less than 15
+   minutes before (`proposal.PULL_AFTER`). One proposal is open at a time: every
    run reads the one sent (`proposal.open_proposal`) and shows it to the week planner
    (`proposal.shown_to_week_planner`), and saving one closes the others
    (DESIGN_waiting_proposal.md §2, §3, §6, §7).
 8. Apply, no-change and save each write the run's picture to the `settings` row
    `adapt_last_seen` when the run was evaluated on today (`picture.remember`). With
-   `adapt-first` on, the morning push (`cli/bot/morning.py:_asks`) runs `workout adapt` only
-   when a fresh picture differs from it (`picture.news`, the table in
+   `adapt-first` on, the morning push (`cli/bot/morning.py:_kind_of_morning`) runs `workout
+   adapt` only when a fresh picture differs from it (`picture.news`, the table in
    DESIGN_quiet_morning.md §3), or a night since the last one in hand is not normal
    (`picture.nights`, after the forced pull, §4). Otherwise the morning is quiet, with one
-   journal `note`; a missing or broken picture or an error in the gate asks (§5, §6).
+   journal `note`; a missing or broken picture or an error in the gate asks (§5, §6). When
+   the strength planner's work is the only news and no proposal waits, it passes
+   `skip_week_planner=True`: the strength planner runs alone (§2).
 
 ### A change on request (`workout tweak`)
 
@@ -1652,8 +1662,8 @@ evidence.
 The shared core:
 1. Queries the window's completed activities, metrics and constraints (discounting
    context only: a constraint may explain an anomaly away, never support a learning).
-2. Builds `signal_days` (`_signal_days`, DESIGN_quantitative_signal_impact.md) over the
-   athlete's full history, then computes the evidence fingerprint and checks
+2. Builds the `signal_days` section (`_signal_section`, DESIGN_quantitative_signal_impact.md
+   §6), then computes the evidence fingerprint, which hashes the section as sent, and checks
    `analysis_cache[horizon]`: a match without `--force` returns the cached reconstruction
    ([§5](#5-database-schema)). The check lives only in this writing flow.
 3. Groups activities and metrics by Monday-commencing ISO week, each weekly summary

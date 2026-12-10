@@ -33,7 +33,8 @@ def setUpModule():
 
 
 class JournalTestCase(unittest.TestCase):
-    """Points `logging.dir` at a scratch directory for the life of one test."""
+    """Points `logging.dir` at a scratch directory and pins `logging.level` for the life of one
+    test."""
 
     def setUp(self) -> None:
         self.log_dir = tempfile.mkdtemp(prefix="tm-journal-test-")
@@ -42,6 +43,7 @@ class JournalTestCase(unittest.TestCase):
         previous = dict(logging_section)
         self.addCleanup(lambda: (logging_section.clear(), logging_section.update(previous)))
         logging_section["dir"] = self.log_dir
+        logging_section["level"] = "info"
         journal.reset()
         self.addCleanup(journal.reset)
 

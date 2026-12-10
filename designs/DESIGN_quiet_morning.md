@@ -30,8 +30,9 @@ skip only ever saves the second call of a morning. The first one is spent every 
 ## 2. The rule
 
 > With `adapt-first` on, the morning push asks the week planner when something is new since the
-> last run, or when a night since the last one a run had in hand is not normal. Otherwise the
-> morning is quiet, and no model is called.
+> last run, or when a night since the last one a run had in hand is not normal. When the only
+> news is that the strength planner has work and no proposal waits, it asks the strength
+> planner alone. Otherwise the morning is quiet, and no model is called.
 
 Three kinds of run are never quiet. A run with a message, which is every message to the coach
 from the chat and the "Feeling tired" and "Can't today" buttons: the message is new by
@@ -41,6 +42,30 @@ because nothing stands in the way. And `workout tweak`, which is a request too.
 A normal night on its own is not a reason to ask. It is Friday. Thursday's ride was done as
 planned, the night was normal, nothing else happened. The morning is quiet. It is the next
 Friday. The night was normal, but Thursday's ride never happened. The morning runs.
+
+**The strength planner's work alone** (amended 2026-12-10). When the only news is that the
+strength planner has work (§3), and no proposal waits for the athlete's answer, the morning
+does not ask the week planner. The run goes on as if the week planner had answered "no
+change": the strength planner weighs the gym sessions, kilograms that moved are written at
+once (DESIGN_waiting_proposal.md §7), the run's picture is saved, and the morning message
+reads as on any morning where the week planner changed nothing. Any other reason asks the week
+planner: a night that is not normal, anything else in the table of §3, and a gate that fails
+or finds no picture (§6). A proposal that waits asks it too, because the week planner is shown
+that proposal and may offer it again (DESIGN_waiting_proposal.md §6.2); kilograms written on
+their own would put it out of date (DESIGN_waiting_proposal.md §8). Only the morning push skips
+the week planner: a run with a message, a terminal run and `workout tweak` always ask it.
+
+It is Tuesday 15 December, in the week of §3. Monday's gym session was done as planned. The
+night is normal and nothing else is new. Monday's sets changed the strength history, so the
+kilograms of the next two gym sessions, today's and Monday 21's, are due for a check. At 08:00
+the push asks the strength planner alone. It moves today's belt squat from 140 to 145 kg and
+keeps Monday 21 as written. The change is written, and the morning message ends with
+"🏋️ Strength updated: Today · Belt squat 140 → 145". Had Monday's session been cut short, or
+the night poor, the push would have asked the week planner first.
+
+What the athlete loses: on such a morning the week planner does not read Monday's gym
+activity; it reads it on the next morning or message to the coach that asks it, because the
+activity stays in its history window (`coach.metrics_lookback_days`).
 
 ## 3. What is new
 
@@ -80,7 +105,16 @@ no sets, or one whose kilograms were checked before the strength history last ch
 (`strength/planner.py:run`, DESIGN_strength_tracking.md §9). That history changes on answers
 that create no activity: naming a set the watch guessed, "yes, final", a discard. The decision
 reads only the database, so it is split out of `run` and the push asks it. If it says there is
-work, the morning runs. This also covers a strength day with a brief and no exercises, which
+work, the morning runs, with the strength planner alone when that is the only news (§2).
+Amended 2026-12-10: the test weighs the sessions a run would check:
+the two nearest gym sessions still to do, and any whose day's constraints changed
+(DESIGN_strength_tracking.md §9, "Only the two nearest are checked"). The push drops a gym
+session of today graded "done" before it asks; `workout adapt` leaves out a session already
+trained today (§8 says where the two differ). The athlete lifted on Monday 14 December, and the
+gym days ahead are Tuesday 15, Monday 21 and Saturday 26. On Tuesday morning the sets of
+Monday 14 are in, the checks of Tuesday 15 and Monday 21 are due, and the morning runs. Had
+only Saturday 26 been due, the morning would be quiet, and Saturday 26 would wait until it is
+one of the next two. This also covers a strength day with a brief and no exercises, which
 `workout generate` normally never leaves behind.
 
 **A clean activity is not new.** An activity is clean when the coach has nothing to look at in
@@ -150,7 +184,9 @@ The journal records one `note` at info level naming the reason: "Quiet morning: 
 normal and nothing is new since Thursday 08:00", or "Quiet morning: nothing is new since Friday
 07:05 and no night since has a reading". When the morning runs, the note says why: "Asking the
 week planner: Thursday's ride is missed; a constraint changed". DESIGN_logging.md §4.2 is not
-amended, because `note` is the general sentence it already allows.
+amended, because `note` is the general sentence it already allows. Amended 2026-12-10: when
+the strength planner runs alone (§2), the note says so: "Not asking the week planner: only the
+strength planner has work, nothing else is new since Monday 08:00".
 
 A quiet morning writes no change row, so `workout batches` shows nothing for it; the journal
 is its only trace. Today a run that changes nothing writes a row that `workout batches` lists
@@ -189,7 +225,10 @@ The picture is JSON in one settings row; its lists are compared as sets.
   `cli/bot/hand_off.py:_coach_looked` reads it to tell whether the coach looked after a goal
   or constraint edit from the chat. A quiet morning writes no `adapt` row, so after one the
   hand-off still says the coach has not looked, which is true; and such an edit changes the
-  goals or constraints hash, so that morning is never quiet.
+  goals or constraints hash, so that morning is never quiet. Amended 2026-12-10: a morning
+  that asks the strength planner alone (§2) does write an `adapt` row, but it cannot close
+  that question either: the question follows a stored constraint or signal, which is news to
+  the next morning, so that morning asks the week planner.
 - The `sleep_seen` field of the saved proposal's payload and `RevisionProposal.sleep_seen`. The
   picture is one row of the `settings` table, key `adapt_last_seen`, like the morning marker
   `push_morning_last`: no column, no migration, one home. The `sleep_seen` column of
@@ -220,10 +259,18 @@ The picture is JSON in one settings row; its lists are compared as sets.
   graded night the morning after, every day. There is no setting to run blind instead.
 - A night whose HRV was scored but whose sleep was not is unknown: `night` and the grading
   follow the sleep score alone.
+- A gym session of today graded "partial" after its planned time was spent still counts in
+  the strength planner's test, while `workout adapt` leaves it out as trained. It shows only
+  when an earlier run today already saw that activity, and costs one week planner call or one
+  day's delay of a check.
 - An unanswered proposal in a week with a gym session and new lifted sets makes the mornings
   run until it is answered or a run changes nothing. A saved proposal records no strength
   checks, so the strength planner's test keeps finding work. Not a regression: today every
   morning runs.
+- Amended 2026-12-10. A proposal still held behind its run's questions
+  (DESIGN_waiting_proposal.md §6.3) does not count as waiting, so a morning with only the
+  strength planner's work skips the week planner, and kilograms it writes put that proposal
+  out of date. The same happened when the week planner answered "no change".
 - The companion instance has `adapt-first` off. Nothing changes there.
 
 ## 9. Choices made without asking
@@ -247,6 +294,15 @@ Each is listed so it can be overruled.
 6. The journal line is a `note`, not a new event name.
 7. The picture is taken by one function, called by the run to remember and by the push to
    compare. It reads the database only.
+8. Amended 2026-12-10. A morning that skips the week planner (§2) marks no constraint as
+   reflected in the schedule (`honored_at`, DESIGN_constraint_honoring.md), as a tweak marks
+   none: nothing read the constraints. A constraint whose proposal the athlete declined stays
+   flagged as not yet in the schedule, in `sm status` and `constraint list`, until the next
+   run that asks the week planner. The reverse holds too: a forced rest day she accepts on
+   such a morning leaves the constraint tagged "not yet in the schedule" until that run.
+9. Amended 2026-12-10. The skip's journal line opens with "Not asking the week planner:", a
+   third wording beside "Asking the week planner:" and "Quiet morning:", so neither of those
+   ever describes a run that only the strength planner made.
 
 ## 10. Build order
 
@@ -264,13 +320,26 @@ One step. It works on its own and removes what it replaces.
 | `stamind/coach/proposals.py` | `RevisionProposal.seen` replaces `sleep_seen`. The saved proposal's payload does not carry it, and a tap writes no picture |
 | `stamind/coach/service/revision_apply.py` | `workout_revision_apply` and `workout_revision_record_no_change` write the picture to `adapt_last_seen` when the run was evaluated on today and the proposal carries one |
 | `stamind/cli/workouts/proposal.py` | `save` writes the picture from the live proposal; `saw_the_night_on` and the payload's `sleep_seen` go |
-| `stamind/strength/planner.py` | The "anything to write or recheck" decision of `run` becomes a function the push can call without a proposal; `run` calls it |
+| `stamind/strength/planner_sessions.py` | The "anything to write or recheck" decision of `run` becomes a function the push can call without a proposal, `has_work`; it and `run` both use `collect`, `evidence` and `limit` |
 | `stamind/cli/bot/views.py` | `_morning_adaptation`: forced pull, then the gate in its own `try`, then the run; the journal note; `_adapted_this_morning` goes |
 | `stamind/db/workout_change.py`, `db/schema.py` | The INSERT stops naming `sleep_seen`; the column leaves the CREATE text |
 | `stamind/db/workout_history.py` | A sibling of `newest_change_with_sessions` that leaves out kind `adapt`; `newest_adapt` stays |
 | `stamind/settings.py` | The `adapt_last_seen` key beside `MORNING_MARKER` |
 | `docs/ARCHITECTURE.md` | The adaptation flow, the `workout_changes` table, the `adapt_first` row of the config table, the settings-table markers (the "guarded DDL" sentence under `athlete_metrics_cache` this row once named was already gone) |
 | `docs/DOMAIN_MODEL.md` | The `sleep_seen` row |
+
+Amended 2026-12-10, the strength planner's work alone (§2):
+`cli/bot/morning.py:_kind_of_morning` tells the three kinds of morning apart (quiet, the
+strength planner alone, ask) and reads the open proposal only when the strength planner's work
+is the one reason, which it names in the journal line when a proposal waits; `workout_adapt`
+takes `skip_week_planner`, which replaces the week planner's call with a "no change" answer
+with no reason sentence and stamps no constraint; `picture.STRENGTH_WORK` names the reason.
+Tests: the strength planner's work alone skips the week planner, writes the kilograms and the
+picture; the strength planner keeping everything records the run and sends nothing; a forced
+rest day on such a morning carries no "no adaptation" sentence; one more reason, a night that
+is not normal and a waiting proposal each ask it; a terminal or chat `workout adapt`, a failed
+gate and a missing picture ask it; the morning after a skip is quiet; a skip stamps no
+constraint.
 
 Implemented designs amended when it lands: DESIGN_waiting_proposal.md §3 (the saved proposal
 no longer carries "whether the run had last night's sleep score") and §5 ("Once a morning" is
@@ -324,6 +393,7 @@ with the last run's; after an apply the run's own change is not new.
 | D21 | Dead column | `sleep_seen` stays in the live databases; `newest_adapt` stays | The schema is CREATE-only; the hand-off question reads `newest_adapt` | Review | 2026-10-18 |
 | D22 | `written` | Leaves out kind `adapt`; a tap writes no picture; the last writer wins | A run's own write and a tap are the week planner's own; one query replaces `taken`, a tap rule and an apply rule | Review | 2026-10-18 |
 | D23 | Cut-short answers | Not a source; replaces the first half of D16 | The morning after the short ride runs anyway; the answer is a one-word correction to a day already reacted to | Review | 2026-10-18 |
+| D24 | Strength work alone | The strength planner runs without the week planner; a waiting proposal still asks | The week planner nearly always answered "no change" on the morning after a gym day: about $0.90 a month for two athletes, and the week planner's wait on those mornings: 16 to 45 seconds, median 21, on the 8 mornings since 23 October whose only reason was the strength planner's work | Owner | 2026-12-10 |
 
 ## Dependency Graph & Implementation Order
 
