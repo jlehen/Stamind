@@ -8,9 +8,13 @@ for (§3.7). `workouts.summary` is a session's short line (DESIGN_short_messages
 §4.1). `workouts.steps` is a run, a ride or a swim's steps (DESIGN_endurance_steps.md §5).
 `mesocycles.strength_aim` is build, hold or taper (DESIGN_strength_season.md §4).
 `strength_checks.constraints_seen` is the active constraints a strength session's sets were
-last weighed under (DESIGN_strength_tracking.md §9).
+last weighed under (DESIGN_strength_tracking.md §9). `prescribed_sets.unit` (`'s'` or `'m'`,
+NULL for reps), `prescribed_sets.cue` (effort target and execution cue) and
+`prescribed_sets.optional` (1 when optional) are richer strength prescriptions
+(DESIGN_strength_tracking.md §9).
 `_init_db` only creates tables and never adds a column to one that exists, so a database made
-before the SCHEMA_VERSION that brought a column (22, 29, 30, 31, 32, 33) needs this script.
+before the SCHEMA_VERSION that brought a column (22, 29, 30, 31, 32, 33, 34) needs this
+script.
 
 It adds each column whenever it is missing, whatever version the database is stamped with,
 and does nothing when it is already there. It opens the file with plain `sqlite3`: opening
@@ -18,8 +22,8 @@ it through `Database` would stamp the new version first and leave the columns mi
 
 It operates on the instance named by `STAMIND_CONFIG`, or on the default config when that
 variable is unset (ARCHITECTURE.md §9). Run it once per athlete, from the repository root,
-before main moves to the new code: the bot runs each command from the checkout, so the new
-code is live without a restart.
+with the bots stopped, after the pull: the bot runs each command from the checkout, so the
+new code is live without a restart.
 
     venv/bin/python scripts/migrate_calendar_columns.py
     STAMIND_CONFIG=piupiu/config_piupiu.yaml venv/bin/python scripts/migrate_calendar_columns.py
@@ -35,20 +39,32 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from stamind.config import CONFIG_PATH, config
 
-COLUMNS = (("workouts", "short_name"), ("mesocycles", "summary"), ("workouts", "summary"),
-           ("mesocycles", "deload_start"), ("workouts", "steps"),
-           ("mesocycles", "strength_aim"), ("strength_checks", "constraints_seen"))
+COLUMNS = (
+    ("workouts", "short_name"),
+    ("mesocycles", "summary"),
+    ("workouts", "summary"),
+    ("mesocycles", "deload_start"),
+    ("workouts", "steps"),
+    ("mesocycles", "strength_aim"),
+    ("strength_checks", "constraints_seen"),
+    ("prescribed_sets", "unit"),
+    ("prescribed_sets", "cue"),
+    ("prescribed_sets", "optional", "INTEGER NOT NULL DEFAULT 0"),
+)
 
 
 def add_columns(db_path: str) -> List[str]:
-    """Adds each of `COLUMNS` that is missing, as TEXT. Returns the ones it added."""
+    """Adds each of `COLUMNS` that is missing (TEXT unless a third item gives the SQL type).
+    Returns the ones it added."""
     added = []
     conn = sqlite3.connect(db_path)
     try:
-        for table, column in COLUMNS:
+        for spec in COLUMNS:
+            table, column = spec[0], spec[1]
+            col_type = spec[2] if len(spec) > 2 else "TEXT"
             if column in [row[1] for row in conn.execute(f"PRAGMA table_info({table})")]:
                 continue
-            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT")
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {col_type}")
             added.append(f"{table}.{column}")
         conn.commit()
         return added

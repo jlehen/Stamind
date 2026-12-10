@@ -116,7 +116,7 @@ class WorkoutChange:
         """One revision's prescribed exercises, read inside this change's transaction
         (DESIGN_strength_tracking.md §9)."""
         rows = self._conn.execute(
-            "SELECT exercise, sets, reps_low, reps_high, load_kg, light "
+            "SELECT exercise, sets, reps_low, reps_high, load_kg, light, unit, cue, optional "
             "FROM prescribed_sets WHERE workout_id = ? ORDER BY position",
             (revision_id,),
         ).fetchall()
@@ -129,11 +129,13 @@ class WorkoutChange:
         the same transaction (DESIGN_strength_tracking.md §9)."""
         self._conn.executemany(
             "INSERT INTO prescribed_sets "
-            "  (workout_id, position, exercise, sets, reps_low, reps_high, load_kg, light) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            "  (workout_id, position, exercise, sets, reps_low, reps_high, load_kg, light, "
+            "   unit, cue, optional) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [
                 (revision_id, position, row["exercise"], row["sets"], row["reps_low"],
-                 row["reps_high"], row.get("load_kg"), 1 if row.get("light") else 0)
+                 row["reps_high"], row.get("load_kg"), 1 if row.get("light") else 0,
+                 row.get("unit"), row.get("cue"), 1 if row.get("optional") else 0)
                 for position, row in enumerate(rows, start=1)
             ],
         )

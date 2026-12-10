@@ -1,8 +1,8 @@
 """The one-off migration that adds `workouts.short_name`, `mesocycles.summary`
 (DESIGN_calendar_miniapp.md §3.6, §3.7), `workouts.summary` (DESIGN_short_messages.md §4),
 `mesocycles.deload_start` (DESIGN_deload_weeks.md §4.1), `mesocycles.strength_aim`
-(DESIGN_strength_season.md §4) and `strength_checks.constraints_seen`
-(DESIGN_strength_tracking.md §9).
+(DESIGN_strength_season.md §4), `strength_checks.constraints_seen` and `prescribed_sets`
+`unit`/`cue`/`optional` (DESIGN_strength_tracking.md §9).
 
 The fixture is a database made by the current code with those columns dropped again and
 the stamp put back to 20: the oldest shape a live database can have.
@@ -44,6 +44,14 @@ class AddColumnsTest(unittest.TestCase):
                 date="2026-07-02", sport_type="running", title="Hill repeats",
                 description="6x90s", duration_minutes=60,
             )
+            change.append(
+                date="2026-07-03", sport_type="strength_training", title="Gym",
+                description="Belt squat", duration_minutes=60,
+                prescribed_sets=[{
+                    "exercise": "SQUAT/BELT_SQUAT", "sets": 3, "reps_low": 4,
+                    "reps_high": 6, "load_kg": 140.0,
+                }],
+            )
         goal = db.add_objective(title="Autumn 10k", target_date="2026-10-18",
                                 sport_type="running")
         db.save_macrocycle(
@@ -59,6 +67,9 @@ class AddColumnsTest(unittest.TestCase):
         conn.execute("ALTER TABLE mesocycles DROP COLUMN deload_start")
         conn.execute("ALTER TABLE mesocycles DROP COLUMN strength_aim")
         conn.execute("ALTER TABLE strength_checks DROP COLUMN constraints_seen")
+        conn.execute("ALTER TABLE prescribed_sets DROP COLUMN unit")
+        conn.execute("ALTER TABLE prescribed_sets DROP COLUMN cue")
+        conn.execute("ALTER TABLE prescribed_sets DROP COLUMN optional")
         conn.execute("DELETE FROM schema_version")
         conn.execute(
             "INSERT INTO schema_version (version, applied_at) VALUES (20, '2026-09-26')"
@@ -71,28 +82,38 @@ class AddColumnsTest(unittest.TestCase):
         self.assertNotIn("summary", _columns(self.path, "mesocycles"))
         self.assertNotIn("summary", _columns(self.path, "workouts"))
         self.assertNotIn("constraints_seen", _columns(self.path, "strength_checks"))
+        for col in ("unit", "cue", "optional"):
+            self.assertNotIn(col, _columns(self.path, "prescribed_sets"))
 
         self.assertEqual(migrate.add_columns(self.path),
                          ["workouts.short_name", "mesocycles.summary", "workouts.summary",
                           "mesocycles.deload_start", "mesocycles.strength_aim",
-                          "strength_checks.constraints_seen"])
+                          "strength_checks.constraints_seen", "prescribed_sets.unit",
+                          "prescribed_sets.cue", "prescribed_sets.optional"])
         self.assertEqual(migrate.add_columns(self.path), [])
 
         self.assertEqual(_columns(self.path, "workouts").count("short_name"), 1)
         self.assertEqual(_columns(self.path, "mesocycles").count("summary"), 1)
         self.assertEqual(_columns(self.path, "workouts").count("summary"), 1)
         self.assertEqual(_columns(self.path, "strength_checks").count("constraints_seen"), 1)
+        for col in ("unit", "cue", "optional"):
+            self.assertEqual(_columns(self.path, "prescribed_sets").count(col), 1)
 
     def test_the_migrated_database_takes_them(self):
         """The new code opens the migrated file, keeps the old rows, and writes and reads
-        a short name, a short line and a mesocycle's summary."""
+        the migrated columns, carrying prescribed_sets metadata across revisions and rollbacks."""
         migrate.add_columns(self.path)
         db = Database(db_path=self.path)
 
-        old = db.get_workouts()[0]
+        old = db.get_workout("2026-07-02", "running")
         self.assertEqual(old["title"], "Hill repeats")
         self.assertIsNone(old["short_name"])
         self.assertIsNone(old["summary"])
+
+        old_gym = db.get_workout("2026-07-03", "strength_training")
+        self.assertEqual(old_gym["prescribed_sets"][0]["unit"], None)
+        self.assertEqual(old_gym["prescribed_sets"][0]["cue"], None)
+        self.assertEqual(old_gym["prescribed_sets"][0]["optional"], 0)
 
         with db.workout_change(kind="adapt", summary="after") as change:
             change.append(
@@ -100,9 +121,46 @@ class AddColumnsTest(unittest.TestCase):
                 description="4x90s", short_name="Hills",
                 summary="Four hill repeats of 90 s, hard but even.",
             )
-        new = db.get_workouts()[0]
+            change.append(
+                date="2026-07-03", sport_type="strength_training", title="Gym",
+                description="Wall squat + face pull",
+                prescribed_sets=[
+                    {"exercise": "SQUAT/BODY_WEIGHT_WALL_SQUAT", "sets": 2,
+                     "reps_low": 30, "reps_high": 45, "load_kg": None,
+                     "unit": "s", "cue": "hard burn"},
+                    {"exercise": "ROW/FACE_PULL", "sets": 2,
+                     "reps_low": 12, "reps_high": 15, "load_kg": 20.0,
+                     "cue": "pull to forehead", "optional": True},
+                ],
+            )
+        new = db.get_workout("2026-07-02", "running")
         self.assertEqual(new["short_name"], "Hills")
         self.assertEqual(new["summary"], "Four hill repeats of 90 s, hard but even.")
+
+        # Continuing a revision without passing prescribed_sets carries unit/cue/optional.
+        with db.workout_change(kind="adapt", summary="continue") as change:
+            change.append(
+                date="2026-07-03", sport_type="strength_training", title="Gym",
+                description="Wall squat + face pull (shortened)", duration_minutes=45,
+            )
+        continued = db.get_workout("2026-07-03", "strength_training")["prescribed_sets"]
+        self.assertEqual([(r["unit"], r["cue"], r["optional"]) for r in continued],
+                         [("s", "hard burn", 0), (None, "pull to forehead", 1)])
+
+        # Rolling back carries unit/cue/optional too.
+        with db.workout_change(kind="tweak", summary="replace") as change:
+            replace_id = change.id
+            change.append(
+                date="2026-07-03", sport_type="strength_training", title="Gym",
+                description="Plain squat",
+                prescribed_sets=[{
+                    "exercise": "SQUAT/BELT_SQUAT", "sets": 3, "reps_low": 5, "reps_high": 5,
+                }],
+            )
+        db.rollback_to_change(replace_id, "2026-07-03")
+        restored = db.get_workout("2026-07-03", "strength_training")["prescribed_sets"]
+        self.assertEqual([(r["unit"], r["cue"], r["optional"]) for r in restored],
+                         [("s", "hard burn", 0), (None, "pull to forehead", 1)])
 
         goal = db.add_objective(title="Winter 10k", target_date="2026-12-13",
                                 sport_type="running")
