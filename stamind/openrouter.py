@@ -187,12 +187,17 @@ class OpenRouterClient:
         a prompt you reach the command that asked for it. The two asides in `complete`
         keep their printed form on a terminal; their content lives here."""
         usage = (response_data or {}).get("usage") or {}
+        completion_details = usage.get("completion_tokens_details") or {}
+        prompt_details = usage.get("prompt_tokens_details") or {}
         journal.llm_call(
             label=label, model=self.model,
             ms=int((time.monotonic() - started) * 1000), ok=ok,
             prompt_tokens=usage.get("prompt_tokens"),
             completion_tokens=usage.get("completion_tokens"),
             total_tokens=usage.get("total_tokens"),
+            cost=usage.get("cost"),
+            reasoning_tokens=completion_details.get("reasoning_tokens"),
+            cached_tokens=prompt_details.get("cached_tokens"),
             path=path, error=error,
         )
 
@@ -373,7 +378,7 @@ class OpenRouterClient:
         payload = {
             "model": self.model,
             "messages": messages,
-            "response_format": {"type": "json_object"}
+            "response_format": {"type": "json_object"},
         }
 
         response = None
