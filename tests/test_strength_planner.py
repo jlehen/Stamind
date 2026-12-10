@@ -46,9 +46,9 @@ TUESDAY_8AM = datetime(2026, 9, 15, 8, 0).astimezone()
 BRIEF = "[Full-Body Strength]\nHeavy full-body strength, second week of the build."
 
 
-def row(exercise, count, low, high, load=None, light=False, unit=None):
+def row(exercise, count, low, high, load=None, light=False, unit=None, cue=None):
     return {"exercise": exercise, "sets": count, "reps_low": low, "reps_high": high,
-            "load_kg": load, "light": light, "unit": unit}
+            "load_kg": load, "light": light, "unit": unit, "cue": cue}
 
 
 def answer(day, *exercises, keep=False, reason="", notes="2–3 min rests.", light=False,
@@ -58,8 +58,8 @@ def answer(day, *exercises, keep=False, reason="", notes="2–3 min rests.", lig
                 {k: v for k, v in {
                     "exercise": e["exercise"], "sets": e["sets"], "reps_low": e["reps_low"],
                     "reps_high": e["reps_high"], "load_kg": e["load_kg"],
-                    "unit": e.get("unit"),
-                }.items() if k != "unit" or v is not None}
+                    "unit": e.get("unit"), "cue": e.get("cue"),
+                }.items() if k not in ("unit", "cue") or v is not None}
                 for e in exercises
             ]}
     if reason:
@@ -568,6 +568,97 @@ class OutputChecksTest(_PlannerCase):
             prescription.spec([row("CARRY/SUITCASE_CARRY", 2, 30, 40, 36.0, unit="m")]),
             "2×30–40m/side @ 36",
         )
+
+    def test_cue_collapses_whitespace_renders_deduped_and_only_rewrites_on_ground(self):
+        """`clean_exercise` collapses newlines in `cue`; `exercise_lines` joins unique cues;
+        an ordinary check ignores cue-only drift while any rewrite ground writes a new cue."""
+        cleaned = planner_checks.clean_exercise({
+            "exercise": "SQUAT/BELT_SQUAT", "sets": 3, "reps_low": 4, "reps_high": 6,
+            "load_kg": 140, "cue": "  2–3 RIR;\n  bar speed slows  ",
+        })
+        self.assertEqual(cleaned["cue"], "2–3 RIR; bar speed slows")
+        blank = planner_checks.clean_exercise({
+            "exercise": "SQUAT/BELT_SQUAT", "sets": 3, "reps_low": 4, "reps_high": 6,
+            "cue": " \n\t ",
+        })
+        self.assertIsNone(blank["cue"])
+
+        ramp = row("SQUAT/BELT_SQUAT", 1, 5, 5, 120.0, cue="bar speed slows")
+        work = row("SQUAT/BELT_SQUAT", 3, 4, 6, 140.0, cue="2–3 RIR")
+        dup = row("SQUAT/BELT_SQUAT", 1, 4, 6, 140.0, cue="2–3 RIR")
+        self.assertEqual(
+            prescription.exercise_lines([ramp, work, dup]),
+            ["🦵 Squat: belt squat 1×5 @ 120, 3×4–6 @ 140, 1×4–6 @ 140 kg "
+             "— bar speed slows; 2–3 RIR"],
+        )
+        self.assertEqual(
+            prescription.exercise_lines([ramp, work], keys=True),
+            ["SQUAT/BELT_SQUAT 1×5 @ 120, 3×4–6 @ 140 kg — bar speed slows; 2–3 RIR"],
+        )
+        self.assertNotIn("RIR", prescription.spec([work]))
+
+        # Ordinary check: new lifting, no rewrite ground -> cue-only change is kept unchanged.
+        session = self.gym(
+            "2026-09-17", row("SQUAT/BELT_SQUAT", 3, 4, 6, 140.0, cue="2–3 RIR; 3 s down"),
+        )
+        test_db.bump_strength_history()
+        self.replies = [{"sessions": [
+            answer("2026-09-17",
+                   row("SQUAT/BELT_SQUAT", 3, 4, 6, 140.0, cue="2 RIR; smooth tempo"),
+                   reason="Reworded cue."),
+        ]}]
+        ordinary = self.strength_pass([])
+        self.assertEqual(ordinary.added, [])
+        self.assertIn("— 2–3 RIR; 3 s down", self.asked[0][1])
+
+        # Each rewrite ground writes a cue-only change:
+        # 1. asked_again (--strength-only / --fresh)
+        test_db.record_strength_check(session["id"], test_db.strength_history_stamp())
+        self.replies = [{"sessions": [
+            answer("2026-09-17",
+                   row("SQUAT/BELT_SQUAT", 3, 4, 6, 140.0, cue="pain-free depth"),
+                   reason="Updated cue."),
+        ]}]
+        asked_res = self.strength_pass([], write_again=True)
+        self.assertEqual(asked_res.added[0]["prescribed_sets"][0]["cue"], "pain-free depth")
+
+        # 2. constraints_changed
+        test_db.add_constraint("Left knee sore", "2026-09-15", "2026-09-20")
+        self.replies = [{"sessions": [
+            answer("2026-09-17",
+                   row("SQUAT/BELT_SQUAT", 3, 4, 6, 140.0, cue="stop at 90°"),
+                   reason="Protect left knee."),
+        ]}]
+        con_res = self.strength_pass([], constraints=test_db.get_constraints(TODAY, MESO_END))
+        self.assertEqual(con_res.added[0]["prescribed_sets"][0]["cue"], "stop at 90°")
+
+        # 3. profile_edited
+        test_db.record_strength_check(
+            session["id"], test_db.strength_history_stamp(), "Left knee sore",
+        )
+        config.data["user_profile"] = {"equipment": ["full gym"], "preferences": "Pause reps"}
+        self.replies = [{"sessions": [
+            answer("2026-09-17",
+                   row("SQUAT/BELT_SQUAT", 3, 4, 6, 140.0, cue="1 s pause at bottom"),
+                   reason="Preference."),
+        ]}]
+        prof_res = self.strength_pass([], constraints=test_db.get_constraints(TODAY, MESO_END))
+        self.assertEqual(prof_res.added[0]["prescribed_sets"][0]["cue"], "1 s pause at bottom")
+
+        # 4. moved_on (brief/duration changed)
+        test_db.record_strength_check(
+            session["id"], test_db.strength_history_stamp(), "Left knee sore",
+        )
+        entry = {"date": "2026-09-17", "sport_type": "strength_training",
+                 "title": "Full-Body Strength", "description": BRIEF,
+                 "duration_minutes": 45, "rpe": 7, "tss": 35}
+        self.replies = [{"sessions": [
+            answer("2026-09-17",
+                   row("SQUAT/BELT_SQUAT", 3, 4, 6, 140.0, cue="crisp; short rests"),
+                   reason="Shorter session."),
+        ]}]
+        self.strength_pass([entry], constraints=test_db.get_constraints(TODAY, MESO_END))
+        self.assertEqual(entry["prescribed_sets"][0]["cue"], "crisp; short rests")
 
 
 class FailureTest(_PlannerCase):
@@ -1482,7 +1573,9 @@ class PromptTest(_PlannerCase):
             system,
         )
         self.assertIn("`prescribed 2×30–45s: 2×45` is two holds of 45 seconds.", system)
-        self.assertIn("give each exercise its `unit`", task)
+        self.assertIn("give each exercise its `unit` and `cue`", task)
+        self.assertIn("Keep a cue in the words it has unless what it says must change.", task)
+        self.assertIn("a cue that concerns the whole session", system)
 
 
 def listed(system):

@@ -109,7 +109,8 @@ For each session under SESSIONS TO CHECK, the athlete has already been shown it.
   they do not affect it; otherwise write it again.
 When you do change it, return the whole session again and say in one sentence why,
 written for the athlete to read: "Monday's sets all reached 6 at 140; add 5." When you
-return a session, give each exercise its `unit` again: one left out is removed.
+return a session, give each exercise its `unit` and `cue` again: one left out is removed.
+Keep a cue in the words it has unless what it says must change.
 
 For a timed hold (such as a wall sit or plank), set `"unit": "s"` and put the seconds in
 `reps_low`/`reps_high`. For a distance carry (such as a suitcase carry), set `"unit": "m"`
@@ -199,8 +200,10 @@ load first, then the working sets.
 ### THE NOTES
 Each session's notes are one short paragraph for the athlete: the rests, the warm-up, which
 exercises to alternate ("alternate the belt squat and the push press, then the hamstring curl
-and the pulldown"), a cue where one is due, and the starting point for anything with no
-history. Name an exercise in plain words there, never by its key: "the belt squat", not
+and the pulldown"), a cue that concerns the whole session, and the starting point for anything
+with no history. Put per-exercise effort targets and movement cues in each exercise's `"cue"`
+field rather than repeating them here. Name an exercise in plain words there, never by its
+key: "the belt squat", not
 "SQUAT/BELT_SQUAT". An exercise the athlete has not been doing gets one sentence saying what
 is new, why, and what it replaces: "Step-ups are new. The plan wants single-leg work for
 skiing. They take the place of the leg press." Do not restate the exercises — they are
@@ -231,7 +234,8 @@ You MUST respond with a JSON object containing:
         CHECK you are changing, omitted everywhere else.",
       "change": "belt squat 145 → 150 kg", (REQUIRED with "reason", omitted where it is:
         AT MOST 8 words saying what changes, with its number when it has one.)
-      "notes": "The rests, the warm-up and any cue, in one short paragraph.",
+      "notes": "The rests, the warm-up and any cue that concerns the whole session, in one
+        short paragraph.",
       "summary": "Six exercises, heavy, two reps short of failure. Split squats at 36 kg.",
         (For the athlete: at most 2 short sentences, about 20 words, and that is a hard
         limit. What kind of session it is and what to know before starting. Plain words.)
@@ -244,8 +248,11 @@ You MUST respond with a JSON object containing:
           "reps_high": 6, (equal to "reps_low" for a fixed rep count)
           "unit": "s", (OPTIONAL: "s" for seconds on a timed hold, "m" for metres on a
             distance carry; omit for ordinary reps)
-          "load_kg": 140 (the weight moved in one rep; null for a bodyweight exercise with
+          "load_kg": 140, (the weight moved in one rep; null for a bodyweight exercise with
             nothing added)
+          "cue": "2–3 RIR; bar speed slows" (OPTIONAL: brief effort target — RIR or feel —
+            plus any exercise-specific tempo, depth or injury cue, up to about 60 characters;
+            on a warm-up ramp, put it on the working-sets entry and omit on warm-up rows)
         }}
       ]
     }}
@@ -284,6 +291,20 @@ class Session:
         if self.brief != prescription.brief_of(self.live.get("description")):
             return True
         return self.duration != self.live.get("duration_minutes")
+
+    @property
+    def rewrite_ground(self) -> Optional[str]:
+        """The line telling the strength planner why to look at this session again, or None
+        (§9). One source for `_session_block` and `planner._fold_in`."""
+        if self.rows and self.moved_on:
+            return MOVED_ON
+        if self.rows and self.profile_edited:
+            return PROFILE_EDITED
+        if self.rows and self.constraints_changed:
+            return CONSTRAINTS_CHANGED
+        if self.asked_again:
+            return ASKED_AGAIN
+        return None
 
 
 # --- what the call is given ---
@@ -389,14 +410,9 @@ def _session_block(
     duration = f"{session.duration} min" if session.duration else "duration not stated"
     # The weekday beside the date: a preference may tie a session to the weekend (§9).
     lines = [f"- {fmt_date(session.date)} ({duration}) \"{session.title}\""]
-    if session.rows and session.moved_on:
-        lines.append(f"  {MOVED_ON}")
-    elif session.rows and session.profile_edited:
-        lines.append(f"  {PROFILE_EDITED}")
-    elif session.rows and session.constraints_changed:
-        lines.append(f"  {CONSTRAINTS_CHANGED}")
-    elif session.asked_again:
-        lines.append(f"  {ASKED_AGAIN}")
+    ground = session.rewrite_ground
+    if ground:
+        lines.append(f"  {ground}")
     mesocycle = _mesocycle_for(session.date, mesocycles)
     if mesocycle:
         lines.append(f"  Mesocycle: {mesocycle}")

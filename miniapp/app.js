@@ -81,6 +81,8 @@ const SEND_FAILED = "Telegram has not closed the page, so the log may not have r
   + "Tap Retry. Sending twice is safe: the bot keeps the last one.";
 
 let catalog = [];
+// The session decoded from the URL once on start-up, reused by Start over (§3).
+let initialSession = null;
 // The exercises whose photos are open. Not saved: they close when the page reloads.
 const photosOpen = new Set();
 let state = null;
@@ -286,6 +288,10 @@ function exerciseCard(exercise, xi) {
   name.append(cardTitle(exercise, xi));
   name.append(el("div", "card-pres",
     logic.prescriptionLine(exercise, logic.perSideOf(catalog, exercise.n))));
+  const cue = logic.cueOf(exercise);
+  if (cue) {
+    name.append(el("div", "card-cue", cue));
+  }
   head.append(name);
   const photos = logic.photosOf(catalog, exercise.n);
   head.append(cardMoves(exercise, xi, words, photos.length > 0));
@@ -976,16 +982,16 @@ function ask(message, onYes) {
 
 function startOver() {
   ask("Throw away everything logged here and start from the written session? Undo brings it "
-      + "back.", () => apply(logic.newState(sessionFromUrl(), state.nextId)));
+      + "back.", () => apply(logic.newState(initialSession, state.nextId)));
 }
 
 // ---------------------------------------------------------------------------------------
 // Start-up.
 // ---------------------------------------------------------------------------------------
 
-function sessionFromUrl() {
+async function sessionFromUrl() {
   try {
-    const session = logic.sessionFromHash(window.location.hash);
+    const session = await logic.readSession(window.location.hash);
     if (session) {
       return session;
     }
@@ -1178,7 +1184,8 @@ function showOutOfDate() {
 }
 
 async function start() {
-  const session = sessionFromUrl();
+  initialSession = await sessionFromUrl();
+  const session = initialSession;
   // Read before the version check, which says other words for a past log, and before
   // `wireTelegram`, which leaves the bottom button out for one.
   opened = logFromUrl();

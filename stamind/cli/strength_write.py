@@ -56,6 +56,8 @@ READ_PROMPT = (
     "  metres there. Omit \"unit\" for ordinary reps.\n"
     "- Keep every ramp or load step as its own entry in the order typed. Set \"load_kg\" to null\n"
     "  when no load was typed for that line.\n"
+    "- Copy what a line says about how to do that exercise ('2 RIR', '3 s down') into its\n"
+    "  \"cue\", in the athlete's words, or omit it when none.\n"
     "- Set \"date\" to YYYY-MM-DD when the message names a day (\"today\", \"tomorrow\",\n"
     "  \"Thursday\"), or null when it names none.\n"
     "- Copy anything the message says about the session beyond the lines (such as \"superset\n"
@@ -68,7 +70,8 @@ READ_PROMPT = (
     "{{\n"
     '  "date": "YYYY-MM-DD or null",\n'
     '  "exercises": [{{"exercise": "SQUAT/BELT_SQUAT", "sets": 3, "reps_low": 5, '
-    '"reps_high": 5, "unit": "s or m (omit for reps)", "load_kg": 140}}],\n'
+    '"reps_high": 5, "unit": "s or m (omit for reps)", "load_kg": 140, '
+    '"cue": "effort or execution cue (omit if none)"}}],\n'
     '  "unknown": ["athlete words for any unmatched exercise"],\n'
     '  "incomplete": ["athlete words for any line missing sets or reps"],\n'
     '  "notes": "session notes in the athlete\'s own words, or null"\n'

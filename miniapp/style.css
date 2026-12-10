@@ -215,6 +215,14 @@ h1 {
   color: var(--hint);
 }
 
+/* Grows with its text up to about four and a half lines, then scrolls inside itself (§1). */
+#head-notes {
+  line-height: 1.4;
+  max-height: 6.3em;
+  overflow-y: auto;
+  white-space: pre-line;
+}
+
 /* ----- one exercise ----- */
 
 .card {
@@ -293,6 +301,13 @@ h1 {
 /* Every written line of the card, which may wrap (§1). */
 .card-pres {
   margin-top: 4px;
+  font-size: 13px;
+  color: var(--hint);
+}
+
+/* Per-exercise effort target and movement cue, directly under the prescription line (§1). */
+.card-cue {
+  margin-top: 2px;
   font-size: 13px;
   color: var(--hint);
 }

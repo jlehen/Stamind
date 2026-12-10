@@ -1,5 +1,6 @@
 // The gym logger's pure logic (DESIGN_gym_logger.md §3, §4): the two payloads, the state the
 // page keeps between taps, and the log it sends back. No DOM here, so `node --test` runs it.
+import { base64urlBytes, inflate } from "./calendar_logic.js?v=dev";
 
 export const MAX_LOG_BYTES = 4096;
 export const KG_STEP = 2.5;
@@ -60,6 +61,16 @@ export function sessionFromHash(hash) {
     return null;
   }
   return decodeSession(match[1]);
+}
+
+// Reads either a zlib-compressed session (`#z=`, §3) or an uncompressed one (`#s=`, used by
+// past logs opened from the calendar and pre-deploy buttons).
+export async function readSession(hash) {
+  const match = /(?:^|[#&])z=([^&]+)/.exec(hash || "");
+  if (match) {
+    return JSON.parse(await inflate(base64urlBytes(match[1])));
+  }
+  return sessionFromHash(hash);
 }
 
 // A past log rides after `l=`, encoded like the session, when the calendar opens the page on
@@ -166,7 +177,7 @@ function mergeAdjacent(pieces) {
 function writtenPiece(rows, p) {
   const row = rows[p - 1];
   const line = { p, s: Math.max(1, Number(row.s) || 1), lo: row.lo ?? null, hi: row.hi ?? null,
-                 kg: row.kg ?? null, u: row.u || null };
+                 kg: row.kg ?? null, u: row.u || null, cue: row.cue || null };
   const reps = clampReps(line.hi ?? line.lo ?? ADDED_REPS);
   const w = isWarmup(rows, row.n, line.kg);
   const sets = Array.from({ length: line.s },
@@ -207,9 +218,10 @@ export function stateFromLog(session, log) {
     piece.sets = [...done, ...piece.sets.slice(done.length)];
     piece.note = entry.note || "";
     if (piece.n !== entry.n) {
-      // A swap: the written load was the other exercise's, as in `swapExercise`.
+      // A swap: the written load and cue were the other exercise's, as in `swapExercise`.
       piece.n = entry.n;
       piece.lines[0].kg = null;
+      piece.lines[0].cue = null;
     }
     pieces.push(piece);
   }
@@ -263,6 +275,11 @@ export function keepsSaved(saved, session) {
 // First prescribed unit ("s" or "m") among the card's lines, or null for ordinary reps (§1).
 export function unitOf(exercise) {
   return exercise.lines.find((line) => line.u)?.u || null;
+}
+
+// Deduplicated non-empty cues across the card's lines, joined with "; ", or "" (§1).
+export function cueOf(exercise) {
+  return [...new Set(exercise.lines.map((line) => line.cue).filter(Boolean))].join("; ");
 }
 
 // Unit label, accessible name, and tap step for a card's first stepper (§1).
@@ -444,9 +461,10 @@ export function swapExercise(state, xi, name) {
   const exercise = after.x[xi];
   exercise.n = name;
   // Each set keeps the line it stood for, so the ingest knows what it replaced (§4); the lines'
-  // written loads do not carry over, because they were the other exercise's.
+  // written loads and cues do not carry over, because they were the other exercise's.
   for (const line of exercise.lines) {
     line.kg = null;
+    line.cue = null;
   }
   return after;
 }

@@ -291,8 +291,9 @@ def _fold_in(
             planner_sessions.weighed_before(session, stamp, checks) and not session.moved_on
             and not session.asked_again and not session.constraints_changed
         )
-        if (answer is None or answer.keep or not answer.rows
-                or weighed_already or same_rows(answer.rows, session.rows)):
+        if (answer is None or answer.keep or not answer.rows or weighed_already
+                or same_rows(answer.rows, session.rows,
+                             compare_cue=bool(session.rewrite_ground))):
             _keep(session)
             result.checked.append((session.date, session.sport_type))
             continue

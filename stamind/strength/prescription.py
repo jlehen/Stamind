@@ -58,7 +58,11 @@ def exercise_lines(rows: Sequence[Dict[str, Any]], keys: bool = False) -> List[s
             if not keys:
                 words = capitalized(vocabulary.words(name))
                 name = f"{vocabulary.region_mark(name)} {words}".lstrip()
-            lines.append(f"{name} {spec(run)}{unit}")
+            cues = list(dict.fromkeys(
+                cue for r in run if (cue := (r.get("cue") or "").strip())
+            ))
+            cue_tail = f" — {'; '.join(cues)}" if cues else ""
+            lines.append(f"{name} {spec(run)}{unit}{cue_tail}")
             run = []
         if row is not None:
             run.append(row)

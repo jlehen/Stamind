@@ -596,6 +596,23 @@ class StrengthWriteTest(unittest.TestCase):
         self.assertIn("2×30–45s", saved["description"])
         self.assertIn("2×30–40m/side @ 36 kg", saved["description"])
 
+    def test_cues_are_kept_in_read_back_and_saved_rows(self):
+        started_from(self, "terminal")
+        self._gym()
+        reply = {
+            "date": self.MONDAY,
+            "exercises": [
+                {"exercise": "LUNGE/DUMBBELL_BULGARIAN_SPLIT_SQUAT", "sets": 3, "reps_low": 6,
+                 "reps_high": 8, "load_kg": 24, "cue": "2 RIR; 3 s down"},
+            ],
+            "unknown": [], "incomplete": [], "notes": None,
+        }
+        out, _ = self._run_write(reply, extra_args=("-y",))
+        self.assertIn("Done.", out)
+        saved = test_db.get_workout(self.MONDAY, "strength_training")
+        self.assertEqual(saved["prescribed_sets"][0]["cue"], "2 RIR; 3 s down")
+        self.assertIn("— 2 RIR; 3 s down", saved["description"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -7,6 +7,7 @@ import os
 import shutil
 import tempfile
 import unittest
+import zlib
 from datetime import datetime
 from unittest.mock import patch
 
@@ -139,21 +140,36 @@ class PayloadTest(unittest.TestCase):
     def test_a_session_with_nothing_under_its_exercises_has_no_notes(self):
         self.assertEqual(logger.session_payload(a_session())["notes"], "")
 
-    def test_long_notes_are_cut_to_three_hundred_characters(self):
+    def test_long_notes_are_cut_to_eight_hundred_characters(self):
         workout = a_session(
-            description="Heavy lower body.\n\nSquat: belt squat 3×4–6 @ 140 kg\n" + "x" * 400,
+            description="Heavy lower body.\n\nSquat: belt squat 3×4–6 @ 140 kg\n" + "x" * 900,
         )
-        self.assertEqual(len(logger.session_payload(workout)["notes"]), 300)
+        self.assertEqual(len(logger.session_payload(workout)["notes"]), 800)
 
-    def test_the_url_carries_the_payload_in_its_hash_fragment(self):
+    def test_the_url_carries_the_compressed_payload_in_its_hash_fragment(self):
         workout = a_session()
         url = logger.session_url(workout)
-        head, _, packed = url.partition("#s=")
+        head, _, packed = url.partition("#z=")
         self.assertEqual(head, logger.PAGE_URL)
         self.assertNotIn("=", packed)
         padded = packed + "=" * (-len(packed) % 4)
-        decoded = json.loads(base64.urlsafe_b64decode(padded).decode("utf-8"))
+        decoded = json.loads(zlib.decompress(base64.urlsafe_b64decode(padded)).decode("utf-8"))
         self.assertEqual(decoded, logger.session_payload(workout))
+
+    def test_the_payload_includes_cue_when_present_and_slices_notes_cleanly(self):
+        ramp = {**BELT_SQUAT, "sets": 1, "reps_low": 5, "reps_high": 5, "load_kg": 120.0}
+        work = {**BELT_SQUAT, "cue": "2–3 RIR; bar speed slows"}
+        workout = a_session(
+            description=("Heavy lower body.\n\n"
+                         "🦵 Squat: belt squat 1×5 @ 120, 3×4–6 @ 140 kg "
+                         "— 2–3 RIR; bar speed slows\n"
+                         "Rest three minutes."),
+            prescribed=(ramp, work),
+        )
+        payload = logger.session_payload(workout)
+        self.assertNotIn("cue", payload["x"][0])
+        self.assertEqual(payload["x"][1]["cue"], "2–3 RIR; bar speed slows")
+        self.assertEqual(payload["notes"], "Rest three minutes.")
 
     def test_the_bucket_values_follow_the_session(self):
         """DESIGN_strength_progress.md §8: the old page reads the session up to the first &."""

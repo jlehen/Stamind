@@ -58,8 +58,10 @@ def clean_exercise(raw: Any) -> Optional[Dict[str, Any]]:
     unit = str(raw_unit).strip().lower() if raw_unit is not None else ""
     if unit not in ("s", "m"):
         unit = None
+    raw_cue = raw.get("cue")
+    cue = " ".join(str(raw_cue).split()) if raw_cue is not None else ""
     return {"exercise": name, "sets": count, "reps_low": low, "reps_high": high,
-            "unit": unit, "load_kg": load}
+            "unit": unit, "load_kg": load, "cue": cue or None}
 
 
 @dataclass
@@ -141,12 +143,19 @@ def mark_taper_light(answers: Dict[str, Answer], mesocycles: Dict[str, Any]) -> 
             row["light"] = True
 
 
-def same_rows(written: Sequence[Dict[str, Any]], stored: Sequence[Dict[str, Any]]) -> bool:
+def same_rows(
+    written: Sequence[Dict[str, Any]], stored: Sequence[Dict[str, Any]],
+    compare_cue: bool = False,
+) -> bool:
     """Whether an answer prescribes exactly what the session already holds. Read from the
-    sets and not from the words, so wording alone never touches the kilograms (§9)."""
+    sets and not from the words, so wording alone never touches the kilograms (§9). `cue` is
+    compared only when the session's block explicitly gave a ground to look again."""
     def key(row):
-        return (row["exercise"], row["sets"], row["reps_low"], row["reps_high"],
+        base = (row["exercise"], row["sets"], row["reps_low"], row["reps_high"],
                 row.get("unit") or None, row.get("load_kg"), bool(row.get("light")))
+        if compare_cue:
+            return base + (row.get("cue") or None,)
+        return base
     return [key(r) for r in written] == [key(r) for r in stored]
 
 
