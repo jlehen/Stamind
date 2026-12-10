@@ -283,7 +283,7 @@ flow for each lives in [§10](#10-key-data-flows).
 | A long run beside the chat | `chat/routing.py:long_run`, `chat/runner.py` (`_keep_behind`, `_start_kept`, `KEPT_LINES`), `chat/callbacks.py:tap_long_run`, `queue_kind.Kind.long_run`/`confirmation`, `athlete_queue.long_run_name`/`lived_out`, `cli/queue_commands.py:GOES_ON`, `cli/bot/hand_off.py` (`pass_to_coach`, `adjust_week`), `cli/workouts/proposal.py` (`schedule`, `replace_sessions`), `cli/strength_write.py` (`typed_session`), `cli/workouts/generate.py:propose_weeks`, `coach/proposals.py` (`generate_to_json`/`generate_from_json`), `cli/bot/morning.py:_morning_adaptation`. DESIGN_long_runs_beside_chat.md |
 | A proposal that waits for the athlete's answer | `cli/workouts/proposal.py` (the `proposal` kind, `save`, `open_proposal`, `shown_to_week_planner`, `out_of_date`), `coach/proposals.py` (`week_planner_changed`, `revision_to_json`/`revision_from_json`), `coach/engine/notes.py:open_proposal_task`, `cli/queue.py:send_alone`, `cli/workouts/adapt.py:_settle`, `cli/bot/morning.py:_morning_adaptation`. DESIGN_waiting_proposal.md |
 | When the morning message goes out | `stamind/morning_message.py`, `cli/bot/morning.py` (`run_bot_morning`, `run_bot_today`, `_may_wait`, `_night_in`), `garmin/client.py:get_sleep_score`, `chat/scheduler.py` (`scheduler_wake`, `morning_try_due`), `chat/routing.py:TODAY_ARGV` + `chat/messages.py` (a tap during the bot's try), `athlete_queue.py:day_turned_at`. DESIGN_morning_waits_for_night.md |
-| Whether the morning push asks the week planner | `coach/picture.py` (`take`, `news`, `nights`, `remember`), `cli/bot/morning.py:_asks`, `strength/planner_sessions.py:has_work`, `db/workout_history.py:newest_change_with_sessions(exclude_kind)`, `RevisionProposal.seen`, the `adapt_last_seen` row of `settings`. DESIGN_quiet_morning.md |
+| Whether the morning push asks the week planner | `coach/picture.py` (`take`, `news`, `nights`, `remember`), `cli/bot/morning.py:_kind_of_morning`, `workout_adapt(skip_week_planner)`, `strength/planner_sessions.py:has_work`, `db/workout_history.py:newest_change_with_sessions(exclude_kind)`, `RevisionProposal.seen`, the `adapt_last_seen` row of `settings`. DESIGN_quiet_morning.md |
 | A strength activity's sets | `strength/sets.py`, `strength/vocabulary.py` + `exercises.tsv` (then rebuild `miniapp/exercises.json` with `miniapp/build_exercises.py`), `strength/questions.py`, `db/strength.py`, `cli/strength.py`, `cli/strength_log.py`, the `strength-sets-since` setting. DESIGN_strength_tracking.md, DESIGN_exercise_table.md |
 | The lifts by date, movement or muscle, and their ▲/▼ marks | `strength/progress.py` (`record`, `mark`, `grouped`), `strength/vocabulary.py` (`groups`, `group_order`), `strength/history.py::prescriptions` (which session a day stood for, shared with the strength history), `cli/progress_strength.py`. DESIGN_strength_progress.md |
 | The Progress page (the chat's "📈 Progress") | `cli/render/progress_page.py` (the file, the address), `cli/render/strength_page.py` (the lifts file the Strength tab reads), `page_files/sync.py` (`PROGRESS`, `STRENGTH`), `miniapp/progress.html` + `progress.js` + `progress_logic.js`, `miniapp/strength_lines.js` + `.css` (a lift's line, shared with the gym page), `miniapp/device_storage.js` (the phone's storage, shared with the gym page), `chat/keyboards.py` (`PROGRESS_LABEL`), `chat/app.py:_page_buttons`, `chat/routing.py:PUBLISHED_PAGE_REPLIES`; the terminal's views are `cli/progress*.py`. DESIGN_progress_page.md |
@@ -427,7 +427,9 @@ one line each here; the flows are [§10](#10-key-data-flows).
   and signal candidates (DESIGN_constraints.md §8, DESIGN_signal_extraction.md). The
   rules its sessions pass are [§10](#daily-adaptation-workout-adapt) step 5 and
   DESIGN_workout_revisions.md §9.1; it raises when no mesocycle covers the date
-  (DESIGN_mesocycle_boundary.md §6).
+  (DESIGN_mesocycle_boundary.md §6). `skip_week_planner=True`, passed by the morning push
+  alone, takes "no change" in place of the week planner's call (DESIGN_quiet_morning.md §2)
+  and stamps no constraint (§9 choice 8 there).
 - **`constraint_plan_impact` / `constraint_is_plan_shaping`** — the magnitude heuristic
   behind the replan proposal of `constraint add`/`edit`; its two thresholds are
   [§9](#9-configuration-configyaml) keys; human-confirmed, never an automatic
@@ -1431,7 +1433,7 @@ but the credentials is optional and falls back to the default shown:
 | `logging.retain_days` / `logging.retain_exchange_days` | int | Days each directory keeps (default 90 each). The sweep runs at most once a UTC day, off the first command to finish; `sm journal prune` forces one |
 | `llm.fast_model`       | str  | Cheaper model the bot's free-text router (`sm bot route`) and its capture extractions (`sm bot capture`) use; a role, not a `settings list thinking-model` entry. Absent → the active thinking model (DESIGN_bot_simple_frontend.md §5.4, §12.2) |
 | `telegram.operator_name` | str | What the companion calls the human who runs the CLI. "Coach" is already the app in the athlete's vocabulary, so the operator gets a word of their own; absent → "the person who set this up for you" (DESIGN_render_persona.md §5) |
-| `telegram.push.*`      | —    | Morning push: `enabled` (default true), `morning_time` (`08:00`), `morning_deadline` (`15:00`), `evening_time` (`21:00`, from when the bot sends no queued item and no notice on its own), `adapt_first` (default false → wait for the night's sleep score until two hours after `morning_time`, DESIGN_morning_waits_for_night.md §5, then ask the week planner before rendering, when something is new since the last run or a night since the last one in hand is not normal, else the morning is quiet, DESIGN_quiet_morning.md §2; a session it would change is saved as a proposal the athlete answers with a tap, DESIGN_waiting_proposal.md §5), `earliest_morning` (`off`; with `adapt_first`, the earlier hour from which the bot looks for the night; terminal only, `settings set earliest-morning`) |
+| `telegram.push.*`      | —    | Morning push: `enabled` (default true), `morning_time` (`08:00`), `morning_deadline` (`15:00`), `evening_time` (`21:00`, from when the bot sends no queued item and no notice on its own), `adapt_first` (default false → wait for the night's sleep score until two hours after `morning_time`, DESIGN_morning_waits_for_night.md §5, then ask the week planner before rendering, when something is new since the last run or a night since the last one in hand is not normal (the strength planner alone when its work is all that is new), else the morning is quiet, DESIGN_quiet_morning.md §2; a session it would change is saved as a proposal the athlete answers with a tap, DESIGN_waiting_proposal.md §5), `earliest_morning` (`off`; with `adapt_first`, the earlier hour from which the bot looks for the night; terminal only, `settings set earliest-morning`) |
 | `telegram.bot_token` / `telegram.allowed_chat_ids` | — | The bot's token (or the `TELEGRAM_BOT_TOKEN` env var) and the numeric chat-id allowlist that gates every chat |
 | `telegram.command_timeout_seconds` / `telegram.prompt_timeout_seconds` | — | The silent-run watchdog (180) and the idle-prompt cancel (300) |
 | `telegram.send_retry_seconds` | float | How long a call Telegram failed to answer is tried again before the bot gives up and journals one warning (default 180; 0 = off). The poll is not affected. DESIGN_telegram_send_retry.md §3 |
@@ -1597,11 +1599,13 @@ replan; the rest of the mesocycle does (`DESIGN_plan_staleness.md` §3–§4).
    (DESIGN_waiting_proposal.md §2, §3, §6, §7).
 8. Apply, no-change and save each write the run's picture to the `settings` row
    `adapt_last_seen` when the run was evaluated on today (`picture.remember`). With
-   `adapt-first` on, the morning push (`cli/bot/morning.py:_asks`) runs `workout adapt` only
-   when a fresh picture differs from it (`picture.news`, the table in
+   `adapt-first` on, the morning push (`cli/bot/morning.py:_kind_of_morning`) runs `workout
+   adapt` only when a fresh picture differs from it (`picture.news`, the table in
    DESIGN_quiet_morning.md §3), or a night since the last one in hand is not normal
    (`picture.nights`, after the forced pull, §4). Otherwise the morning is quiet, with one
-   journal `note`; a missing or broken picture or an error in the gate asks (§5, §6).
+   journal `note`; a missing or broken picture or an error in the gate asks (§5, §6). When
+   the strength planner's work is the only news and no proposal waits, it passes
+   `skip_week_planner=True`: the strength planner runs alone (§2).
 
 ### A change on request (`workout tweak`)
 

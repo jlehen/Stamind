@@ -20,13 +20,14 @@ TEST_DB_PATH = test_db_path("test_stamind_cli_bot.db")
 from stamind.db import Database
 import stamind_cli
 
-from stamind import clock, constraint_ending, journal, runtime
+from stamind import athlete_queue, clock, constraint_ending, journal, runtime
 from stamind.cli.bot.morning import (
     NIGHT_IN_LINE, PREPARING_LINE, PUSH_ALL_DONE_LINE, WAITING_LINE,
 )
 from stamind import morning_message
 from stamind.settings import ADAPT_LAST_SEEN
 from stamind.cli.workouts import proposal as saved_proposal
+from stamind.cli.workouts.heads_up import newest_written
 from stamind.cli.render.session_lines import SIMPLE_DONE_LINE
 from stamind.coach import picture
 from stamind.coach.proposals import RevisionProposal
@@ -654,6 +655,7 @@ class QuietMorningTest(unittest.TestCase):
         coach.workout_adapt.return_value = MagicMock(
             workouts=[], reason="All green.", strength_notice=None,
         )
+        self.coach = coach
         with patch.object(runtime, "coach_service", coach, create=True), \
                 patch("stamind.cli.bot.morning.ensure_recent_data", side_effect=pull), \
                 patch("stamind.journal.record") as journal, \
@@ -874,8 +876,13 @@ class QuietMorningTest(unittest.TestCase):
         test_db.bump_strength_history()
         asked, lines = self._push()
         self.assertTrue(asked)
-        self.assertIn(("Asking the week planner: the strength planner has work", "info"),
-                      lines)
+        self._strength_only(lines)
+
+    def _strength_only(self, lines):
+        """The morning runs the strength planner alone (§2)."""
+        self.assertTrue(any(
+            line.startswith("Not asking the week planner: only the strength planner has work")
+            for line, _lvl in lines), lines)
 
     def _gyms_with_todays_done(self, due, done=True):
         """Gym today, done this morning unless `done` is false, and in two and four days;
@@ -899,17 +906,165 @@ class QuietMorningTest(unittest.TestCase):
         four days is due: the morning runs, as `workout adapt` would check it."""
         self._gyms_with_todays_done(due=(4,))
         _asked, lines = self._push()
-        self._asked(lines, "the strength planner has work")
+        self._strength_only(lines)
 
     def test_todays_gym_still_to_do_and_due_runs(self):
         self._gyms_with_todays_done(due=(0,), done=False)
         _asked, lines = self._push()
-        self._asked(lines, "the strength planner has work")
+        self._strength_only(lines)
 
     def test_todays_done_gym_alone_due_is_quiet(self):
         self._gyms_with_todays_done(due=(0,))
         asked, _lines = self._push()
         self.assertFalse(asked)
+
+    # --- the strength planner's work alone skips the week planner (§2) ---
+
+    def _gym_due(self):
+        """A gym session in two days whose kilograms were weighed, the last run's picture,
+        then new lifted sets: the strength planner has work and nothing else is new."""
+        self._plan()
+        self.gym_day = shift(self.today, 2)
+        gym = save_workout(test_db, self.gym_day, "strength_training", "Gym",
+                           prescribed_sets=[{"exercise": "SQUAT/BELT_SQUAT", "sets": 3,
+                                             "reps_low": 4, "reps_high": 6,
+                                             "load_kg": 140.0, "light": False}])
+        test_db.record_strength_check(gym, test_db.strength_history_stamp())
+        self._remember()
+        test_db.bump_strength_history()
+
+    def _models(self, kept=False):
+        """Both model calls, patched through their modules: the week planner changes nothing,
+        the strength planner moves the belt squat to 145 kg, or keeps it when `kept`."""
+        week_planner = MagicMock()
+        week_planner.complete.return_value = {
+            "change_needed": False, "reason": "All green.", "adapted_workouts": [],
+        }
+        strength = {"sessions": [{
+            "date": self.gym_day, "keep": False, "light": False, "notes": "2–3 min rests.",
+            "reason": "All sets reached 6 at 140; add 5.", "change": "Belt squat 140 → 145",
+            "exercises": [{"exercise": "SQUAT/BELT_SQUAT", "sets": 3, "reps_low": 4,
+                           "reps_high": 6, "load_kg": 145.0}],
+        }]}
+        if kept:
+            strength = {"sessions": [{"date": self.gym_day, "keep": True}]}
+        return (patch("stamind.coach.engine.openrouter_client", week_planner),
+                patch("stamind.strength.planner._complete", return_value=strength))
+
+    def _real_push(self, kept=False):
+        """One push through the real `workout adapt`. Returns whether each model was asked,
+        and the journal's lines."""
+        engine, strength = self._models(kept)
+        with engine as week_planner, strength as strength_planner, \
+                patch("stamind.cli.bot.morning.ensure_recent_data"), \
+                patch("stamind.journal.record") as journal, \
+                patch.dict(os.environ, {"STAMIND_FRONTEND": "json"}):
+            code, out, _ = run_cli(["bot", "morning", "--force"])
+        self.assertEqual(code, 0)
+        self.out = out
+        lines = [(c.args[1], c.kwargs.get("lvl", "info")) for c in journal.call_args_list]
+        return week_planner.complete.called, strength_planner.called, lines
+
+    def test_the_strength_planners_work_alone_does_not_ask_the_week_planner(self):
+        """It is Tuesday. Monday's gym session was done as planned, the night is normal and
+        nothing else is new. The kilograms move without the week planner, and the chat reads
+        what a "no change" answer gives."""
+        self._gym_due()
+        before = picture.last(test_db)
+        since = picture.taken(before)
+        asked, lifted, lines = self._real_push()
+        self.assertFalse(asked)
+        self.assertTrue(lifted)
+        self.assertNotEqual(picture.last(test_db)["at"], before["at"])
+        [squat] = test_db.get_workout(self.gym_day, "strength_training")["prescribed_sets"]
+        self.assertEqual(squat["load_kg"], 145.0)
+        self.assertIn(("Not asking the week planner: only the strength planner has work, "
+                       f"nothing else is new since {since}", "info"), lines)
+        self.assertIn("Strength updated:", self.out)
+        self.assertIn("Belt squat 140 → 145", self.out)
+
+    def test_kilograms_kept_record_the_run_and_send_nothing_more(self):
+        """The strength planner keeps every session: the run is recorded as held, and the
+        chat gets the briefing alone, as after a "no change" answer."""
+        self._gym_due()
+        before = picture.last(test_db)
+        asked, lifted, _lines = self._real_push(kept=True)
+        self.assertFalse(asked)
+        self.assertTrue(lifted)
+        self.assertNotEqual(picture.last(test_db)["at"], before["at"])
+        self.assertEqual(test_db.get_workout_changes()[0]["kind"], "adapt")
+        self.assertNotIn(FLUSH_SENTINEL, self.out)
+
+    def test_a_forced_rest_day_on_such_a_morning_says_no_sentence_against_it(self):
+        """A rest constraint whose proposal the athlete declined: the rest-window pass still
+        turns tomorrow into rest, and the proposal lists that change with no "No adaptation
+        needed." above it."""
+        tomorrow = shift(self.today, 1)
+        save_workout(test_db, tomorrow, "cycling", "Intervals", duration_minutes=90)
+        test_db.add_constraint("Cannot train", tomorrow, tomorrow, rest=1)
+        self._gym_due()
+        asked, _lifted, _lines = self._real_push()
+        self.assertFalse(asked)
+        self.assertIsNotNone(saved_proposal.open_proposal())
+        self.assertNotIn("No adaptation needed", self.out)
+
+    def test_a_skipped_week_planner_marks_no_constraint_as_reflected(self):
+        """Nothing read the constraint, so `honored_at` stays empty
+        (DESIGN_constraint_honoring.md)."""
+        travel = test_db.add_constraint("Travel", self.today, shift(self.today, 1))
+        self._gym_due()
+        self._real_push()
+        self.assertIsNone(test_db.get_constraint(travel)["honored_at"])
+
+    def test_the_morning_after_a_skipped_one_is_quiet(self):
+        self._gym_due()
+        self._real_push()
+        asked, lifted, lines = self._real_push()
+        self.assertFalse(asked or lifted)
+        self.assertTrue(any(line.startswith("Quiet morning:") for line, _lvl in lines))
+
+    def test_one_more_reason_asks_the_week_planner(self):
+        self._gym_due()
+        test_db.add_benchmark_result(self.today, "cycling", "ftp", 250.0, "W")
+        asked, _lifted, lines = self._real_push()
+        self.assertTrue(asked)
+        self._asked(lines, "a benchmark was logged")
+
+    def test_a_night_not_normal_asks_the_week_planner(self):
+        self._gym_due()
+        test_db.save_metric_cache(self.today, 50, 60, 41, 20)
+        asked, _lifted, lines = self._real_push()
+        self.assertTrue(asked)
+        self._asked(lines, "sleep poor")
+
+    def test_a_waiting_proposal_asks_the_week_planner(self):
+        """The week planner is shown the proposal and may replace it
+        (DESIGN_waiting_proposal.md §6.2)."""
+        tomorrow = shift(self.today, 1)
+        save_workout(test_db, tomorrow, "cycling", "Intervals", duration_minutes=90)
+        self._gym_due()
+        eased = [{"date": tomorrow, "sport_type": "cycling", "title": "Easy ride",
+                  "description": "[Easy ride]\n60 easy minutes.", "duration_minutes": 60,
+                  "modification_reason": "Rough night."}]
+        athlete_queue.sent(saved_proposal.save(RevisionProposal(
+            reason="Rough night.", workouts=eased, range_start=self.today,
+            range_end=tomorrow, week_planner_changed=True,
+        ), newest_written()))
+        asked, _lifted, lines = self._real_push()
+        self.assertTrue(asked)
+        self._asked(lines, "the strength planner has work; a proposal waits for an answer")
+
+    def test_workout_adapt_from_the_terminal_or_the_chat_asks_the_week_planner(self):
+        for where in ("terminal", "chat"):
+            with self.subTest(where=where):
+                clear_all_tables(test_db)
+                self._gym_due()
+                started_from(self, where)
+                engine, strength = self._models()
+                with engine as week_planner, strength:
+                    code, _out, _err = run_cli(["workout", "adapt"], input_value="n")
+                self.assertEqual(code, 0)
+                self.assertTrue(week_planner.complete.called)
 
     # --- the night ---
 
@@ -964,9 +1119,14 @@ class QuietMorningTest(unittest.TestCase):
     def _warned(self, lines):
         return [line for line, lvl in lines if lvl == "warn"]
 
+    def _week_planner_asked(self):
+        """The push ran `workout adapt` with the week planner asked (§2, §6)."""
+        self.assertFalse(self.coach.workout_adapt.call_args.kwargs.get("skip_week_planner"))
+
     def test_no_picture_runs_and_warns(self):
         asked, lines = self._push()
         self.assertTrue(asked)
+        self._week_planner_asked()
         self.assertEqual(self._warned(lines),
                          ["Asking the week planner: no picture of the last run"])
         self.assertNotIn("picture", self.out)
@@ -983,6 +1143,7 @@ class QuietMorningTest(unittest.TestCase):
         with patch("stamind.coach.picture.take", side_effect=RuntimeError("boom")):
             asked, lines = self._push()
         self.assertTrue(asked)
+        self._week_planner_asked()
         self.assertEqual(self._warned(lines),
                          ["Asking the week planner: the gate failed: boom"])
 

@@ -213,7 +213,8 @@ answers holds the line until the next morning time.
 planner only when something is new since the last run or a night since the last one in hand
 is not normal. Saving a proposal writes the run's picture, so the push after it is quiet
 unless something new happened, whatever the proposal's answer, and a tap writes no picture
-(§5 there).
+(§5 there). Amended 2026-12-10: when the strength planner's work is all that is new and no
+proposal waits, the push asks the strength planner alone (§2 there).
 
 ## 6. A message to the coach from the chat
 
@@ -538,7 +539,9 @@ day sends nothing.
 ## 7. Gym sessions
 
 The strength planner is the model call that writes a gym session's exercises and kilograms. It
-runs inside `workout adapt`, after the week planner, and its rows join the same proposal.
+runs inside `workout adapt`, after the week planner, and its rows join the same proposal. On a
+morning whose only news is its own work and no proposal waits, it runs without the week planner
+(amended 2026-12-10, DESIGN_quiet_morning.md §2).
 
 - **The week planner changed nothing, the kilograms moved.** Written at once, and the athlete is
   told in one sentence, as the morning push does today. The strength planner follows what the

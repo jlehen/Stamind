@@ -20,6 +20,9 @@ from stamind.config import config
 from stamind.plan_inputs import athlete_science_documents, clean_constraints_all, goals_hash
 from stamind.strength import planner_sessions
 
+# The one reason that, alone, runs the strength planner and not the week planner (§2).
+STRENGTH_WORK = "the strength planner has work"
+
 
 def _hash(value: Any) -> str:
     return hashlib.sha256(
@@ -161,7 +164,7 @@ def news(db: Any, before: Dict[str, Any], now: Dict[str, Any]) -> List[str]:
     if now["benchmarks"] > before["benchmarks"]:
         reasons.append("a benchmark was logged")
     if _strength_work(db, now, verdicts):
-        reasons.append("the strength planner has work")
+        reasons.append(STRENGTH_WORK)
     return reasons
 
 

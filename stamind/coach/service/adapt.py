@@ -123,6 +123,7 @@ class AdaptMixin:
         self, target_date_str: Optional[str] = None, message: Optional[str] = None,
         tweak: bool = False, tweak_dates: Sequence[str] = (),
         open_proposal: Optional[str] = None, open_dates: Sequence[str] = (),
+        skip_week_planner: bool = False,
     ) -> RevisionProposal:
         """Evaluates metrics/activities over a rolling window and adapts mesocycle if needed.
 
@@ -137,7 +138,8 @@ class AdaptMixin:
         `tweak` narrows the job to the days a request is about; see `workout_tweak`.
         `open_proposal` is the proposal the athlete has not answered, as the week planner is
         shown it, and `open_dates` the days it changes: the answer replaces it
-        (DESIGN_waiting_proposal.md §6.2).
+        (DESIGN_waiting_proposal.md §6.2). `skip_week_planner` takes "no change" unasked, on
+        the morning whose only news is the strength planner's work (DESIGN_quiet_morning.md §2).
         """
         if not target_date_str:
             target_date_str = _today_str()
@@ -291,43 +293,45 @@ class AdaptMixin:
         # What this run read, for the next morning to compare with; a tweak takes no
         # picture (DESIGN_quiet_morning.md §3).
         seen = None if tweak else picture.take(self._db, target_date_str)
-        decision = self.engine._workout_adapt_logic(
-            target_date_str=target_date_str,
-            history_days=history_days,
-            start_date_str=start_date_str,
-            metrics=metrics,
-            completed_activities=completed_activities,
-            planned_workouts=planned_workouts,
-            baseline_str=baseline_str,
-            range_end_str=range_end,
-            objectives=objectives,
-            guidelines=guidelines,
-            profile=profile,
-            strategy=strategy,
-            meso_text=meso_text,
-            learnings=learnings,
-            discrepancies=format_discrepancies(discrepancies),
-            informational=informational,
-            removed_workouts=removed_workouts,
-            daily_signals=daily_signals,
-            performed=performed,
-            athlete_message=message,
-            constraints=constraints,
-            pmc_warmup_cutoff=pmc_cutoff,
-            pmc_context=pmc_context,
-            intensity_context=intensity_context,
-            zone_currencies=self._planning_zone_currencies(target_date_str),
-            # Config-merged categories annotated with what is actually logged, so the model
-            # reuses a category rather than coining one (DESIGN_signal_extraction.md §5).
-            signal_vocabulary=signals.format_vocabulary(
-                signals.signal_metrics(), self._db.list_signal_metrics()
-            ),
-            signal_earliest_date=start_date_str,
-            tweak=tweak,
-            tweak_dates=tweak_dates,
-            open_proposal=open_proposal,
-            neighbour_workouts=neighbour_workouts,
-        )
+        decision: Dict[str, Any] = {"change_needed": False, "reason": ""}
+        if not skip_week_planner:
+            decision = self.engine._workout_adapt_logic(
+                target_date_str=target_date_str,
+                history_days=history_days,
+                start_date_str=start_date_str,
+                metrics=metrics,
+                completed_activities=completed_activities,
+                planned_workouts=planned_workouts,
+                baseline_str=baseline_str,
+                range_end_str=range_end,
+                objectives=objectives,
+                guidelines=guidelines,
+                profile=profile,
+                strategy=strategy,
+                meso_text=meso_text,
+                learnings=learnings,
+                discrepancies=format_discrepancies(discrepancies),
+                informational=informational,
+                removed_workouts=removed_workouts,
+                daily_signals=daily_signals,
+                performed=performed,
+                athlete_message=message,
+                constraints=constraints,
+                pmc_warmup_cutoff=pmc_cutoff,
+                pmc_context=pmc_context,
+                intensity_context=intensity_context,
+                zone_currencies=self._planning_zone_currencies(target_date_str),
+                # Config-merged categories annotated with what is actually logged, so the model
+                # reuses a category rather than coining one (DESIGN_signal_extraction.md §5).
+                signal_vocabulary=signals.format_vocabulary(
+                    signals.signal_metrics(), self._db.list_signal_metrics()
+                ),
+                signal_earliest_date=start_date_str,
+                tweak=tweak,
+                tweak_dates=tweak_dates,
+                open_proposal=open_proposal,
+                neighbour_workouts=neighbour_workouts,
+            )
 
         # NOTE: daily adaptation is read-only w.r.t. coach learnings
         # (DESIGN_evidence_based_confidence.md §2/§11). It consumes the rendered learnings as
@@ -481,11 +485,11 @@ class AdaptMixin:
                         row['modification_reason'] = reason
 
         pairs, removals = pair_revisions(structured, window_workouts, held)
-        # Decided at proposal time so apply stamps this list rather than re-deriving
-        # it from a set that may have been edited since (§8). A tweak had authority over
-        # a few days, so it may stamp nothing (DESIGN_workout_tweak.md §3.2).
+        # Decided at proposal time so apply stamps this list, not one re-derived from a set edited
+        # since (§8). A tweak had authority over a few days and a skipped week planner read none,
+        # so neither stamps (DESIGN_workout_tweak.md §3.2, DESIGN_quiet_morning.md §9 choice 8).
         covered = honoring.covered_ids(constraints, target_date_str, range_end)
-        if tweak:
+        if tweak or skip_week_planner:
             covered = ()
         return RevisionProposal(
             reason=reason,

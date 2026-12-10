@@ -1393,7 +1393,9 @@ Otherwise there is nothing new to write from, and a morning adapt in a week with
 call. An adapt whose week planner changed nothing still becomes a proposal when the strength
 planner updates a kept session. The same test, asked of the database alone
 (`strength/planner_sessions.py:has_work`), is one of the questions the morning push asks before it
-asks the week planner: a yes alone makes the morning run (DESIGN_quiet_morning.md §3).
+asks the week planner: a yes alone makes the morning run (DESIGN_quiet_morning.md §3), with
+the strength planner alone and no week planner when no proposal waits (amended 2026-12-10,
+DESIGN_quiet_morning.md §2).
 
 **Only the two nearest are checked.** Amended 2026-12-10. A strength session that already has
 sets, and that the week planner left as it was in this run, is checked only when it is one of
