@@ -58,6 +58,8 @@
 +SQUAT/MACHINE_HACK_SQUAT	squat	QUADS,GLUTES	Machine
 # nearest Garmin exercise: SQUAT/BARBELL_BACK_SQUAT
 +SQUAT/SMITH_MACHINE_SQUAT	squat	QUADS,GLUTES|HAMSTRINGS	Smith Machine
+# nearest Garmin exercise: SQUAT/BODY_WEIGHT_WALL_SQUAT
++SQUAT/SPANISH_SQUAT	squat	QUADS|GLUTES	Band, Anchor
 # nearest Garmin exercise: SQUAT/LEG_PRESS
 +SQUAT/SINGLE_LEG_LEG_PRESS	single_leg	QUADS,GLUTES	Machine		per side
 # nearest Garmin exercise: SQUAT/STEP_UP

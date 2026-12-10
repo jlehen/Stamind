@@ -18,6 +18,7 @@
 {"k":"SQUAT/SINGLE_LEG_LEG_EXTENSION","w":"squat: single leg leg extension","p":"accessory","g":"Machine","b":false,"mv":["QUADS"],"mu":["QUADS"],"r":"🦵","o":true,"t":"squat: one leg leg extension"},
 {"k":"SQUAT/MACHINE_HACK_SQUAT","w":"squat: machine hack squat","p":"squat","g":"Machine","b":false,"mv":["squat"],"mu":["QUADS","GLUTES"],"r":"🦵"},
 {"k":"SQUAT/SMITH_MACHINE_SQUAT","w":"squat: smith machine squat","p":"squat","g":"Smith Machine","b":false,"mv":["squat"],"mu":["QUADS","GLUTES"],"r":"🦵"},
+{"k":"SQUAT/SPANISH_SQUAT","w":"squat: spanish squat","p":"squat","g":"Band, Anchor","b":false,"mv":["squat"],"mu":["QUADS"],"r":"🦵"},
 {"k":"SQUAT/SINGLE_LEG_LEG_PRESS","w":"squat: single leg leg press","p":"single_leg","g":"Machine","b":false,"mv":["single_leg"],"mu":["QUADS","GLUTES"],"r":"🦵","o":true,"t":"squat: one leg leg press"},
 {"k":"SQUAT/STEP_DOWN","w":"squat: step down","p":"single_leg","g":"Box","b":true,"mv":["single_leg"],"mu":["QUADS","GLUTES"],"r":"🦵","o":true},
 {"k":"LUNGE/REVERSE_LUNGE","w":"lunge: reverse lunge","p":"single_leg","g":"Nothing","b":true,"mv":["single_leg"],"mu":["QUADS","GLUTES"],"r":"🦵","o":true,"a":"back lunge"},
