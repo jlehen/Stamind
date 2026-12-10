@@ -59,10 +59,10 @@ def clean_exercise(raw: Any) -> Optional[Dict[str, Any]]:
     if unit not in ("s", "m"):
         unit = None
     raw_cue = raw.get("cue")
-    cue = " ".join(str(raw_cue).split()) if raw_cue is not None else ""
+    cue = " ".join(raw_cue.split()) if isinstance(raw_cue, str) else ""
     return {"exercise": name, "sets": count, "reps_low": low, "reps_high": high,
             "unit": unit, "load_kg": load, "cue": cue or None,
-            "optional": bool(raw.get("optional"))}
+            "optional": raw.get("optional") is True}
 
 
 @dataclass

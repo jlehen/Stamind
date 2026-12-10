@@ -1069,3 +1069,24 @@ test("optional cards append '· optional' and keep the mark across a swap", () =
   assert.equal(logic.prescriptionLine(fromLog.x[0]), "2×12–15 · optional");
   assert.equal(logic.cueOf(fromLog.x[0]), "");
 });
+
+test("a pre-deploy v4 saved state without u, cue, or opt still works", () => {
+  const legacy = {
+    v: logic.STATE_VERSION, r: 5, d: "2026-09-24", t: "Gym", notes: "",
+    startedAt: null, clockWas: null, finishedAt: null, note: "", nextId: 2,
+    x: [{
+      id: 1, n: "SQUAT/BELT_SQUAT", note: "",
+      lines: [{ p: 1, s: 3, lo: 4, hi: 6, kg: 140 }],
+      sets: [{ reps: 6, kg: 140, done: false, t: null, p: 1, w: false }],
+    }],
+  };
+  assert.equal(logic.unitOf(legacy.x[0]), null);
+  assert.equal(logic.cueOf(legacy.x[0]), "");
+  assert.equal(logic.isOptional(legacy.x[0]), false);
+  assert.equal(logic.prescriptionLine(legacy.x[0], false), "3×4–6 @ 140 kg");
+  assert.deepEqual(logic.repStepperSpec(legacy.x[0], false),
+                   { unit: "reps", label: "reps", step: logic.REP_STEP });
+  const swapped = logic.swapExercise(legacy, 0, "SQUAT/LEG_PRESS");
+  assert.equal(logic.prescriptionLine(swapped.x[0], false), "3×4–6");
+  assert.equal(logic.cueOf(swapped.x[0]), "");
+});

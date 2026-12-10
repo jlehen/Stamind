@@ -669,6 +669,13 @@ class OutputChecksTest(_PlannerCase):
             "load_kg": 20, "cue": "1–2 RIR; pull to forehead", "optional": True,
         })
         self.assertTrue(cleaned["optional"])
+        for bad_opt, bad_cue in (("false", False), ("yes", []), (1, 42)):
+            rejected = planner_checks.clean_exercise({
+                "exercise": "ROW/FACE_PULL", "sets": 2, "reps_low": 12, "reps_high": 15,
+                "load_kg": 20, "cue": bad_cue, "optional": bad_opt,
+            })
+            self.assertFalse(rejected["optional"])
+            self.assertIsNone(rejected["cue"])
         req = row("ROW/FACE_PULL", 2, 12, 15, 20.0)
         opt = row("ROW/FACE_PULL", 2, 12, 15, 20.0, cue="1–2 RIR; pull to forehead",
                   optional=True)

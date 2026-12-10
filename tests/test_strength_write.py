@@ -576,7 +576,7 @@ class StrengthWriteTest(unittest.TestCase):
         updated = test_db.get_workout(self.MONDAY, "strength_training")
         self.assertEqual(updated["prescribed_sets"][0]["load_kg"], 9.0)
 
-    def test_units_are_kept_in_read_back_and_saved_rows(self):
+    def test_units_are_saved(self):
         started_from(self, "terminal")
         self._gym()
         reply = {
@@ -596,7 +596,7 @@ class StrengthWriteTest(unittest.TestCase):
         self.assertIn("2×30–45s", saved["description"])
         self.assertIn("2×30–40m/side @ 36 kg", saved["description"])
 
-    def test_cues_are_kept_in_read_back_and_saved_rows(self):
+    def test_cues_are_saved(self):
         started_from(self, "terminal")
         self._gym()
         reply = {
@@ -613,7 +613,7 @@ class StrengthWriteTest(unittest.TestCase):
         self.assertEqual(saved["prescribed_sets"][0]["cue"], "2 RIR; 3 s down")
         self.assertIn("— 2 RIR; 3 s down", saved["description"])
 
-    def test_optional_lines_are_kept_in_read_back_and_saved_rows(self):
+    def test_optional_lines_are_saved(self):
         started_from(self, "terminal")
         self._gym()
         reply = {
@@ -629,6 +629,32 @@ class StrengthWriteTest(unittest.TestCase):
         saved = test_db.get_workout(self.MONDAY, "strength_training")
         self.assertEqual(saved["prescribed_sets"][0]["optional"], 1)
         self.assertIn("(optional)", saved["description"])
+
+    def test_read_back_and_fill_loads_keep_unit_cue_and_optional(self):
+        started_from(self, "chat")
+        self._gym()
+        reply = {
+            "date": self.MONDAY,
+            "exercises": [
+                {"exercise": "CARRY/SUITCASE_CARRY", "sets": 2, "reps_low": 30,
+                 "reps_high": 40, "unit": "m", "load_kg": None,
+                 "cue": "1–2 RIR; tall", "optional": True},
+            ],
+            "unknown": [], "incomplete": [], "notes": None,
+        }
+        out, _ = self._run_write(reply)
+        [queued] = queue_lines(out)
+        self.assertIn("2×30–40m/side (optional) — 1–2 RIR; tall", queued["text"])
+        with patch("stamind.strength.planner.fill_loads",
+                   return_value={"CARRY/SUITCASE_CARRY": 32.0}):
+            code, out2, err2 = run_cli(["bot", "queue", str(queued["id"]), "a3"])
+        self.assertEqual(code, 0, err2)
+        self.assertIn("Picked loads for Monday's gym session: suitcase carry 32 kg.", out2)
+        saved = test_db.get_workout(self.MONDAY, "strength_training")
+        row = saved["prescribed_sets"][0]
+        self.assertEqual((row["unit"], row["cue"], row["optional"], row["load_kg"]),
+                         ("m", "1–2 RIR; tall", 1, 32.0))
+        self.assertIn("2×30–40m/side @ 32 kg (optional) — 1–2 RIR; tall", saved["description"])
 
 
 if __name__ == "__main__":
