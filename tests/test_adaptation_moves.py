@@ -195,6 +195,60 @@ class TestAdaptMoves(unittest.TestCase):
         self.assertTrue(test_db.get_workout("2026-07-02", "strength_training")["removed"])
         self.assertIsNotNone(test_db.get_workout("2026-07-02", "rest"))
 
+    @patch("stamind.coach.engine.openrouter_client")
+    def test_two_sport_swaps_on_one_day_each_continue_the_session_the_preview_names(
+        self, mock_client
+    ):
+        """It is Wednesday 10 June. Saturday holds a long run and a swim. The pool is closed
+        and the athlete's calf is sore, so the coach writes a ride and a gym session for
+        Saturday. The preview pairs each new session with one old one. The write follows
+        that pairing, so each new session keeps the history and the Calendar event of the
+        session it took over (DESIGN_workout_revisions.md §4, §9.1)."""
+        save_workout(test_db,
+            "2026-06-13", "running", "Long Run", "[Long Run]\n90 min Z2.",
+            duration_minutes=90, rpe=5, tss=80, google_event_id="evt-run",
+        )
+        save_workout(test_db,
+            "2026-06-13", "swimming", "Swim", "[Swim]\n40 min technique.",
+            duration_minutes=40, rpe=4, tss=30, google_event_id="evt-swim",
+        )
+        proposal = self._adapt_returning(
+            mock_client, "Pool closed and a sore calf: ride and gym on Saturday.",
+            [
+                {
+                    "date": "2026-06-13", "sport_type": "cycling", "title": "Endurance Ride",
+                    "description": "[Endurance Ride]\n90 min Z2.",
+                    "change_reason": "A ride spares the calf.",
+                    "duration_minutes": 90, "rpe": 5, "tss": 70,
+                },
+                {
+                    "date": "2026-06-13", "sport_type": "strength_training",
+                    "title": "Gym: Upper", "description": "[Gym: Upper]\nBench and rows.",
+                    "change_reason": "The pool is closed.",
+                    "duration_minutes": 40, "rpe": 6, "tss": 30,
+                },
+            ],
+        )
+        originals = {pair.proposal["sport_type"]: pair.original for pair in proposal.pairs}
+        self.assertEqual(
+            {sport: original["title"] for sport, original in originals.items()},
+            {"cycling": "Long Run", "strength_training": "Swim"},
+        )
+        self.assertEqual(proposal.removals, ())
+
+        service = CoachService(db_instance=test_db)
+        with redirect_stdout(io.StringIO()):
+            service.workout_revision_apply(proposal)
+
+        saturday = test_db.get_workouts(start_date="2026-06-13", end_date="2026-06-13")
+        self.assertEqual(
+            sorted(w["sport_type"] for w in saturday), ["cycling", "strength_training"],
+        )
+        for sport, original in originals.items():
+            written = test_db.get_workout("2026-06-13", sport)
+            self.assertEqual(written["id"], original["id"], f"{sport} continues it")
+            self.assertEqual(written["google_event_id"], original["google_event_id"])
+
     # -- a session that changes DAY (DESIGN_workout_revisions.md §11) --
 
     def _eased_thursday_gym(self):

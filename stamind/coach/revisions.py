@@ -178,8 +178,8 @@ def held_slots(held: Sequence[Tuple[str, str]]) -> Dict[str, set]:
     """`date -> {canonical sport}` for the sessions a revision holds rather than rewrites.
 
     A held session appends nothing, but it is still spoken for: the displacement rule
-    below and in `workout_revision_apply` reads an unmentioned sport as one the week planner
-    wants gone, so omitting it here deletes it (§9.1).
+    below reads an unmentioned sport as one the week planner wants gone, so omitting it
+    here deletes it (§9.1).
     """
     by_date: Dict[str, set] = {}
     for date, sport in held:

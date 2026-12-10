@@ -744,9 +744,11 @@ with a keep marker — `{"date", "sport_type", "keep": true}`, and nothing else.
 prescription, so a hold cannot be mistaken for a rewrite; it appends no revision; and it
 counts as *proposed* for the displacement rule, so the date keeps it. A session the week planner
 wants reworded takes a full entry instead, and is applied as the change it is.
-`RevisionProposal.held` carries the held slots, and `pair_revisions` (preview) and
-`workout_revision_apply` (write) both union them into the date's proposed sports — one rule,
-read in the two places that must agree about what disappears.
+`RevisionProposal.held` carries the held slots, and `pair_revisions` unions them into the
+date's proposed sports. The preview draws its pairs and removals from `pair_revisions`, and
+`workout_revision_apply` (the write) takes its own from the same function, against the
+sessions standing when it runs: one rule, so the two cannot disagree about what disappears
+or which session a new one continues.
 
 The no-op backstop stays, and now *holds* rather than drops: a model that re-lists verbatim
 anyway gets the same protection. A `rest` constraint still outranks a hold — §6 clears the

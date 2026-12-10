@@ -29,7 +29,7 @@ from stamind.text import yellow
 from stamind.coach import honoring, picture
 from stamind.coach.proposals import RevisionProposal
 from stamind.clock import today_str as _today_str
-from stamind.coach.revisions import held_slots, replaces_source, rest_in_place_of
+from stamind.coach.revisions import pair_revisions, replaces_source, rest_in_place_of
 from stamind.strength import planner as strength_planner
 
 
@@ -184,17 +184,9 @@ class RevisionApplyMixin:
             (w['date'], canonical_sport(w['sport_type'])): w for w in existing_workouts
         }
 
-        proposed_by_date: Dict[str, List[Dict[str, Any]]] = {}
-        for pw in proposed_workouts:
-            proposed_by_date.setdefault(pw['date'], []).append(pw)
-        # Sessions the week planner kept as planned. They append nothing, but they are spoken for,
-        # so the displacement rule below must not read them as sessions it wants gone
-        # (§9.1) — the same union the preview made in `pair_revisions`.
-        held_by_date = held_slots(proposal.held)
-
         # The slots a move takes a session OUT of, each named by the entry that takes it
-        # there. Kept out of the displacement rule below: the session left, so whatever
-        # else lands on its date is not what replaced it and must not take its lineage.
+        # there. `pair_revisions` keeps them out of the displacement rule: the session left,
+        # so whatever else lands on its date is not what replaced it.
         moved_out: Dict[Tuple[str, str], Dict[str, Any]] = {}
         for pw in proposed_workouts:
             named = pw.get('replaces_slot')
@@ -210,24 +202,12 @@ class RevisionApplyMixin:
             by_slot[slot] for slot in landing if slot in by_slot and slot not in moved_out
         ]
 
-        # Every session a touched date does not keep (§9.1), and the first of them on each
-        # date, so a cross-sport substitution can carry its lineage to the sport it becomes.
-        not_kept: List[Dict[str, Any]] = []
-        displaced_by_date: Dict[str, Dict[str, Any]] = {}
-        for ew in existing_workouts:
-            if (ew['date'], canonical_sport(ew['sport_type'])) in moved_out:
-                continue
-            if ew['date'] not in proposed_by_date:
-                continue
-            # Compare canonically so a proposal for 'strength_training' is recognized as
-            # adapting an existing 'strength' session, not overriding it.
-            proposed_sports = {
-                canonical_sport(p['sport_type']) for p in proposed_by_date[ew['date']]
-            }
-            proposed_sports |= held_by_date.get(ew['date'], set())
-            if canonical_sport(ew['sport_type']) not in proposed_sports:
-                not_kept.append(ew)
-                displaced_by_date.setdefault(ew['date'], ew)
+        # The session each cross-sport substitution continues, and every session a touched
+        # date no longer keeps, decided by the rule the preview showed (§4, §9.1).
+        pairs, removals = pair_revisions(proposed_workouts, existing_workouts, proposal.held)
+        took_over = {id(pair.proposal): pair.original for pair in pairs
+                     if pair.is_swap and not pair.proposal.get('replaces_slot')}
+        not_kept = [*took_over.values(), *removals]
 
         # A pass that writes into a range with no session wrote the schedule itself, so it is
         # stored as a `workout generate` (DESIGN_week_as_written.md D5).
@@ -265,20 +245,12 @@ class RevisionApplyMixin:
             for w in proposed_workouts:
                 slot = (w['date'], canonical_sport(w['sport_type']))
                 existing = by_slot.get(slot)
-                # No same-sport session to revise: this proposal swapped in a new sport.
-                # It IS the displaced session, in a different sport, so it carries that
-                # session's lineage — which is what keeps its originals and its tally (§4).
-                # Popped, not read: a date's displaced session can only become ONE of the
-                # sessions replacing it, and handing its lineage to two would leave one
-                # session live in two slots (§10). A second new-sport proposal that day is
-                # a session in its own right and starts its own lineage.
-                #
-                # A move already named the session it carries, so it skips that rule
-                # entirely: its lineage is the one the source slot held (§11).
+                # A new-sport session continues the one it is paired with (§4); a move
+                # carries its source's lineage (§11).
                 if w.get('replaces_slot'):
                     lineage_id = w.get('replaces_lineage')
                 else:
-                    displaced = None if existing else displaced_by_date.pop(w['date'], None)
+                    displaced = took_over.get(id(w))
                     lineage_id = displaced['id'] if displaced else None
                 zone_currency, zone_sec = intensity.parse_planned_zones(w)
                 # The flag belongs to the TEST, not to the slot: a returned change on a
