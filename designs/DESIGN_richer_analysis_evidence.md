@@ -192,8 +192,9 @@ author *no* learning for the week, not to author one citing the constraint.
 Later designs put more fields on the same weekly summary: `power_zone_distribution_sec`
 (DESIGN_intensity_distribution.md), `end_ctl` / `week_ramp` / `min_tsb`
 (DESIGN_pmc_fitness_fatigue.md), and an optional `daily_signals` list
-(DESIGN_calendar_signal_ingest.md). A separate full-history `signal_days` section rides
-*beside* the summaries in the same user content (DESIGN_quantitative_signal_impact.md).
+(DESIGN_calendar_signal_ingest.md). A separate `signal_days` section, full-history for
+`data bootstrap` and cut short for `data reflect`, rides *beside* the summaries in the same
+user content (DESIGN_quantitative_signal_impact.md §6).
 `stamind/coach/service/analysis.py` is the authority on the emitted shape.
 
 ---
@@ -214,7 +215,7 @@ The hashed tuples, as implemented (this list governs cache correctness, so keep 
 | `metrics` | `date, rhr, hrv, sleep_score, stress, ctl, atl, tsb` |
 | `constraints` | `id, start_date, end_date, rest, title, description` |
 | `daily_signals` | `date, metric, value, text` |
-| `signal_days` | the assembled section itself, hashed as computed |
+| `signal_days` | the assembled section itself, hashed as sent (DESIGN_quantitative_signal_impact.md §8) |
 
 plus the `[window_start, window_end]` pair. Each digest is a sorted set/list, serialized
 with `sort_keys=True` and SHA-256'd.
@@ -227,9 +228,10 @@ week must be read.
 
 `daily_signals` and `signal_days` are later additions (DESIGN_calendar_signal_ingest.md
 §7, DESIGN_quantitative_signal_impact.md §8), not part of this design's cut; they are
-listed because the method now takes them and the reader needs the whole tuple. `signal_days`
-is *full-history*, so unlike every other input a change **outside** `[from, until]` still
-shifts the fingerprint — correctly, because it changes the prompt (§8).
+listed because the method now takes them and the reader needs the whole tuple. For `data
+bootstrap`, `signal_days` is *full-history*, so unlike every other input a change **outside**
+`[from, until]` still shifts the fingerprint — correctly, because it changes the prompt (§8);
+`data reflect` hashes the section as sent (DESIGN_quantitative_signal_impact.md §8).
 
 **Deliberate omission (consistent with §11 of DESIGN_backward_evaluation):**
 baseline *recomputation* that changes a deviation without any in-window metric
@@ -288,8 +290,9 @@ In `tests/test_analysis_evidence.py`:
 - Fingerprint (`TestRicherEvidenceIntegration`): editing an overlapping constraint
   shifts the hash, so the next run recomputes; a constraint lying entirely **outside**
   `[from, until]` does not, because `get_constraints` never returns it. Contrast with
-  `signal_days`, which *is* full-history: an out-of-window daily signal **does**
-  shift the hash (§5) and has its own test.
+  `signal_days`, which *is* full-history for `data bootstrap`: an out-of-window daily
+  signal **does** shift the hash (§5) and has its own test. `data reflect` hashes the
+  section as sent (DESIGN_quantitative_signal_impact.md §8).
 - Integration: the per-week `constraints` entry and `vs_baseline_z` / `avg_stress` appear
   in the JSON handed to `openrouter_client.complete` (assert on `call_args`).
 

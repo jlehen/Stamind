@@ -71,6 +71,7 @@ class AnalysisLogicMixin:
         learnings: str,
         context: Optional[str] = None,
         signal_days: Optional[Dict[str, List[Dict[str, Any]]]] = None,
+        episodes_on_record: Optional[Dict[str, int]] = None,
         label: str = "workout_analysis",
         horizon: str = "long"
     ) -> Dict[str, Any]:
@@ -121,7 +122,8 @@ class AnalysisLogicMixin:
         # so the guide never describes a section the model wasn't given.
         if signal_days:
             custom_task += (
-                "### READING 'signal_days' (quantitative signal impact, full history)\n"
+                "### READING 'signal_days' (quantitative signal impact, "
+                "episodes from the athlete's history)\n"
                 "- A separate list, per external signal category (e.g. alcohol), of aligned\n"
                 "  EPISODES. An episode is a run of one or more signal-days; each has a 'days'\n"
                 "  dose sequence ({date, value, load_tss} — the signal magnitude and that day's\n"
@@ -206,14 +208,20 @@ class AnalysisLogicMixin:
         user_content += "## WEEKLY TRAINING SUMMARIES\n"
         user_content += json.dumps(weekly_summaries, indent=2)
 
-        # Quantitative signal-impact rows ride beside the weekly summaries, covering the
-        # athlete's full signal-day history (DESIGN_quantitative_signal_impact.md §4, §6).
-        # Emitted only when some category has rows, so its absence reads as "nothing logged".
+        # Quantitative signal-impact rows ride beside the weekly summaries, with a count line
+        # for each category cut short (DESIGN_quantitative_signal_impact.md §4, §6). Emitted
+        # only when some category has rows, so its absence reads as "nothing logged".
         if signal_days:
             user_content += (
-                "\n\n## QUANTITATIVE SIGNAL IMPACT (full signal-day history, episode-aligned)\n"
+                "\n\n## QUANTITATIVE SIGNAL IMPACT "
+                "(episode-aligned signal days from the athlete's history)\n"
             )
-            user_content += json.dumps(signal_days, indent=2)
+            for category, count in sorted((episodes_on_record or {}).items()):
+                shown = len(signal_days[category])
+                user_content += (
+                    f"{category}: {count} episodes on record, the {shown} most recent shown\n"
+                )
+            user_content += json.dumps(signal_days, separators=(",", ":"))
 
         if context:
             user_content += f"\n\n## ATHLETE SUBJECTIVE CONTEXT FOR THIS PERIOD\n{context}\n"

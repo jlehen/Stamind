@@ -1150,7 +1150,7 @@ consults; `_maybe_warn_stale_analysis()` says when the window falls
 |------------------|------------|----------------------------------------------------|
 | `id`             | INTEGER PK |                                                    |
 | `horizon`        | TEXT       | `long` \| `short` — UNIQUE; the cache slot         |
-| `fingerprint`    | TEXT       | Hash of the per-activity load fields (`date`, type, `duration_sec`, `tss`, `rpe`, `zone1..5_sec` — not merely the id set, so a corrected re-pull invalidates the cache) + metrics + overlapping constraints + the window's `daily_signals` + the full-history `signal_days` section as computed + window |
+| `fingerprint`    | TEXT       | Hash of the per-activity load fields (`date`, type, `duration_sec`, `tss`, `rpe`, `zone1..5_sec` — not merely the id set, so a corrected re-pull invalidates the cache) + metrics + overlapping constraints + the window's `daily_signals` + the `signal_days` section as sent, count lines included + window |
 | `window_start`   | TEXT       | YYYY-MM-DD                                         |
 | `window_end`     | TEXT       | YYYY-MM-DD                                         |
 | `reconstruction` | TEXT       | JSON: inferred cycles + physiological insights     |
@@ -1656,8 +1656,8 @@ evidence.
 The shared core:
 1. Queries the window's completed activities, metrics and constraints (discounting
    context only: a constraint may explain an anomaly away, never support a learning).
-2. Builds `signal_days` (`_signal_days`, DESIGN_quantitative_signal_impact.md) over the
-   athlete's full history, then computes the evidence fingerprint and checks
+2. Builds the `signal_days` section (`_signal_section`, DESIGN_quantitative_signal_impact.md
+   §6), then computes the evidence fingerprint, which hashes the section as sent, and checks
    `analysis_cache[horizon]`: a match without `--force` returns the cached reconstruction
    ([§5](#5-database-schema)). The check lives only in this writing flow.
 3. Groups activities and metrics by Monday-commencing ISO week, each weekly summary

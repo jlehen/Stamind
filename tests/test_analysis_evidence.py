@@ -3,6 +3,7 @@ response features, the quantitative signal-impact alignment and the
 constraint bucketing — each pure, with no database and no model call — and
 then the same three reaching a real run.
 """
+import json
 import os
 import unittest
 from datetime import datetime
@@ -10,6 +11,7 @@ from unittest.mock import patch
 
 from tests.helpers import clear_all_tables, rebind_test_db
 from stamind.analytics import weekly_evidence
+from stamind.config import config
 from stamind.db import Database
 from tests import test_db_path
 
@@ -225,7 +227,9 @@ class TestWeekLifeEvents(unittest.TestCase):
         self.assertEqual([e["coverage"] for e in wk2], ["full"])
 
 
-class TestRicherEvidenceIntegration(unittest.TestCase):
+class FreshDatabaseCase(unittest.TestCase):
+    """A run against a database file of its own, emptied before each test."""
+
     @classmethod
     def setUpClass(cls):
         if os.path.exists(TEST_DB_PATH):
@@ -245,6 +249,8 @@ class TestRicherEvidenceIntegration(unittest.TestCase):
     def setUp(self):
         clear_all_tables(test_db)
 
+
+class TestRicherEvidenceIntegration(FreshDatabaseCase):
     def _seed_week(self):
         test_db.save_completed_activity(
             activity_id="a1", date="2026-06-03", start_time="08:00:00",
@@ -351,6 +357,93 @@ class TestRicherEvidenceIntegration(unittest.TestCase):
             )
         self.assertEqual(mock_client.complete.call_count, 2)  # not reused
         self.assertIn("2026-04-02", mock_client.complete.call_args[0][1])
+
+
+ALCOHOL_DAYS = [f"2026-03-{d:02d}" for d in (1, 8, 15, 22, 29)] + [
+    f"2026-04-{d:02d}" for d in (5, 12, 19, 26)
+] + ["2026-05-03", "2026-05-10", "2026-06-02"]  # 12 episodes, the last inside the window
+HEAT_DAYS = ["2026-04-01", "2026-04-11", "2026-04-21"]  # 3 episodes
+
+
+@patch.dict(config.data, {"coach": {"signal_days_lookahead": 3, "signal_days_min_days": 1}})
+class TestSignalSectionVolume(FreshDatabaseCase):
+    """What `data reflect` and `data bootstrap` show of the signal-day episodes
+    (DESIGN_quantitative_signal_impact.md §6, §8). The window is 1 to 7 June."""
+
+    def _log(self, days, metric):
+        for day in days:
+            test_db.upsert_daily_signal_by_event(f"{metric}-{day}", day, metric, 2.0, metric)
+
+    def _run(self, command, mock_client):
+        mock_client.complete.return_value = {"macrocycle_summary": "s", "learning_updates": []}
+        command(from_date_str="2026-06-01", until_date_str="2026-06-07", no_pull=True)
+
+    @staticmethod
+    def _section(mock_client):
+        """The section's JSON, the last line of the user message (no context is given)."""
+        user_content = mock_client.complete.call_args[0][1]
+        return json.loads(user_content.rsplit("\n", 1)[1])
+
+    @staticmethod
+    def _first_days(section, metric):
+        return [episode["days"][0]["date"] for episode in section[metric]]
+
+    @patch("stamind.coach.engine.openrouter_client")
+    def test_reflect_without_a_signal_day_in_the_window_has_no_section(self, mock_client):
+        self._log(ALCOHOL_DAYS[:-1], "alcohol")
+        self._run(coach_service.data_reflect, mock_client)
+        system_prompt, user_content = mock_client.complete.call_args[0][:2]
+        self.assertNotIn("READING 'signal_days'", system_prompt)
+        self.assertNotIn("QUANTITATIVE SIGNAL IMPACT", user_content)
+
+    @patch("stamind.coach.engine.openrouter_client")
+    def test_reflect_with_a_signal_the_day_before_the_window_has_the_section(self, mock_client):
+        self._log(["2026-05-31"], "alcohol")  # its mornings run into the window
+        self._run(coach_service.data_reflect, mock_client)
+        self.assertIn("QUANTITATIVE SIGNAL IMPACT", mock_client.complete.call_args[0][1])
+
+    @patch("stamind.coach.engine.openrouter_client")
+    def test_reflect_with_a_signal_k_plus_one_days_before_has_no_section(self, mock_client):
+        self._log(["2026-05-28"], "alcohol")  # k + 1 = 4 days before 1 June
+        self._run(coach_service.data_reflect, mock_client)
+        self.assertNotIn("QUANTITATIVE SIGNAL IMPACT", mock_client.complete.call_args[0][1])
+
+    @patch("stamind.coach.engine.openrouter_client")
+    def test_reflect_shows_the_ten_most_recent_episodes(self, mock_client):
+        self._log(ALCOHOL_DAYS, "alcohol")
+        self._log(HEAT_DAYS, "heat")
+        self._run(coach_service.data_reflect, mock_client)
+        user_content = mock_client.complete.call_args[0][1]
+        section = self._section(mock_client)  # one line: written without indentation
+        self.assertEqual(self._first_days(section, "alcohol"), ALCOHOL_DAYS[2:])
+        self.assertEqual(self._first_days(section, "heat"), HEAT_DAYS)
+        self.assertIn("alcohol: 12 episodes on record, the 10 most recent shown\n", user_content)
+        self.assertEqual(user_content.count("episodes on record"), 1)
+
+    @patch("stamind.coach.engine.openrouter_client")
+    def test_bootstrap_shows_every_episode(self, mock_client):
+        self._log(ALCOHOL_DAYS, "alcohol")
+        self._run(coach_service.data_bootstrap, mock_client)
+        self.assertEqual(self._first_days(self._section(mock_client), "alcohol"), ALCOHOL_DAYS)
+        self.assertNotIn("episodes on record", mock_client.complete.call_args[0][1])
+
+    @patch("stamind.coach.engine.openrouter_client")
+    def test_fingerprint_moves_only_with_a_shown_episode(self, mock_client):
+        self._log(ALCOHOL_DAYS, "alcohol")
+        self._run(coach_service.data_reflect, mock_client)
+        test_db.upsert_daily_signal_by_event(
+            "alcohol-2026-03-01", "2026-03-01", "alcohol", 6.0, "alcohol"
+        )
+        self._run(coach_service.data_reflect, mock_client)
+        self.assertEqual(mock_client.complete.call_count, 1)  # not shown: cache reused
+        test_db.upsert_daily_signal_by_event(
+            "alcohol-2026-03-15", "2026-03-15", "alcohol", 6.0, "alcohol"
+        )
+        self._run(coach_service.data_reflect, mock_client)
+        self.assertEqual(mock_client.complete.call_count, 2)  # shown: asked again
+        self._log(["2026-01-10"], "alcohol")  # a 13th episode, not shown: the count moves
+        self._run(coach_service.data_reflect, mock_client)
+        self.assertEqual(mock_client.complete.call_count, 3)
 
 
 if __name__ == "__main__":
