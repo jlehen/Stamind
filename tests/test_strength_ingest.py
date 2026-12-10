@@ -171,6 +171,18 @@ class PayloadTest(unittest.TestCase):
         self.assertEqual(payload["x"][1]["cue"], "2–3 RIR; bar speed slows")
         self.assertEqual(payload["notes"], "Rest three minutes.")
 
+    def test_the_payload_includes_opt_only_for_optional_rows(self):
+        face_pull = {"exercise": "ROW/FACE_PULL", "sets": 2, "reps_low": 12, "reps_high": 15,
+                     "load_kg": 20.0, "optional": True}
+        workout = a_session(
+            description=("Upper.\n\nSquat: belt squat 3×4–6 @ 140 kg\n"
+                         "Row: face pull 2×12–15 @ 20 kg (optional)"),
+            prescribed=(BELT_SQUAT, face_pull),
+        )
+        payload = logger.session_payload(workout)
+        self.assertNotIn("opt", payload["x"][0])
+        self.assertIs(payload["x"][1]["opt"], True)
+
     def test_the_bucket_values_follow_the_session(self):
         """DESIGN_strength_progress.md §8: the old page reads the session up to the first &."""
         workout = a_session()

@@ -23,6 +23,7 @@ LIGHTER = "lighter"
 SHORT = "short"
 NOT_DONE = "not done"
 NOT_PLANNED = "not planned"
+OPTIONAL = "optional"
 
 
 @dataclass
@@ -40,9 +41,15 @@ class Row:
         return sum(line["sets"] for line in self.lines)
 
     @property
+    def optional(self) -> bool:
+        return bool(self.lines) and all(line.get("optional") for line in self.lines)
+
+    @property
     def mark(self) -> str:
         if not self.lines:
             return NOT_PLANNED
+        if self.optional and self.counted < self.planned:
+            return OPTIONAL
         if self.swapped:
             return SWAPPED
         if self.counted >= self.planned:
@@ -67,12 +74,20 @@ class Comparison:
         return [row for row in self.rows if row.lines]
 
     @property
+    def required_rows(self) -> List[Row]:
+        return [row for row in self.planned_rows if not row.optional]
+
+    @property
     def counted(self) -> int:
-        return sum(row.counted for row in self.planned_rows)
+        return sum(row.counted for row in self.required_rows)
 
     @property
     def planned(self) -> int:
-        return sum(row.planned for row in self.planned_rows)
+        return sum(row.planned for row in self.required_rows)
+
+    @property
+    def optional_counted(self) -> int:
+        return sum(row.counted for row in self.planned_rows if row.optional)
 
     @property
     def share(self) -> float:
@@ -163,12 +178,15 @@ def carries_gym_log(act: Optional[Dict[str, Any]]) -> bool:
 
 
 def totals_line(comparison: Comparison, by_sets: bool) -> str:
-    """'15 of 17 planned sets · 6 of 7 exercises', and the note on a session the watch
-    recorded alone, whose verdict the sets do not decide (§2)."""
-    planned = comparison.planned_rows
-    exercises = sum(1 for row in planned if row.counted)
+    """'15 of 17 planned sets · 6 of 7 exercises', with ' (+N optional sets)' when optional
+    sets counted, and the note on a session the watch recorded alone (§2)."""
+    required = comparison.required_rows
+    exercises = sum(1 for row in required if row.counted)
     line = (f"{comparison.counted} of {comparison.planned} planned sets · "
-            f"{exercises} of {len(planned)} exercises")
+            f"{exercises} of {len(required)} exercises")
+    if comparison.optional_counted:
+        unit = "set" if comparison.optional_counted == 1 else "sets"
+        line += f" (+{comparison.optional_counted} optional {unit})"
     return line if by_sets else line + " · graded by time and load"
 
 

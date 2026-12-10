@@ -177,7 +177,8 @@ function mergeAdjacent(pieces) {
 function writtenPiece(rows, p) {
   const row = rows[p - 1];
   const line = { p, s: Math.max(1, Number(row.s) || 1), lo: row.lo ?? null, hi: row.hi ?? null,
-                 kg: row.kg ?? null, u: row.u || null, cue: row.cue || null };
+                 kg: row.kg ?? null, u: row.u || null, cue: row.cue || null,
+                 opt: Boolean(row.opt) };
   const reps = clampReps(line.hi ?? line.lo ?? ADDED_REPS);
   const w = isWarmup(rows, row.n, line.kg);
   const sets = Array.from({ length: line.s },
@@ -282,6 +283,11 @@ export function cueOf(exercise) {
   return [...new Set(exercise.lines.map((line) => line.cue).filter(Boolean))].join("; ");
 }
 
+// Whether every written line of the card is optional (§1).
+export function isOptional(exercise) {
+  return exercise.lines.length > 0 && exercise.lines.every((line) => line.opt);
+}
+
 // Unit label, accessible name, and tap step for a card's first stepper (§1).
 export function repStepperSpec(exercise, perSide = false) {
   const unit = unitOf(exercise);
@@ -307,12 +313,14 @@ export function repStepperSpec(exercise, perSide = false) {
 }
 
 // Every written line of the card, "1×5 @ 120 kg, 3×4–6 @ 140 kg", or "added" for none; a line
-// reads "3×8–10/side @ 30 kg" when the exercise is done one side at a time (`perSideOf`).
+// reads "3×8–10/side @ 30 kg" when the exercise is done one side at a time (`perSideOf`), and
+// an optional card ends with "· optional" (§1).
 export function prescriptionLine(exercise, perSide = false) {
   if (!exercise.lines.length) {
     return "added";
   }
-  return exercise.lines.map((line) => writtenLine(line, perSide)).join(", ");
+  const text = exercise.lines.map((line) => writtenLine(line, perSide)).join(", ");
+  return isOptional(exercise) ? `${text} · optional` : text;
 }
 
 function writtenLine(line, perSide) {

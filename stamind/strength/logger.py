@@ -80,6 +80,8 @@ def session_payload(workout: Workout) -> Dict[str, Any]:
             entry["u"] = row["unit"]
         if row.get("cue"):
             entry["cue"] = row["cue"]
+        if row.get("optional"):
+            entry["opt"] = True
         exercises.append(entry)
     return {
         "v": VERSION,

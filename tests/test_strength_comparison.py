@@ -41,9 +41,9 @@ GYM_DAY = "2026-09-24"
 REVISION = 744
 
 
-def line(position, exercise, count, low, high, load_kg):
+def line(position, exercise, count, low, high, load_kg, optional=False):
     return {"position": position, "exercise": exercise, "sets": count, "reps_low": low,
-            "reps_high": high, "load_kg": load_kg}
+            "reps_high": high, "load_kg": load_kg, "optional": optional}
 
 
 # Thursday's session: 7 exercises in 17 sets (§2).
@@ -309,6 +309,76 @@ class RenderTest(unittest.TestCase):
                                       [watched("ROW/SEATED_CABLE_ROW", 6, 110.0)])
         self.assertEqual(session_lines.simple_comparison_lines(compared, by_sets=False)[1:],
                          ["❌ Row: seated cable row, 1 of 2 sets: 1×6 @ 110"])
+
+    def test_optional_exercises_do_not_penalise_grade_and_render_cleanly(self):
+        planned = [
+            line(1, "SQUAT/BELT_SQUAT", 3, 4, 6, 140.0),
+            line(2, "ROW/FACE_PULL", 2, 12, 15, 20.0, optional=True),
+        ]
+        # Skipped optional: 3/3 required sets (100% -> done), grey "optional 0/2", no ❌.
+        lifted_skip = [dict(watched("SQUAT/BELT_SQUAT", 5, 140.0), card=1)] * 3
+        comp_skip = comparison.compare(planned, lifted_skip)
+        self.assertEqual((comp_skip.counted, comp_skip.planned, comp_skip.optional_counted),
+                         (3, 3, 0))
+        self.assertEqual(comp_skip.share, 1.0)
+        self.assertEqual(by_exercise(comp_skip)["ROW/FACE_PULL"].mark, comparison.OPTIONAL)
+        self.assertEqual(comparison.totals_line(comp_skip, by_sets=True),
+                         "3 of 3 planned sets · 1 of 1 exercises")
+        self.assertEqual(session_lines.simple_comparison_lines(comp_skip, by_sets=True), [
+            "3 of 3 planned sets · 1 of 1 exercises",
+            "✅ Squat: belt squat",
+        ])
+        with patch("stamind.text.is_narrow_client", return_value=False):
+            table = strength_table(
+                thursday_session(prescribed_sets=planned),
+                thursday_activity(lifted=lifted_skip),
+            )
+        self.assertIn("optional 0/2", table[3])
+
+        # Swapped optional cut short: OPTIONAL, not SWAPPED (no ❌ in chat).
+        lifted_swap_short = lifted_skip + [
+            dict(watched("ROW/SEATED_CABLE_ROW", 12, 40.0), card=2),
+        ]
+        comp_short = comparison.compare(planned, lifted_swap_short)
+        self.assertEqual(by_exercise(comp_short)["ROW/FACE_PULL"].mark, comparison.OPTIONAL)
+        self.assertEqual(comp_short.optional_counted, 1)
+        self.assertEqual(comparison.totals_line(comp_short, by_sets=True),
+                         "3 of 3 planned sets · 1 of 1 exercises (+1 optional set)")
+        self.assertEqual(session_lines.simple_comparison_lines(comp_short, by_sets=True), [
+            "3 of 3 planned sets · 1 of 1 exercises (+1 optional set)",
+            "✅ Squat: belt squat",
+        ])
+
+        # Completed optional: DONE, appears on ✅ line, suffix says (+2 optional sets).
+        lifted_full = lifted_skip + [dict(watched("ROW/FACE_PULL", 15, 20.0), card=2)] * 2
+        comp_full = comparison.compare(planned, lifted_full)
+        self.assertEqual(by_exercise(comp_full)["ROW/FACE_PULL"].mark, comparison.DONE)
+        self.assertEqual(comparison.totals_line(comp_full, by_sets=True),
+                         "3 of 3 planned sets · 1 of 1 exercises (+2 optional sets)")
+        self.assertEqual(session_lines.simple_comparison_lines(comp_full, by_sets=True), [
+            "3 of 3 planned sets · 1 of 1 exercises (+2 optional sets)",
+            "✅ Squat: belt squat; row: face pull",
+        ])
+
+        # Doing optional sets cannot cover for skipping required compounds.
+        lifted_only_opt = [dict(watched("ROW/FACE_PULL", 15, 20.0), card=2)] * 2
+        verdict = classify_adherence(
+            thursday_session(prescribed_sets=planned),
+            thursday_activity(lifted=lifted_only_opt),
+        )
+        self.assertEqual(verdict["status"], "partial")
+
+        # All-optional session grades as done with 0 of 0 planned sets.
+        all_opt = [line(1, "ROW/FACE_PULL", 2, 12, 15, 20.0, optional=True)]
+        comp_all_opt = comparison.compare(all_opt, [])
+        self.assertEqual(comp_all_opt.share, 1.0)
+        self.assertEqual(comparison.totals_line(comp_all_opt, by_sets=True),
+                         "0 of 0 planned sets · 0 of 0 exercises")
+        comp_all_opt_done = comparison.compare(
+            all_opt, [dict(watched("ROW/FACE_PULL", 15, 20.0), card=1)] * 2,
+        )
+        self.assertEqual(comparison.totals_line(comp_all_opt_done, by_sets=True),
+                         "0 of 0 planned sets · 0 of 0 exercises (+2 optional sets)")
 
 
 class _DatabaseCase(unittest.TestCase):

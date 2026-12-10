@@ -613,6 +613,23 @@ class StrengthWriteTest(unittest.TestCase):
         self.assertEqual(saved["prescribed_sets"][0]["cue"], "2 RIR; 3 s down")
         self.assertIn("— 2 RIR; 3 s down", saved["description"])
 
+    def test_optional_lines_are_kept_in_read_back_and_saved_rows(self):
+        started_from(self, "terminal")
+        self._gym()
+        reply = {
+            "date": self.MONDAY,
+            "exercises": [
+                {"exercise": "ROW/FACE_PULL", "sets": 2, "reps_low": 12, "reps_high": 15,
+                 "load_kg": 20, "optional": True},
+            ],
+            "unknown": [], "incomplete": [], "notes": None,
+        }
+        out, _ = self._run_write(reply, extra_args=("-y",))
+        self.assertIn("Done.", out)
+        saved = test_db.get_workout(self.MONDAY, "strength_training")
+        self.assertEqual(saved["prescribed_sets"][0]["optional"], 1)
+        self.assertIn("(optional)", saved["description"])
+
 
 if __name__ == "__main__":
     unittest.main()

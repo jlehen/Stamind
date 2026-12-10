@@ -219,7 +219,8 @@ def _not_done_lines(
         missed = [
             f"{name} {prescription.spec(rows)}"
             for name, rows in prescribed.by_exercise.items()
-            if not any(activity.of(name) for activity in activities)
+            if not all(r.get("optional") for r in rows)
+            and not any(activity.of(name) for activity in activities)
         ]
         if missed:
             lines.append(f"  {_day_words(this_day)}: {', '.join(missed)}")

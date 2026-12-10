@@ -49,6 +49,8 @@ def _mark(row: comparison.Row) -> str:
         return yellow("sets" + counts)
     if row.mark == comparison.NOT_DONE:
         return yellow("not done")
+    if row.mark == comparison.OPTIONAL:
+        return gray("optional" + counts)
     return gray("not planned")
 
 

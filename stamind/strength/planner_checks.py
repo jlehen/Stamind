@@ -61,7 +61,8 @@ def clean_exercise(raw: Any) -> Optional[Dict[str, Any]]:
     raw_cue = raw.get("cue")
     cue = " ".join(str(raw_cue).split()) if raw_cue is not None else ""
     return {"exercise": name, "sets": count, "reps_low": low, "reps_high": high,
-            "unit": unit, "load_kg": load, "cue": cue or None}
+            "unit": unit, "load_kg": load, "cue": cue or None,
+            "optional": bool(raw.get("optional"))}
 
 
 @dataclass
@@ -152,7 +153,8 @@ def same_rows(
     compared only when the session's block explicitly gave a ground to look again."""
     def key(row):
         base = (row["exercise"], row["sets"], row["reps_low"], row["reps_high"],
-                row.get("unit") or None, row.get("load_kg"), bool(row.get("light")))
+                row.get("unit") or None, row.get("load_kg"), bool(row.get("optional")),
+                bool(row.get("light")))
         if compare_cue:
             return base + (row.get("cue") or None,)
         return base

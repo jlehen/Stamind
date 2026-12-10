@@ -46,9 +46,11 @@ TUESDAY_8AM = datetime(2026, 9, 15, 8, 0).astimezone()
 BRIEF = "[Full-Body Strength]\nHeavy full-body strength, second week of the build."
 
 
-def row(exercise, count, low, high, load=None, light=False, unit=None, cue=None):
+def row(exercise, count, low, high, load=None, light=False, unit=None, cue=None,
+        optional=False):
     return {"exercise": exercise, "sets": count, "reps_low": low, "reps_high": high,
-            "load_kg": load, "light": light, "unit": unit, "cue": cue}
+            "load_kg": load, "light": light, "unit": unit, "cue": cue,
+            "optional": optional}
 
 
 def answer(day, *exercises, keep=False, reason="", notes="2–3 min rests.", light=False,
@@ -59,7 +61,8 @@ def answer(day, *exercises, keep=False, reason="", notes="2–3 min rests.", lig
                     "exercise": e["exercise"], "sets": e["sets"], "reps_low": e["reps_low"],
                     "reps_high": e["reps_high"], "load_kg": e["load_kg"],
                     "unit": e.get("unit"), "cue": e.get("cue"),
-                }.items() if k not in ("unit", "cue") or v is not None}
+                    "optional": True if e.get("optional") else None,
+                }.items() if k not in ("unit", "cue", "optional") or v is not None}
                 for e in exercises
             ]}
     if reason:
@@ -659,6 +662,28 @@ class OutputChecksTest(_PlannerCase):
         ]}]
         self.strength_pass([entry], constraints=test_db.get_constraints(TODAY, MESO_END))
         self.assertEqual(entry["prescribed_sets"][0]["cue"], "crisp; short rests")
+
+    def test_optional_flag_renders_before_cue_and_requires_every_row_of_run(self):
+        cleaned = planner_checks.clean_exercise({
+            "exercise": "ROW/FACE_PULL", "sets": 2, "reps_low": 12, "reps_high": 15,
+            "load_kg": 20, "cue": "1–2 RIR; pull to forehead", "optional": True,
+        })
+        self.assertTrue(cleaned["optional"])
+        req = row("ROW/FACE_PULL", 2, 12, 15, 20.0)
+        opt = row("ROW/FACE_PULL", 2, 12, 15, 20.0, cue="1–2 RIR; pull to forehead",
+                  optional=True)
+        self.assertFalse(planner_checks.same_rows([opt], [req]))
+        self.assertEqual(
+            prescription.exercise_lines([opt]),
+            ["💪 Row: face pull 2×12–15 @ 20 kg (optional) — 1–2 RIR; pull to forehead"],
+        )
+        self.assertEqual(
+            prescription.exercise_lines([opt], keys=True),
+            ["ROW/FACE_PULL 2×12–15 @ 20 kg (optional) — 1–2 RIR; pull to forehead"],
+        )
+        # Warm-up required + working optional -> not optional as a whole.
+        ramp = row("ROW/FACE_PULL", 1, 10, 10, 10.0, optional=False)
+        self.assertNotIn("(optional)", prescription.exercise_lines([ramp, opt])[0])
 
 
 class FailureTest(_PlannerCase):
@@ -1573,7 +1598,7 @@ class PromptTest(_PlannerCase):
             system,
         )
         self.assertIn("`prescribed 2×30–45s: 2×45` is two holds of 45 seconds.", system)
-        self.assertIn("give each exercise its `unit` and `cue`", task)
+        self.assertIn("give each exercise its `unit`, `cue` and `optional`", task)
         self.assertIn("Keep a cue in the words it has unless what it says must change.", task)
         self.assertIn("a cue that concerns the whole session", system)
 

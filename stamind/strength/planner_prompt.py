@@ -109,8 +109,8 @@ For each session under SESSIONS TO CHECK, the athlete has already been shown it.
   they do not affect it; otherwise write it again.
 When you do change it, return the whole session again and say in one sentence why,
 written for the athlete to read: "Monday's sets all reached 6 at 140; add 5." When you
-return a session, give each exercise its `unit` and `cue` again: one left out is removed.
-Keep a cue in the words it has unless what it says must change.
+return a session, give each exercise its `unit`, `cue` and `optional` again: one left out is
+removed. Keep a cue in the words it has unless what it says must change.
 
 For a timed hold (such as a wall sit or plank), set `"unit": "s"` and put the seconds in
 `reps_low`/`reps_high`. For a distance carry (such as a suitcase carry), set `"unit": "m"`
@@ -250,9 +250,12 @@ You MUST respond with a JSON object containing:
             distance carry; omit for ordinary reps)
           "load_kg": 140, (the weight moved in one rep; null for a bodyweight exercise with
             nothing added)
-          "cue": "2–3 RIR; bar speed slows" (OPTIONAL: brief effort target — RIR or feel —
+          "cue": "2–3 RIR; bar speed slows", (OPTIONAL: brief effort target — RIR or feel —
             plus any exercise-specific tempo, depth or injury cue, up to about 60 characters;
             on a warm-up ramp, put it on the working-sets entry and omit on warm-up rows)
+          "optional": true (OPTIONAL: true when the athlete's guidelines, preferences or
+            brief mark this exercise optional — such as "cut first if rushed" or "if time
+            allows"; omit when false)
         }}
       ]
     }}

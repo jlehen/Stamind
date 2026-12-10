@@ -81,7 +81,9 @@ test("a new state prefills every set with the top of the rep range and the writt
   ]);
   assert.equal(state.x[1].sets[0].kg, null);
   assert.deepEqual(positions(state), [[1], [2]]);
-  assert.deepEqual(state.x[0].lines, [{ p: 1, s: 3, lo: 4, hi: 6, kg: 140, u: null, cue: null }]);
+  assert.deepEqual(state.x[0].lines, [
+    { p: 1, s: 3, lo: 4, hi: 6, kg: 140, u: null, cue: null, opt: false },
+  ]);
 });
 
 test("the prescription line reads the way the coach wrote it", () => {
@@ -958,7 +960,9 @@ test("an edited chain keeps its sets, ticked or not, and loses its written load"
   const after = logic.swapExercise(state, 0, key);
   assert.equal(after.x[0].n, "SQUAT/BELT_SQUAT>SQUAT/LEG_PRESS");
   assert.deepEqual(after.x[0].sets, state.x[0].sets);
-  assert.deepEqual(after.x[0].lines, [{ p: 1, s: 3, lo: 4, hi: 6, kg: null, u: null, cue: null }]);
+  assert.deepEqual(after.x[0].lines, [
+    { p: 1, s: 3, lo: 4, hi: 6, kg: null, u: null, cue: null, opt: false },
+  ]);
   assert.equal(logic.buildLog(after, END).x[0].n, key);
 });
 
@@ -1035,4 +1039,33 @@ test("card cues deduplicate across merged lines and clear on swap", () => {
   });
   assert.equal(logic.cueOf(fromLog.x[0]), "");
   assert.equal(logic.unitOf(fromLog.x[0]), "s");
+});
+
+test("optional cards append '· optional' and keep the mark across a swap", () => {
+  const session = {
+    v: 2, r: 11, d: "2026-09-24", t: "Gym",
+    x: [
+      { n: "ROW/FACE_PULL", s: 2, lo: 12, hi: 15, kg: 20, cue: "pull to forehead", opt: true },
+      { n: "SQUAT/BELT_SQUAT", s: 1, lo: 5, hi: 5, kg: 120 },
+      { n: "SQUAT/BELT_SQUAT", s: 3, lo: 4, hi: 6, kg: 140, opt: true },
+    ],
+  };
+  const state = logic.newState(session);
+  assert.equal(logic.isOptional(state.x[0]), true);
+  assert.equal(logic.prescriptionLine(state.x[0]), "2×12–15 @ 20 kg · optional");
+  // Only one of two merged lines marked optional -> required.
+  assert.equal(logic.isOptional(state.x[1]), false);
+  assert.equal(logic.prescriptionLine(state.x[1]), "1×5 @ 120 kg, 3×4–6 @ 140 kg");
+  // Swapping keeps the optional mark and clears load and cue.
+  const swapped = logic.swapExercise(state, 0, "ROW/SEATED_CABLE_ROW");
+  assert.equal(logic.isOptional(swapped.x[0]), true);
+  assert.equal(logic.prescriptionLine(swapped.x[0]), "2×12–15 · optional");
+  assert.equal(logic.cueOf(swapped.x[0]), "");
+  const fromLog = logic.stateFromLog(session, {
+    v: 2, r: 11, d: "2026-09-24", st: "18:00", en: "18:45",
+    x: [{ n: "ROW/SEATED_CABLE_ROW", p: 1, sets: [[15, 25, 60]], w: [] }],
+  });
+  assert.equal(logic.isOptional(fromLog.x[0]), true);
+  assert.equal(logic.prescriptionLine(fromLog.x[0]), "2×12–15 · optional");
+  assert.equal(logic.cueOf(fromLog.x[0]), "");
 });
