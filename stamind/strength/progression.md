@@ -131,10 +131,13 @@ above; a taper's sessions are light days.
 
 Curls, lateral raises, triceps work, leg curls and the rest carry volume and fatigue, and
 nothing progresses them by rule. Write them at the reps and the load the athlete last did
-them at. The athlete moves them in the gym when they are ready, Connect records it, and the
-history follows. An exercise with no movement pattern, such as a cardio drill, a warm-up or
-a yoga pose, is written the same way: at what the athlete last did, except a chain, which
-progresses (A chain).
+them at. When the athlete's own guidelines give a rep range for an accessory or core
+exercise, write that range instead of repeating the exact reps last done. Keep the load last
+lifted, or step down when moving from a lower rep count to a clearly higher range. The
+athlete moves them in the gym when they are ready, Connect records it, and the history
+follows. An exercise with no movement pattern, such as a cardio drill, a warm-up or a yoga
+pose, is written the same way: at what the athlete last did, except a chain, which progresses
+(A chain).
 
 ## A chain
 

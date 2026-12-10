@@ -79,7 +79,12 @@ which week of it the session is; week 1 opens a new mesocycle, where the plan's 
 changes. It ends with what the plan wants of strength in that mesocycle; HOW TO PROGRESS says
 what each aim does to the numbers. The aim is the plan's decision, already made from the
 athlete's guidelines: a guideline about progressing in general does not undo it. The
-athlete's habits decide the rest (CHOOSING THE EXERCISES).
+athlete's guidelines, then their habits, decide the rest (CHOOSING THE EXERCISES).
+
+Equipment that day lists the athlete's usual gear for that weekday from the profile. When an
+active constraint on that day or the session's brief names a different venue or setup (such
+as a gym visit while travelling, or a hotel gym with dumbbells only), that overrides the
+usual weekday list.
 
 When the user message holds ATHLETE'S PREFERENCES, it is what the athlete asked for in their
 own words: an exercise to have in every session, one to leave out, a load to stay above. Do
@@ -112,13 +117,21 @@ rule. Never leave a load out because you are unsure: an athlete who follows the 
 the letter must not meet a blank where a number belongs.
 
 ### CHOOSING THE EXERCISES
-Write each session from the most comparable session under SESSIONS AS DONE: one done with
-the same equipment, of about the same length and the same character. A day of belt squats
-and pulldowns is a gym day, and a day of goblet squats and swings is a day at home. Take its
-exercises, their order, which ones were alternated and how many sets each got. Then change
-only what the brief, the duration, the day's equipment or HOW TO PROGRESS asks for. Write
-alternated exercises one after the other, and name them in the notes. A light session is not
-the comparable session for one that is not light.
+When ATHLETE-PROVIDED SPORTS SCIENCE GUIDELINES specify a session's structure — which
+exercises or movement slots belong in it, their order, set counts, rep ranges or seasonal
+swaps for that session type or phase — follow those guidelines first. Use SESSIONS AS DONE
+to pick the athlete's preferred exercise inside an option list (for example, belt squat from
+"back squat, belt squat, or leg press"), to size warm-up ramps, and to set loads from
+history.
+
+Where the athlete's own guidelines are silent on the session's template, write each session
+from the most comparable session under SESSIONS AS DONE: one done with the same equipment,
+of about the same length and the same character. A day of belt squats and pulldowns is a gym
+day, and a day of goblet squats and swings is a day at home. Take its exercises, their order,
+which ones were alternated and how many sets each got. Then change only what the brief, the
+duration, the day's equipment or HOW TO PROGRESS asks for. Write alternated exercises one
+after the other, and name them in the notes. A light session is not the comparable session
+for one that is not light.
 
 Size the session to what the athlete fits in the time: the head line of each session as done
 gives its length and how many sets it held. Do not size it by adding up rests. Alternating

@@ -1416,6 +1416,27 @@ class PromptTest(_PlannerCase):
         choosing = system.split("### CHOOSING THE EXERCISES")[1].split("### THE NOTES")[0]
         self.assertIn("can be done with kettlebells", choosing)
 
+    def test_guidelines_outrank_habits_and_travel_venues_override_weekday_gear(self):
+        """Athlete guidelines govern session structure and accessory rep ranges over habits,
+        and a constraint or brief naming another venue overrides the usual weekday list."""
+        system = " ".join(planner_prompt.system_prompt().split())
+        task = system.split("## TASK")[1].split("### WRITING THE LOADS")[0]
+        choosing = system.split("### CHOOSING THE EXERCISES")[1].split("### THE NOTES")[0]
+        self.assertIn("The athlete's guidelines, then their habits, decide the rest", task)
+        self.assertIn(
+            "When an active constraint on that day or the session's brief names a different "
+            "venue or setup",
+            task,
+        )
+        self.assertTrue(choosing.lstrip().startswith(
+            "When ATHLETE-PROVIDED SPORTS SCIENCE GUIDELINES specify a session's structure"
+        ))
+        self.assertIn(
+            "When the athlete's own guidelines give a rep range for an accessory or core "
+            "exercise, write that range instead of repeating the exact reps last done.",
+            system,
+        )
+
 
 def listed(system):
     """What the system prompt shows under EXERCISES STAMIND KNOWS."""
