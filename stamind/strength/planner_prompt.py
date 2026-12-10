@@ -1,8 +1,9 @@
 """What the strength planner tells the model (DESIGN_strength_tracking.md §9).
 
-`planner.py` is the pass: which sessions the call is about, the call, and what is done with
-the answers; `planner_checks.py` checks what comes back. Here: the system prompt, the user
-message's blocks, and `Session` (the prompt is written from it).
+`planner_sessions.py` picks the sessions the strength planner is asked about. `planner.py`
+asks it and puts its answers into the proposal. `planner_checks.py` checks what comes back.
+Here: the system prompt, the user message's blocks, and `Session` (the prompt is written from
+it).
 """
 import os
 import re

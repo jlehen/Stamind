@@ -137,15 +137,16 @@ answers must hold nothing there. The tap first writes the session exactly as a p
 does, so the lines are safe whatever the call does. It then goes on in the same command
 (`GOES_ON` in `cli/queue_commands.py`), holding the week lock like every planner run, to a
 strength planner call about this session alone: no other session is written, checked or
-recorded in `strength_checks`. The call does not go through `planner.run`, whose `_collect`
-skips the session by then. `planner.fill_loads` hands the call this one session to write,
-shows the typed lines, and gives it a brief that says: keep every exercise, set and rep as
-written, and give a load where a line has none. From the answer Stamind takes, for each
-exercise that had no load, the load of the answer's last line for that exercise, and drops the
-rest. `fill_loads` hands the call no last-lifted loads: the jump check is for loads the call
-writes, and the ones taken here have no record to jump from. The loads are written as a second
-`tweak` change. A failed call, or an answer without the exercise, leaves the kg box empty, and
-the chat says so: "I could not get a load for wall balls. Its kg box is empty."
+recorded in `strength_checks`. The call does not go through `planner.run`, whose
+`planner_sessions.collect` skips the session by then. `planner.fill_loads` hands the call
+this one session to write, shows the typed lines, and gives it a brief that says: keep every
+exercise, set and rep as written, and give a load where a line has none. From the answer
+Stamind takes, for each exercise that had no load, the load of the answer's last line for that
+exercise, and drops the rest. `fill_loads` hands the call no last-lifted loads: the jump
+check is for loads the call writes, and the ones taken here have no record to jump from. The
+loads are written as a second `tweak` change. A failed call, or an answer without the
+exercise, leaves the kg box empty, and the chat says so: "I could not get a load for wall
+balls. Its kg box is empty."
 
 The tap runs beside the chat as the coach's run (DESIGN_long_runs_beside_chat.md §6): while it
 is alive, another message to the coach waits behind it, and the chat says "I'm still working
@@ -190,10 +191,11 @@ Two passes could write over the session, and each is told the same fact in its o
   TASK (`coach/engine/notes.py`). No prompt changes here. The week planner reads the typed
   session the morning after, because a session was written since its last run (`picture.news`,
   DESIGN_quiet_morning.md §3).
-- **The strength planner** checks every strength session it is handed. In `planner._collect`, a
-  session the week planner kept, by "keep" or by not naming it, whose brief opens with "Written
-  by the athlete:", is neither written nor checked. `has_work` and `workout generate
-  --strength-only` go through `_collect`, so they skip it too.
+- **The strength planner** checks every strength session it is handed. In
+  `planner_sessions.collect`, a session the week planner kept, by "keep" or by not naming it,
+  whose brief opens with "Written by the athlete:", is neither written nor checked.
+  `has_work` and `workout generate --strength-only` go through `collect`, so they skip it
+  too.
 
 The protection lasts until the week planner itself writes the day again. It is Wednesday. On
 Monday the athlete typed Thursday's session. On Wednesday morning the athlete tells the coach
@@ -302,8 +304,8 @@ kept the brief's closing sentence (§4) and the fill as it is, missing loads onl
 - `stamind/cli/strength.py`: the parser hook and `run_strength_write`, which calls the file
   above and then sends the read-back (`send_own_questions`), as `bot capture` does.
 - `stamind/cli/queue_commands.py`: the `GOES_ON` entry of the fill.
-- `stamind/strength/planner.py`: `_collect` skips a kept session whose brief carries the
-  marker; `fill_loads`, the call about one session.
+- `stamind/strength/planner_sessions.py`: `collect` skips a kept session whose brief carries
+  the marker. `stamind/strength/planner.py`: `fill_loads`, the call about one session.
 - `stamind/strength/planner_checks.py`: `_clean_exercise` made public.
 - `stamind/chat/routing.py`: the set-count check, pure parsing beside the other tables.
 - `stamind/chat/messages.py`: the check, run where §6 says.
@@ -319,7 +321,7 @@ kept the brief's closing sentence (§4) and the fill as it is, missing loads onl
 
 1. The plain path: `strength write`, the reading call (with `_clean_exercise` made public),
    loads from the last sets lifted, the read-back with "Yes" and "No", the write, the
-   `_collect` skip and the set-count check. An exercise with no load on record gets an empty kg
+   `collect` skip and the set-count check. An exercise with no load on record gets an empty kg
    box. This ships alone.
 2. The third answer, "Yes, and let the coach pick the missing loads" (§4): `Kind.long_run`,
    the `GOES_ON` entry, `planner.fill_loads`, the merge and the second change.

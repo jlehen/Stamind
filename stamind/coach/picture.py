@@ -18,7 +18,7 @@ from stamind.analytics.load import activity_load
 from stamind.clock import shift
 from stamind.config import config
 from stamind.plan_inputs import athlete_science_documents, clean_constraints_all, goals_hash
-from stamind.strength import planner as strength_planner
+from stamind.strength import planner_sessions
 
 
 def _hash(value: Any) -> str:
@@ -131,7 +131,7 @@ def _strength_work(db: Any, now: Dict[str, Any]) -> bool:
         return False
     range_end = now["plan"][2]
     live = db.get_workouts(start_date=now["date"], end_date=range_end)
-    return strength_planner.has_work(live, now["date"], range_end)
+    return planner_sessions.has_work(live, now["date"], range_end)
 
 
 def news(db: Any, before: Dict[str, Any], now: Dict[str, Any]) -> List[str]:

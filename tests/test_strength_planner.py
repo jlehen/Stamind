@@ -22,7 +22,9 @@ import stamind_cli  # noqa: F401 — the CLI binds its handles at import, before
 from stamind import runtime, settings
 from stamind.config import config
 from stamind.coach.service import coach_service
-from stamind.strength import planner, planner_checks, planner_prompt, prescription, sets, vocabulary
+from stamind.strength import (
+    planner, planner_checks, planner_prompt, planner_sessions, prescription, sets, vocabulary,
+)
 
 if os.path.exists(TEST_DB_PATH):
     os.remove(TEST_DB_PATH)
@@ -653,7 +655,7 @@ class ProfileEditTest(_PlannerCase):
 
     def has_work(self):
         live = test_db.get_workouts(start_date=TODAY, end_date=MESO_END)
-        return planner.has_work(live, TODAY, MESO_END)
+        return planner_sessions.has_work(live, TODAY, MESO_END)
 
     def edit(self):
         config.data["user_profile"] = {"equipment": ["full gym", "a pair of dumbbells"]}
@@ -704,7 +706,7 @@ class ConstraintChangeTest(_PlannerCase):
 
     def has_work(self):
         live = test_db.get_workouts(start_date=TODAY, end_date=MESO_END)
-        return planner.has_work(live, TODAY, MESO_END)
+        return planner_sessions.has_work(live, TODAY, MESO_END)
 
     def test_adding_a_constraint_on_a_gym_day_triggers_recheck(self):
         test_db.add_constraint("Tennis elbow", "2026-09-15", "2026-09-25",
@@ -1508,19 +1510,19 @@ class TypedSessionPlannerTest(_PlannerCase):
         live = self._typed_gym()
         test_db.bump_strength_history()
         # Unmentioned by week planner
-        self.assertEqual(planner._collect([], [live], TODAY, MESO_END), ([], []))
+        self.assertEqual(planner_sessions.collect([], [live], TODAY, MESO_END), ([], []))
         # Explicitly kept by `keep: True`
         kept = [{**live, "keep": True}]
-        self.assertEqual(planner._collect(kept, [live], TODAY, MESO_END), ([], []))
+        self.assertEqual(planner_sessions.collect(kept, [live], TODAY, MESO_END), ([], []))
         # Held beside another session rewritten on the same day
         self.assertEqual(
-            planner._collect(
+            planner_sessions.collect(
                 [{"date": self.THU, "sport_type": "running", "description": "Easy."}],
                 [live], TODAY, MESO_END, held=[(self.THU, "strength_training")],
             ),
             ([], []),
         )
-        self.assertFalse(planner.has_work([live], TODAY, MESO_END))
+        self.assertFalse(planner_sessions.has_work([live], TODAY, MESO_END))
         proposal = coach_service.workout_generate_strength(TODAY, MESO_END)
         self.assertEqual(proposal.workouts, [])
         self.assertEqual(self.asked, [])
@@ -1530,7 +1532,7 @@ class TypedSessionPlannerTest(_PlannerCase):
         rewrite = [{"date": self.THU, "sport_type": "strength_training",
                     "title": "Light gym", "duration_minutes": 45,
                     "description": "Knee sore: go lighter."}]
-        to_write, to_check = planner._collect(rewrite, [live], TODAY, MESO_END)
+        to_write, to_check = planner_sessions.collect(rewrite, [live], TODAY, MESO_END)
         self.assertEqual(to_write, [])
         self.assertEqual(len(to_check), 1)
         self.assertTrue(to_check[0].moved_on)
@@ -1539,7 +1541,7 @@ class TypedSessionPlannerTest(_PlannerCase):
                  "title": live["title"], "duration_minutes": 70,
                  "description": "Moved to Friday.",
                  "replaces": {"date": self.THU, "sport_type": "strength_training"}}]
-        to_write, to_check = planner._collect(move, [live], TODAY, MESO_END)
+        to_write, to_check = planner_sessions.collect(move, [live], TODAY, MESO_END)
         self.assertEqual(to_write, [])
         self.assertEqual([s.date for s in to_check], [self.FRI])
 

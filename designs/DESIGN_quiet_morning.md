@@ -264,7 +264,7 @@ One step. It works on its own and removes what it replaces.
 | `stamind/coach/proposals.py` | `RevisionProposal.seen` replaces `sleep_seen`. The saved proposal's payload does not carry it, and a tap writes no picture |
 | `stamind/coach/service/revision_apply.py` | `workout_revision_apply` and `workout_revision_record_no_change` write the picture to `adapt_last_seen` when the run was evaluated on today and the proposal carries one |
 | `stamind/cli/workouts/proposal.py` | `save` writes the picture from the live proposal; `saw_the_night_on` and the payload's `sleep_seen` go |
-| `stamind/strength/planner.py` | The "anything to write or recheck" decision of `run` becomes a function the push can call without a proposal; `run` calls it |
+| `stamind/strength/planner_sessions.py` | The "anything to write or recheck" decision of `run` becomes a function the push can call without a proposal; `run` calls it |
 | `stamind/cli/bot/views.py` | `_morning_adaptation`: forced pull, then the gate in its own `try`, then the run; the journal note; `_adapted_this_morning` goes |
 | `stamind/db/workout_change.py`, `db/schema.py` | The INSERT stops naming `sleep_seen`; the column leaves the CREATE text |
 | `stamind/db/workout_history.py` | A sibling of `newest_change_with_sessions` that leaves out kind `adapt`; `newest_adapt` stays |

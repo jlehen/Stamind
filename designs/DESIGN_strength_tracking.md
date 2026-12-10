@@ -1385,7 +1385,7 @@ a profile edit), when a strength session's day constraints no longer match its
 there is nothing new to write from, and a morning adapt in a week with no lifting costs no
 call. An adapt whose week planner changed nothing still becomes a proposal when the strength
 planner updates a kept session. The same test, asked of the database alone
-(`strength/planner.py:has_work`), is one of the questions the morning push asks before it
+(`strength/planner_sessions.py:has_work`), is one of the questions the morning push asks before it
 asks the week planner: a yes alone makes the morning run (DESIGN_quiet_morning.md §3).
 
 **Checking the output.** Every exercise name is looked up in the vocabulary. Sets and reps
