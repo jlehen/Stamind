@@ -5,6 +5,7 @@ and their guard, the button and the status line. Google is an in-memory bucket h
 import base64
 import json
 import os
+import tempfile
 import unittest
 from datetime import datetime
 from types import SimpleNamespace
@@ -355,6 +356,19 @@ class BuildTest(FilesTestCase):
         build = [m for m in plan["meso"] if m["n"] == "Build"][0]
         self.assertEqual(build["f"],
                          "Build the engine.\n\nMost of it easy, one quality day a week.")
+        self.assertNotIn("docs", plan)
+
+    def test_the_plan_file_carries_sorted_science_documents_when_present(self):
+        with tempfile.TemporaryDirectory() as s_dir:
+            for name, body in [("b_second.md", "# Second\n"), ("a_first.md", "# First\n")]:
+                with open(os.path.join(s_dir, name), "w", encoding="utf-8") as handle:
+                    handle.write(body)
+            with patch.dict(config.data, {"science_dir": s_dir}):
+                plan = sync.build(test_db, TODAY)[sync.PLAN]
+        self.assertEqual(plan["docs"], [
+            {"name": "a_first.md", "body": "# First\n"},
+            {"name": "b_second.md", "body": "# Second\n"},
+        ])
 
     def test_the_stamp_is_left_out_of_the_comparison(self):
         index = sync.build(test_db, TODAY)[sync.INDEX]
@@ -385,6 +399,43 @@ class AfterCommandTest(FilesTestCase):
         self.publish()
         sync.after_command()
         self.assertEqual(FakeBucket.uploads, [])
+
+    def test_science_edits_reupload_only_the_plan_file_and_drop_docs_when_emptied(self):
+        use_storage(self)
+        key = recipe.page_key(TOKEN)
+        plan_name = recipe.file_name(key, sync.PLAN)
+        with tempfile.TemporaryDirectory() as s_dir, \
+                patch.dict(config.data, {"science_dir": s_dir}):
+            self.publish()
+            guide = os.path.join(s_dir, "manual.md")
+            with open(guide, "w", encoding="utf-8") as handle:
+                handle.write("# Manual\n\nVersion 1.\n")
+            sync.after_command()
+            self.assertEqual(FakeBucket.uploads, [plan_name])
+            loaded = recipe.unseal(key, FakeBucket.files[(BUCKET, FOLDER, plan_name)])
+            self.assertEqual(loaded["docs"],
+                             [{"name": "manual.md", "body": "# Manual\n\nVersion 1.\n"}])
+
+            # Unchanged science/ uploads nothing.
+            FakeBucket.uploads.clear()
+            sync.after_command()
+            self.assertEqual(FakeBucket.uploads, [])
+
+            # Editing the file re-uploads plan with the new text.
+            with open(guide, "w", encoding="utf-8") as handle:
+                handle.write("# Manual\n\nVersion 2.\n")
+            sync.after_command()
+            self.assertEqual(FakeBucket.uploads, [plan_name])
+            loaded = recipe.unseal(key, FakeBucket.files[(BUCKET, FOLDER, plan_name)])
+            self.assertEqual(loaded["docs"][0]["body"], "# Manual\n\nVersion 2.\n")
+
+            # Removing the last file re-uploads plan with "docs" omitted.
+            FakeBucket.uploads.clear()
+            os.remove(guide)
+            sync.after_command()
+            self.assertEqual(FakeBucket.uploads, [plan_name])
+            loaded = recipe.unseal(key, FakeBucket.files[(BUCKET, FOLDER, plan_name)])
+            self.assertNotIn("docs", loaded)
 
     def test_a_new_activity_uploads_its_month_then_the_index_and_the_progress_last(self):
         use_storage(self)

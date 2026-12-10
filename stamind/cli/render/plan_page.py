@@ -5,7 +5,7 @@ the content of the plan file in the bucket (DESIGN_miniapp_storage.md §4).
 `plan_url` is what the bot calls, with the same list of days the calendar is built from.
 """
 from datetime import datetime
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 from stamind.calendar_days import Calendar
 from stamind.cli.render.calendar_page import VERSION, meso_entry, pack
@@ -57,12 +57,16 @@ def plan_url(cal: Calendar, at: datetime, storage: str = "") -> str:
     return f"{PAGE_URL}#c={packed}{storage}"
 
 
-def plan_file(cal: Calendar, at: datetime) -> Dict[str, Any]:
+def plan_file(cal: Calendar, at: datetime,
+              docs: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
     """The plan file: the button's data, where each mesocycle also carries as `f` its whole
-    long text (DESIGN_miniapp_storage.md §4, §7.2)."""
+    long text (DESIGN_miniapp_storage.md §4, §7.2), plus the athlete's `science/` documents
+    when present (DESIGN_science_page.md §4.2)."""
     payload = snapshot(cal, at)
     for row, m in zip(payload["meso"], cal.mesocycles):
         focus = (m.get("focus") or "").strip()
         if focus:
             row["f"] = focus
+    if docs:
+        payload["docs"] = [{"name": name, "body": body} for name, body in sorted(docs.items())]
     return payload

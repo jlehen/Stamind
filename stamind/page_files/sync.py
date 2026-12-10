@@ -6,7 +6,7 @@ import time
 from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 from urllib.parse import urlsplit
 
-from stamind import calendar_days, clock, journal, runtime
+from stamind import calendar_days, clock, journal, plan_inputs, runtime
 from stamind.clock import month_end, month_start
 from stamind.config import config
 from stamind.cli.render import (
@@ -94,7 +94,7 @@ def build(dbh, today: str, every_month: bool = False) -> Dict[str, Dict[str, Any
     files = calendar_page.month_files(months_cal)
     at = clock.now()
     files[INDEX] = calendar_page.index_file(cal, at, window, first, window[1][:7])
-    files[PLAN] = plan_page.plan_file(cal, at)
+    files[PLAN] = plan_page.plan_file(cal, at, plan_inputs.athlete_science_documents())
     proposal = proposal_file(dbh, at)
     if proposal is not None:
         files[PROPOSAL] = proposal

@@ -1,16 +1,23 @@
 // The "Goals & plan" page's DOM layer (DESIGN_calendar_miniapp.md §3.7): it draws the
 // snapshot the bot packed into the address, draws again from the plan file when it arrives
-// (DESIGN_miniapp_storage.md §7.2), and hands every question to `plan_logic.js`.
-// "?v=dev" becomes the commit at deploy, like the addresses in plan.html.
+// (DESIGN_miniapp_storage.md §7.2), and shows the Guidelines tab when the plan file carries
+// `docs` (DESIGN_science_page.md §3). "?v=dev" becomes the commit at deploy.
 import * as calendar from "./calendar_logic.js?v=dev";
 import * as logic from "./plan_logic.js?v=dev";
+import * as science from "./science_logic.js?v=dev";
 import * as storage from "./storage.js?v=dev";
 
 const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+// `telegram-web-app.js` loads in a plain browser too, and there it reports platform "unknown".
+const inTelegram = Boolean(tg && tg.platform && tg.platform !== "unknown");
 
 const ui = {
+  tabs: document.getElementById("tabs"),
   stamp: document.getElementById("stamp"),
+  tocBtn: document.getElementById("toc-btn"),
+  planView: document.getElementById("plan-view"),
   plan: document.getElementById("plan"),
+  scienceView: document.getElementById("science-view"),
   problem: document.getElementById("problem"),
   sheet: document.getElementById("row-sheet"),
   sheetTitle: document.getElementById("sheet-title"),
@@ -20,6 +27,8 @@ const ui = {
 
 // The calendar's strip colours, numbered along the same list of mesocycles (§4).
 const STRIPS = 6;
+const TABS = [{ key: "plan", label: "Plan" }, { key: "guidelines", label: "Guidelines" }];
+const state = { tab: "plan", docs: [], docIndex: 0, parsed: null };
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -93,7 +102,210 @@ function renderPlan(snapshot) {
   }
 }
 
+// ---------------------------------------------------------------------------------------
+// Guidelines tab (DESIGN_science_page.md §3).
+// ---------------------------------------------------------------------------------------
+
+function appendInline(parent, tokens) {
+  for (const tok of tokens) {
+    if (tok.kind === "text") {
+      parent.append(document.createTextNode(tok.text));
+      continue;
+    }
+    if (tok.kind === "code") {
+      parent.append(element("code", "", tok.text));
+      continue;
+    }
+    if (tok.kind === "link") {
+      const a = element("a");
+      a.href = tok.url;
+      a.target = "_blank";
+      a.rel = "noopener";
+      appendInline(a, tok.children);
+      if (inTelegram && typeof tg.openLink === "function") {
+        a.addEventListener("click", (event) => {
+          event.preventDefault();
+          tg.openLink(tok.url);
+        });
+      }
+      parent.append(a);
+      continue;
+    }
+    const node = element(tok.kind === "strong" ? "strong" : "em");
+    appendInline(node, tok.children);
+    parent.append(node);
+  }
+}
+
+function renderList(block) {
+  const list = element(block.ordered ? "ol" : "ul");
+  for (const item of block.items) {
+    const li = element("li");
+    appendInline(li, item.children);
+    for (const sub of item.nested) {
+      li.append(renderList(sub));
+    }
+    list.append(li);
+  }
+  return list;
+}
+
+function renderBlock(block) {
+  if (block.kind === "heading") {
+    const h = element(`h${block.level}`, "md-h");
+    h.id = block.id;
+    appendInline(h, block.children);
+    return h;
+  }
+  if (block.kind === "paragraph") {
+    const p = element("p");
+    appendInline(p, block.children);
+    return p;
+  }
+  if (block.kind === "list") {
+    return renderList(block);
+  }
+  if (block.kind === "quote") {
+    const quote = element("blockquote");
+    for (const para of block.paragraphs) {
+      const p = element("p");
+      appendInline(p, para);
+      quote.append(p);
+    }
+    return quote;
+  }
+  if (block.kind === "hr") {
+    return element("hr");
+  }
+  if (block.kind === "code") {
+    const pre = element("pre");
+    pre.append(element("code", "", block.text));
+    return pre;
+  }
+  const wrap = element("div", "md-table-wrap");
+  const table = element("table");
+  const thead = element("thead");
+  const headRow = element("tr");
+  for (const cell of block.headers) {
+    const th = element("th");
+    appendInline(th, cell);
+    headRow.append(th);
+  }
+  thead.append(headRow);
+  table.append(thead);
+  const tbody = element("tbody");
+  for (const row of block.rows) {
+    const tr = element("tr");
+    for (const cell of row) {
+      const td = element("td");
+      appendInline(td, cell);
+      tr.append(td);
+    }
+    tbody.append(tr);
+  }
+  table.append(tbody);
+  wrap.append(table);
+  return wrap;
+}
+
+function openDocSheet() {
+  ui.sheetTitle.textContent = "Guidelines";
+  ui.sheetBody.replaceChildren();
+  const list = element("ul", "toc-list");
+  state.docs.forEach((doc, index) => {
+    const li = element("li");
+    const btn = element("button", "toc-item", science.docTitle(doc.name, doc.body));
+    btn.type = "button";
+    if (index === state.docIndex) {
+      btn.setAttribute("aria-current", "true");
+    }
+    btn.addEventListener("click", () => {
+      state.docIndex = index;
+      ui.sheet.hidden = true;
+      renderScience();
+      window.scrollTo(0, 0);
+    });
+    li.append(btn);
+    list.append(li);
+  });
+  ui.sheetBody.append(list);
+  ui.sheet.hidden = false;
+}
+
+function openTocSheet() {
+  if (!state.parsed) {
+    return;
+  }
+  ui.sheetTitle.textContent = "Sections";
+  ui.sheetBody.replaceChildren();
+  const list = element("ul", "toc-list");
+  for (const h of state.parsed.headings) {
+    const li = element("li");
+    const btn = element("button", `toc-item toc-l${h.level}`, h.text);
+    btn.type = "button";
+    btn.addEventListener("click", () => {
+      ui.sheet.hidden = true;
+      const target = document.getElementById(h.id);
+      if (target) {
+        target.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    });
+    li.append(btn);
+    list.append(li);
+  }
+  ui.sheetBody.append(list);
+  ui.sheet.hidden = false;
+}
+
+function renderScience() {
+  const doc = state.docs[state.docIndex] || state.docs[0];
+  if (!doc) {
+    return;
+  }
+  state.parsed = science.parseMarkdown(doc.body);
+  ui.scienceView.replaceChildren();
+  if (state.docs.length > 1) {
+    const label = `📄 ${science.docTitle(doc.name, doc.body)} ▾`;
+    const picker = element("button", "doc-picker", label);
+    picker.type = "button";
+    picker.addEventListener("click", openDocSheet);
+    ui.scienceView.append(picker);
+  }
+  const article = element("article", "md");
+  for (const block of state.parsed.blocks) {
+    article.append(renderBlock(block));
+  }
+  ui.scienceView.append(article);
+  ui.tocBtn.hidden = state.parsed.headings.length < 2;
+}
+
+function renderTabs() {
+  ui.tabs.replaceChildren();
+  for (const tab of TABS) {
+    const btn = element("button", "choice", tab.label);
+    btn.type = "button";
+    btn.setAttribute("aria-pressed", String(tab.key === state.tab));
+    btn.addEventListener("click", () => selectTab(tab.key));
+    ui.tabs.append(btn);
+  }
+}
+
+function selectTab(tab) {
+  state.tab = tab;
+  renderTabs();
+  const showScience = tab === "guidelines";
+  ui.planView.hidden = showScience;
+  ui.scienceView.hidden = !showScience;
+  if (showScience) {
+    renderScience();
+  } else {
+    ui.tocBtn.hidden = true;
+  }
+  window.scrollTo(0, 0);
+}
+
 function wire() {
+  ui.tocBtn.addEventListener("click", openTocSheet);
   ui.sheetClose.addEventListener("click", () => { ui.sheet.hidden = true; });
   ui.sheet.addEventListener("click", (event) => {
     if (event.target === ui.sheet) {
@@ -103,7 +315,8 @@ function wire() {
 }
 
 function fail(message) {
-  ui.plan.hidden = true;
+  ui.planView.hidden = true;
+  ui.scienceView.hidden = true;
   ui.problem.textContent = message;
   ui.problem.hidden = false;
 }
@@ -142,6 +355,11 @@ async function start() {
   const at = calendar.later(snapshot.at, file.at);
   ui.stamp.textContent = calendar.stamp(at);
   renderPlan({ ...file, at });
+  if (Array.isArray(file.docs) && file.docs.length > 0) {
+    state.docs = file.docs;
+    ui.tabs.hidden = false;
+    renderTabs();
+  }
 }
 
 start();

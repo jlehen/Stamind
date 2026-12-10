@@ -2154,10 +2154,13 @@ and the gym page share the lifts file, `cli/render/strength_page.py` (DESIGN_str
 **Where the code is.** `stamind/calendar_days.py` gathers the facts, one `Day` per date,
 and each view words them itself: `cli/render/calendar_page.py` (the page's snapshot and
 month files), `cli/render/plan_page.py` ("Goals & plan", whose mesocycles come from
-`calendar_page.py::meso_entry`, deload date included), `cli/render/calendar_grid.py`
+`calendar_page.py::meso_entry`, deload date included, and whose bucket file carries the
+athlete's `science/` documents for the Guidelines tab, DESIGN_science_page.md §4.2),
+`cli/render/calendar_grid.py`
 (the terminal grid behind `cli/calendar.py`), and `cli/render/progress_page.py` (the
 Progress page's file, DESIGN_progress_page.md §4). The pages are `miniapp/calendar.html`,
-`plan.html`, `details.html` (a proposal in full, DESIGN_short_messages.md §6) and
+`plan.html` (with `science_logic.js` for the Guidelines tab), `details.html` (a proposal in
+full, DESIGN_short_messages.md §6) and
 `progress.html`, and their `*_logic.js` under node tests, with `storage.js` the bucket read
 they share. `page_files/sync.py` adds the bucket parameters to the buttons and uploads the
 files that changed after every command (`after_command`, from `run_once`). On the bot's

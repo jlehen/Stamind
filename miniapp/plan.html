@@ -16,8 +16,10 @@
   <div class="head-top">
     <h1 id="title">Goals &amp; plan</h1>
   </div>
+  <div class="choices" id="tabs" role="tablist" hidden></div>
   <div class="head-sub">
     <span class="stamp" id="stamp"></span>
+    <button class="toc-btn" id="toc-btn" type="button" hidden>📑 Sections</button>
   </div>
 </header>
 
@@ -25,9 +27,11 @@
   <ul class="plan" id="plan"></ul>
 </main>
 
+<main id="science-view" hidden></main>
+
 <p class="problem" id="problem" hidden></p>
 
-<!-- One row's sheet: a mesocycle's dates and summary, or a goal and its description. -->
+<!-- Shared bottom sheet: mesocycle/goal details, Sections TOC, and document switcher. -->
 <div class="sheet" id="row-sheet" hidden>
   <div class="sheet-box">
     <div class="sheet-head">

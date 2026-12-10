@@ -80,6 +80,11 @@ atexit.register(shutil.rmtree, _TEST_LOG_DIR, True)
 # the feature names its own bucket with `patch.dict`.
 _config.data.setdefault("google", {})["storage_bucket"] = None
 
+# Keep the operator's live `science/` directory out of tests (DESIGN_science_page.md §6).
+_TEST_SCIENCE_DIR = tempfile.mkdtemp(prefix="stamind-test-science-")
+_config.data["science_dir"] = _TEST_SCIENCE_DIR
+atexit.register(shutil.rmtree, _TEST_SCIENCE_DIR, True)
+
 _LOOPBACK = {"127.0.0.1", "::1", "localhost", ""}
 _real_connect = socket.socket.connect
 
