@@ -73,15 +73,22 @@ column is one mark:
   are the sets that counted and the sets planned.
 - **sets 1/2**: fewer sets were lifted than planned.
 - **not done**: nothing lifted for it.
+- **optional 0/2** (in grey): an optional exercise (`optional = 1` on every planned line of
+  it) that was skipped, cut short or done lighter (even if swapped). An optional exercise
+  done in full gets **✓** (or **swapped** if another exercise was done in its place).
 - **not planned**: lifted, and not asked for.
 
-The last line counts the planned sets that counted, and the planned exercises with at least
-one set that counted. On a session the watch recorded alone it ends with "· graded by time
-and load", so a [DONE] beside "8 of 21" does not read as a contradiction (§4).
+The last line counts the required planned sets that counted, and the required planned
+exercises with at least one set that counted; when any optional sets counted it appends
+` (+N optional sets)` (`+1 optional set` for one). On a session the watch recorded alone it
+ends with "· graded by time and load", so a [DONE] beside "8 of 21" does not read as a
+contradiction (§4).
 
 The companion sees the same comparison as plain text, under the session's line in "Done
 lately". It keeps the four glyphs of DESIGN_bot_simple_frontend.md §6 and the spelling of the
-table, and lists only what differed. The exercises done as planned share one line:
+table, and lists only what differed; an optional exercise skipped or cut short prints no
+`❌` line (when done in full it appears on the `✅` line). The exercises done as planned
+share one line:
 
 ```
 Thu 24 · ✅ 🏋️ Strength — Light, Legs Fresh — 50 min (you did 38 min)
@@ -102,7 +109,10 @@ heavier set is always near. A machine often cannot be set to the exact load, and
 absorbs that. A line with no load (a bodyweight exercise) is near every set, and so is a set
 with no load recorded: its load is unknown, not light. Reps are shown and not counted: a set
 near the load counts whatever its reps. The `light` flag on a planned line changes nothing
-here.
+here. An exercise is optional when every one of its planned lines carries `optional = 1`; its
+sets still count on its row (marking it `done` or `swapped` when all sets count, and
+`optional` otherwise), while the session's required totals (`counted`, `planned`, `share`)
+sum over required exercises only and `optional_counted` tracks the optional sets separately.
 
 **A logged set counts on its card's line.** On the logger page each set row of a card stands for
 one planned line, a warm-up line and its working line sharing one card (DESIGN_gym_logger.md
@@ -211,8 +221,11 @@ short it ran.
 
 ## 6. The verdict
 
-A logged strength session is [DONE] when at least 80% of its planned sets counted, and
-[PARTIAL] otherwise. That one rule replaces the minutes and load comparison for the session.
+A logged strength session is [DONE] when at least 80% of its required planned sets counted,
+and [PARTIAL] otherwise. Skipping or cutting short an optional exercise cannot drop a session
+below 80%, and doing optional sets cannot cover for skipping required exercises. A session
+whose every exercise is optional has 0 required sets (`share = 1.0`) and grades [DONE]. That
+one rule replaces the minutes and load comparison for the session.
 There is no separate rule for load: a set too light to be near its line already fails to
 count, so one light exercise costs its own sets and nothing more. Thursday counts 15 of 17,
 which is 88%, so it is [DONE].

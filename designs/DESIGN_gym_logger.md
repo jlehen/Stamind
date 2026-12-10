@@ -39,8 +39,16 @@ last time (DESIGN_strength_progress.md §4.3). Insert and Add search everything.
 Under the sets, one row holds four cells: ↶, "Warm-up", "Set" and "⤵ Insert". "Warm-up" and
 "Set" are split pills: a tap on the left half, "−", takes a row away, and a tap on the
 right half, "+", adds one. "Warm-up" is spelled out, in the amber of the rows marked W, so the
-pill says what the W stands for. Each number box says what it holds, "reps" or "kg", under the
-number.
+pill says what the W stands for. Each number box says what it holds under the number:
+`"reps"` (or `"/side"`) for reps, `"s"` (or `"s/side"`) for timed holds in seconds, `"m"`
+(or `"m/side"`) for distance carries in metres, and `"kg"` for load. On `s` and `m` cards
+the `−`/`+` buttons step by 5 (`TIMED_STEP`, while typing still accepts any integer from 1
+to 999). When a card carries a per-exercise cue, it renders directly under the prescription
+line in muted text. An optional card (every line marked `opt`) ends its prescription line
+with `· optional` (`2×12–15 @ 20 kg · optional`). Replacing an exercise (`⇆` or a past log
+swap) keeps the slot's numbers, unit and optional mark and clears the previous exercise's
+load and cue. Above the cards, `#head-notes` grows with the session's notes up to about four
+and a half lines and scrolls inside itself past that, preserving line breaks.
 
 ✕ takes two taps, because a mistaken tap must not delete a card. It is Tuesday, between two
 sets of bench press. The athlete reaches for ↓ and touches ✕ instead. The ✕ turns into a red
@@ -205,21 +213,28 @@ supplies heart rate, duration and RPE; the log supplies the sets. Nothing is ask
 
 ## 3. The session payload (bot → page)
 
-The URL is `<PAGE_URL>#s=<base64url(JSON)>`. The hash fragment is never sent to the
-host serving the page.
+The gym button's URL is `<PAGE_URL>#z=<base64url(zlib(JSON))>` (level 9 `zlib.compress`),
+so a full session with cues and an 800-character note still fits inside Telegram's 9.9 KB
+reply-keyboard budget. The hash fragment is never sent to the host serving the page. The page
+reads both `#z=` and uncompressed `#s=` (`readSession`), because the calendar's day sheet
+still builds `#s=` addresses to open a past log (`loggedAddress`).
 
 ```json
 {"v": 2, "r": 727, "d": "2026-09-24", "t": "Gym: lower body strength",
- "x": [{"n": "SQUAT/BELT_SQUAT", "s": 3, "lo": 4, "hi": 6, "kg": 140},
-       {"n": "PULL_UP/PULL_UP", "s": 3, "lo": 6, "hi": 8, "kg": null}],
+ "x": [{"n": "SQUAT/BELT_SQUAT", "s": 3, "lo": 4, "hi": 6, "kg": 140,
+        "cue": "2–3 RIR; bar speed slows"},
+       {"n": "SQUAT/BODY_WEIGHT_WALL_SQUAT", "s": 2, "lo": 30, "hi": 45, "kg": null,
+        "u": "s", "cue": "hard burn; ~90°"},
+       {"n": "ROW/FACE_PULL", "s": 2, "lo": 12, "hi": 15, "kg": 20, "opt": true}],
  "notes": "Alternate the squat and the pull-ups."}
 ```
 
 `r` is the revision id of the session (`workouts.id`), `d` its date, `t` its title, `x` the
 `prescribed_sets` rows in position order (`n` the exercise's key, `s` the number of sets,
-`lo`/`hi` the rep range, `kg` the load or null), and `notes` the text under the exercise
-lines of the description, cut to 300 characters. The brief is left out: the page is for
-the gym, not for reading.
+`lo`/`hi` the count range, `kg` the load or null, optional `u`: `"s"` or `"m"` omitted for
+reps, optional `cue` omitted when empty, optional `opt: true` omitted when false), and
+`notes` the text under the exercise lines of the description, cut to 800 characters
+(`NOTES_LIMIT = 800`). The brief is left out: the page is for the gym, not for reading.
 
 Version 2, the key in `n`, the words the page shows for it, how the notes are found, and
 what the page shows for a session of another version are in DESIGN_exercise_table.md §8. An

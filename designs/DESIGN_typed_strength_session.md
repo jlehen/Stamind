@@ -289,8 +289,11 @@ kept the brief's closing sentence (§4) and the fill as it is, missing loads onl
 - **A waiting proposal** goes out of date when a session is typed, like after any write
   (DESIGN_waiting_proposal.md §4), even when it is about another day.
 - **Several sessions in one message.** One message is one session.
-- **Seconds and metres** ("plank 3×45 s", "carry 3×40 m"). The lines hold reps only. The
-  number goes into the reps, as the strength planner writes a carry today.
+- **A typed set with its unit glued on** ("plank 3x45s"). `strength write` keeps `s` and `m`
+  units (`"3x45 s"`, `"3x40 m"`), per-exercise cues (`cue`), and optional marks (`optional`),
+  but the chat's shortcut counts `"3x45 s"` as a set count and not `"3x45s"`
+  (`chat/routing.py::_SET_COUNT`), so a message written mostly without a space goes to the
+  router like any other message.
 - **Pounds.** Read as kilograms; the read-back shows "kg", where a wrong unit shows.
 - **A chain** (several movements done as one set) is written only when the message says the
   movements are done as one set. "Superset" or "alternate" stays two lines and a note, which

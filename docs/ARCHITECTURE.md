@@ -814,6 +814,9 @@ cascaded away with their `workouts` row.
 | `reps_low` / `reps_high` | INTEGER | The rep range, equal for a fixed count. The reps are the athlete's dial, the load the strength planner's (§10) |
 | `load_kg`    | REAL    | NULL for a bodyweight exercise with nothing added            |
 | `light`      | INTEGER | 1 on every row of a light week's or a taper's session, which the history marks "(light)" (DESIGN_strength_season.md §5) |
+| `unit`       | TEXT    | NULL for ordinary reps; `'s'` for timed holds (seconds); `'m'` for distance carries (metres) |
+| `cue`        | TEXT    | Short per-exercise effort target (RIR/feel) and execution cue; NULL when none |
+| `optional`   | INTEGER | `NOT NULL DEFAULT 0`; 1 when optional ("cut first if rushed") — excluded from the 80% `DONE` denominator and `NOT DONE` |
 
 ### strength_checks
 Which evidence each strength session's kilograms were last weighed against
@@ -2135,7 +2138,11 @@ button carries the bucket values after its session, and the page reads the lifts
 waiting for it (DESIGN_strength_progress.md §8). The region icon
 before a name (DESIGN_exercise_table.md §3.9) is `vocabulary.region_mark`, shipped as the
 catalog's `r`, so the page and the description lines show the same one.
-`strength/logger.py` is the two payloads, pure and strict. `cli/strength_ingest.py` is the
+`strength/logger.py` is the two payloads, pure and strict: `session_url` compresses the
+session with `zlib` under `#z=` (`NOTES_LIMIT = 800`, carrying optional `u`/`cue`/`opt` on
+entries of `x`; the page still reads `#s=` for past logs opened from the calendar, shows card
+cues, `s`/`m` 5-unit steppers, `· optional` on optional cards, and scrollable `#head-notes`).
+`cli/strength_ingest.py` is the
 hidden `bot strength_ingest FILE` command (writes the placeholder activity `log:<date>`;
 ingesting the same day twice replaces the earlier log). `strength/sets.py::read_new_activities`
 runs the takeover
