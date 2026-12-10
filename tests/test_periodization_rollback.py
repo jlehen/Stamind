@@ -197,6 +197,72 @@ class TestPlanAndWorkoutRollback(unittest.TestCase):
         }
         _generate_workouts()
 
+    @patch("stamind.coach.engine.openrouter_client")
+    def test_plan_rollback_brings_back_what_the_next_version_dropped(self, mock_client):
+        """Version A writes a Thursday ride, a Friday run and a Saturday ride, and an adapt
+        eases Saturday's while A is in force. B's `workout generate` writes its own
+        Thursday, drops the Friday run and keeps Saturday. The removal carries A's tag, yet
+        rolling back to A undoes it: the schedule stands as it did when A was superseded,
+        adapt included (DESIGN_plan_rollback.md §4). Rolling forward to B and back to A
+        again works the same way."""
+        test_db.add_objective(
+            title="Zurich Marathon", target_date=GOAL_DATE, sport_type="running",
+        )
+        thu, fri, sat = _days_out(3), _days_out(4), _days_out(5)
+        a_id = self._plan_v1(mock_client, strategy="A")
+        with test_db.workout_change(kind="generate", macrocycle_id=a_id) as change:
+            change.append(date=thu, sport_type="cycling", title="A ride", macrocycle_id=a_id)
+            change.append(date=fri, sport_type="running", title="A run", macrocycle_id=a_id)
+            change.append(date=sat, sport_type="cycling", title="A long", macrocycle_id=a_id)
+        with test_db.workout_change(kind="adapt") as change:
+            change.append(date=sat, sport_type="cycling", title="A long, eased")
+        b_id = self._plan_v1(mock_client, strategy="B", force=True)
+        with test_db.workout_change(kind="generate", macrocycle_id=b_id) as change:
+            change.append(date=thu, sport_type="cycling", title="B tempo", macrocycle_id=b_id)
+            change.void(date=fri, sport_type="running", reason="Not in plan B")
+        obj_id = test_db.get_active_objective()["id"]
+
+        def live() -> list:
+            return _session_titles(test_db.get_workouts(start_date=thu))
+
+        coach_service.plan_rollback(objective_id=obj_id)
+        self.assertEqual(live(), ["A ride", "A run", "A long, eased"])
+        coach_service.plan_rollback(objective_id=obj_id, target_macrocycle_id=b_id)
+        self.assertEqual(live(), ["B tempo", "A long, eased"])
+        coach_service.plan_rollback(objective_id=obj_id)
+        self.assertEqual(live(), ["A ride", "A run", "A long, eased"])
+
+    @patch("stamind.coach.engine.openrouter_client")
+    def test_plan_rollback_keeps_a_tweak_made_before_the_next_version_wrote(
+        self, mock_client
+    ):
+        """Monday evening `plan generate` makes B. Tuesday a tweak moves A's Saturday ride
+        to Sunday. Wednesday B's `workout generate` writes a Thursday tempo. Rolling back to
+        A undoes B's write and nothing before it: Thursday's ride is back, and the long
+        ride stays on Sunday (DESIGN_plan_rollback.md §4)."""
+        test_db.add_objective(
+            title="Zurich Marathon", target_date=GOAL_DATE, sport_type="running",
+        )
+        thu, sat, sun = _days_out(3), _days_out(5), _days_out(6)
+        a_id = self._plan_v1(mock_client, strategy="A")
+        with test_db.workout_change(kind="generate", macrocycle_id=a_id) as change:
+            change.append(date=thu, sport_type="cycling", title="A ride", macrocycle_id=a_id)
+            change.append(date=sat, sport_type="cycling", title="A long", macrocycle_id=a_id)
+        b_id = self._plan_v1(mock_client, strategy="B", force=True)
+        with test_db.workout_change(kind="tweak") as change:
+            lineage = change.live_revision(sat, "cycling")["lineage_id"]
+            change.void(date=sat, sport_type="cycling", reason="Moved to Sunday")
+            change.append(date=sun, sport_type="cycling", title="A long", lineage_id=lineage)
+        with test_db.workout_change(kind="generate", macrocycle_id=b_id) as change:
+            change.append(date=thu, sport_type="cycling", title="B tempo", macrocycle_id=b_id)
+
+        coach_service.plan_rollback(objective_id=test_db.get_active_objective()["id"])
+
+        self.assertEqual(
+            [(w["date"], w["title"]) for w in test_db.get_workouts(start_date=thu)],
+            [(thu, "A ride"), (sun, "A long")],
+        )
+
     @patch("stamind.runtime.calendar_syncer")
     @patch("stamind.coach.engine.openrouter_client")
     def test_workout_rollback_restores_batch_leaving_plan_active(

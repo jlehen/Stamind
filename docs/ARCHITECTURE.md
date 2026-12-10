@@ -665,7 +665,7 @@ DESIGN_workout_revisions.md.
 | `void`                  | INTEGER    | 0/1 — 1 ⟺ this slot holds no session as of this revision. When it is the newest revision in the slot there is no session that day; when it is not, it is history like any other row. |
 | `reason`                | TEXT       | This revision's note: why it changed, or why it was cancelled. The change kind says which. |
 | `restored_from`         | INTEGER    | Only on a `rollback`/`reinstate`/`reprint` copy: the revision it duplicates. The adaptation tally follows it to skip spans that were undone. |
-| `macrocycle_id`         | INTEGER    | Plan version this revision belongs to — the per-date tag every scoping read uses (goal stand-down, `plan rollback`). |
+| `macrocycle_id`         | INTEGER    | Plan version this revision belongs to — the per-date tag every scoping read uses (goal stand-down and reinstate). |
 | `created_at`            | TEXT       | UTC ISO — when the SESSION entered the plan, carried across its revisions. Distinct from the change's own timestamp. |
 | `benchmark_type`        | TEXT       | Benchmark identity: non-NULL ⟺ this session is a fitness test (`ftp_20min`, `run_5k_tt`, `e1rm`, …). Creation-time intent, carried forward by the append merge so a partial re-save preserves it; `change.append(clear_benchmark=True)` is the one way to blank it, used when an adaptation replaces a test with something that is no longer that test (`DESIGN_benchmark_workouts.md` §4.2). Rendered as `[BENCHMARK]` in `workout list`. |
 | `planned_zone_currency` | TEXT       | `hr` \| `power` (`DESIGN_intensity_distribution.md` §9.8) |
@@ -1072,7 +1072,7 @@ DESIGN_evidence_based_confidence.md §5).
 | `constraints_snapshot` | TEXT             | JSON of the plan-shaping constraints the plan was generated from; NULL on older plans |
 | `created_at`      | TEXT                  | ISO timestamp                                    |
 | `status`          | TEXT                  | `active` or `superseded`; exactly one active version per objective, and readers filter on it (DESIGN_plan_rollback.md) |
-| `superseded_at`   | TEXT                  | ISO timestamp a version stopped being active; NULL while active |
+| `superseded_at`   | TEXT                  | ISO timestamp a version stopped being active; NULL while active. `plan rollback` undoes from the first `generate` or `rollback` change written after it (DESIGN_plan_rollback.md §4) |
 | `summary`         | TEXT                  | The strategy in at most two sentences, written beside it by `plan generate`; `plan show` prints it in place of the strategy unless `-v`. NULL when the model leaves it out (DESIGN_output_verbosity.md §5.1) |
 
 A new `plan generate` **supersedes** the prior version (kept) rather than deleting it, so

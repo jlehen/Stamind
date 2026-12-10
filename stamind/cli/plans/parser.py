@@ -218,9 +218,9 @@ def add_plan_parser(subparsers, pull_bypass_parser, llm_debug_parser):
             "Undo a plan regeneration: restore an earlier periodization plan version "
             "and the workouts that were live under it. Defaults to the chronologically "
             "previous version of the next active goal's plan; repeat to walk further "
-            "back, or target a specific version with --macrocycle. The current plan's "
-            "upcoming workouts are archived and the restored version's are re-pushed to "
-            "Google Calendar (the symmetric inverse of generation)."
+            "back, or target a specific version with --macrocycle. Every workout change "
+            "written since the plan that replaced that version first wrote sessions is "
+            "undone, from today on, and Google Calendar follows."
         )
     )
     p_rollback.set_defaults(func=run_plan_rollback)

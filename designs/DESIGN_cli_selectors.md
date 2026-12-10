@@ -227,8 +227,8 @@ assemble a prompt. The rule itself:
 
 Two things follow that the goal-keyed version could not express. `macrocycle_id` is
 stamped **per workout** from the mesocycle covering its date, so a span crossing a plan
-boundary tags each session with the plan it belongs to (`plan rollback` accounting keys off
-that column). And a horizon reaching past the last mesocycle is *visible*: generation says the
+boundary tags each session with the plan it belongs to (goal stand-down keys off that
+column). And a horizon reaching past the last mesocycle is *visible*: generation says the
 plan runs out on X, where before it just produced weeks with no mesocycle behind them.
 
 ### What `-g` means now

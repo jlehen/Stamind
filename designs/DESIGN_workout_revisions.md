@@ -97,7 +97,7 @@ and deduplicated again at display time.
 
 `macrocycle_id` deliberately lives at both levels, doing different jobs. The row-level
 `workouts.macrocycle_id` column stays: it is the per-date tag every scoping read uses
-(goal stand-down, `plan rollback`), a generate spanning two plans writes two values across
+(goal stand-down and reinstate), a generate spanning two plans writes two values across
 its rows exactly as today, and `change.append` takes it per row like any other field.
 The change-level copy here is context for `workout batches`; a generate spanning two
 plans stamps the version governing the span's start.
@@ -936,13 +936,13 @@ still has days ahead), and reports it exactly as today. Same comparison, new tim
 
 **Two commands reuse the primitive with a derived target.**
 
-- **`plan rollback` to version V** targets the moment just after V's newest change — the
-  newest change that appended any revision tagged with V (`workouts.macrocycle_id`). The
-  restore is point-in-time and *unscoped*, exactly the primitive above: restoring the
-  whole moment is what keeps the one-session-live-twice argument intact, and it matches
-  today, where the archive sweep displaces everything live and restores V's batch.
-  Flipping the active version (`set_active_macrocycle`) stays a separate plan-table
-  write, exactly as now.
+- **`plan rollback` to version V** undoes the first `generate` or `rollback` change
+  written after V's `superseded_at` and every change after it (DESIGN_plan_rollback.md §4,
+  amended 2026-12-10). The restore is point-in-time and
+  *unscoped*, exactly the primitive above: restoring the whole moment is what keeps the
+  one-session-live-twice argument intact, and it matches today, where the archive sweep
+  displaces everything live and restores V's batch. Flipping the active version
+  (`set_active_macrocycle`) stays a separate plan-table write, exactly as now.
 - **Goal stand-down / reinstate.** Stand-down appends, under one `stand-down` change, a
   void from today onward for every live session tagged with one of the goal's plan
   versions — the same row-level `macrocycle_id` scoping that spares a neighbouring goal
@@ -960,7 +960,7 @@ still has days ahead), and reports it exactly as today. Same comparison, new tim
 | `workout adapt` | `adapt` | A revision per eased session; a void for a session it drops. A session it moves to another day or substitutes cross-sport: a void at the source and a revision at the destination carrying the session's lineage — the move shape (§4). The move is named in the answer's `replaces`, the field `workout generate` already uses (DESIGN_plan_change_continuity.md §4.5); the day it empties gets a rest row written by the app, unless an activity is already recorded on it (amended 2026-10-20: on Tuesday 20 October a rest day written at 19:11 was graded "rest broken" by the 08:19 ride the athlete told the coach about). **No more `DELETE`.** |
 | `workout tweak` | `tweak` | What `workout adapt` appends, on the days the athlete's request is about only (DESIGN_workout_tweak.md §3). |
 | `workout rollback` | `rollback` | A copy of each lineage's pre-target revision (§10). |
-| `plan rollback` | `rollback` | The same point-in-time primitive, targeted at the moment just after the restored version's newest change (§10); flipping the active version stays a plan-table write. |
+| `plan rollback` | `rollback` | The same point-in-time primitive, targeted at the first `generate` or `rollback` change written after the restored version was superseded (§10); flipping the active version stays a plan-table write. |
 | goal archive / reinstate | `stand-down` / `reinstate` | Stand-down: one void per live session tagged with the goal's plan versions, from today on. Reinstate: one copy per lineage still live as such a void (§10). |
 | `workout push` | — | Writes only `workout_calendar_state`. Appends nothing. |
 | `workout compare --mark` | — | Writes only `workout_calendar_state`. Appends nothing. |

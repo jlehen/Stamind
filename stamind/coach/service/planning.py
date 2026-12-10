@@ -355,9 +355,9 @@ class PlanningMixin:
 
         Swaps the active macrocycle for `objective_id` (defaults to the next active goal)
         back to a superseded version — the chronologically previous one by default, or
-        `target_macrocycle_id` when given — then puts the workouts back the way they were
-        the moment just after that version last wrote, Calendar included (see
-        DESIGN_plan_rollback.md, DESIGN_workout_revisions.md §10).
+        `target_macrocycle_id` when given — then undoes every workout change written since
+        the plan that replaced it first wrote sessions, Calendar included (see
+        DESIGN_plan_rollback.md §4, DESIGN_workout_revisions.md §10).
 
         Returns a summary dict: {objective, from, to, restored_workouts, unhonored}.
         Raises ValueError when there is nothing to roll back to.
@@ -397,14 +397,13 @@ class PlanningMixin:
         # 1. Flip the active version so date->plan lookups resolve to the restored plan.
         self._db.set_active_macrocycle(target['id'])
 
-        # 2. Undo every workout change made after the restored version's newest one. The
-        # restore is point-in-time and UNSCOPED, exactly the `workout rollback` primitive:
-        # restoring the whole moment is what keeps one session from being live twice
-        # (DESIGN_workout_revisions.md §10).
+        # 2. Undo from the first schedule write since the version was superseded, never by
+        # its tag (DESIGN_plan_rollback.md §4). The restore is point-in-time and UNSCOPED,
+        # exactly the `workout rollback` primitive: restoring the whole moment is what keeps
+        # one session from being live twice (DESIGN_workout_revisions.md §10).
         restored: List[Workout] = []
         unhonored: List[Dict[str, Any]] = []
-        newest = self._db.newest_change_for_macrocycles([target['id']])
-        undo_from = self._db.next_change_after(newest) if newest is not None else None
+        undo_from = self._db.first_schedule_write_after(target['superseded_at'])
         if undo_from is not None:
             restored, unhonored = self._db.rollback_to_change(
                 undo_from, today_str,

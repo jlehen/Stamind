@@ -362,8 +362,9 @@ def run_plan_rollback(args: argparse.Namespace) -> None:
         )
         if not runtime.prompt.confirm(
             f"Roll back the plan for '{goal['title']}' to the version generated "
-            f"{created} (plan ID {target_id})?\nThis archives the current plan's "
-            f"upcoming workouts and restores that version's on Google Calendar.",
+            f"{created} (plan ID {target_id})?\nEvery workout change written since the plan "
+            f"that replaced it first wrote sessions is undone, from today on. Google "
+            f"Calendar follows.",
             danger=True,
         ):
             print("Rollback cancelled.")
@@ -382,8 +383,9 @@ def run_plan_rollback(args: argparse.Namespace) -> None:
         f"(was {result['from']['id']})."
     ))
     print(
-        f"Restored {result['restored_workouts']} workout(s) from the superseded plan; "
-        "Google Calendar updated."
+        f"Every workout change written since the plan that replaced plan ID "
+        f"{result['to']['id']} first wrote sessions is undone, from today on."
     )
+    print(f"Restored {result['restored_workouts']} workout(s); Google Calendar updated.")
     report_unhonored(result['unhonored'])
     print(green(f"Run {cmd('plan show')} to review the restored strategy."))

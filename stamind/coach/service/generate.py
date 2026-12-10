@@ -261,8 +261,8 @@ class WorkoutGenMixin:
 
         # Which plan version each session belongs to, per date: a span long enough to run
         # from one goal's last mesocycle into the next goal's first produces workouts from two
-        # macrocycles, and `plan rollback` accounting keys off this tag. Days past the last
-        # mesocycle fall back to the plan that governed the start.
+        # macrocycles, and goal stand-down keys off this tag. Days past the last mesocycle
+        # fall back to the plan that governed the start.
         def _macro_for(date_str: str) -> int:
             for b in mesocycles:
                 if b['start_date'] <= date_str <= b['end_date']:

@@ -333,9 +333,9 @@ transaction. There is no moment with zero or two active versions.
 
 **Rollback is a flip, not a copy.** `plan rollback` calls `set_active_macrocycle` on
 the older row: every other active version of that goal is superseded and the target is
-promoted. Then it undoes every workout change made after that version's newest write,
-so the sessions match the plan again (§6 "Undo"). The version that was active a moment
-ago is now superseded, and can itself be rolled back to.
+promoted. Then it undoes every workout change made since the plan that replaced it first
+wrote sessions, so the sessions match the plan again (§6 "Undo"). The version that was
+active a moment ago is now superseded, and can itself be rolled back to.
 
 **Deletion is rare and total.** `plan rm` deletes *every* version the goal has, active
 and superseded, and their mesocycles and notes go with them by cascade. `plan generate`
@@ -440,7 +440,7 @@ These are easy to confuse, so they are named apart. The second and the third are
 | `plan keep` | Keep a stale plan: record the current inputs against the active version, so the flag clears with no strategy call (above). |
 | `plan versions` | Every kept version for a goal, active and superseded, with IDs and dates. |
 | `plan diff [A] [B]` | Compare two versions: strategy prose, attached feedback, mesocycles added/removed/renamed/re-dated, snapshot deltas. |
-| `plan rollback` | Make a superseded version active again, and put the workouts back the way they were when it last wrote. `-M` names a version other than the previous one. |
+| `plan rollback` | Make a superseded version active again, and undo every workout change made since the plan that replaced it first wrote sessions. `-M` names a version other than the previous one. |
 | `plan feedback` | Append a note to the append-only log for the next version. `-m` files it to one mesocycle. `--rm ID` deletes one. `--replan` runs `plan generate` straight away. Bare `plan feedback` lists what is pending. |
 | `plan rm` / `plan wipe` | Delete every version of one goal's plan / every plan. |
 
@@ -976,7 +976,7 @@ wrote, the revision that was live there just before N is copied forward (stamped
 `restored_from`); a slot that held nothing before N gets a void. It never reaches into
 the past: appending a copy into a slot already trained would silently make it the live
 session for a day that is done. `plan rollback` is the same primitive, run from the
-change after the restored version's newest write.
+first `generate` or `rollback` change written after the restored version was superseded.
 
 ### Operations
 
@@ -1057,7 +1057,7 @@ spelling out:
   rest day was skipped — which is what lets the runway detector tell the two apart.
 - **Each session is tagged with the plan version governing its date**, so a span that
   runs from one goal's last mesocycle into the next goal's first produces sessions from two
-  macrocycles, and rollback accounting keys off that tag.
+  macrocycles, and goal stand-down keys off that tag.
 - **It warns when the plan runs out before the span does**, naming `plan generate` as the
   fix.
 
@@ -1206,8 +1206,8 @@ They only change when `workout generate` runs again.
 ./sm plan rollback
 ```
 
-Version 1 becomes active again. Every workout change made after version 1's newest write
-is undone: for each slot those changes touched, the revision that was live before them is
+Version 1 becomes active again. Every workout change made since version 2 first wrote
+sessions is undone: for each slot those changes touched, the revision that was live before them is
 copied forward (stamped `restored_from`), never earlier than today, and the Calendar
 follows. Version 1's feedback notes are pending once more.
 

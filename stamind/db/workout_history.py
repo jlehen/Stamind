@@ -157,21 +157,6 @@ class WorkoutHistoryMixin:
                 change["restorable"] = counts.get(change["id"], 0)
             return changes
 
-    def newest_change_for_macrocycles(
-        self, macrocycle_ids: Sequence[int]
-    ) -> Optional[int]:
-        """The newest change that appended any revision tagged with one of these plan
-        versions — what `plan rollback` derives its target from (§10)."""
-        if not macrocycle_ids:
-            return None
-        with self._get_connection() as conn:
-            row = conn.execute(
-                "SELECT MAX(change_id) AS c FROM workouts "
-                f"WHERE macrocycle_id IN ({','.join('?' * len(macrocycle_ids))})",
-                tuple(macrocycle_ids),
-            ).fetchone()
-            return int(row["c"]) if row and row["c"] is not None else None
-
     def newest_change_with_sessions(
         self, exclude_kind: Optional[str] = None
     ) -> Optional[Dict[str, Any]]:
@@ -295,11 +280,14 @@ class WorkoutHistoryMixin:
             )
             conn.commit()
 
-    def next_change_after(self, change_id: int) -> Optional[int]:
-        """The change that ran immediately after `change_id`, if any."""
+    def first_schedule_write_after(self, instant: str) -> Optional[int]:
+        """The first `generate` or `rollback` change written after `instant`, a UTC ISO
+        time, if any: where `plan rollback` starts its undo, so an adapt, a tweak, a reprint
+        or a goal called off before it is kept (DESIGN_plan_rollback.md §4)."""
         with self._get_connection() as conn:
             row = conn.execute(
-                "SELECT MIN(id) AS c FROM workout_changes WHERE id > ?", (change_id,)
+                "SELECT MIN(id) AS c FROM workout_changes "
+                "WHERE created_at > ? AND kind IN ('generate', 'rollback')", (instant,)
             ).fetchone()
             return int(row["c"]) if row and row["c"] is not None else None
 
