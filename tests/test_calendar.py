@@ -8,7 +8,9 @@ and on Sunday a two-hour hike nothing planned sits beside the planned run, with 
 walk too small to mention.
 """
 import hashlib
+import json
 import os
+import re
 import unittest
 from datetime import datetime
 from unittest.mock import patch
@@ -16,11 +18,12 @@ from unittest.mock import patch
 from tests import test_db_path
 from tests.helpers import clear_all_tables, pin_clock, rebind_test_db, run_cli, save_workout
 
-from stamind import calendar_days
+from stamind import calendar_days, signals
 from stamind.analytics.adherence import DURATION, LOAD, Gap, off_plan_gaps
 from stamind.cli.render import calendar_grid
 from stamind.cli.render import calendar_page, plan_page
 from stamind.cli.render.session_lines import simple_gap_words
+from stamind.config import config
 from stamind.db import Database
 
 TEST_DB_PATH = test_db_path("test_calendar.db")
@@ -187,26 +190,46 @@ class SnapshotTest(CalendarTestCase):
         self.assertEqual(days["2026-09-27"]["x"], [{"i": "🛌", "g": "ahead"}])
         self.assertEqual(days["2026-09-27"]["c"], 1)
 
-    def test_multiple_and_custom_signals_list_distinct_emojis(self):
+    def test_multiple_and_custom_signals_list_distinct_emojis_and_structured_sig(self):
         test_db.upsert_daily_signal_by_event("ev2", "2026-09-22", "heat", 34.0, "Hot")
         test_db.upsert_daily_signal_by_event("ev3", "2026-09-22", "drugs", None, "ibuprofen")
-        test_db.upsert_daily_signal_by_event("ev4", "2026-09-22", "altitude", None, "2000m")
+        test_db.upsert_daily_signal_by_event("ev4", "2026-09-22", "altitude", 0.0, "sea level")
         payload, sheets = self.snapshot()
         # Ordered by metric ASC: alcohol, altitude, drugs, heat -> distinct emojis keep first.
         self.assertEqual(payload["days"]["2026-09-22"]["s"], ["🍷", "📌", "🥵"])
-        notes = dict(sheets["2026-09-22"])["Signals and constraints"]
-        self.assertEqual(notes, [
-            "🍷 alcohol: 2 — Two drinks the evening before",
-            "📌 altitude — 2000m",
-            "📌 drugs — ibuprofen",
-            "🥵 heat: 34 — Hot",
+        self.assertEqual(payload["days"]["2026-09-22"]["sig"], [
+            {"m": "alcohol", "v": 2, "t": "Two drinks the evening before"},
+            {"m": "altitude", "v": 0, "t": "sea level"},
+            {"m": "drugs", "t": "ibuprofen"},
+            {"m": "heat", "v": 34, "t": "Hot"},
         ])
+        self.assertNotIn("Signals and constraints", dict(sheets["2026-09-22"]))
+        self.assertNotIn("Constraints", dict(sheets["2026-09-22"]))
+        # Month files carry the same structured `sig` and emit `"Constraints"` alone.
+        cal = self.gather("2026-09-01", "2026-09-30")
+        days = calendar_page.month_files(cal)["calendar/2026-09"]["days"]
+        self.assertEqual(days["2026-09-22"]["sig"], payload["days"]["2026-09-22"]["sig"])
+        self.assertEqual(dict(days["2026-09-26"]["sheet"])["Constraints"],
+                         ["Wedding — Away, no training"])
 
-    def test_signal_without_note_does_not_repeat_generated_title_in_sheet(self):
+    def test_signal_without_note_omits_generated_title_in_structured_sig(self):
         test_db.upsert_daily_signal_by_event("ev5", "2026-09-24", "alcohol", 1.5, "🍷 Alcohol: 1.5")
         test_db.upsert_daily_signal_by_event("ev6", "2026-09-24", "illness", None, "🤒 Illness")
-        notes = dict(self.snapshot()[1]["2026-09-24"])["Signals and constraints"]
-        self.assertEqual(notes, ["🍷 alcohol: 1.5", "🤒 illness"])
+        payload, _sheets = self.snapshot()
+        self.assertEqual(payload["days"]["2026-09-24"]["sig"], [
+            {"m": "alcohol", "v": 1.5},
+            {"m": "illness"},
+        ])
+
+    def test_header_carries_sig_in_known_metrics_order(self):
+        test_db.upsert_daily_signal_by_event("ev-z", "2026-09-22", "sauna", None, "hot")
+        test_db.upsert_daily_signal_by_event("ev-a", "2026-09-22", "caffeine", 200.0, "late")
+        coach_cfg = dict(config.data.get("coach") or {})
+        coach_cfg["signal_metrics"] = {"altitude": "meters"}
+        with patch.dict(config.data, {"coach": coach_cfg}):
+            payload, _sheets = self.snapshot()
+        expected = list(signals.DEFAULT_SIGNAL_METRICS.keys()) + ["altitude", "caffeine", "sauna"]
+        self.assertEqual(payload["sig"], expected)
 
     def test_two_sessions_show_two_icons_and_no_label(self):
         marks = self.snapshot()[0]["days"]["2026-09-23"]["x"]
@@ -218,12 +241,15 @@ class SnapshotTest(CalendarTestCase):
         self.assertEqual(self.snapshot()[0]["days"]["2026-09-20"]["u"], ["🥾"])
 
     def test_the_sheet_is_built_from_the_chat_lines(self):
-        sheet = dict((h, lines) for h, lines in self.snapshot()[1]["2026-09-22"])
+        payload, sheets = self.snapshot()
+        sheet = dict((h, lines) for h, lines in sheets["2026-09-22"])
         # The session line only: the description stays in the chat (§5).
         self.assertEqual(sheet["Planned"], ["🏃 2026-09-22 Tue: Easy run — 50 min"])
         self.assertEqual(sheet["Done"], ["✅ 🏃 Easy run — 50 min (you did 32 min)"])
-        self.assertEqual(sheet["Signals and constraints"],
-                         ["🍷 alcohol: 2 — Two drinks the evening before"])
+        self.assertEqual(payload["days"]["2026-09-22"]["sig"],
+                         [{"m": "alcohol", "v": 2, "t": "Two drinks the evening before"}])
+        self.assertEqual(dict(sheets["2026-09-26"])["Constraints"],
+                         ["Wedding — Away, no training"])
 
     def test_a_day_ahead_has_no_done_part_and_an_empty_scheduled_day_says_rest(self):
         sheets = self.snapshot()[1]
@@ -231,9 +257,15 @@ class SnapshotTest(CalendarTestCase):
         self.assertEqual(sheets["2026-09-24"], [["Planned", ["Rest day — enjoy it 🎉"]]])
         self.assertNotIn("2026-10-20", sheets)
 
-    def test_the_page_asks_for_a_day_with_the_bots_key(self):
+    def test_the_page_constants_match_python(self):
         with open(os.path.join(REPO, "miniapp", "calendar_logic.js"), encoding="utf-8") as handle:
-            self.assertIn(f'DAY_REQUEST = "{calendar_page.DAY_REQUEST}"', handle.read())
+            js = handle.read()
+        self.assertIn(f'DAY_REQUEST = "{calendar_page.DAY_REQUEST}"', js)
+        self.assertIn(f'SIGNAL_REQUEST = "{calendar_page.SIGNAL_REQUEST}"', js)
+        match = re.search(r"export const SIGNAL_EMOJI = \{([^}]+)\};", js)
+        self.assertIsNotNone(match, "SIGNAL_EMOJI missing in calendar_logic.js")
+        js_emojis = dict(re.findall(r'(\w+):\s*"([^"]+)"', match.group(1)))
+        self.assertEqual(js_emojis, signals.SIGNAL_EMOJI)
 
 
 class GapColourTest(CalendarTestCase):
@@ -366,6 +398,104 @@ class RequestedDayTest(unittest.TestCase):
                      '["calendar_day"]',
                      "not json"):
             self.assertIsNone(calendar_page.requested_day(data), data)
+
+
+class SignalActionTest(unittest.TestCase):
+    """Validating `calendar_signal` payloads from the Calendar Mini App
+    (DESIGN_calendar_signals.md §5.2)."""
+
+    def _msg(self, body):
+        return json.dumps({"calendar_signal": body})
+
+    def test_valid_add_and_rm_payloads(self):
+        self.assertEqual(
+            calendar_page.signal_action(self._msg(
+                {"op": "add", "start": "2026-12-10", "metric": "Alcohol"}
+            )),
+            ["signal", "add", "alcohol", "-d", "2026-12-10"],
+        )
+        self.assertEqual(
+            calendar_page.signal_action(self._msg({
+                "op": "add", "start": "2026-12-10", "end": "2026-12-12",
+                "metric": "illness", "value": 38.5, "note": "sore throat",
+            })),
+            ["signal", "add", "illness", "-d", "2026-12-10..2026-12-12",
+             "--value=38.5", "--label=sore throat"],
+        )
+        # Negative value, 0 value, and note starting with `-` stay safe behind `=`.
+        self.assertEqual(
+            calendar_page.signal_action(self._msg({
+                "op": "add", "start": "2026-12-10", "metric": "heat",
+                "value": -5, "note": "-2C wind chill",
+            })),
+            ["signal", "add", "heat", "-d", "2026-12-10",
+             "--value=-5", "--label=-2C wind chill"],
+        )
+        self.assertEqual(
+            calendar_page.signal_action(self._msg({
+                "op": "add", "start": "2026-12-10", "metric": "alcohol", "value": 0,
+            })),
+            ["signal", "add", "alcohol", "-d", "2026-12-10", "--value=0"],
+        )
+        # Exactly 31 days is accepted.
+        self.assertEqual(
+            calendar_page.signal_action(self._msg({
+                "op": "add", "start": "2026-12-01", "end": "2026-12-31", "metric": "travel",
+            })),
+            ["signal", "add", "travel", "-d", "2026-12-01..2026-12-31"],
+        )
+        # Remove uses `--metric=...` and `-y`.
+        self.assertEqual(
+            calendar_page.signal_action(self._msg({
+                "op": "rm", "date": "2026-12-10", "metric": "Alcohol",
+            })),
+            ["signal", "rm", "--metric=alcohol", "-d", "2026-12-10", "-y"],
+        )
+
+    def test_non_signal_messages_return_none(self):
+        for data in (
+            '{"calendar_day": "2026-12-10"}',
+            '{"v": 2, "d": "2026-12-10", "x": []}',
+            '{"calendar_signal": {}, "extra": 1}',
+            '["calendar_signal"]',
+            "not json",
+        ):
+            self.assertIsNone(calendar_page.signal_action(data), data)
+
+    def test_malformed_signal_payloads_raise_value_error(self):
+        bad = [
+            None,
+            "add",
+            {"op": "edit", "start": "2026-12-10", "metric": "alcohol"},
+            {"op": "add", "metric": "alcohol"},
+            {"op": "add", "start": 20261210, "metric": "alcohol"},
+            {"op": "add", "start": "tomorrow", "metric": "alcohol"},
+            {"op": "add", "start": "2026-12-10", "end": "2026-12-09", "metric": "alcohol"},
+            {"op": "add", "start": "2026-12-01", "end": "2027-01-01", "metric": "travel"},
+            {"op": "add", "start": "2026-12-10", "end": 123, "metric": "alcohol"},
+            {"op": "add", "start": "2026-12-10", "metric": ""},
+            {"op": "add", "start": "2026-12-10", "metric": 42},
+            {"op": "add", "start": "2026-12-10", "metric": "-flag"},
+            {"op": "add", "start": "2026-12-10", "metric": "alcohol", "value": True},
+            {"op": "add", "start": "2026-12-10", "metric": "alcohol", "value": "2"},
+            {"op": "add", "start": "2026-12-10", "metric": "alcohol", "note": 99},
+            {"op": "rm", "date": 123, "metric": "alcohol"},
+            {"op": "rm", "date": "bad", "metric": "alcohol"},
+            {"op": "rm", "date": "2026-12-10", "metric": "-x"},
+        ]
+        for body in bad:
+            with self.subTest(body=body):
+                with self.assertRaises(ValueError):
+                    calendar_page.signal_action(self._msg(body))
+        # Non-finite JSON float (NaN / Infinity) raises ValueError too.
+        for raw in (
+            '{"calendar_signal": {"op": "add", "start": "2026-12-10", "metric": "heat", '
+            '"value": NaN}}',
+            '{"calendar_signal": {"op": "add", "start": "2026-12-10", "metric": "heat", '
+            '"value": Infinity}}',
+        ):
+            with self.assertRaises(ValueError):
+                calendar_page.signal_action(raw)
 
 
 class BudgetTest(unittest.TestCase):

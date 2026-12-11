@@ -522,13 +522,17 @@ h1 {
   font-size: 17px;
 }
 
-.close {
+.close, .back {
   width: var(--tap);
   height: var(--tap);
   border: 0;
   border-radius: 10px;
   background: var(--card);
   font-size: 18px;
+}
+
+.back {
+  font-size: 22px;
 }
 
 .part {
@@ -557,9 +561,129 @@ h1 {
   font-size: 15px;
 }
 
+.full-day + .full-day {
+  margin-top: 10px;
+}
+
 .sheet-note {
   font-size: 14px;
   color: var(--hint);
+}
+
+/* ----- daily signal rows and form (DESIGN_calendar_signals.md §3) ----- */
+
+.sig-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: var(--tap);
+  padding: 8px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  text-align: left;
+  font-size: 15px;
+}
+
+.sig-row-text {
+  flex: 1;
+  min-width: 0;
+  white-space: pre-wrap;
+}
+
+.sig-row-chevron {
+  flex: none;
+  color: var(--hint);
+  font-size: 18px;
+}
+
+.sig-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.sig-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sig-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--hint);
+}
+
+.sig-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sig-chip {
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--card);
+  font-size: 14px;
+}
+
+.sig-chip[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--tg-theme-button-text-color, #ffffff);
+}
+
+.sig-input {
+  width: 100%;
+  min-height: var(--tap);
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+}
+
+.sig-span {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--hint);
+}
+
+.sig-error {
+  margin: 0;
+  font-size: 13px;
+  color: var(--miss-line);
+}
+
+.sig-submit {
+  margin-top: 4px;
+}
+
+.sig-submit:disabled {
+  opacity: 0.45;
+}
+
+.sig-remove {
+  width: 100%;
+  min-height: var(--tap);
+  margin-top: 4px;
+  border: 1px solid var(--miss-line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--miss-line);
+  font-size: 15px;
+}
+
+.sig-remove.armed {
+  background: var(--miss-line);
+  color: #ffffff;
 }
 
 /* ----- the details page (DESIGN_short_messages.md §6) ----- */

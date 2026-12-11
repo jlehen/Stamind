@@ -309,3 +309,118 @@ test("the legend lists the mesocycles that touch the month shown", () => {
   assert.deepEqual(names({ year: 2026, month: 9 }), ["2 Taper"]);
   assert.deepEqual(names({ year: 2026, month: 4 }), []);
 });
+
+// ---------------------------------------------------------------------------------------
+// Daily signals in the calendar (DESIGN_calendar_signals.md §3, §4, §5).
+// ---------------------------------------------------------------------------------------
+
+test("signalCatalog reads header.sig or falls back to the 7 built-in categories", () => {
+  const fromHeader = logic.signalCatalog({ sig: ["alcohol", "disturbed_sleep", "sauna"] });
+  assert.deepEqual(fromHeader, [
+    { key: "alcohol", emoji: "🍷", label: "Alcohol", hint: "drinks (e.g. 2)" },
+    { key: "disturbed_sleep", emoji: "😴", label: "Disturbed sleep",
+      hint: "hours slept (e.g. 5.5)" },
+    { key: "sauna", emoji: "📌", label: "Sauna", hint: "" },
+  ]);
+  const fallback = logic.signalCatalog({});
+  assert.deepEqual(fallback.map((item) => item.key), Object.keys(logic.SIGNAL_EMOJI));
+});
+
+test("signalLine formats emoji, words, value (preserving 0), and optional note", () => {
+  assert.equal(logic.signalLine({ m: "alcohol", v: 2, t: "dinner" }), "🍷 alcohol: 2 — dinner");
+  assert.equal(logic.signalLine({ m: "alcohol", v: 0 }), "🍷 alcohol: 0");
+  assert.equal(logic.signalLine({ m: "disturbed_sleep", v: 5.5 }), "😴 disturbed sleep: 5.5");
+  assert.equal(logic.signalLine({ m: "illness" }), "🤒 illness");
+  assert.equal(logic.signalLine({ m: "sauna_session", t: "hot" }), "📌 sauna session — hot");
+});
+
+test("sheetFor returns structured day.sig, preserves legacy notes, and returns null when empty",
+  () => {
+    const snap = {
+      today: "2026-12-11", from: "2026-11-13", to: "2027-01-22",
+      fit: ["2026-11-13", "2027-01-22"], goals: [], meso: [],
+      days: {
+        "2026-12-10": {
+          x: [], s: ["🍷"], sig: [{ m: "alcohol", v: 2, t: "dinner" }],
+          sheet: [["Constraints", ["Travel"]]],
+        },
+        "2026-12-09": { x: [], s: ["🤒"], sig: [{ m: "illness" }] },
+        "2026-12-08": {
+          x: [], s: ["🥵"],
+          sheet: [["Signals and constraints", ["🥵 heat: 34 — hot"]]],
+        },
+      },
+    };
+    assert.equal(logic.sheetFor(snap, "2026-12-11"), null);
+    assert.deepEqual(logic.sheetFor(snap, "2026-12-10"), {
+      parts: [["Constraints", ["Travel"]]],
+      signals: [{ m: "alcohol", v: 2, t: "dinner" }],
+    });
+    assert.deepEqual(logic.sheetFor(snap, "2026-12-09"), {
+      parts: [],
+      signals: [{ m: "illness" }],
+    });
+    assert.deepEqual(logic.sheetFor(snap, "2026-12-08"), {
+      parts: [["Signals and constraints", ["🥵 heat: 34 — hot"]]],
+      signals: [],
+    });
+  });
+
+test("validateSignalForm handles decimal commas, empty Through, and span/value bounds", () => {
+  // Decimal comma and empty Through date default cleanly.
+  const okSingle = logic.validateSignalForm({
+    start: "2026-12-10", end: "", metric: "disturbed_sleep", valueText: " 5,5 ", note: " woke ",
+  });
+  assert.deepEqual(okSingle, {
+    ok: true, error: "", start: "2026-12-10", end: "2026-12-10", days: 1,
+    metric: "disturbed_sleep", value: 5.5, note: "woke",
+  });
+  // Zero value and 31-day span are both valid.
+  const maxEnd = logic.addDays("2026-12-01", 30);
+  assert.equal(maxEnd, "2026-12-31");
+  const okSpan = logic.validateSignalForm({
+    start: "2026-12-01", end: maxEnd, metric: "alcohol", valueText: "0", note: "",
+  });
+  assert.equal(okSpan.ok, true);
+  assert.equal(okSpan.days, 31);
+  assert.equal(okSpan.value, 0);
+  // Missing category disables submit without an error banner.
+  const noCat = logic.validateSignalForm({
+    start: "2026-12-10", end: "2026-12-12", metric: "", valueText: "", note: "",
+  });
+  assert.equal(noCat.ok, false);
+  assert.equal(noCat.error, "");
+  assert.equal(noCat.days, 3);
+  // End before start, span > 31, and non-numeric values produce inline errors.
+  assert.ok(logic.validateSignalForm({
+    start: "2026-12-10", end: "2026-12-09", metric: "illness", valueText: "", note: "",
+  }).error);
+  assert.ok(logic.validateSignalForm({
+    start: "2026-12-01", end: "2027-01-01", metric: "travel", valueText: "", note: "",
+  }).error);
+  assert.ok(logic.validateSignalForm({
+    start: "2026-12-10", end: "2026-12-10", metric: "heat", valueText: "hot", note: "",
+  }).error);
+});
+
+test("signalAddMessage and signalRemoveMessage encode calendar_signal payloads", () => {
+  assert.deepEqual(
+    JSON.parse(logic.signalAddMessage("2026-12-10", "2026-12-10", "alcohol", 0, "")),
+    { calendar_signal: { op: "add", start: "2026-12-10", metric: "alcohol", value: 0 } },
+  );
+  assert.deepEqual(
+    JSON.parse(logic.signalAddMessage(
+      "2026-12-10", "2026-12-12", "illness", 38.5, "sore throat",
+    )),
+    {
+      calendar_signal: {
+        op: "add", start: "2026-12-10", end: "2026-12-12",
+        metric: "illness", value: 38.5, note: "sore throat",
+      },
+    },
+  );
+  assert.deepEqual(
+    JSON.parse(logic.signalRemoveMessage("2026-12-10", "alcohol")),
+    { calendar_signal: { op: "rm", date: "2026-12-10", metric: "alcohol" } },
+  );
+});

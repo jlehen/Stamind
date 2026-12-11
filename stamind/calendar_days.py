@@ -9,6 +9,7 @@ generate` wrote for it (DESIGN_calendar_as_written.md §2).
 """
 from typing import Any, Dict, List, NamedTuple, Optional, Set, Tuple
 
+from stamind import signals
 from stamind.analytics.adherence import MINOR, MISSED, classify_adherence, unplanned_kind
 from stamind.analytics.compare import adherence_window, compare_days
 from stamind.analytics.runway import plan_end
@@ -57,7 +58,8 @@ class Calendar(NamedTuple):
     `goals` are every goal not archived, in date order. `schedule_end` is the last day
     the written schedule covers, the date `workout list` marks as its end. `weeks` are
     `graded_weeks`' for the range: each ended week's Monday and its grade per sport
-    (DESIGN_calendar_as_written.md §2)."""
+    (DESIGN_calendar_as_written.md §2). `signal_metrics` is the athlete's known signal
+    categories in vocabulary order (DESIGN_calendar_signals.md §4.1)."""
     start: str
     end: str
     today: str
@@ -66,6 +68,7 @@ class Calendar(NamedTuple):
     goals: List[Dict[str, Any]]
     schedule_end: Optional[str]
     weeks: List[Tuple[str, List[SportGrade]]]
+    signal_metrics: List[str]
 
 
 def _covering(rows: List[Dict[str, Any]], day: str) -> List[Dict[str, Any]]:
@@ -115,7 +118,7 @@ def gather(dbh, start: str, end: str, today: str) -> Calendar:
                           window.activities, None)
     by_date = {day: (results, unplanned) for day, results, unplanned in walked}
     constraints = dbh.get_constraints(start, end)
-    signals = dbh.get_daily_signals(start, end)
+    day_signals = dbh.get_daily_signals(start, end)
     # Whole weeks, so a session moved into the first days keeps its written version.
     written = written_week(dbh, week_start(start), shift(week_start(end), 6))
     by_now = {s.now["id"]: s for s in written if s.now is not None}
@@ -149,7 +152,7 @@ def gather(dbh, start: str, end: str, today: str) -> Calendar:
         days.append(Day(
             date=day, results=graded, unplanned=kinds,
             constraints=_covering(constraints, day),
-            signals=[s for s in signals if s["date"] == day],
+            signals=[s for s in day_signals if s["date"] == day],
             dropped=[s.written for s in own if _dropped(s, standing)],
             changes=[c for c in map(calendar_change, own) if c is not None],
             changed=day in changed_days,
@@ -168,6 +171,9 @@ def gather(dbh, start: str, end: str, today: str) -> Calendar:
         goals=sorted(goals, key=lambda g: str(g["target_date"])),
         schedule_end=plan_end(dbh.get_workouts()),
         weeks=graded_weeks(dbh, start, end, today),
+        signal_metrics=signals.known_metrics(
+            signals.signal_metrics(), dbh.list_signal_metrics()
+        ),
     )
 
 

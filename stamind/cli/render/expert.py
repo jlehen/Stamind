@@ -9,7 +9,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
 from stamind.coach.proposals import RevisionProposal
-from stamind.text import bold, cmd, dim, gray, green, wrap_text
+from stamind.text import bold, cmd, dim, gray, green, magenta, red, wrap_text
 from stamind.output import notice
 from stamind.clock import fmt_span
 from stamind.cli.benchmarks import (
@@ -24,6 +24,7 @@ from stamind.cli.queue import (
     print_closed_queue_list, print_queue_acted, print_queue_list, queue_hint_lines,
 )
 from stamind.cli.runway import runway_hint_lines
+from stamind.cli.signals import _signal_line
 from stamind.cli.render.calendar_grid import month_lines
 from stamind.cli.workouts.compare import print_calendar_marked, print_workout_compare
 from stamind.cli.workouts.generate import print_generate_preview
@@ -170,6 +171,34 @@ class ExpertRenderer:
 
     def signal_not_logged(self, metric: str) -> None:
         notice(f"Could not log '{metric}' — no calendar write succeeded.")
+
+    # -- `signal add` / `signal rm` (cli/signals.py, DESIGN_calendar_signals.md §5.4) --
+
+    def signal_added(
+        self, written: List[Dict[str, Any]], metric: str, value: Optional[float],
+        label: str, start: str, end: str, missing: List[str],
+    ) -> None:
+        if missing:
+            notice(f"Failed to write signal event for: {', '.join(missing)}.", red)
+        if not written:
+            return
+        for row in written:
+            print(_signal_line(row))
+        count = len(written)
+        print(green(
+            f"Logged '{written[0]['text']}' as {magenta(metric)} "
+            f"({count} day{'s' if count != 1 else ''})."
+        ))
+
+    def signal_removed(
+        self, rows: List[Dict[str, Any]], metric: Optional[str],
+        start: Optional[str], end: Optional[str],
+    ) -> None:
+        count = len(rows)
+        print(green(f"Removed {count} signal{'s' if count != 1 else ''}."))
+
+    def signal_remove_none(self) -> None:
+        notice("No matching signals.")
 
     # -- listings --
 

@@ -587,3 +587,139 @@ test("the block beside a card's name: ⇆ replaces, 📷 shows the photos, if an
     assert.equal(await columns(lunge), "36px 36px 36px");
   });
 });
+
+// ---------------------------------------------------------------------------------------
+// Logging daily signals from the Calendar Mini App (DESIGN_calendar_signals.md §3, §7).
+// ---------------------------------------------------------------------------------------
+
+const SIGNAL_CALENDAR = {
+  v: 1,
+  at: "2026-12-11T08:00",
+  today: "2026-12-11",
+  from: "2026-11-13",
+  to: "2027-01-22",
+  goal: null,
+  goals: [],
+  meso: [],
+  sig: ["alcohol", "disturbed_sleep", "illness", "sauna"],
+  fit: ["2026-11-13", "2027-01-22"],
+  days: {
+    "2026-12-10": {
+      x: [],
+      u: [],
+      c: 0,
+      s: ["🍷"],
+      sig: [{ m: "alcohol", v: 2, t: "dinner" }],
+      sheet: [["Constraints", ["Away"]]],
+    },
+    "2026-12-08": {
+      x: [],
+      u: [],
+      c: 0,
+      s: ["🍷", "😴", "🤒", "📌"],
+      sig: [
+        { m: "alcohol" },
+        { m: "disturbed_sleep" },
+        { m: "illness" },
+        { m: "sauna" },
+      ],
+    },
+  },
+};
+
+test("calendar signal add flow: empty day, decimal comma, multi-day span, and omitted logged",
+     async (t) => {
+  await onPhone(t, async (page, site) => {
+    await page.goto(`${site}/calendar.html#c=${await packed(SIGNAL_CALENDAR)}`,
+                    { waitUntil: "networkidle" });
+
+    // Empty day (11 Dec) opens inside Telegram with 📌 Add a signal.
+    await page.locator(".cell:has(.num:text-is('11'))").click();
+    assert.equal(await page.locator("#day-sheet").isVisible(), true);
+    assert.equal(await page.locator("#sheet-title").textContent(), "11 Dec");
+    await page.getByRole("button", { name: "📌 Add a signal" }).click();
+    assert.equal(await page.locator("#sheet-title").textContent(), "Add signal · 11 Dec");
+    assert.equal(await page.locator(".sig-submit").isDisabled(), true);
+
+    // Decimal comma parses cleanly and sends exact single-day payload.
+    await page.locator(".sig-chip[data-metric='disturbed_sleep']").click();
+    assert.equal(await page.locator("#sig-value").getAttribute("placeholder"),
+                 "hours slept (e.g. 5.5)");
+    await page.locator("#sig-value").fill("5,5");
+    await page.locator("#sig-note").fill("woke early");
+    assert.equal(await page.locator(".sig-submit").isDisabled(), false);
+    assert.equal(await page.locator(".sig-submit").textContent(), "Log signal");
+    await page.locator(".sig-submit").click();
+    const first = JSON.parse((await page.evaluate(() => window.__sent))[0]);
+    assert.deepEqual(first, {
+      calendar_signal: {
+        op: "add", start: "2026-12-11", metric: "disturbed_sleep",
+        value: 5.5, note: "woke early",
+      },
+    });
+
+    // Multi-day span on 10 Dec omits already-logged `alcohol` from Add mode.
+    await page.locator("#sheet-close").click();
+    await page.locator(".cell:has(.num:text-is('10'))").click();
+    await page.getByRole("button", { name: "📌 Add a signal" }).click();
+    assert.equal(await page.locator(".sig-chip[data-metric='alcohol']").count(), 0);
+    assert.equal(await page.locator(".sig-chip[data-metric='illness']").count(), 1);
+    await page.locator(".sig-chip[data-metric='illness']").click();
+    await page.locator("#sig-end").fill("2026-12-12");
+    assert.equal(await page.locator(".sig-span").textContent(), "3 days (10 Dec – 12 Dec)");
+    assert.equal(await page.locator(".sig-submit").textContent(), "Log signal (3 days)");
+    await page.locator(".sig-submit").click();
+    const second = JSON.parse((await page.evaluate(() => window.__sent))[1]);
+    assert.deepEqual(second, {
+      calendar_signal: {
+        op: "add", start: "2026-12-10", end: "2026-12-12", metric: "illness",
+      },
+    });
+
+    // When every known category is already logged (8 Dec), 📌 Add a signal is hidden.
+    await page.locator("#sheet-close").click();
+    await page.locator(".cell:has(.num:text-is('8'))").click();
+    assert.equal(await page.locator(".sig-add-btn").count(), 0);
+  });
+});
+
+test("calendar signal edit flow: locked category, pre-filled inputs, back, and two-tap remove",
+     async (t) => {
+  await onPhone(t, async (page, site) => {
+    await page.goto(`${site}/calendar.html#c=${await packed(SIGNAL_CALENDAR)}`,
+                    { waitUntil: "networkidle" });
+    await page.locator(".cell:has(.num:text-is('10'))").click();
+
+    // Signals appear before Constraints, rendered as tappable rows with ›.
+    const headings = await page.locator("#sheet-body .part").allTextContents();
+    assert.deepEqual(headings, ["Signals", "Constraints"]);
+    const sigRow = page.locator(".sig-row").first();
+    assert.equal(await sigRow.locator(".sig-row-text").textContent(), "🍷 alcohol: 2 — dinner");
+    await sigRow.click();
+
+    // Edit mode locks category (no chip grid), pre-fills value and note, shows Update signal.
+    assert.equal(await page.locator("#sheet-title").textContent(), "🍷 Alcohol · 10 Dec");
+    assert.equal(await page.locator(".sig-chip").count(), 0);
+    assert.equal(await page.locator("#sig-value").inputValue(), "2");
+    assert.equal(await page.locator("#sig-note").inputValue(), "dinner");
+    assert.equal(await page.locator(".sig-submit").textContent(), "Update signal");
+
+    // Back button returns to the day sheet.
+    await page.locator("#sheet-back").click();
+    assert.equal(await page.locator("#sheet-title").textContent(), "10 Dec");
+    assert.equal(await page.locator("#sheet-back").isVisible(), false);
+
+    // Re-open edit mode and test local two-tap Remove signal guard.
+    await page.locator(".sig-row").first().click();
+    const rm = page.locator(".sig-remove");
+    assert.equal(await rm.textContent(), "Remove signal");
+    await rm.click();
+    assert.equal(await rm.textContent(), "Tap again to remove");
+    assert.equal((await page.evaluate(() => window.__sent)).length, 0);
+    await rm.click();
+    const sent = JSON.parse((await page.evaluate(() => window.__sent))[0]);
+    assert.deepEqual(sent, {
+      calendar_signal: { op: "rm", date: "2026-12-10", metric: "alcohol" },
+    });
+  });
+});

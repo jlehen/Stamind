@@ -9,7 +9,7 @@ import os
 import unittest
 from unittest.mock import patch, MagicMock
 
-from tests.helpers import rebind_test_db
+from tests.helpers import rebind_test_db, started_from
 from tests import test_db_path
 
 TEST_DB_PATH = test_db_path("test_stamind_gcal_client.db")
@@ -552,6 +552,7 @@ class TestCalendarSync(unittest.TestCase):
     def test_quiet_events_silences_per_event_lines_but_not_failures(self):
         """`quiet_events` hides the routine 'Created'/'Deleted' lines a batch push would
         repeat per session; failures stay visible, and the flag is restored on exit."""
+        started_from(self, "terminal")
         mock_service = MagicMock()
         with patch.object(calendar_syncer, "service", mock_service), \
                 patch.object(calendar_syncer, "calendar_id", "cal-test"):
@@ -570,6 +571,32 @@ class TestCalendarSync(unittest.TestCase):
         quiet_print.assert_not_called()
         self.assertIn("boom", failure_print.call_args.args[0])
         self.assertIn("evt-c", loud_print.call_args.args[0])
+
+    def test_delete_event_uses_aside_and_treats_404_or_410_as_deleted(self):
+        """In chat (`STAMIND_FRONTEND=json`), `delete_event` prints nothing; HTTP 404/410
+        returns True silently because the event is already gone (DESIGN_calendar_signals.md
+        §5.4)."""
+        from googleapiclient.errors import HttpError
+
+        mock_service = MagicMock()
+        started_from(self, "chat")
+        with patch.object(calendar_syncer, "service", mock_service), \
+                patch.object(calendar_syncer, "calendar_id", "cal-test"), \
+                patch("builtins.print") as chat_print:
+            self.assertTrue(calendar_syncer.delete_event("evt-quiet"))
+        chat_print.assert_not_called()
+
+        for status in (404, 410):
+            resp = MagicMock()
+            resp.status = status
+            mock_service.events().delete.return_value.execute.side_effect = HttpError(
+                resp, b"gone"
+            )
+            with patch.object(calendar_syncer, "service", mock_service), \
+                    patch.object(calendar_syncer, "calendar_id", "cal-test"), \
+                    patch("stamind.gcal.client.warn") as mock_warn:
+                self.assertTrue(calendar_syncer.delete_event(f"evt-{status}"))
+            mock_warn.assert_not_called()
 
     def test_sync_multiple_draws_one_bar_and_silences_the_per_event_lines(self):
         """A batch push shows a bar stepped once per session, not a page of per-event

@@ -281,14 +281,14 @@ class MessagesMixin:
         return path
 
     async def on_web_app_data(self, update, context) -> None:
-        """A message from one of the pages: the calendar asking for a day in full, or the
-        gym logger's log when the athlete taps "Finish".
+        """A message from one of the pages: the calendar asking for a day in full, the
+        calendar logging or removing a daily signal, or the gym logger's log when the
+        athlete taps "Finish".
 
-        The calendar's day runs `workout show -d <day>`, which prints one day in full
-        (DESIGN_calendar_miniapp.md §6, DESIGN_short_messages.md §4). The log is written to
-        a file and handed to `bot strength_ingest`, whose summary streams back the way every
-        command's output does. The bot never reads the log itself: every write goes through
-        the CLI (DESIGN_gym_logger.md §6)."""
+        The calendar's day runs `workout show -d <day>` (DESIGN_calendar_miniapp.md §6,
+        DESIGN_short_messages.md §4). A `calendar_signal` message runs `signal add` or
+        `signal rm` (DESIGN_calendar_signals.md §5.3). Any other message is written to a
+        file and handed to `bot strength_ingest` (DESIGN_gym_logger.md §6)."""
         message = update.effective_message
         chat = update.effective_chat
         if message is None or chat is None or message.web_app_data is None:
@@ -310,6 +310,20 @@ class MessagesMixin:
         if day is not None:
             self._log(chat.id, "  ", f"calendar day: {day}")
             await self._start_command(chat.id, ["workout", "show", "-d", day])
+            return
+
+        try:
+            signal_argv = calendar_page.signal_action(data)
+        except ValueError:
+            self._log(chat.id, "--", "invalid calendar_signal payload")
+            await self._send_keyed(
+                chat.id, "Could not read that signal — try again from the calendar.",
+                send=message.reply_text,
+            )
+            return
+        if signal_argv is not None:
+            self._log(chat.id, "  ", f"calendar signal: {shlex.join(signal_argv)}")
+            await self._start_command(chat.id, signal_argv)
             return
 
         await self._ingest_gym_log(chat.id, data)

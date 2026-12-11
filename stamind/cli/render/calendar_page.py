@@ -10,6 +10,7 @@ what the coach asked (DESIGN_calendar_as_written.md §2).
 """
 import base64
 import json
+import math
 import zlib
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
@@ -38,18 +39,17 @@ VERSION = 1
 DAYS_BACK = 28
 DAYS_AHEAD = 42
 
-# How many packed bytes the address may carry. Telegram refuses a whole reply keyboard past
-# about 9.9 KB (measured 2026-09-26), and the "Goals & plan" page, the gym button and the
-# labels share it (§8). The 256 bytes are the Progress button's address
-# (DESIGN_progress_page.md §5), the 128 the gym button's bucket values
-# (DESIGN_strength_progress.md §8).
+# Packed-bytes URL budget; reserves 256 B (DESIGN_progress_page.md §5) and 128 B
+# (DESIGN_strength_progress.md §8) out of the 5 KB share (DESIGN_calendar_miniapp.md §8).
 BUDGET_BYTES = 5 * 1024 - 256 - 128
 
-# The key of the message the sheet's "💬 Full day in chat" sends back (§6).
+# The keys of the messages the calendar sends back (§6, DESIGN_calendar_signals.md §5.1).
 DAY_REQUEST = "calendar_day"
+SIGNAL_REQUEST = "calendar_signal"
+MAX_SIGNAL_SPAN_DAYS = 31
 
-# The sheet's three headings (§1).
-PLANNED, DONE, NOTES = "Planned", "Done", "Signals and constraints"
+# The sheet's three headings (§1, DESIGN_calendar_signals.md §4.2).
+PLANNED, DONE, CONSTRAINTS = "Planned", "Done", "Constraints"
 
 # The colour a session gets, from its `classify_adherence` grade (§3.2).
 OK, LESS, MORE, MISS, AHEAD = "ok", "less", "more", "miss", "ahead"
@@ -142,10 +142,23 @@ def dropped_count(day: Day, today: str) -> int:
     return len(day.dropped) if day.date < today else 0
 
 
+def _signal_entry(row: Dict[str, Any]) -> Dict[str, Any]:
+    """One compact signal record for `day.sig` (DESIGN_calendar_signals.md §4.2)."""
+    metric = row["metric"]
+    value = row.get("value")
+    entry: Dict[str, Any] = {"m": metric}
+    if value is not None:
+        entry["v"] = int(value) if float(value).is_integer() else value
+    text = row.get("text")
+    if text and text != signals.signal_summary(metric, value):
+        entry["t"] = text
+    return entry
+
+
 def _marks(day: Day, today: str) -> Dict[str, Any]:
     """The cell: sessions with their fill's grade, faded icons, whether a constraint covers
-    it, its distinct signal emojis (`s`, omitted when empty), then a full blue grade per
-    dropped session (`d`) and the coach's grades on a changed day (`k`)
+    it, its distinct signal emojis (`s`) and structured signals (`sig`) when non-empty
+    (DESIGN_calendar_signals.md §4.2), dropped sessions (`d`) and coach grades (`k`)
     (DESIGN_calendar_as_written.md §6)."""
     planned = [r["planned"] for r in day.results]
     label = session_label(planned)
@@ -162,9 +175,9 @@ def _marks(day: Day, today: str) -> Dict[str, Any]:
         "u": [icon(act.get("activity_type")) for act in day.worth_showing()],
         "c": int(bool(day.constraints)),
     }
-    sig = signal_icons(day.signals)
-    if sig:
-        marks["s"] = sig
+    if day.signals:
+        marks["s"] = signal_icons(day.signals)
+        marks["sig"] = [_signal_entry(s) for s in day.signals]
     dropped = dropped_count(day, today)
     if dropped:
         # No ratio: the page draws a gap without one at full depth.
@@ -214,20 +227,9 @@ def _done_lines(day: Day, today: str) -> List[str]:
             for line in lines[1:] if not line.startswith("\n")]
 
 
-def _note_lines(day: Day) -> List[str]:
-    """Each signal as its emoji, words, value and note (omitting text that merely repeats the
-    generated Calendar title); each constraint as title and description."""
+def _constraint_lines(day: Day) -> List[str]:
+    """Each constraint as title and optional description (DESIGN_calendar_signals.md §4.2)."""
     lines = []
-    for s in day.signals:
-        metric = s["metric"]
-        value = s.get("value")
-        line = f"{signals.signal_emoji(metric)} {signals.metric_words(metric)}"
-        if value is not None:
-            line += f": {value:g}"
-        text = s.get("text")
-        if text and text != signals.signal_summary(metric, value):
-            line += f" — {text}"
-        lines.append(line)
     for c in day.constraints:
         line = c["title"]
         if c.get("description"):
@@ -263,9 +265,9 @@ def sheet(cal: Calendar, day: Day, texts: bool = False) -> List[Any]:
     done = _done_lines(day, cal.today)
     if done:
         parts.append([DONE, done])
-    notes = _note_lines(day)
-    if notes:
-        parts.append([NOTES, notes])
+    constraints = _constraint_lines(day)
+    if constraints:
+        parts.append([CONSTRAINTS, constraints])
     return parts
 
 
@@ -292,6 +294,7 @@ def header(cal: Calendar, at: datetime) -> Dict[str, Any]:
         "goals": [{"t": simple_goal_line(g, cal.today), "d": str(g["target_date"])}
                   for g in cal.goals],
         "meso": [meso_entry(m) for m in cal.mesocycles],
+        "sig": list(cal.signal_metrics),
     }
     if cal.schedule_end and cal.schedule_end <= cal.end:
         payload["end"] = cal.schedule_end
@@ -342,11 +345,7 @@ def outward(today: str, start: str, end: str) -> List[str]:
 
 
 def fit(payload: Dict[str, Any], sheets: Dict[str, list], budget: int = BUDGET_BYTES) -> str:
-    """The packed payload with as many sheets as fit in `budget`, nearest today first (§5).
-
-    `fit` names the days whose sheets all went in, so the page can tell a day that has
-    nothing to say from one whose details did not fit. It is null when not even today's
-    sheet fits."""
+    """Packs `payload` with as many sheets as fit in `budget`, nearest today first (§5)."""
     walked: List[str] = []
     packed = pack({**payload, "fit": None})
     for day in outward(payload["today"], payload["from"], payload["to"]):
@@ -373,9 +372,7 @@ def _drop_sheet(payload: Dict[str, Any], day: str) -> None:
 
 
 def calendar_url(cal: Calendar, at: datetime, storage: str = "") -> str:
-    """The page's address with the snapshot after `#c=`, a part of the address a browser
-    never sends to the host serving the page (§5). `storage` is what the files add to it,
-    and comes out of the budget (DESIGN_miniapp_storage.md §8)."""
+    """The page URL carrying `#c=` and optional `storage` params (DESIGN_miniapp_storage.md §8)."""
     payload, sheets = snapshot(cal, at)
     return f"{PAGE_URL}#c={fit(payload, sheets, BUDGET_BYTES - len(storage))}{storage}"
 
@@ -386,10 +383,7 @@ def month_label(month: str) -> str:
 
 
 def gym_log(day: Day) -> Optional[Dict[str, Any]]:
-    """The day's gym log beside the session it was written against, the two things the gym
-    logger opens a past log from (DESIGN_gym_logger.md §8). Both name an exercise by its key
-    (DESIGN_exercise_table.md §8). None on a day without a log, and when the log was written
-    against another revision than the session the day shows."""
+    """The day's gym log beside its matching revision (DESIGN_gym_logger.md §8), or None."""
     for r in day.results:
         log = (r["completed"] or {}).get("gym_log")
         if log and log["revision_id"] == r["planned"].get("revision_id"):
@@ -398,10 +392,8 @@ def gym_log(day: Day) -> Optional[Dict[str, Any]]:
 
 
 def month_files(cal: Calendar) -> Dict[str, Dict[str, Any]]:
-    """Each month `cal` spans as its file's content, by label: every day with its marks, its
-    whole sheet, workout text included, and its gym log, and the numbers of every ended week
-    touching the month (DESIGN_calendar_as_written.md §6). A month with nothing on it still
-    has a file (DESIGN_miniapp_storage.md §4): `cal.days` holds every date of the range."""
+    """Each month `cal` spans as its file content (DESIGN_miniapp_storage.md §4,
+    DESIGN_calendar_as_written.md §6)."""
     files = {}
     for month in dict.fromkeys(day.date[:7] for day in cal.days):
         first = f"{month}-01"
@@ -428,18 +420,73 @@ def index_file(cal: Calendar, at: datetime, window_days: Tuple[str, str], first:
     return {**header(cal, at), "from": window_days[0], "to": window_days[1],
             "first": first, "last": last}
 
+_ABSENT = object()
 
 
-def requested_day(data: str) -> Optional[str]:
-    """The date the page's "💬 Full day in chat" asks for, or None when `data` is some other
-    page's message, such as the gym logger's log (§6)."""
+def _unwrap_request(data: str, key: str) -> Any:
     try:
         message = json.loads(data)
     except ValueError:
-        return None
-    if not isinstance(message, dict) or set(message) != {DAY_REQUEST}:
+        return _ABSENT
+    if not isinstance(message, dict) or set(message) != {key}:
+        return _ABSENT
+    return message[key]
+
+
+def requested_day(data: str) -> Optional[str]:
+    """The date "💬 Full day in chat" asks for, or None for any other message (§6)."""
+    raw = _unwrap_request(data, DAY_REQUEST)
+    if raw is _ABSENT:
         return None
     try:
-        return day_str(parse_date(message[DAY_REQUEST]))
+        return day_str(parse_date(raw))
     except (TypeError, ValueError):
         return None
+
+
+def _iso_date(raw: Any) -> str:
+    if not isinstance(raw, str):
+        raise ValueError("date must be an ISO string")
+    return day_str(parse_date(raw))
+
+
+def signal_action(data: str) -> Optional[List[str]]:
+    """Validates a `calendar_signal` message into `signal add|rm` argv, or None for another
+    message; raises ValueError on malformed signal payloads (DESIGN_calendar_signals.md §5.2)."""
+    body = _unwrap_request(data, SIGNAL_REQUEST)
+    if body is _ABSENT:
+        return None
+    if not isinstance(body, dict):
+        raise ValueError("signal payload must be an object")
+    raw_metric = body.get("metric")
+    if not isinstance(raw_metric, str):
+        raise ValueError("metric must be a string")
+    metric = signals.normalize_metric(raw_metric)
+    if not metric or metric.startswith("-"):
+        raise ValueError("invalid metric")
+    op = body.get("op")
+    if op == "rm":
+        return ["signal", "rm", f"--metric={metric}", "-d", _iso_date(body.get("date")), "-y"]
+    if op != "add":
+        raise ValueError("unknown signal op")
+    start = _iso_date(body.get("start"))
+    end = start if body.get("end") is None else _iso_date(body.get("end"))
+    span_days = (parse_date(end) - parse_date(start)).days + 1
+    if not (1 <= span_days <= MAX_SIGNAL_SPAN_DAYS):
+        raise ValueError("invalid signal span")
+    value = body.get("value")
+    if value is not None and (
+        isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value)
+    ):
+        raise ValueError("invalid signal value")
+    raw_note = body.get("note")
+    if raw_note is not None and not isinstance(raw_note, str):
+        raise ValueError("note must be a string")
+    note = (raw_note or "").strip()
+    span = start if end == start else f"{start}..{end}"
+    argv = ["signal", "add", metric, "-d", span]
+    if value is not None:
+        argv.append(f"--value={value}")
+    if note:
+        argv.append(f"--label={note}")
+    return argv

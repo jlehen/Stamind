@@ -7,6 +7,8 @@ import { loggedAddress } from "./logic.js?v=dev";
 import * as storage from "./storage.js?v=dev";
 
 const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+// `telegram-web-app.js` loads in a plain browser too, and there it reports platform "unknown".
+const inTelegram = Boolean(tg && tg.platform && tg.platform !== "unknown");
 
 const ui = {
   title: document.getElementById("title"),
@@ -23,6 +25,7 @@ const ui = {
   legendHead: document.getElementById("legend-head"),
   problem: document.getElementById("problem"),
   sheet: document.getElementById("day-sheet"),
+  sheetBack: document.getElementById("sheet-back"),
   sheetTitle: document.getElementById("sheet-title"),
   sheetBody: document.getElementById("sheet-body"),
   sheetClose: document.getElementById("sheet-close"),
@@ -39,6 +42,9 @@ let months = [];
 let shown = 0;
 // The page key, the bucket and the folder; null when the button carries none.
 let files = null;
+// ISO date while a day sheet is open; null when closed or showing the signal form
+// (DESIGN_calendar_signals.md §3.1).
+let openDay = null;
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -205,27 +211,64 @@ async function loadMonth(month) {
   if (logic.monthKey(months[shown]) === key) {
     renderMonth();
   }
+  if (openDay && openDay.slice(0, 7) === key) {
+    openSheet(openDay);
+  }
+}
+
+function closeSheet() {
+  openDay = null;
+  ui.sheet.hidden = true;
+}
+
+function renderSignalsSection(iso, signals) {
+  ui.sheetBody.append(element("h3", "part", "Signals"));
+  for (const sig of signals) {
+    const text = logic.signalLine(sig);
+    if (!inTelegram) {
+      ui.sheetBody.append(element("p", "line", text));
+      continue;
+    }
+    const row = element("button", "sig-row");
+    row.type = "button";
+    row.append(element("span", "sig-row-text", text));
+    row.append(element("span", "sig-row-chevron", "›"));
+    row.addEventListener("click", () => openSignalForm(iso, sig));
+    ui.sheetBody.append(row);
+  }
 }
 
 function openSheet(iso) {
   const found = logic.sheetFor(snapshot, iso);
-  if (!found) {
+  if (!found && !inTelegram) {
     return;
   }
+  openDay = iso;
+  ui.sheetBack.hidden = true;
+  ui.sheetBack.onclick = null;
   ui.sheetTitle.textContent = logic.shortDay(iso);
   ui.sheetBody.replaceChildren();
-  if (found.missing) {
+  if (found && found.missing) {
     ui.sheetBody.append(element("p", "sheet-note", found.missing));
   }
-  for (const [heading, lines] of found.parts || []) {
+  const signals = (found && found.signals) || [];
+  let signalsShown = false;
+  for (const [heading, lines] of (found && found.parts) || []) {
+    if (heading === "Constraints" && signals.length && !signalsShown) {
+      renderSignalsSection(iso, signals);
+      signalsShown = true;
+    }
     ui.sheetBody.append(element("h3", "part", heading));
     for (const line of lines) {
       // The page prints the bot's lines and lets the browser wrap them (§5).
       ui.sheetBody.append(element("p", "line", line));
     }
   }
+  if (signals.length && !signalsShown) {
+    renderSignalsSection(iso, signals);
+  }
   // Only a page opened from the keyboard button can send; a browser has no bot (§6).
-  if (tg && logic.asksForFullDay(snapshot, iso)) {
+  if (inTelegram && logic.asksForFullDay(snapshot, iso)) {
     const ask = element("button", "full-day", "💬 Full day in chat");
     ask.type = "button";
     ask.addEventListener("click", () => tg.sendData(logic.fullDayMessage(iso)));
@@ -240,6 +283,173 @@ function openSheet(iso) {
     open.addEventListener("click", () => { window.location.href = loggedAddress(logged); });
     ui.sheetBody.append(open);
   }
+  if (inTelegram) {
+    const loggedMetrics = new Set(signals.map((sig) => sig.m));
+    const available = logic.signalCatalog(snapshot)
+      .filter((item) => !loggedMetrics.has(item.key));
+    if (available.length) {
+      const add = element("button", "full-day sig-add-btn", "📌 Add a signal");
+      add.type = "button";
+      add.addEventListener("click", () => openSignalForm(iso, null));
+      ui.sheetBody.append(add);
+    }
+  }
+  ui.sheet.hidden = false;
+}
+
+function signalField(labelText, input) {
+  const field = element("label", "sig-field");
+  field.append(element("span", "sig-label", labelText), input);
+  return field;
+}
+
+function openSignalForm(iso, existing) {
+  // Add or edit a daily signal in place inside `#day-sheet` (DESIGN_calendar_signals.md §3.3).
+  openDay = null;
+  const editing = Boolean(existing);
+  let metric = editing ? existing.m : "";
+  ui.sheetBack.hidden = false;
+  ui.sheetBack.onclick = () => openSheet(iso);
+  ui.sheetTitle.textContent = editing
+    ? `${logic.signalEmoji(existing.m)} ${logic.metricTitle(existing.m)} · ${logic.shortDay(iso)}`
+    : `Add signal · ${logic.shortDay(iso)}`;
+  ui.sheetBody.replaceChildren();
+
+  const form = element("form", "sig-form");
+  const valueInput = element("input", "sig-input");
+  valueInput.type = "text";
+  valueInput.inputMode = "decimal";
+  valueInput.id = "sig-value";
+  valueInput.placeholder = (editing && logic.SIGNAL_HINTS[existing.m]) || "Optional number";
+  if (editing && existing.v != null) {
+    valueInput.value = String(existing.v);
+  }
+
+  const noteInput = element("input", "sig-input");
+  noteInput.type = "text";
+  noteInput.id = "sig-note";
+  noteInput.placeholder = "Optional note";
+  if (editing && existing.t) {
+    noteInput.value = existing.t;
+  }
+
+  const endInput = element("input", "sig-input");
+  endInput.type = "date";
+  endInput.id = "sig-end";
+  endInput.value = iso;
+  endInput.min = iso;
+  endInput.max = logic.addDays(iso, logic.MAX_SIGNAL_SPAN_DAYS - 1);
+
+  const spanNote = element("p", "sig-span");
+  spanNote.hidden = true;
+  const errorNote = element("p", "sig-error");
+  errorNote.setAttribute("role", "alert");
+  errorNote.hidden = true;
+  const submitBtn = element("button", "full-day sig-submit",
+                            editing ? "Update signal" : "Log signal");
+  submitBtn.type = "submit";
+
+  function refresh() {
+    const check = logic.validateSignalForm({
+      start: iso, end: endInput.value, metric,
+      valueText: valueInput.value, note: noteInput.value,
+    });
+    errorNote.textContent = check.error;
+    errorNote.hidden = !check.error;
+    if (!check.error && check.days > 1) {
+      spanNote.textContent = `${check.days} days (${logic.shortDay(iso)} – `
+        + `${logic.shortDay(check.end)})`;
+      spanNote.hidden = false;
+    } else {
+      spanNote.hidden = true;
+    }
+    if (!check.error && check.days > 1) {
+      submitBtn.textContent = `Log signal (${check.days} days)`;
+    } else {
+      submitBtn.textContent = editing ? "Update signal" : "Log signal";
+    }
+    submitBtn.disabled = !check.ok;
+    return check;
+  }
+
+  if (!editing) {
+    const daySignals = (snapshot.days[iso] && snapshot.days[iso].sig) || [];
+    const loggedMetrics = new Set(daySignals.map((sig) => sig.m));
+    const choices = logic.signalCatalog(snapshot)
+      .filter((item) => !loggedMetrics.has(item.key));
+    const chipsBox = element("div", "sig-chips");
+    const chipButtons = [];
+    for (const item of choices) {
+      const chip = element("button", "sig-chip", `${item.emoji} ${item.label}`);
+      chip.type = "button";
+      chip.dataset.metric = item.key;
+      chip.setAttribute("aria-pressed", "false");
+      chip.addEventListener("click", () => {
+        metric = item.key;
+        for (const btn of chipButtons) {
+          btn.setAttribute("aria-pressed", String(btn === chip));
+        }
+        valueInput.placeholder = item.hint || "Optional number";
+        refresh();
+      });
+      chipButtons.push(chip);
+      chipsBox.append(chip);
+    }
+    const group = element("div", "sig-field");
+    group.append(element("span", "sig-label", "Category"), chipsBox);
+    form.append(group);
+  }
+
+  const endField = signalField("Through (optional)", endInput);
+  endField.append(spanNote);
+  form.append(
+    signalField("Value (optional)", valueInput),
+    signalField("Note (optional)", noteInput),
+    endField,
+    errorNote,
+    submitBtn,
+  );
+
+  for (const input of [valueInput, noteInput, endInput]) {
+    input.addEventListener("input", refresh);
+    input.addEventListener("change", refresh);
+  }
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const check = refresh();
+    if (!check.ok) {
+      return;
+    }
+    tg.sendData(logic.signalAddMessage(
+      check.start, check.end, check.metric, check.value, check.note,
+    ));
+  });
+
+  if (editing) {
+    const removeBtn = element("button", "sig-remove", "Remove signal");
+    removeBtn.type = "button";
+    let armed = false;
+    let timer = null;
+    removeBtn.addEventListener("click", () => {
+      if (armed) {
+        clearTimeout(timer);
+        tg.sendData(logic.signalRemoveMessage(iso, existing.m));
+        return;
+      }
+      armed = true;
+      removeBtn.classList.add("armed");
+      removeBtn.textContent = "Tap again to remove";
+      timer = setTimeout(() => {
+        armed = false;
+        removeBtn.classList.remove("armed");
+        removeBtn.textContent = "Remove signal";
+      }, 3000);
+    });
+    form.append(removeBtn);
+  }
+
+  refresh();
+  ui.sheetBody.append(form);
   ui.sheet.hidden = false;
 }
 
@@ -254,7 +464,7 @@ function renderStale() {
     return;
   }
   ui.stale.append(element("p", "stale-note", note));
-  if (tg) {
+  if (inTelegram) {
     const ask = element("button", "full-day", "📅 Today's sessions");
     ask.type = "button";
     ask.addEventListener("click", () => tg.sendData(logic.fullDayMessage(phoneDay)));
@@ -278,10 +488,10 @@ function turn(step) {
 function wire() {
   ui.prev.addEventListener("click", () => turn(-1));
   ui.next.addEventListener("click", () => turn(1));
-  ui.sheetClose.addEventListener("click", () => { ui.sheet.hidden = true; });
+  ui.sheetClose.addEventListener("click", closeSheet);
   ui.sheet.addEventListener("click", (event) => {
     if (event.target === ui.sheet) {
-      ui.sheet.hidden = true;
+      closeSheet();
     }
   });
   let startX = null;

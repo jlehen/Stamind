@@ -22,7 +22,7 @@ from stamind import freshness, runtime, signals
 from stamind.clock import fmt_date
 from stamind.config import config
 from stamind.gcal.event import WORKOUT_EVENT_TAG, event_body, event_day
-from stamind.output import Progress, warn
+from stamind.output import Progress, aside, warn
 from stamind.types import Workout
 from stamind.workout_state import calendar_signature
 
@@ -363,8 +363,13 @@ class CalendarSyncer:
                 eventId=google_event_id
             ).execute()
             if _event_log:
-                print(f"Deleted Google Calendar event {google_event_id}.")
+                aside(f"Deleted Google Calendar event {google_event_id}.")
             return True
+        except HttpError as e:
+            if e.resp.status in (404, 410):
+                return True
+            warn(f"failed to delete Google Calendar event {google_event_id}: {e}")
+            return False
         except Exception as e:
             warn(f"failed to delete Google Calendar event {google_event_id}: {e}")
             return False
