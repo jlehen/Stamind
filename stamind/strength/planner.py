@@ -287,12 +287,10 @@ def _fold_in(
                summary=answer.summary)
     for session in to_check:
         answer = answers.get(session.date)
-        weighed_already = (
-            planner_sessions.weighed_before(session, stamp, checks) and not session.moved_on
-            and not session.asked_again and not session.constraints_changed
-        )
-        if (answer is None or answer.keep or not answer.rows
-                or weighed_already or same_rows(answer.rows, session.rows)):
+        rewritten = bool(session.rewrite_ground)
+        weighed_already = planner_sessions.weighed_before(session, stamp, checks) and not rewritten
+        if (answer is None or answer.keep or not answer.rows or weighed_already
+                or same_rows(answer.rows, session.rows, compare_cue=rewritten)):
             _keep(session)
             result.checked.append((session.date, session.sport_type))
             continue

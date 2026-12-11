@@ -6,6 +6,7 @@ button carries; `parse_log` reads back the one message the page sends when the a
 """
 import base64
 import json
+import zlib
 from datetime import date as date_type
 from typing import Any, Dict, List, NamedTuple, Optional
 
@@ -20,7 +21,7 @@ from stamind.types import Workout
 VERSION = 2
 
 # How much of the session's notes the button's address carries (§3).
-NOTES_LIMIT = 300
+NOTES_LIMIT = 800
 
 
 class LogError(ValueError):
@@ -56,7 +57,7 @@ class Log(NamedTuple):
 
 
 def _notes(workout: Workout) -> str:
-    """The text under the exercise lines of the description, cut to 300 characters (§3).
+    """The text under the exercise lines of the description, cut to NOTES_LIMIT chars (§3).
 
     `prescription.render_description` writes the exercise lines first and the notes after
     them, so as many lines are dropped off the front of the body as the session has
@@ -69,11 +70,21 @@ def _notes(workout: Workout) -> str:
 def session_payload(workout: Workout) -> Dict[str, Any]:
     """Today's session as the page reads it (§3): the revision id, the day, the title, the
     prescribed exercises in position order, and the notes under them."""
-    exercises = [
-        {"n": row["exercise"], "s": row["sets"], "lo": row["reps_low"],
-         "hi": row["reps_high"], "kg": row.get("load_kg")}
-        for row in workout.get("prescribed_sets") or []
-    ]
+    rows = workout.get("prescribed_sets") or []
+    optional = prescription.optional_exercises(rows)
+    exercises = []
+    for row in rows:
+        entry: Dict[str, Any] = {
+            "n": row["exercise"], "s": row["sets"], "lo": row["reps_low"],
+            "hi": row["reps_high"], "kg": row.get("load_kg"),
+        }
+        if row.get("unit") in ("s", "m"):
+            entry["u"] = row["unit"]
+        if row.get("cue"):
+            entry["cue"] = row["cue"]
+        if row["exercise"] in optional:
+            entry["opt"] = True
+        exercises.append(entry)
     return {
         "v": VERSION,
         "r": workout.get("revision_id"),
@@ -85,12 +96,14 @@ def session_payload(workout: Workout) -> Dict[str, Any]:
 
 
 def session_url(workout: Workout, storage: str = "") -> str:
-    """The page's address with the session in its hash fragment, which a browser never
-    sends to the host serving the page (§3), then `storage`, the way to the lifts file
-    (`page_files.sync.button_params`, DESIGN_strength_progress.md §8)."""
-    blob = json.dumps(session_payload(workout), separators=(",", ":"), ensure_ascii=False)
-    packed = base64.urlsafe_b64encode(blob.encode("utf-8")).decode("ascii").rstrip("=")
-    return f"{PAGE_URL}#s={packed}{storage}"
+    """The page's address with the zlib-compressed session in its hash fragment (`#z=`),
+    which a browser never sends to the host serving the page (§3), then `storage`, the way
+    to the lifts file (`page_files.sync.button_params`, DESIGN_strength_progress.md §8)."""
+    blob = json.dumps(
+        session_payload(workout), separators=(",", ":"), ensure_ascii=False
+    ).encode("utf-8")
+    packed = base64.urlsafe_b64encode(zlib.compress(blob, 9)).decode("ascii").rstrip("=")
+    return f"{PAGE_URL}#z={packed}{storage}"
 
 
 def parse_log(text: str) -> Log:

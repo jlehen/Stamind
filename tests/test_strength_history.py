@@ -58,9 +58,9 @@ def payload(*entries):
     return {"exerciseSets": listed}
 
 
-def row(exercise, count, low, high, load=None, light=False):
+def row(exercise, count, low, high, load=None, light=False, optional=False):
     return {"exercise": exercise, "sets": count, "reps_low": low, "reps_high": high,
-            "load_kg": load, "light": light}
+            "load_kg": load, "light": light, "optional": optional}
 
 
 class FakeGarmin:
@@ -374,6 +374,30 @@ class NotDoneTest(_HistoryCase):
         self.planned("2026-09-14", row("SQUAT/BELT_SQUAT", 3, 4, 6, 140.0))
         self.lifted("2026-09-14", lift("SQUAT", "BELT_SQUAT", 5, 140))
         self.assertNotIn(history.NOT_DONE_HEADING, self.text())
+
+    def test_skipping_an_optional_exercise_leaves_it_out_of_not_done(self):
+        self.planned(
+            "2026-09-14",
+            row("SQUAT/BELT_SQUAT", 3, 4, 6, 140.0),
+            row("ROW/FACE_PULL", 2, 12, 15, 20.0, optional=True),
+        )
+        self.lifted("2026-09-14", lift("SQUAT", "BELT_SQUAT", 5, 140))
+        self.assertNotIn(history.NOT_DONE_HEADING, self.text())
+        self.assertNotIn("ROW/FACE_PULL", self.text())
+
+    def test_lifting_an_optional_exercise_still_tracks_it_in_history(self):
+        self.planned(
+            "2026-09-14",
+            row("SQUAT/BELT_SQUAT", 3, 4, 6, 140.0),
+            row("ROW/FACE_PULL", 2, 12, 15, 20.0, optional=True),
+        )
+        self.lifted(
+            "2026-09-14",
+            lift("SQUAT", "BELT_SQUAT", 5, 140),
+            lift("ROW", "FACE_PULL", 14, 20),
+        )
+        self.assertIn("ROW/FACE_PULL", self.entries())
+        self.assertIn("    ROW/FACE_PULL 1×14 @ 20", self.sessions())
 
 
 class PrescribedSetsTest(_HistoryCase):

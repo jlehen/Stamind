@@ -3,6 +3,7 @@
 // Run from the repository root: node --test miniapp/tests/
 import assert from "node:assert/strict";
 import test from "node:test";
+import { deflateSync } from "node:zlib";
 
 import * as logic from "../logic.js";
 
@@ -57,6 +58,16 @@ test("a URL with no session in it reads as nothing", () => {
   assert.equal(logic.sessionFromHash("#other=1"), null);
 });
 
+test("only an address with no session in it draws the demo session", async () => {
+  assert.equal(logic.carriesSession(""), false);
+  assert.equal(logic.carriesSession("#other=1"), false);
+  assert.equal(logic.carriesSession(EXAMPLE_HASH), true);
+  // An unreadable session is still a session: the page says it is out of date instead.
+  assert.equal(logic.carriesSession("#z=not-zlib"), true);
+  await assert.rejects(logic.readSession("#z=not-zlib"));
+  assert.equal(logic.carriesSession("#s=bad&l=bad"), true);
+});
+
 test("encoding a session and reading it back gives the same session", () => {
   const session = logic.demoSession();
   const round = logic.decodeSession(logic.encodeSession(session));
@@ -80,7 +91,9 @@ test("a new state prefills every set with the top of the rep range and the writt
   ]);
   assert.equal(state.x[1].sets[0].kg, null);
   assert.deepEqual(positions(state), [[1], [2]]);
-  assert.deepEqual(state.x[0].lines, [{ p: 1, s: 3, lo: 4, hi: 6, kg: 140 }]);
+  assert.deepEqual(state.x[0].lines, [
+    { p: 1, s: 3, lo: 4, hi: 6, kg: 140, u: null, cue: null, opt: false },
+  ]);
 });
 
 test("the prescription line reads the way the coach wrote it", () => {
@@ -957,6 +970,108 @@ test("an edited chain keeps its sets, ticked or not, and loses its written load"
   const after = logic.swapExercise(state, 0, key);
   assert.equal(after.x[0].n, "SQUAT/BELT_SQUAT>SQUAT/LEG_PRESS");
   assert.deepEqual(after.x[0].sets, state.x[0].sets);
-  assert.deepEqual(after.x[0].lines, [{ p: 1, s: 3, lo: 4, hi: 6, kg: null }]);
+  assert.deepEqual(after.x[0].lines, [
+    { p: 1, s: 3, lo: 4, hi: 6, kg: null, u: null, cue: null, opt: false },
+  ]);
   assert.equal(logic.buildLog(after, END).x[0].n, key);
+});
+
+test("prescribed units format on the card, step by 5, and survive a swap", () => {
+  const session = {
+    v: 2, r: 9, d: "2026-09-24", t: "Gym",
+    x: [
+      { n: "SQUAT/BODY_WEIGHT_WALL_SQUAT", s: 2, lo: 30, hi: 45, kg: null, u: "s" },
+      { n: "PLANK/COPENHAGEN_PLANK", s: 2, lo: 15, hi: 25, kg: null, u: "s" },
+      { n: "CARRY/SUITCASE_CARRY", s: 2, lo: 30, hi: 40, kg: 36, u: "m" },
+    ],
+  };
+  const state = logic.newState(session);
+  assert.equal(logic.unitOf(state.x[0]), "s");
+  assert.equal(logic.unitOf(state.x[2]), "m");
+  assert.equal(logic.prescriptionLine(state.x[0], false), "2×30–45s");
+  assert.equal(logic.prescriptionLine(state.x[1], true), "2×15–25s/side");
+  assert.equal(logic.prescriptionLine(state.x[2], true), "2×30–40m/side @ 36 kg");
+  assert.deepEqual(logic.repStepperSpec(state.x[0], false),
+                   { unit: "s", label: "seconds", step: logic.TIMED_STEP });
+  assert.deepEqual(logic.repStepperSpec(state.x[1], true),
+                   { unit: "s/side", label: "seconds per side", step: logic.TIMED_STEP });
+  assert.deepEqual(logic.repStepperSpec(state.x[2], false),
+                   { unit: "m", label: "metres", step: logic.TIMED_STEP });
+  assert.deepEqual(logic.repStepperSpec(state.x[2], true),
+                   { unit: "m/side", label: "metres per side", step: logic.TIMED_STEP });
+  assert.equal(logic.TIMED_STEP, 5);
+  // Swapping keeps the unit and clears the load.
+  const swapped = logic.swapExercise(state, 2, "CARRY/FARMERS_WALK");
+  assert.equal(logic.unitOf(swapped.x[2]), "m");
+  assert.equal(logic.prescriptionLine(swapped.x[2], false), "2×30–40m");
+  const fromLog = logic.stateFromLog(session, {
+    v: 2, r: 9, d: "2026-09-24", st: "18:00", en: "18:45",
+    x: [{ n: "CARRY/FARMERS_WALK", p: 3, sets: [[40, 32, 60]], w: [] }],
+  });
+  assert.equal(logic.unitOf(fromLog.x[0]), "m");
+  assert.equal(logic.prescriptionLine(fromLog.x[0], false), "2×30–40m");
+});
+
+test("readSession inflates #z= sessions and falls back to #s=", async () => {
+  const session = {
+    v: 2, r: 42, d: "2026-09-24", t: "Séance : Full Body A",
+    x: [{ n: "PLANK/COPENHAGEN_PLANK", s: 2, lo: 15, hi: 25, kg: null, u: "s",
+          cue: "1–2 RIR; bent-knee only" }],
+    notes: "Superset A1/A2.\nRest 2–3 min.",
+  };
+  const packed = deflateSync(Buffer.from(JSON.stringify(session), "utf8"), { level: 9 })
+    .toString("base64url");
+  assert.deepEqual(await logic.readSession(`#z=${packed}&k=KEY&b=bucket`), session);
+  assert.deepEqual(await logic.readSession(EXAMPLE_HASH), logic.sessionFromHash(EXAMPLE_HASH));
+  assert.equal(await logic.readSession(""), null);
+});
+
+test("card cues deduplicate across merged lines and clear on swap", () => {
+  const session = {
+    v: 2, r: 10, d: "2026-09-24", t: "Gym",
+    x: [
+      { n: "SQUAT/BELT_SQUAT", s: 1, lo: 5, hi: 5, kg: 120, cue: "bar speed slows" },
+      { n: "SQUAT/BELT_SQUAT", s: 3, lo: 4, hi: 6, kg: 140, cue: "2–3 RIR" },
+      { n: "SQUAT/BELT_SQUAT", s: 1, lo: 4, hi: 6, kg: 140, cue: "2–3 RIR" },
+      { n: "PLANK/COPENHAGEN_PLANK", s: 2, lo: 15, hi: 25, kg: null, u: "s",
+        cue: "bent-knee only" },
+    ],
+  };
+  const state = logic.newState(session);
+  assert.equal(logic.cueOf(state.x[0]), "bar speed slows; 2–3 RIR");
+  assert.equal(logic.cueOf(state.x[1]), "bent-knee only");
+  const swapped = logic.swapExercise(state, 1, "PLANK/SIDE_PLANK");
+  assert.equal(logic.cueOf(swapped.x[1]), "");
+  assert.equal(logic.unitOf(swapped.x[1]), "s");
+  const fromLog = logic.stateFromLog(session, {
+    v: 2, r: 10, d: "2026-09-24", st: "18:00", en: "18:45",
+    x: [{ n: "PLANK/SIDE_PLANK", p: 4, sets: [[20, null, 60]], w: [] }],
+  });
+  assert.equal(logic.cueOf(fromLog.x[0]), "");
+  assert.equal(logic.unitOf(fromLog.x[0]), "s");
+});
+
+test("optional cards append '· optional' and keep the mark across a swap", () => {
+  const session = {
+    v: 2, r: 11, d: "2026-09-24", t: "Gym",
+    x: [
+      { n: "ROW/FACE_PULL", s: 2, lo: 12, hi: 15, kg: 20, cue: "pull to forehead", opt: true },
+      { n: "SQUAT/BELT_SQUAT", s: 1, lo: 5, hi: 5, kg: 120 },
+      { n: "SQUAT/BELT_SQUAT", s: 3, lo: 4, hi: 6, kg: 140, opt: true },
+    ],
+  };
+  const state = logic.newState(session);
+  assert.equal(logic.prescriptionLine(state.x[0]), "2×12–15 @ 20 kg · optional");
+  // Only one of two merged lines marked optional -> required.
+  assert.equal(logic.prescriptionLine(state.x[1]), "1×5 @ 120 kg, 3×4–6 @ 140 kg");
+  // Swapping keeps the optional mark and clears load and cue.
+  const swapped = logic.swapExercise(state, 0, "ROW/SEATED_CABLE_ROW");
+  assert.equal(logic.prescriptionLine(swapped.x[0]), "2×12–15 · optional");
+  assert.equal(logic.cueOf(swapped.x[0]), "");
+  const fromLog = logic.stateFromLog(session, {
+    v: 2, r: 11, d: "2026-09-24", st: "18:00", en: "18:45",
+    x: [{ n: "ROW/SEATED_CABLE_ROW", p: 1, sets: [[15, 25, 60]], w: [] }],
+  });
+  assert.equal(logic.prescriptionLine(fromLog.x[0]), "2×12–15 · optional");
+  assert.equal(logic.cueOf(fromLog.x[0]), "");
 });

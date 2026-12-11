@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 
 # Bump when the DDL below changes, so an existing database picks the change up once.
 # Reusing a number a previous commit already stamped is silent (ARCHITECTURE.md §5).
-SCHEMA_VERSION = 33
+SCHEMA_VERSION = 34
 
 # The append-only rule, as the database enforces it (DESIGN_workout_revisions.md §14).
 # `wipe_workouts` drops both triggers to clear the table and puts them back from here, so
@@ -529,6 +529,9 @@ class SchemaMixin:
                     reps_high   INTEGER NOT NULL,
                     load_kg     REAL,
                     light       INTEGER NOT NULL DEFAULT 0,
+                    unit        TEXT,
+                    cue         TEXT,
+                    optional    INTEGER NOT NULL DEFAULT 0,
                     UNIQUE (workout_id, position),
                     FOREIGN KEY (workout_id) REFERENCES workouts(id) ON DELETE CASCADE
                 )

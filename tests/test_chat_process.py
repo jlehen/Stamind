@@ -219,7 +219,7 @@ class GymKeyboardTest(unittest.TestCase):
         _kind, rows = build_chat_bot(self)._keyboard(42)
         label, url = rows[0][0]
         self.assertEqual(label, "🏋️ Log today's gym")
-        self.assertTrue(url.startswith(logger.PAGE_URL + "#s="), url)
+        self.assertTrue(url.startswith(logger.PAGE_URL + "#z="), url)
         self.assertEqual(rows[1:], self.plain_rows())
 
     def test_a_week_with_no_gym_day_keeps_the_plain_keyboard(self):

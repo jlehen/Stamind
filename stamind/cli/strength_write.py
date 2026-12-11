@@ -51,10 +51,16 @@ READ_PROMPT = (
     "- Put any line missing its sets or reps in \"incomplete\" (the athlete's words) and leave\n"
     "  it out of \"exercises\".\n"
     "- Keep a rep range (\"3x4-6\") as reps_low=4, reps_high=6. For a fixed count, set reps_high\n"
-    "  equal to reps_low, never null. For seconds or metres (\"3x45 s\", \"3x40 m\"), put the\n"
-    "  number into reps_low and reps_high.\n"
+    "  equal to reps_low, never null. For seconds (\"3x45 s\") set \"unit\": \"s\" and put the\n"
+    "  seconds in reps_low and reps_high; for metres (\"3x40 m\") set \"unit\": \"m\" and put the\n"
+    "  metres there. Omit \"unit\" for ordinary reps.\n"
     "- Keep every ramp or load step as its own entry in the order typed. Set \"load_kg\" to null\n"
     "  when no load was typed for that line.\n"
+    "- Copy what a line says about how to do that exercise ('2 RIR', '3 s down') into its\n"
+    "  \"cue\", in the athlete's words, or omit it when none.\n"
+    "- Set \"optional\" to true on a line the athlete calls optional ('optional', 'if time'),\n"
+    "  or omit it. Optional is about the whole exercise: set it on every entry of that exercise,\n"
+    "  warm-up entries included. A mark on some of its entries only does nothing.\n"
     "- Set \"date\" to YYYY-MM-DD when the message names a day (\"today\", \"tomorrow\",\n"
     "  \"Thursday\"), or null when it names none.\n"
     "- Copy anything the message says about the session beyond the lines (such as \"superset\n"
@@ -66,8 +72,14 @@ READ_PROMPT = (
     "You MUST respond with a JSON object containing:\n"
     "{{\n"
     '  "date": "YYYY-MM-DD or null",\n'
-    '  "exercises": [{{"exercise": "SQUAT/BELT_SQUAT", "sets": 3, "reps_low": 5, '
-    '"reps_high": 5, "load_kg": 140}}],\n'
+    '  "exercises": [\n'
+    '    {{"exercise": "SQUAT/BELT_SQUAT", "sets": 3, "reps_low": 5, "reps_high": 5,\n'
+    '     "load_kg": 140}},\n'
+    '    {{"exercise": "SQUAT/BODY_WEIGHT_WALL_SQUAT", "sets": 2, "reps_low": 30,\n'
+    '     "reps_high": 45, "unit": "s", "load_kg": null, "cue": "effort or execution cue"}},\n'
+    '    {{"exercise": "ROW/FACE_PULL", "sets": 2, "reps_low": 12, "reps_high": 15,\n'
+    '     "load_kg": 20, "optional": true}}\n'
+    '  ],\n'
     '  "unknown": ["athlete words for any unmatched exercise"],\n'
     '  "incomplete": ["athlete words for any line missing sets or reps"],\n'
     '  "notes": "session notes in the athlete\'s own words, or null"\n'

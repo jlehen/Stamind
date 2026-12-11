@@ -97,3 +97,23 @@ test("a card with a written warm-up prints it on its own line, the note on the l
     "- [Squat] Belt squat: 3x6 (140 kg) — deep\n",
   ].join("\n")), text);
 });
+
+test("timed holds and distance carries print their unit in the export", () => {
+  const catalog = [
+    { k: "SQUAT/BODY_WEIGHT_WALL_SQUAT", w: "squat: body weight wall squat" },
+    { k: "PLANK/COPENHAGEN_PLANK", w: "plank: copenhagen plank", o: true },
+    { k: "CARRY/SUITCASE_CARRY", w: "carry: suitcase carry", o: true },
+  ];
+  const session = {
+    ...SESSION,
+    x: [
+      { n: "SQUAT/BODY_WEIGHT_WALL_SQUAT", s: 2, lo: 30, hi: 30, kg: null, u: "s" },
+      { n: "PLANK/COPENHAGEN_PLANK", s: 2, lo: 15, hi: 15, kg: null, u: "s" },
+      { n: "CARRY/SUITCASE_CARRY", s: 2, lo: 40, hi: 40, kg: 36, u: "m" },
+    ],
+  };
+  const text = toMarkdown(logic.newState(session), START, catalog);
+  assert.match(text, /^- \[Squat\] Body weight wall squat: 2x30s \(bodyweight\)$/m);
+  assert.match(text, /^- \[Plank\] Copenhagen plank: 2x15s\/side \(bodyweight\)$/m);
+  assert.match(text, /^- \[Carry\] Suitcase carry: 2x40m\/side \(36 kg\)$/m);
+});

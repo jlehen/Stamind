@@ -81,6 +81,8 @@ const SEND_FAILED = "Telegram has not closed the page, so the log may not have r
   + "Tap Retry. Sending twice is safe: the bot keeps the last one.";
 
 let catalog = [];
+// The session decoded from the URL once on start-up, reused by Start over (§3).
+let initialSession = null;
 // The exercises whose photos are open. Not saved: they close when the page reloads.
 const photosOpen = new Set();
 let state = null;
@@ -286,6 +288,10 @@ function exerciseCard(exercise, xi) {
   name.append(cardTitle(exercise, xi));
   name.append(el("div", "card-pres",
     logic.prescriptionLine(exercise, logic.perSideOf(catalog, exercise.n))));
+  const cue = logic.cueOf(exercise);
+  if (cue) {
+    name.append(el("div", "card-cue", cue));
+  }
   head.append(name);
   const photos = logic.photosOf(catalog, exercise.n);
   head.append(cardMoves(exercise, xi, words, photos.length > 0));
@@ -524,14 +530,13 @@ function setRow(exercise, xi, set, si, number) {
   row.classList.toggle("warmup", set.w);
   row.append(setMark(exercise, xi, set, si, number));
 
-  const perSide = logic.perSideOf(catalog, exercise.n);
+  const repSpec = logic.repStepperSpec(exercise, logic.perSideOf(catalog, exercise.n));
   row.append(stepper({
     value: String(set.reps),
-    // A set of an exercise done one side at a time is both sides, and its reps are per side.
-    unit: perSide ? logic.SIDE_MARK : "reps",
-    label: perSide ? "reps per side" : "reps",
-    onMinus: () => apply(logic.bumpReps(state, xi, si, -logic.REP_STEP), id),
-    onPlus: () => apply(logic.bumpReps(state, xi, si, logic.REP_STEP), id),
+    unit: repSpec.unit,
+    label: repSpec.label,
+    onMinus: () => apply(logic.bumpReps(state, xi, si, -repSpec.step), id),
+    onPlus: () => apply(logic.bumpReps(state, xi, si, repSpec.step), id),
     onType: (text, field) => {
       applyQuiet(logic.setReps(state, xi, si, parseFloat(text)), id);
       field.value = String(state.x[xi].sets[si].reps);
@@ -977,24 +982,25 @@ function ask(message, onYes) {
 
 function startOver() {
   ask("Throw away everything logged here and start from the written session? Undo brings it "
-      + "back.", () => apply(logic.newState(sessionFromUrl(), state.nextId)));
+      + "back.", () => apply(logic.newState(initialSession, state.nextId)));
 }
 
 // ---------------------------------------------------------------------------------------
 // Start-up.
 // ---------------------------------------------------------------------------------------
 
-function sessionFromUrl() {
+// A session the page cannot read is null, so `start` shows the out-of-date line (§3).
+async function sessionFromUrl() {
+  if (!logic.carriesSession(window.location.hash)) {
+    // A bare URL shows the demo session, so the page can be opened without the bot (§2).
+    return logic.demoSession();
+  }
   try {
-    const session = logic.sessionFromHash(window.location.hash);
-    if (session) {
-      return session;
-    }
+    return await logic.readSession(window.location.hash);
   } catch (problem) {
     console.warn("the session in the URL could not be read", problem);
+    return null;
   }
-  // A bare URL shows the demo session, so the page can be opened without the bot (§2).
-  return logic.demoSession();
 }
 
 function logFromUrl() {
@@ -1179,7 +1185,8 @@ function showOutOfDate() {
 }
 
 async function start() {
-  const session = sessionFromUrl();
+  initialSession = await sessionFromUrl();
+  const session = initialSession;
   // Read before the version check, which says other words for a past log, and before
   // `wireTelegram`, which leaves the bottom button out for one.
   opened = logFromUrl();

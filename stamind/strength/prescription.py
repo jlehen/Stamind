@@ -6,7 +6,7 @@ both are rendered from the same rows. The blank line after the brief is the seam
 the week planner's words, below them the session, and the week planner is shown only what
 is above, so it never meets a kilogram and never copies one into a revision.
 """
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence, Set
 
 from stamind.strength import sets, vocabulary
 from stamind.text import capitalized
@@ -49,20 +49,43 @@ def exercise_lines(rows: Sequence[Dict[str, Any]], keys: bool = False) -> List[s
     The mark of the body region comes first (DESIGN_exercise_table.md §3.9). With `keys`, the
     line names the exercise by its key alone, which is how the strength planner is shown it
     (DESIGN_exercise_table.md §7)."""
+    optional = optional_exercises(rows)
     lines: List[str] = []
-    run: List[Dict[str, Any]] = []
-    for row in list(rows) + [None]:
-        if run and (row is None or row["exercise"] != run[0]["exercise"]):
-            unit = " kg" if any(r.get("load_kg") is not None for r in run) else ""
-            name = run[0]["exercise"]
-            if not keys:
-                words = capitalized(vocabulary.words(name))
-                name = f"{vocabulary.region_mark(name)} {words}".lstrip()
-            lines.append(f"{name} {spec(run)}{unit}")
-            run = []
-        if row is not None:
-            run.append(row)
+    for run in runs(rows):
+        key = run[0]["exercise"]
+        unit = " kg" if any(r.get("load_kg") is not None for r in run) else ""
+        name = key
+        if not keys:
+            name = f"{vocabulary.region_mark(key)} {capitalized(vocabulary.words(key))}".lstrip()
+        opt_tail = " (optional)" if key in optional else ""
+        cue = run_cue(run)
+        cue_tail = f" — {cue}" if cue else ""
+        lines.append(f"{name} {spec(run)}{unit}{opt_tail}{cue_tail}")
     return lines
+
+
+def runs(rows: Sequence[Dict[str, Any]]) -> List[List[Dict[str, Any]]]:
+    """The rows cut where the exercise changes: one run per printed exercise line (§9)."""
+    cut: List[List[Dict[str, Any]]] = []
+    for row in rows:
+        if cut and cut[-1][0]["exercise"] == row["exercise"]:
+            cut[-1].append(row)
+            continue
+        cut.append([row])
+    return cut
+
+
+def run_cue(run: Sequence[Dict[str, Any]]) -> str:
+    """A run's cues, each once, joined with "; ": what its line prints after "—" (§9)."""
+    cues = (cue for r in run if (cue := (r.get("cue") or "").strip()))
+    return "; ".join(dict.fromkeys(cues))
+
+
+def optional_exercises(rows: Sequence[Dict[str, Any]]) -> Set[str]:
+    """The exercises optional in a session: every one of their rows is marked optional
+    (DESIGN_strength_tracking.md §9)."""
+    required = {row["exercise"] for row in rows if not row.get("optional")}
+    return {row["exercise"] for row in rows} - required
 
 
 def render_description(brief: str, rows: Sequence[Dict[str, Any]], notes: str) -> str:
@@ -83,16 +106,17 @@ def rebrief(description: Optional[str], brief: str) -> str:
 
 def spec(rows: Sequence[Dict[str, Any]]) -> str:
     """'1×5 @ 120, 3×4–6 @ 140': one exercise's entries, in the order they are done. An
-    exercise written at several loads prints every entry, warm-up and working sets alike. An
-    exercise done one side at a time says so after its reps: '3×8–10/side @ 30'
-    (DESIGN_strength_tracking.md §4)."""
+    exercise written at several loads prints every entry, warm-up and working sets alike. A
+    unit ('s' or 'm') follows the count before '/side': '2×30–45s', '2×15–25s/side',
+    '2×30–40m/side @ 36' (DESIGN_strength_tracking.md §4, §9)."""
     parts = []
     for row in rows:
         low, high = row["reps_low"], row["reps_high"]
         reps = f"{low}–{high}" if low != high else str(low)
+        unit = row.get("unit") if row.get("unit") in ("s", "m") else ""
         side = vocabulary.side_mark(row.get("exercise"))
         load = f" @ {sets.fmt_kg(row['load_kg'])}" if row.get("load_kg") is not None else ""
-        parts.append(f"{row['sets']}×{reps}{side}{load}")
+        parts.append(f"{row['sets']}×{reps}{unit}{side}{load}")
     return ", ".join(parts)
 
 

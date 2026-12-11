@@ -46,7 +46,8 @@ number of reps for one of these exercises.
 history shows both: `prescribed 3×8–12 @ 16: 3×12 @ 8`. When they differ, the athlete chose
 the load in the gym, lighter or heavier, and theirs is the new basis. In that example the
 next session starts from 8: one step up to the next bell after those three sets of 12, and
-never back to 16 because 16 was once written.
+never back to 16 because 16 was once written. The history shows a hold or a carry the
+athlete did as a bare number: `prescribed 2×30–45s: 2×45` is two holds of 45 seconds.
 
 **The load goes up by one step in the session after every working set reached the top of the
 range with the reserve intact.** A step is the smallest the equipment allows: 2.5 kg for the
@@ -131,10 +132,13 @@ above; a taper's sessions are light days.
 
 Curls, lateral raises, triceps work, leg curls and the rest carry volume and fatigue, and
 nothing progresses them by rule. Write them at the reps and the load the athlete last did
-them at. The athlete moves them in the gym when they are ready, Connect records it, and the
-history follows. An exercise with no movement pattern, such as a cardio drill, a warm-up or
-a yoga pose, is written the same way: at what the athlete last did, except a chain, which
-progresses (A chain).
+them at. When the athlete's own guidelines give a rep range for an accessory or core
+exercise, write that range instead of repeating the exact reps last done. Keep the load last
+lifted, or step down when moving from a lower rep count to a clearly higher range. The
+athlete moves them in the gym when they are ready, Connect records it, and the history
+follows. An exercise with no movement pattern, such as a cardio drill, a warm-up or a yoga
+pose, is written the same way: at what the athlete last did, except a chain, which progresses
+(A chain).
 
 ## A chain
 

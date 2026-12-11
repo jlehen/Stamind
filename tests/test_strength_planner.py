@@ -23,7 +23,8 @@ from stamind import runtime, settings
 from stamind.config import config
 from stamind.coach.service import coach_service
 from stamind.strength import (
-    planner, planner_checks, planner_prompt, planner_sessions, prescription, sets, vocabulary,
+    logger, planner, planner_checks, planner_prompt, planner_sessions, prescription, sets,
+    vocabulary,
 )
 
 if os.path.exists(TEST_DB_PATH):
@@ -46,17 +47,23 @@ TUESDAY_8AM = datetime(2026, 9, 15, 8, 0).astimezone()
 BRIEF = "[Full-Body Strength]\nHeavy full-body strength, second week of the build."
 
 
-def row(exercise, count, low, high, load=None, light=False):
+def row(exercise, count, low, high, load=None, light=False, unit=None, cue=None,
+        optional=False):
     return {"exercise": exercise, "sets": count, "reps_low": low, "reps_high": high,
-            "load_kg": load, "light": light}
+            "load_kg": load, "light": light, "unit": unit, "cue": cue,
+            "optional": optional}
 
 
 def answer(day, *exercises, keep=False, reason="", notes="2–3 min rests.", light=False,
            summary="", change=""):
     body = {"date": day, "keep": keep, "light": light, "notes": notes,
             "exercises": [
-                {"exercise": e["exercise"], "sets": e["sets"], "reps_low": e["reps_low"],
-                 "reps_high": e["reps_high"], "load_kg": e["load_kg"]}
+                {k: v for k, v in {
+                    "exercise": e["exercise"], "sets": e["sets"], "reps_low": e["reps_low"],
+                    "reps_high": e["reps_high"], "load_kg": e["load_kg"],
+                    "unit": e.get("unit"), "cue": e.get("cue"),
+                    "optional": True if e.get("optional") else None,
+                }.items() if k not in ("unit", "cue", "optional") or v is not None}
                 for e in exercises
             ]}
     if reason:
@@ -424,7 +431,7 @@ class OutputChecksTest(_PlannerCase):
         result = self.strength_pass([])
         self.assertEqual(result.dropped, [
             "2026-09-17: 'Nordic curl' is not an exercise Stamind knows or a chain it accepts, "
-            "left out"
+            "or its unit is not one Stamind reads, left out"
         ])
         self.assertIn("Squat: belt squat 3×4–6 @ 140 kg", result.added[0]["description"])
 
@@ -461,7 +468,7 @@ class OutputChecksTest(_PlannerCase):
         # A made-up name of the old table is a name the table lacks, like any other.
         self.assertEqual(result.dropped, [
             "2026-09-17: 'belt squat' is not an exercise Stamind knows or a chain it accepts, "
-            "left out"
+            "or its unit is not one Stamind reads, left out"
         ])
 
     def test_nonsense_numbers_drop_the_entry(self):
@@ -513,7 +520,7 @@ class OutputChecksTest(_PlannerCase):
         result = self.strength_pass([])
         self.assertEqual(result.dropped, [
             f"2026-09-17: '{chain}' is not an exercise Stamind knows or a chain it accepts, "
-            "left out"
+            "or its unit is not one Stamind reads, left out"
         ])
 
     def test_a_light_session_marks_every_row(self):
@@ -523,6 +530,172 @@ class OutputChecksTest(_PlannerCase):
         ]}]
         result = self.strength_pass([])
         self.assertTrue(all(r["light"] for r in result.added[0]["prescribed_sets"]))
+
+    def test_unit_reads_its_spellings_and_renders_before_side(self):
+        """`clean_exercise` reads the spellings of `s` and `m`, takes no unit or "reps" as
+        reps, fails any other unit, `same_rows` sees a unit change, and `spec` prints `s`/`m`
+        before `/side`."""
+        self.assertEqual(
+            planner_checks.clean_exercise(
+                {"exercise": "SQUAT/BODY_WEIGHT_WALL_SQUAT", "sets": 2, "reps_low": 30,
+                 "reps_high": 45, "unit": " S "}
+            )["unit"],
+            "s",
+        )
+        self.assertEqual(
+            planner_checks.clean_exercise(
+                {"exercise": "CARRY/FARMERS_WALK", "sets": 2, "reps_low": 30,
+                 "reps_high": 40, "load_kg": 36, "unit": "m"}
+            )["unit"],
+            "m",
+        )
+        spelled = {None: None, "": None, "reps": None, "Sec": "s", "seconds": "s",
+                   "metres": "m", "meter": "m"}
+        for said, unit in spelled.items():
+            cleaned = planner_checks.clean_exercise(
+                {"exercise": "SQUAT/BELT_SQUAT", "sets": 3, "reps_low": 5, "reps_high": 5,
+                 "unit": said}
+            )
+            self.assertIsNotNone(cleaned, said)
+            self.assertEqual(cleaned["unit"], unit, said)
+        for unread in ("kg", "minutes"):
+            self.assertIsNone(planner_checks.clean_exercise(
+                {"exercise": "SQUAT/BELT_SQUAT", "sets": 3, "reps_low": 5, "reps_high": 5,
+                 "unit": unread}
+            ), unread)
+
+        reps_row = row("SQUAT/BODY_WEIGHT_WALL_SQUAT", 2, 30, 45)
+        sec_row = row("SQUAT/BODY_WEIGHT_WALL_SQUAT", 2, 30, 45, unit="s")
+        self.assertFalse(planner_checks.same_rows([sec_row], [reps_row]))
+        self.assertEqual(prescription.spec([sec_row]), "2×30–45s")
+        self.assertEqual(
+            prescription.spec([row("PLANK/COPENHAGEN_PLANK", 2, 15, 25, unit="s")]),
+            "2×15–25s/side",
+        )
+        self.assertEqual(
+            prescription.spec([row("CARRY/FARMERS_WALK", 2, 40, 40, 72.0, unit="m")]),
+            "2×40m @ 72",
+        )
+        self.assertEqual(
+            prescription.spec([row("CARRY/SUITCASE_CARRY", 2, 30, 40, 36.0, unit="m")]),
+            "2×30–40m/side @ 36",
+        )
+
+    def test_cue_collapses_whitespace_renders_deduped_and_only_rewrites_on_ground(self):
+        """`clean_exercise` collapses newlines in `cue`; `exercise_lines` joins unique cues;
+        an ordinary check ignores cue-only drift while any rewrite ground writes a new cue."""
+        cleaned = planner_checks.clean_exercise({
+            "exercise": "SQUAT/BELT_SQUAT", "sets": 3, "reps_low": 4, "reps_high": 6,
+            "load_kg": 140, "cue": "  2–3 RIR;\n  bar speed slows  ",
+        })
+        self.assertEqual(cleaned["cue"], "2–3 RIR; bar speed slows")
+        long_cue = planner_checks.clean_exercise({
+            "exercise": "SQUAT/BELT_SQUAT", "sets": 3, "reps_low": 4, "reps_high": 6,
+            "cue": "x" * 119 + " and more words",
+        })
+        self.assertEqual(long_cue["cue"], "x" * 119)
+        blank = planner_checks.clean_exercise({
+            "exercise": "SQUAT/BELT_SQUAT", "sets": 3, "reps_low": 4, "reps_high": 6,
+            "cue": " \n\t ",
+        })
+        self.assertIsNone(blank["cue"])
+
+        ramp = row("SQUAT/BELT_SQUAT", 1, 5, 5, 120.0, cue="bar speed slows")
+        work = row("SQUAT/BELT_SQUAT", 3, 4, 6, 140.0, cue="2–3 RIR")
+        dup = row("SQUAT/BELT_SQUAT", 1, 4, 6, 140.0, cue="2–3 RIR")
+        self.assertEqual(
+            prescription.exercise_lines([ramp, work, dup]),
+            ["🦵 Squat: belt squat 1×5 @ 120, 3×4–6 @ 140, 1×4–6 @ 140 kg "
+             "— bar speed slows; 2–3 RIR"],
+        )
+        self.assertEqual(
+            prescription.exercise_lines([ramp, work], keys=True),
+            ["SQUAT/BELT_SQUAT 1×5 @ 120, 3×4–6 @ 140 kg — bar speed slows; 2–3 RIR"],
+        )
+        self.assertNotIn("RIR", prescription.spec([work]))
+
+        # Ordinary check: new lifting, no rewrite ground -> cue-only change is kept unchanged.
+        session = self.gym(
+            "2026-09-17", row("SQUAT/BELT_SQUAT", 3, 4, 6, 140.0, cue="2–3 RIR; 3 s down"),
+        )
+        test_db.bump_strength_history()
+        self.replies = [{"sessions": [
+            answer("2026-09-17",
+                   row("SQUAT/BELT_SQUAT", 3, 4, 6, 140.0, cue="2 RIR; smooth tempo"),
+                   reason="Reworded cue."),
+        ]}]
+        ordinary = self.strength_pass([])
+        self.assertEqual(ordinary.added, [])
+        self.assertIn("— 2–3 RIR; 3 s down", self.asked[0][1])
+
+        # A rewrite ground (e.g. constraints changed) writes a cue-only change.
+        test_db.add_constraint("Left knee sore", "2026-09-15", "2026-09-20")
+        self.replies = [{"sessions": [
+            answer("2026-09-17",
+                   row("SQUAT/BELT_SQUAT", 3, 4, 6, 140.0, cue="stop at 90°"),
+                   reason="Protect left knee."),
+        ]}]
+        con_res = self.strength_pass([], constraints=test_db.get_constraints(TODAY, MESO_END))
+        self.assertEqual(con_res.added[0]["prescribed_sets"][0]["cue"], "stop at 90°")
+
+    def test_optional_flag_renders_before_cue_and_requires_every_row_of_run(self):
+        cleaned = planner_checks.clean_exercise({
+            "exercise": "ROW/FACE_PULL", "sets": 2, "reps_low": 12, "reps_high": 15,
+            "load_kg": 20, "cue": "1–2 RIR; pull to forehead", "optional": True,
+        })
+        self.assertTrue(cleaned["optional"])
+        for bad_opt, bad_cue in (("false", False), ("yes", []), (1, 42)):
+            rejected = planner_checks.clean_exercise({
+                "exercise": "ROW/FACE_PULL", "sets": 2, "reps_low": 12, "reps_high": 15,
+                "load_kg": 20, "cue": bad_cue, "optional": bad_opt,
+            })
+            self.assertFalse(rejected["optional"])
+            self.assertIsNone(rejected["cue"])
+        req = row("ROW/FACE_PULL", 2, 12, 15, 20.0)
+        opt = row("ROW/FACE_PULL", 2, 12, 15, 20.0, cue="1–2 RIR; pull to forehead",
+                  optional=True)
+        self.assertFalse(planner_checks.same_rows([opt], [req]))
+        self.assertEqual(
+            prescription.exercise_lines([opt]),
+            ["💪 Row: face pull 2×12–15 @ 20 kg (optional) — 1–2 RIR; pull to forehead"],
+        )
+        self.assertEqual(
+            prescription.exercise_lines([opt], keys=True),
+            ["ROW/FACE_PULL 2×12–15 @ 20 kg (optional) — 1–2 RIR; pull to forehead"],
+        )
+        # Warm-up required + working optional -> not optional as a whole.
+        ramp = row("ROW/FACE_PULL", 1, 10, 10, 10.0, optional=False)
+        self.assertNotIn("(optional)", prescription.exercise_lines([ramp, opt])[0])
+        # The working entry's mark alone is no change from a ramp marked on neither entry.
+        self.assertTrue(planner_checks.same_rows([ramp, opt], [ramp, req]))
+
+    def test_optional_holds_over_every_row_of_the_exercise_in_the_session(self):
+        """One face pull optional, another later in the session not: neither line says
+        "(optional)" and the button's payload marks neither; both optional: both do."""
+        squat = row("SQUAT/BELT_SQUAT", 3, 4, 6, 140.0)
+        req = row("ROW/FACE_PULL", 2, 12, 15, 20.0)
+        opt = row("ROW/FACE_PULL", 2, 12, 15, 20.0, optional=True)
+        workout = {"date": "2026-09-17", "title": "Gym", "revision_id": 1,
+                   "description": "Brief", "prescribed_sets": [opt, squat, req]}
+        self.assertNotIn("(optional)", "\n".join(prescription.exercise_lines([opt, squat, req])))
+        self.assertFalse(any("opt" in x for x in logger.session_payload(workout)["x"]))
+        workout["prescribed_sets"] = [opt, squat, opt]
+        lines = prescription.exercise_lines([opt, squat, opt])
+        self.assertTrue(lines[0].endswith("(optional)") and lines[2].endswith("(optional)"))
+        self.assertEqual([x.get("opt") for x in logger.session_payload(workout)["x"]],
+                         [True, None, True])
+
+    def test_cues_compare_as_their_line_prints_them(self):
+        """A ramp holding one cue on both rows is the same as an answer with the cue on the
+        working row only; a changed cue is a change only when cues are compared."""
+        stored = [row("SQUAT/BELT_SQUAT", 1, 5, 5, 120.0, cue="2–3 RIR"),
+                  row("SQUAT/BELT_SQUAT", 3, 4, 6, 140.0, cue="2–3 RIR")]
+        written = [row("SQUAT/BELT_SQUAT", 1, 5, 5, 120.0),
+                   row("SQUAT/BELT_SQUAT", 3, 4, 6, 140.0, cue="2–3 RIR")]
+        self.assertTrue(planner_checks.same_rows(written, stored, compare_cue=True))
+        reworded = [written[0], dict(written[1], cue="2 RIR")]
+        self.assertFalse(planner_checks.same_rows(reworded, stored, compare_cue=True))
+        self.assertTrue(planner_checks.same_rows(reworded, stored))
 
 
 class FailureTest(_PlannerCase):

@@ -79,7 +79,12 @@ which week of it the session is; week 1 opens a new mesocycle, where the plan's 
 changes. It ends with what the plan wants of strength in that mesocycle; HOW TO PROGRESS says
 what each aim does to the numbers. The aim is the plan's decision, already made from the
 athlete's guidelines: a guideline about progressing in general does not undo it. The
-athlete's habits decide the rest (CHOOSING THE EXERCISES).
+athlete's guidelines, then their habits, decide the rest (CHOOSING THE EXERCISES).
+
+Equipment that day lists the athlete's usual gear for that weekday from the profile. When an
+active constraint on that day or the session's brief names a different venue or setup (such
+as a gym visit while travelling, or a hotel gym with dumbbells only), that overrides the
+usual weekday list.
 
 When the user message holds ATHLETE'S PREFERENCES, it is what the athlete asked for in their
 own words: an exercise to have in every session, one to leave out, a load to stay above. Do
@@ -103,7 +108,17 @@ For each session under SESSIONS TO CHECK, the athlete has already been shown it.
   the session against the constraints now active on that day, or their removal. Keep it if
   they do not affect it; otherwise write it again.
 When you do change it, return the whole session again and say in one sentence why,
-written for the athlete to read: "Monday's sets all reached 6 at 140; add 5."
+written for the athlete to read: "Monday's sets all reached 6 at 140; add 5." When you
+return a session, give each exercise its `unit`, `cue` and `optional` again: one left out is
+removed. Keep a cue in the words it has unless what it says must change.
+
+For a timed hold (such as a wall sit or plank), set `"unit": "s"` and put the seconds in
+`reps_low`/`reps_high`. For a distance carry (such as a suitcase carry), set `"unit": "m"`
+and put the metres there. Omit `"unit"` for ordinary reps.
+
+Optional is about the whole exercise. To mark an exercise optional, set `"optional": true` on
+every entry of that exercise in the session, warm-up entries included. A mark on some of its
+entries only does nothing.
 
 ### WRITING THE LOADS
 Follow HOW TO PROGRESS below, and the athlete's own guidelines where the two disagree.
@@ -112,13 +127,21 @@ rule. Never leave a load out because you are unsure: an athlete who follows the 
 the letter must not meet a blank where a number belongs.
 
 ### CHOOSING THE EXERCISES
-Write each session from the most comparable session under SESSIONS AS DONE: one done with
-the same equipment, of about the same length and the same character. A day of belt squats
-and pulldowns is a gym day, and a day of goblet squats and swings is a day at home. Take its
-exercises, their order, which ones were alternated and how many sets each got. Then change
-only what the brief, the duration, the day's equipment or HOW TO PROGRESS asks for. Write
-alternated exercises one after the other, and name them in the notes. A light session is not
-the comparable session for one that is not light.
+When ATHLETE-PROVIDED SPORTS SCIENCE GUIDELINES specify a session's structure — which
+exercises or movement slots belong in it, their order, set counts, rep ranges or seasonal
+swaps for that session type or phase — follow those guidelines first. Use SESSIONS AS DONE
+to pick the athlete's preferred exercise inside an option list (for example, belt squat from
+"back squat, belt squat, or leg press"), to size warm-up ramps, and to set loads from
+history.
+
+Where the athlete's own guidelines are silent on the session's template, write each session
+from the most comparable session under SESSIONS AS DONE: one done with the same equipment,
+of about the same length and the same character. A day of belt squats and pulldowns is a gym
+day, and a day of goblet squats and swings is a day at home. Take its exercises, their order,
+which ones were alternated and how many sets each got. Then change only what the brief, the
+duration, the day's equipment or HOW TO PROGRESS asks for. Write alternated exercises one
+after the other, and name them in the notes. A light session is not the comparable session
+for one that is not light.
 
 Size the session to what the athlete fits in the time: the head line of each session as done
 gives its length and how many sets it held. Do not size it by adding up rests. Alternating
@@ -181,8 +204,10 @@ load first, then the working sets.
 ### THE NOTES
 Each session's notes are one short paragraph for the athlete: the rests, the warm-up, which
 exercises to alternate ("alternate the belt squat and the push press, then the hamstring curl
-and the pulldown"), a cue where one is due, and the starting point for anything with no
-history. Name an exercise in plain words there, never by its key: "the belt squat", not
+and the pulldown"), a cue that concerns the whole session, and the starting point for anything
+with no history. Put per-exercise effort targets and movement cues in each exercise's `"cue"`
+field rather than repeating them here. Name an exercise in plain words there, never by its
+key: "the belt squat", not
 "SQUAT/BELT_SQUAT". An exercise the athlete has not been doing gets one sentence saying what
 is new, why, and what it replaces: "Step-ups are new. The plan wants single-leg work for
 skiing. They take the place of the leg press." Do not restate the exercises — they are
@@ -213,7 +238,8 @@ You MUST respond with a JSON object containing:
         CHECK you are changing, omitted everywhere else.",
       "change": "belt squat 145 → 150 kg", (REQUIRED with "reason", omitted where it is:
         AT MOST 8 words saying what changes, with its number when it has one.)
-      "notes": "The rests, the warm-up and any cue, in one short paragraph.",
+      "notes": "The rests, the warm-up and any cue that concerns the whole session, in one
+        short paragraph.",
       "summary": "Six exercises, heavy, two reps short of failure. Split squats at 36 kg.",
         (For the athlete: at most 2 short sentences, about 20 words, and that is a hard
         limit. What kind of session it is and what to know before starting. Plain words.)
@@ -224,8 +250,31 @@ You MUST respond with a JSON object containing:
           "sets": 3,
           "reps_low": 4, (per side on an exercise marked "per side")
           "reps_high": 6, (equal to "reps_low" for a fixed rep count)
-          "load_kg": 140 (the weight moved in one rep; null for a bodyweight exercise with
+          "load_kg": 140, (the weight moved in one rep; null for a bodyweight exercise with
             nothing added)
+          "cue": "2–3 RIR; bar speed slows" (OPTIONAL: brief effort target — RIR or feel —
+            plus any exercise-specific tempo, depth or injury cue, up to about 60 characters;
+            on a warm-up ramp, put it on the working-sets entry and omit on warm-up rows)
+        }},
+        {{
+          "exercise": "SQUAT/BODY_WEIGHT_WALL_SQUAT",
+          "sets": 2,
+          "reps_low": 30,
+          "reps_high": 45,
+          "unit": "s", (OPTIONAL: "s" for seconds on a timed hold, "m" for metres on a
+            distance carry; omit for ordinary reps)
+          "load_kg": null
+        }},
+        {{
+          "exercise": "ROW/FACE_PULL",
+          "sets": 2,
+          "reps_low": 12,
+          "reps_high": 15,
+          "load_kg": 20,
+          "optional": true (OPTIONAL: true when the athlete's guidelines, preferences or
+            brief mark this exercise optional — such as "cut first if rushed" or "if time
+            allows"; then on every entry of the exercise, warm-up entries included; omit
+            when false)
         }}
       ]
     }}
@@ -264,6 +313,20 @@ class Session:
         if self.brief != prescription.brief_of(self.live.get("description")):
             return True
         return self.duration != self.live.get("duration_minutes")
+
+    @property
+    def rewrite_ground(self) -> Optional[str]:
+        """The line telling the strength planner why to look at this session again, or None
+        (§9). One source for `_session_block` and `planner._fold_in`."""
+        if self.rows and self.moved_on:
+            return MOVED_ON
+        if self.rows and self.profile_edited:
+            return PROFILE_EDITED
+        if self.rows and self.constraints_changed:
+            return CONSTRAINTS_CHANGED
+        if self.asked_again:
+            return ASKED_AGAIN
+        return None
 
 
 # --- what the call is given ---
@@ -369,14 +432,9 @@ def _session_block(
     duration = f"{session.duration} min" if session.duration else "duration not stated"
     # The weekday beside the date: a preference may tie a session to the weekend (§9).
     lines = [f"- {fmt_date(session.date)} ({duration}) \"{session.title}\""]
-    if session.rows and session.moved_on:
-        lines.append(f"  {MOVED_ON}")
-    elif session.rows and session.profile_edited:
-        lines.append(f"  {PROFILE_EDITED}")
-    elif session.rows and session.constraints_changed:
-        lines.append(f"  {CONSTRAINTS_CHANGED}")
-    elif session.asked_again:
-        lines.append(f"  {ASKED_AGAIN}")
+    ground = session.rewrite_ground
+    if ground:
+        lines.append(f"  {ground}")
     mesocycle = _mesocycle_for(session.date, mesocycles)
     if mesocycle:
         lines.append(f"  Mesocycle: {mesocycle}")

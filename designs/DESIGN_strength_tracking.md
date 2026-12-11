@@ -828,10 +828,13 @@ NOT DONE
 ```
 
 An exercise done and left unnamed is on the list too, since no named set matches it, which
-is one more reason to answer the naming questions. A day where everything prescribed was
-done gets no line. Today is never on the list: a session planned for today can still be
-done, whatever the hour. A day whose activity's sets are not read yet (§6) reads "sets not
-read yet", not "not done".
+is one more reason to answer the naming questions. An exercise whose prescribed rows for
+that day are all marked `optional` (§9) is left out of `NOT DONE` when skipped on a day the
+athlete lifted, so cutting it when short on time never builds a refusal habit; when lifted,
+its sets still appear normally in `STRENGTH HISTORY` and `SESSIONS AS DONE`. A day where
+everything required was done gets no line. Today is never on the list: a session planned for
+today can still be done, whatever the hour. A day whose activity's sets are not read yet
+(§6) reads "sets not read yet", not "not done".
 
 **The sessions as done.** The entries answer "what did the belt squat weigh last time".
 They cannot answer "what does a gym Monday of this athlete look like". An entry per exercise
@@ -1018,7 +1021,10 @@ prints, is the strength planner's reasons, one sentence per session it changed, 
 - For each date it writes: the equipment the athlete profile lists for that weekday and in
   general, two lists in the profile, and the prose of the constraints active that day, which
   is where "hotel gym, dumbbells only" would be written. Equipment is not a constraint type,
-  so these two places are all there is.
+  so these two places are all there is. `Equipment that day` lists the athlete's usual gear
+  for that weekday; when an active constraint on that day or the session's brief names a
+  different venue or setup (such as a gym visit while travelling, or a hotel gym with
+  dumbbells only), that overrides the usual weekday list.
 - For each date it writes: the mesocycle covering that date, its span, and which week of it
   the date is — `Mesocycle: Base 2 (2026-09-14 to 2026-10-11), week 3 of 4`, omitted on a
   date no mesocycle covers. It is read from the mesocycles table through
@@ -1079,12 +1085,24 @@ as `## CHRONIC INJURIES` in the user message when present, and included in the p
 fingerprint below so adding or editing one re-checks already-written sessions.
 
 **What it returns.** For each session to write, its exercises in order: the name, the number
-of sets, the lowest and highest reps, and the load in kilograms, or no load for a bodyweight
-exercise with nothing added. Several entries may share an exercise, because a warm-up ramp
-and the working sets are one exercise at several loads. With them come the session's notes:
-the rests, the warm-up, a cue where one is due, and the starting point for anything with no
-history, and whether it wrote the session as a light one, which the rows keep (§10). For each
-session to check, it returns either "keep", or new exercises and notes with a reason.
+of sets, the lowest and highest reps, an optional `unit` (`"s"` for timed holds in seconds or
+`"m"` for distance carries in metres; omitted for ordinary reps), the load in kilograms (or
+no load for a bodyweight exercise with nothing added), an optional brief `cue` (target RIR or
+feel plus exercise-specific tempo, depth or injury cues, up to about 60 characters; placed on
+the working-sets entry of a ramp and omitted on warm-up rows), and an optional `optional`
+flag (`true` when the athlete's guidelines, preferences or brief mark the exercise optional,
+omitted when false). `clean_exercise` reads the plain spellings of a unit ("sec", "seconds",
+"metres") as `s` or `m`, "reps" as no unit, and drops an entry with any other unit; it cuts a
+cue to 120 characters (`CUE_LIMIT`), because the cue rides in the gym button's address.
+Optional is about the whole exercise: an exercise is optional in a session when every one of
+its rows in that session is (`prescription.optional_exercises`), so the prompts ask for the
+flag on every entry of the exercise, warm-ups included, and a mark on some entries only does
+nothing. Several entries may share an exercise, because a warm-up ramp and the
+working sets are one exercise at several loads. With them come the session's notes: the
+rests, the warm-up, any cue that concerns the whole session, and the starting point for
+anything with no history, and whether it wrote the session as a light one, which the rows
+keep (§10). For each session to check, it returns either "keep", or new exercises (repeating
+`unit`, `cue` and `optional`) and notes with a reason.
 
 **An exercise with no history gets a starting point, not a blank.** The load is one the
 strength planner can defend from the equipment listed: the lightest bell at home, the empty
@@ -1094,14 +1112,19 @@ described as "full featured", does the exercise get no load and a note saying wh
 one by. An athlete who follows the session to the letter should never meet a blank where a
 number belongs.
 
-**The athlete's habits decide the content.** An athlete who has lifted for a while has a
-taste: the exercises they like, the order they do them in, the pairs they take turns on, how
-many sets they do. A session that ignores it gets rewritten in the gym, and then the
-calendar no longer says what the athlete does. Revision 17's TASK said that the brief, the
-duration and the equipment decide the content, and "nothing else". The Monday it wrote for
-October 5 held five exercises and 18 sets in 65 minutes, a split squat among them that the
-athlete has never done. The athlete's own Monday, September 7, held twelve exercises and 42
-sets in 64 minutes.
+**The athlete's guidelines, then their habits, decide the content.** When the athlete's own
+guidelines (`ATHLETE-PROVIDED SPORTS SCIENCE GUIDELINES`) specify a session's structure —
+which exercises or movement slots belong in it, their order, set counts, rep ranges or
+seasonal swaps for that session type or phase — those guidelines govern first. `SESSIONS AS
+DONE` still picks the athlete's preferred exercise inside an option list, sizes warm-up ramps
+and sets loads from history. Where the athlete's guidelines are silent on the session's
+template, the athlete's habits decide: an athlete who has lifted for a while has a taste: the
+exercises they like, the order they do them in, the pairs they take turns on, how many sets
+they do. A session that ignores it gets rewritten in the gym, and then the calendar no longer
+says what the athlete does. Revision 17's TASK said that the brief, the duration and the
+equipment decide the content, and "nothing else". The Monday it wrote for October 5 held five
+exercises and 18 sets in 65 minutes, a split squat among them that the athlete has never done.
+The athlete's own Monday, September 7, held twelve exercises and 42 sets in 64 minutes.
 
 The rule is general. A session is written from the most comparable session the athlete did
 recently: the one done with the same equipment, of about the same length and the same
@@ -1179,8 +1202,13 @@ is the seam whatever paragraphing the week planner gave it. A kept session writt
 phase 2 has the old prose above the seam, naming sets and reps that the lines below replace,
 so when the strength planner writes it only its title line is kept up there. The kilograms
 the athlete reads and the kilograms stored as data cannot disagree, because both are
-rendered from the same rows. Monday September 14 after the strength planner, shown the
-history of §8 with its accessories and Monday's "full featured gym":
+rendered from the same rows. Each merged exercise renders on one line: `spec()` prints any
+`unit` (`s` or `m`) directly after the count or range before `/side` (`2×30–45s`,
+`2×15–25s/side`, `2×30–40m/side @ 36`), and `exercise_lines()` adds `(optional)` after the
+kilograms when the exercise is optional in the session (above), followed by `— {cue}` with
+unique non-empty cues joined by `"; "` (both in athlete prose and in `Written now as:` with
+`keys=True`, while `spec()` itself leaves `cue` out). Monday September 14 after the strength
+planner, shown the history of §8 with its accessories and Monday's "full featured gym":
 
 ```
 [Full-Body Strength (Heavy, Non-Failure)]
@@ -1332,10 +1360,20 @@ session whose exercises and order stand keeps the pairs its notes name, whatever
 paired since.
 
 Code decides whether an answer changes a session, from the sets and not from the words.
-The exercises returned are compared with the stored prescribed sets as a list. When they
-match, a kept session is kept and nothing is appended, whatever the notes say, and a session
-the week planner revised gets its revision with the sets copied under the new brief. So
-wording alone never touches the kilograms.
+The exercises returned are compared with the stored prescribed sets as a list
+(`same_rows`: exercise, sets, rep range, `unit`, `load_kg`, `optional`, `light`). It compares
+`optional` and `cue` as the exercise lines print them, the exercise's flag and each run's
+merged cues, because the strength planner sees them merged under "Written now as:" and cannot
+return them on the same rows. `same_rows` leaves `cue` out on ordinary checks so cue wording
+drift alone never rewrites a kept session.
+The one exception is in `planner._fold_in`: when the session's prompt block carried an
+explicit rewrite ground (`Session.rewrite_ground`: `moved_on`, `profile_edited`,
+`constraints_changed`, or `asked_again`), `same_rows` compares `cue` too, so a knee
+constraint or `--strength-only` can update a cue even when the sets and loads stand; `TASK`
+asks the strength planner to keep a cue's words unless what it says must change. When the
+rows match, a kept session is kept and nothing is appended, whatever the notes say, and a
+session the week planner revised gets its revision with the sets copied under the new brief.
+So wording alone never touches the kilograms.
 
 **The sets follow the lineage.** A session that arrives on a date with its lineage
 (DESIGN_workout_revisions.md §4) is the same session, so it is a session to check and keeps
@@ -1438,7 +1476,8 @@ must be whole numbers above zero, with the lowest reps not above the highest, an
 must not be negative. A chain passes when every movement is known and they share an
 implement, or when the athlete has done that chain (DESIGN_strength_combos.md §4). An entry
 that fails is dropped with a line in the preview — "Mon Sep 21: 'Nordic curl' is not an
-exercise Stamind knows or a chain it accepts, left out" — and the rest of the session is
+exercise Stamind knows or a chain it accepts, or its unit is not one Stamind reads, left out"
+— and the rest of the session is
 written. A session to write whose every entry fails counts as a failed call, and
 a session to check whose every entry fails is a "keep". When the strength planner's call
 fails it is tried once more. What a second failure costs depends on what was asked. Under
@@ -1484,7 +1523,7 @@ does not go into the session's description: that text is rendered from the store
 line added to it would be a new revision of a session whose content did not change, and one
 more the next morning to take it out.
 
-**Where the prescribed sets live.** A new table, schema 16:
+**Where the prescribed sets live.** A table added in schema 16 and extended in schema 34:
 
 ```sql
 CREATE TABLE prescribed_sets (
@@ -1497,6 +1536,9 @@ CREATE TABLE prescribed_sets (
     reps_high   INTEGER NOT NULL,
     load_kg     REAL,               -- NULL: no load
     light       INTEGER NOT NULL DEFAULT 0,  -- 1 on every row of a light week's session (§10)
+    unit        TEXT,               -- NULL for reps; 's' for seconds; 'm' for metres
+    cue         TEXT,               -- brief effort target and execution cue; NULL when none
+    optional    INTEGER NOT NULL DEFAULT 0,  -- 1 when marked optional ("cut first if rushed")
     UNIQUE (workout_id, position),
     FOREIGN KEY (workout_id) REFERENCES workouts(id) ON DELETE CASCADE
 );
@@ -1607,8 +1649,12 @@ reading of how hard a day was: an activity at RPE 8 where 3 in reserve were aske
 than asked, and the next one holds the load.
 
 Accessories are written at the reps and load the athlete last did them, and nothing
-progresses them (§2). The athlete moves them in the gym, Connect records it, and the history
-follows.
+progresses them (§2), except when the athlete's own guidelines give a rep range for an
+accessory or core exercise — then that range wins over repeating the exact reps last done
+(keeping the load last lifted, or stepping down when moving to a clearly higher range). The
+athlete moves them in the gym, Connect records it, and the history follows. The history shows
+a hold or a carry the athlete did as a bare number (`prescribed 2×30–45s: 2×45` is two holds
+of 45 seconds).
 
 An exercise with no history gets a starting point from the equipment (§9). The load
 convention of §4 is in the same file. Where the athlete's own science and this file

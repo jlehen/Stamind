@@ -4,7 +4,18 @@ returned exercise passes, the answer they make, and the load-jump check.
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from stamind.strength import sets, vocabulary
+from stamind.strength import prescription, sets, vocabulary
+
+# The longest cue kept: it rides in the gym button's address (DESIGN_strength_tracking.md §9).
+CUE_LIMIT = 120
+
+# Each spelling of a unit a model may return, and the unit it stands for; any other spelling
+# fails the check (§9).
+UNITS = {
+    "": None, "rep": None, "reps": None,
+    "s": "s", "sec": "s", "secs": "s", "second": "s", "seconds": "s",
+    "m": "m", "meter": "m", "meters": "m", "metre": "m", "metres": "m",
+}
 
 
 def _resolved(said: str) -> Optional[List[str]]:
@@ -54,8 +65,16 @@ def clean_exercise(raw: Any) -> Optional[Dict[str, Any]]:
             return None
         if load < 0:
             return None
+    raw_unit = raw.get("unit")
+    said = str(raw_unit).strip().lower() if raw_unit is not None else ""
+    if said not in UNITS:
+        return None
+    raw_cue = raw.get("cue")
+    cue = " ".join(raw_cue.split()) if isinstance(raw_cue, str) else ""
+    cue = cue[:CUE_LIMIT].rstrip()
     return {"exercise": name, "sets": count, "reps_low": low, "reps_high": high,
-            "load_kg": load}
+            "unit": UNITS[said], "load_kg": load, "cue": cue or None,
+            "optional": raw.get("optional") is True}
 
 
 @dataclass
@@ -79,7 +98,7 @@ def clean_session(raw: Dict[str, Any], dropped: List[str]) -> Answer:
             name = (entry or {}).get("exercise") if isinstance(entry, dict) else entry
             dropped.append(
                 f"{raw.get('date')}: '{name}' is not an exercise Stamind knows or a chain it "
-                "accepts, left out"
+                "accepts, or its unit is not one Stamind reads, left out"
             )
             continue
         rows.append(cleaned)
@@ -137,13 +156,26 @@ def mark_taper_light(answers: Dict[str, Answer], mesocycles: Dict[str, Any]) -> 
             row["light"] = True
 
 
-def same_rows(written: Sequence[Dict[str, Any]], stored: Sequence[Dict[str, Any]]) -> bool:
+def same_rows(
+    written: Sequence[Dict[str, Any]], stored: Sequence[Dict[str, Any]],
+    compare_cue: bool = False,
+) -> bool:
     """Whether an answer prescribes exactly what the session already holds. Read from the
-    sets and not from the words, so wording alone never touches the kilograms (§9)."""
-    def key(row):
-        return (row["exercise"], row["sets"], row["reps_low"], row["reps_high"],
-                row.get("load_kg"), bool(row.get("light")))
-    return [key(r) for r in written] == [key(r) for r in stored]
+    sets and not from the words, so wording alone never touches the kilograms (§9).
+    `optional` and `cue` are compared as the exercise lines print them, so a mark moved
+    between rows of one exercise is no change. `cue` is compared only when the session's block
+    explicitly gave a ground to look again."""
+    def keys(rows):
+        optional = prescription.optional_exercises(rows)
+        return [(row["exercise"], row["sets"], row["reps_low"], row["reps_high"],
+                 row.get("unit") or None, row.get("load_kg"), row["exercise"] in optional,
+                 bool(row.get("light"))) for row in rows]
+    if keys(written) != keys(stored):
+        return False
+    if not compare_cue:
+        return True
+    cues = [prescription.run_cue(run) for run in prescription.runs(written)]
+    return cues == [prescription.run_cue(run) for run in prescription.runs(stored)]
 
 
 # A load is a jump when it is more than half again, and more than 2 kg, above the heaviest
