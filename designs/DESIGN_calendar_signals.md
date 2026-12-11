@@ -245,9 +245,10 @@ the message (matching `requested_day(data)` right above it):
 - Otherwise, `data` is a `calendar_signal` message and must never reach `_ingest_gym_log`. Any
   validation failure raises `ValueError`:
   - **`op == "add"`:**
-    - `start`: required ISO date (`parse_date`), normalized via `day_str`.
-    - `end`: optional ISO date, defaults to `start`; must satisfy `start <= end` and span
-      `<= MAX_SIGNAL_SPAN_DAYS` (31 days).
+    - `start`: required ISO date `str` (`isinstance(..., str)` + `parse_date`), normalized via
+      `day_str`.
+    - `end`: optional ISO date `str` (or `None`, defaulting to `start`); must satisfy
+      `start <= end` and span `<= MAX_SIGNAL_SPAN_DAYS` (31 days).
     - `metric`: required `str`, normalized via `signals.normalize_metric`; must be non-empty
       and must not start with `"-"`.
     - `value`: optional; if present and not `None`, must be `int` or `float` (not `bool`) and
@@ -266,7 +267,8 @@ the message (matching `requested_day(data)` right above it):
       beginning with `-` is never mistaken for an argparse option or rewritten by
       `translate_dashless_argv`.
   - **`op == "rm"`:**
-    - `date`: required ISO date, normalized via `day_str`.
+    - `date`: required ISO date `str` (`isinstance(..., str)` + `parse_date`), normalized via
+      `day_str`.
     - `metric`: required `str`, normalized via `signals.normalize_metric`, non-empty and not
       starting with `"-"`.
     - Returns argv: `["signal", "rm", f"--metric={metric}", "-d", date, "-y"]`. Passing
@@ -387,6 +389,9 @@ event IDs into Telegram chat. To speak in companion voice when invoked from the 
   - Sync guards: `SIGNAL_REQUEST` and `SIGNAL_EMOJI` in `miniapp/calendar_logic.js` match
     `calendar_page.SIGNAL_REQUEST` and `signals.SIGNAL_EMOJI`.
 - `tests/test_gcal_client.py`:
+  - Pin `started_from(self, "terminal")` in
+    `test_quiet_events_silences_per_event_lines_but_not_failures` so it does not depend on the
+    caller's environment.
   - `delete_event` prints via `aside` (silent under `started_from(self, "chat")`, still prints
     under `started_from(self, "terminal")`) and treats HTTP 404/410 as `True` without calling
     `warn`.
