@@ -104,8 +104,8 @@ def run_goal_edit(args: argparse.Namespace) -> None:
 def report_archived_sessions(result: dict) -> None:
     """Says what calling the goal off stood down, and what it deliberately left alone.
 
-    Untagged sessions belong to no plan version, so no goal can claim them (§14); saying
-    so beats both sweeping them and staying silent."""
+    A session past every plan that carries no plan version that still exists belongs to no
+    goal (§14.3); saying so beats both sweeping it and staying silent."""
     if result['archived_workouts']:
         print(green(
             f"Stood down {result['archived_workouts']} upcoming session(s) "
@@ -116,9 +116,10 @@ def report_archived_sessions(result: dict) -> None:
         print(gray("No upcoming sessions belonged to this goal."))
     if result['untagged']:
         notice(
-            f"Left {result['untagged']} upcoming session(s) in place: they carry no plan "
-            "version, so no goal owns them. If they were for this goal, ask your coach to "
-            "drop them with " + cmd("workout tweak") + ".",
+            f"Left {result['untagged']} upcoming session(s) in place: they fall past every "
+            "plan and carry no plan version that still exists, so no goal owns them. If they "
+            "were for this goal, ask your coach to drop them with " + cmd("workout tweak")
+            + ".",
         )
 
 

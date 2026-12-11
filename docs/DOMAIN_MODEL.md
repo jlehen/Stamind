@@ -193,25 +193,28 @@ A goal has three states, but only one of them is stored:
 **Archiving is not deleting, and the difference is the point.**
 
 `goal rm ID` and `goal edit ID --status archived` are two names for one action: they
-*call the goal off*. That stands down every upcoming session the goal's plan versions
-generated — one void revision per session (§6), under a single `stand-down` change — and
-keeps the plan, its versions and its feedback log completely intact. Past sessions stay
-put: a cancelled race does not un-train the work already done. The stood-down sessions
-keep their Calendar events, retitled `[Deleted]`, because a stand-down is the athlete's
-decision and the Calendar says so.
+*call the goal off*. That stands down every upcoming session the goal owns — one void
+revision per session (§6), under a single `stand-down` change — and keeps the plan, its
+versions and its feedback log completely intact. Past sessions stay put: a cancelled race
+does not un-train the work already done. The stood-down sessions keep their Calendar
+events, retitled `[Deleted]`, because a stand-down is the athlete's decision and the
+Calendar says so.
 
-`goal edit ID --status active` reinstates it: every lineage whose live revision is still
-that stand-down void gets a copy of the session the void ended, floored at today, and
-the copies are re-pushed. A goal reinstated months later recovers only the sessions still
-ahead. A slot that `workout generate`, `workout adapt` or `workout tweak` wrote to in the
-meantime no longer shows the stand-down void, so it is left alone — something else owns
-it now.
+`goal edit ID --status active` reinstates it: every lineage whose live revision is still a
+void of that goal's own `stand-down` change gets a copy of the session the void ended,
+floored at today, and the copies are re-pushed. A goal reinstated months later recovers only the
+sessions still ahead. A slot that `workout generate`, `workout adapt` or `workout tweak`
+wrote to in the meantime no longer shows the stand-down void, so it is left alone —
+something else owns it now.
 
-The sweep is scoped by `macrocycle_id`, not by date, and it covers **every** plan version
-the goal owns, superseded ones included, because a superseded version can still own live
-sessions. A date-only sweep would also displace a *neighbouring* goal's sessions in the
-same window. Sessions with no `macrocycle_id` (rows that predate the tag) belong to no
-version, so they are reported rather than swept (`DESIGN_backward_evaluation.md §14`).
+A session belongs to the goal whose plan is in force on its date; a called-off goal's
+plan claims no day. On a day no plan covers, it belongs to the goal whose plan wrote it,
+read from its `macrocycle_id`, which may name a superseded version. The tag alone would be
+wrong: a session `workout generate` wrote past the end of one goal's plan keeps that goal's
+tag after the next goal's plan covers its day. A sweep of every day from today would
+displace a *neighbouring* goal's sessions. A session on no plan's day with no
+`macrocycle_id` belongs to no goal, so it is reported rather than swept
+(`DESIGN_backward_evaluation.md §14.3`).
 
 ### Invariants
 
@@ -600,7 +603,7 @@ recently created plan wins — so no two commands name different mesocycles for 
 |---|---|
 | `get_covering_mesocycle(date)` | **Strict.** The active mesocycle containing that date, or `None`. |
 | `get_active_mesocycle(date)` | **Lenient.** Covering mesocycle → first mesocycle ending in the future → the absolute first mesocycle. |
-| `get_periodization_ids_for_date(date)` | `(objective_id, macrocycle_id, mesocycle_id)` from `get_mesocycle_timeline`, for stamping a session or calendar event with the plan version that governed that date (`DESIGN_keep_past_plans.md §4.4`). |
+| `get_periodization_ids_for_date(date, goal_id=None)` | `(objective_id, macrocycle_id, mesocycle_id)` from `get_mesocycle_timeline`, for stamping a session or calendar event with the plan version that governed that date (`DESIGN_keep_past_plans.md §4.4`); with `goal_id`, which goal owns the day when that goal is called off (its own plan kept, DESIGN_backward_evaluation.md §14.3). |
 
 ### The mesocycle boundary is a firewall
 
@@ -776,7 +779,7 @@ that differs from the live one only in its short name is not written
 | `kind` | One of six words, fixed at write time: `generate`, `adapt`, `tweak`, `rollback`, `stand-down`, `reinstate`. A `tweak` is a change the athlete asked for (`DESIGN_workout_tweak.md §3.3`). |
 | `summary` | Why the whole batch was written. |
 | `created_at` | When the command ran. |
-| `macrocycle_id` | The plan version in force when it ran. Context for `workout batches`, distinct from the tag on each revision. |
+| `macrocycle_id` | The plan version in force when it ran. Context for `workout batches`, distinct from the tag on each revision. On a `stand-down`, the called-off goal's version: what reinstate finds its voids by. |
 | `note` | The coach's one line to the athlete about this change. NULL when there is nothing the athlete would notice. |
 | `told_at` | When the athlete was told. Stamped as the change is written when they watched the run, else when the bot sends the line (`DESIGN_change_heads_up.md §6`). |
 | `commitment_end` | The last day of the commitment window (§7) a `workout generate` ran under. It decides whether a void that run wrote keeps its Calendar event (below). |
@@ -1057,7 +1060,7 @@ spelling out:
   rest day was skipped — which is what lets the runway detector tell the two apart.
 - **Each session is tagged with the plan version governing its date**, so a span that
   runs from one goal's last mesocycle into the next goal's first produces sessions from two
-  macrocycles, and goal stand-down keys off that tag.
+  macrocycles. A day past the last mesocycle takes the plan that governed the start.
 - **It warns when the plan runs out before the span does**, naming `plan generate` as the
   fix.
 
@@ -1217,8 +1220,8 @@ follows. Version 1's feedback notes are pending once more.
 ./sm goal rm 3
 ```
 
-The goal is called off. One `stand-down` change voids every upcoming session tagged with
-any of its plan versions; their Calendar events stay, retitled `[Deleted]`. The plan, both
+The goal is called off. One `stand-down` change voids every upcoming session on the days
+its plan covers; their Calendar events stay, retitled `[Deleted]`. The plan, both
 its versions and the notes are untouched. If the race is back on next month,
 `goal edit 3 --status active` copies the stood-down sessions back — the ones still ahead —
 and re-pushes them.
@@ -1295,10 +1298,10 @@ macrocycle is inserted. **Workouts are untouched** — they still carry the old 
 ### 9.6 A goal is called off and later reinstated
 
 `goal rm ID` and `goal edit ID --status archived` are two names for this one action.
-It stands down the upcoming sessions of *that goal's* plan versions (one `stand-down`
-change, one void per session) and retitles their Calendar events. The plan, its versions
-and its feedback survive intact. Past sessions stay. Reinstating copies the stood-down
-sessions back, floored at today, and re-pushes them.
+It stands down the upcoming sessions *that goal* owns (one `stand-down` change, one void
+per session) and retitles their Calendar events. The plan, its versions and its feedback
+survive intact. Past sessions stay. Reinstating copies the stood-down sessions back,
+floored at today, and re-pushes them.
 
 ### 9.7 A goal is purged
 
@@ -1369,8 +1372,8 @@ Worth knowing, because each of these is a decision rather than an oversight:
   Everything quantitative is derived downstream from the sessions.
 - **Workouts pointing at a real macrocycle.** No foreign key, so no cascade, so a purged
   goal strands its sessions — reported at `goal rm --purge` time rather than prevented.
-  Calling a goal off does not have this problem: it sweeps the sessions by plan version
-  before archiving anything.
+  Calling a goal off does not have this problem: it sweeps the sessions the goal owns
+  before archiving anything (`DESIGN_backward_evaluation.md §14.3`).
 - **The gap between plans.** `get_active_mesocycle` snaps from "one day left" to "the whole
   next mesocycle" across a calendar gap rather than tapering. Within one plan such a gap no
   longer exists (invariant 16); one can still open between two goals' plans. Both features

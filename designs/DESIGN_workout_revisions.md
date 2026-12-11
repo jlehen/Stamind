@@ -96,11 +96,12 @@ One invocation has exactly one kind, so `kind` lives on the change and not on ea
 and deduplicated again at display time.
 
 `macrocycle_id` deliberately lives at both levels, doing different jobs. The row-level
-`workouts.macrocycle_id` column stays: it is the per-date tag every scoping read uses
-(goal stand-down and reinstate), a generate spanning two plans writes two values across
-its rows exactly as today, and `change.append` takes it per row like any other field.
-The change-level copy here is context for `workout batches`; a generate spanning two
-plans stamps the version governing the span's start.
+`workouts.macrocycle_id` column stays: it is the per-date tag goal stand-down reads on a
+day no plan covers (DESIGN_backward_evaluation.md §14.3), a generate spanning two plans
+writes two values across its rows exactly as today, and `change.append` takes it per row
+like any other field. The change-level copy here is context for `workout batches`, and on a
+`stand-down` it names the goal called off, which reinstate reads (§10); a generate spanning
+two plans stamps the version governing the span's start.
 
 A change row is written even when the pass appends nothing. An adapt that looked at the
 metrics and held is a real event, and worth being able to see. `workout batches` labels a
@@ -944,13 +945,14 @@ still has days ahead), and reports it exactly as today. Same comparison, new tim
   displaces everything live and restores V's batch. Flipping the active version
   (`set_active_macrocycle`) stays a separate plan-table write, exactly as now.
 - **Goal stand-down / reinstate.** Stand-down appends, under one `stand-down` change, a
-  void from today onward for every live session tagged with one of the goal's plan
-  versions — the same row-level `macrocycle_id` scoping that spares a neighbouring goal
-  today. Reinstate is its mirror, read off the live view: every lineage whose live
-  revision is a stand-down void tagged with one of the goal's versions gets a copy of
-  the revision that void ended, stamped `restored_from`, under one `reinstate` change,
-  floored at today. A slot regenerated or edited since the stand-down no longer has that
-  void live and is left alone — something else owns it now.
+  void from today onward for every live session the goal owns: the plan in force on its
+  day is the goal's, or, on a day no plan covers, its tag names one of the goal's versions
+  (DESIGN_backward_evaluation.md §14.3, amended 2026-12-10). The change carries the goal's
+  plan version. Reinstate is its mirror, read off the live view: every lineage whose live
+  revision is a void of that change gets a copy of the revision that void ended, stamped
+  `restored_from`, under one `reinstate` change, floored at today. A slot regenerated or
+  edited since the stand-down no longer has that void live and is left alone — something
+  else owns it now.
 
 ## 11. What each command does under this model
 
@@ -961,7 +963,7 @@ still has days ahead), and reports it exactly as today. Same comparison, new tim
 | `workout tweak` | `tweak` | What `workout adapt` appends, on the days the athlete's request is about only (DESIGN_workout_tweak.md §3). |
 | `workout rollback` | `rollback` | A copy of each lineage's pre-target revision (§10). |
 | `plan rollback` | `rollback` | The same point-in-time primitive, targeted at the first `generate` or `rollback` change written after the restored version was superseded (§10); flipping the active version stays a plan-table write. |
-| goal archive / reinstate | `stand-down` / `reinstate` | Stand-down: one void per live session tagged with the goal's plan versions, from today on. Reinstate: one copy per lineage still live as such a void (§10). |
+| goal archive / reinstate | `stand-down` / `reinstate` | Stand-down: one void per live session the goal owns, from today on, under a change carrying the goal's plan version. Reinstate: one copy per lineage still live as a void of that change (§10). |
 | `workout push` | — | Writes only `workout_calendar_state`. Appends nothing. |
 | `workout compare --mark` | — | Writes only `workout_calendar_state`. Appends nothing. |
 

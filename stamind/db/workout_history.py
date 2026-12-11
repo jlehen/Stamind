@@ -295,7 +295,8 @@ class WorkoutHistoryMixin:
         self, macrocycle_ids: Sequence[int], from_date: str
     ) -> List[Dict[str, Any]]:
         """The revisions a goal's live `stand-down` voids ended — what reinstating it
-        copies back (§10).
+        copies back (§10). The goal's voids are those of a `stand-down` change stamped with
+        one of its plan versions, whatever each void's own tag says.
 
         Read off the live view, so a slot regenerated or edited since the stand-down no
         longer has that void live and is skipped: something else owns it now. Each entry
@@ -310,7 +311,7 @@ class WorkoutHistoryMixin:
                 "       c.created_at AS stood_down_at "
                 "FROM live_workouts w JOIN workout_changes c ON c.id = w.change_id "
                 "WHERE w.void = 1 AND c.kind = 'stand-down' AND w.date >= ? "
-                f"AND w.macrocycle_id IN ({','.join('?' * len(macrocycle_ids))}) "
+                f"AND c.macrocycle_id IN ({','.join('?' * len(macrocycle_ids))}) "
                 "ORDER BY w.lineage_id ASC",
                 [from_date] + list(macrocycle_ids),
             ).fetchall()

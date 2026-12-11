@@ -399,38 +399,6 @@ class WorkoutsMixin:
             ).fetchone()
             return int(row["n"]) if row else 0
 
-    def count_untagged_future_workouts(self, from_date: str) -> int:
-        """How many live sessions on/after `from_date` carry no `macrocycle_id`.
-
-        Those rows predate the plan-version tag, so no goal can claim them and calling a
-        goal off leaves them alone — reported rather than swept
-        (DESIGN_backward_evaluation.md §14)."""
-        with self._get_connection() as conn:
-            row = conn.execute(
-                "SELECT COUNT(*) AS n FROM live_workouts "
-                "WHERE date >= ? AND void = 0 AND macrocycle_id IS NULL",
-                (from_date,),
-            ).fetchone()
-            return int(row["n"]) if row else 0
-
-    def live_workouts_for_macrocycles(
-        self, macrocycle_ids: Sequence[int], from_date: str
-    ) -> List[Workout]:
-        """The live sessions on/after `from_date` those plan versions own — what a goal
-        stand-down voids (§10)."""
-        if not macrocycle_ids:
-            return []
-        with self._get_connection() as conn:
-            rows = [
-                dict(r) for r in conn.execute(
-                    "SELECT * FROM live_workouts WHERE date >= ? AND void = 0 "
-                    f"AND macrocycle_id IN ({','.join('?' * len(macrocycle_ids))}) "
-                    "ORDER BY date ASC, id ASC",
-                    [from_date] + list(macrocycle_ids),
-                ).fetchall()
-            ]
-            return self._hydrate(conn, self._speaking(conn, rows))
-
     def hydrate_revisions(self, revision_ids: Sequence[int]) -> List[Workout]:
         """The given physical revisions as hydrated sessions, in date order.
 

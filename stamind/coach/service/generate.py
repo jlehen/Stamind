@@ -261,8 +261,9 @@ class WorkoutGenMixin:
 
         # Which plan version each session belongs to, per date: a span long enough to run
         # from one goal's last mesocycle into the next goal's first produces workouts from two
-        # macrocycles, and goal stand-down keys off this tag. Days past the last mesocycle
-        # fall back to the plan that governed the start.
+        # macrocycles. Days past the last mesocycle fall back to the plan that governed the
+        # start, which is whose they are to goal stand-down until a plan covers them
+        # (DESIGN_backward_evaluation.md §14.3).
         def _macro_for(date_str: str) -> int:
             for b in mesocycles:
                 if b['start_date'] <= date_str <= b['end_date']:
@@ -329,7 +330,7 @@ class WorkoutGenMixin:
         """
         summary = proposal.reasoning
         # The plan version governing the span's start — context for `workout batches`,
-        # while each row keeps the per-date tag every scoping read uses (§3).
+        # while each row keeps its own per-date tag (§3).
         span_macro = next(
             (w.get('macrocycle_id') for w in proposal.workouts
              if w.get('macrocycle_id') is not None), None

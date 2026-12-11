@@ -20,22 +20,31 @@ from stamind.clock import today_str as _today_str
 
 
 class GoalsConstraintsMixin:
-    def _objective_macrocycle_ids(self, objective_id: int) -> List[int]:
-        """Every plan version the goal owns, active and superseded alike.
-
-        Archival works off all of them because a superseded version can still own live
-        sessions (DESIGN_backward_evaluation.md §14)."""
-        return [m['id'] for m in self._db.get_macrocycle_versions(objective_id)]
+    def _goal_of(self, session: Dict[str, Any], calling_off: int) -> Optional[int]:
+        """The goal a session belongs to: the one whose plan is in force on its date, else,
+        on a day past every plan, the one whose plan wrote it (DESIGN_backward_evaluation.md
+        §14.3). The plans of goals already called off are skipped; `calling_off`'s own is
+        not. None when neither says."""
+        ids = self._db.get_periodization_ids_for_date(session['date'], calling_off)
+        if ids:
+            return ids[0]
+        if session.get('macrocycle_id') is None:
+            return None
+        macro = self._db.get_macrocycle(session['macrocycle_id'])
+        if macro is None:
+            return None
+        return macro['objective_id']
 
     def goal_archive(self, objective_id: int) -> Dict[str, Any]:
         """Stands the goal's future sessions down and clears them from Calendar.
 
-        One void per live session the goal's plan versions own, from today on, under one
-        `stand-down` change — the same row-level `macrocycle_id` scoping that spares a
-        neighbouring goal (DESIGN_workout_revisions.md §10). The plan, its versions and its
-        feedback are untouched: calling a goal off hides it from planning but must not
-        destroy its history (DESIGN_backward_evaluation.md §14). Past sessions stay put —
-        a called-off race does not un-train the work already done.
+        One void per live session the goal owns (`_goal_of`), from today on, under one
+        `stand-down` change stamped with the goal's plan version, so a neighbouring goal's
+        days are spared and reinstate finds this goal's voids (DESIGN_workout_revisions.md
+        §10). The plan, its versions and its feedback are untouched: calling a goal off
+        hides it from planning but must not destroy its history
+        (DESIGN_backward_evaluation.md §14). Past sessions stay put — a called-off race does
+        not un-train the work already done.
 
         It also records the mesocycle under way as cut short
         (DESIGN_cycle_retrospective.md §3).
@@ -43,12 +52,15 @@ class GoalsConstraintsMixin:
         Returns {archived_workouts, untagged, first_date, last_date}."""
         today_str = _today_str()
         cycle_records.record_call_off(self._db, objective_id, today_str)
-        sessions = self._db.live_workouts_for_macrocycles(
-            self._objective_macrocycle_ids(objective_id), today_str
-        )
+        owners = [
+            (w, self._goal_of(w, objective_id))
+            for w in self._db.get_workouts(start_date=today_str)
+        ]
+        sessions = [w for w, goal in owners if goal == objective_id]
         if sessions:
+            plan = self._db.get_macrocycle_for_objective(objective_id)
             with self._db.workout_change(
-                kind="stand-down", summary="Goal called off."
+                kind="stand-down", summary="Goal called off.", macrocycle_id=plan['id']
             ) as change:
                 for w in sessions:
                     change.void(
@@ -57,7 +69,7 @@ class GoalsConstraintsMixin:
                     )
         return {
             'archived_workouts': len(sessions),
-            'untagged': self._db.count_untagged_future_workouts(today_str),
+            'untagged': sum(1 for _, goal in owners if goal is None),
             'first_date': min((w['date'] for w in sessions), default=None),
             'last_date': max((w['date'] for w in sessions), default=None),
         }
@@ -66,16 +78,16 @@ class GoalsConstraintsMixin:
         """Brings back the sessions `goal_archive` stood down, and re-pushes them.
 
         The mirror of `goal_archive` (DESIGN_backward_evaluation.md §14), read off the live
-        view: every lineage still showing a `stand-down` void gets a copy of the revision
-        that void ended, floored at today, so a goal reinstated months later recovers only
-        the sessions still ahead. A slot regenerated or edited since no longer has that
-        void live and is left alone — something else owns it now
+        view: every lineage still showing a void of this goal's own `stand-down` change
+        gets a copy of the revision that void ended, floored at today, so a goal reinstated
+        months later recovers only the sessions still ahead. A slot regenerated or edited
+        since no longer has that void live and is left alone — something else owns it now
         (DESIGN_workout_revisions.md §10).
 
         Returns {restored_workouts, unhonored, first_date, last_date}."""
         today_str = _today_str()
         stood_down = self._db.stood_down_sessions(
-            self._objective_macrocycle_ids(objective_id), today_str
+            [m['id'] for m in self._db.get_macrocycle_versions(objective_id)], today_str
         )
         if not stood_down:
             return {

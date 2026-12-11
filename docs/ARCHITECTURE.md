@@ -514,8 +514,8 @@ training data, so a wipe leaves them alone.
   scheduler counts it as busy (`week_busy`) (DESIGN_long_runs_beside_chat.md §3).
 - `rollback_to_change(change_id, from_date)` is the **one** undo primitive, point in time:
   it reverts that change and every change after it, per slot rather than per lineage (its
-  docstring says why), with `from_date` as the floor. `workout rollback`, `plan rollback`
-  and the goal reinstate all reduce to it, and it writes its own `note` through
+  docstring says why), with `from_date` as the floor. `workout rollback` and `plan rollback`
+  both reduce to it, and it writes its own `note` through
   `heads_up.undone_note` (DESIGN_workout_revisions.md §10, DESIGN_plan_rollback.md §9,
   DESIGN_change_heads_up.md §6).
 
@@ -665,7 +665,7 @@ DESIGN_workout_revisions.md.
 | `void`                  | INTEGER    | 0/1 — 1 ⟺ this slot holds no session as of this revision. When it is the newest revision in the slot there is no session that day; when it is not, it is history like any other row. |
 | `reason`                | TEXT       | This revision's note: why it changed, or why it was cancelled. The change kind says which. |
 | `restored_from`         | INTEGER    | Only on a `rollback`/`reinstate`/`reprint` copy: the revision it duplicates. The adaptation tally follows it to skip spans that were undone. |
-| `macrocycle_id`         | INTEGER    | Plan version this revision belongs to — the per-date tag every scoping read uses (goal stand-down and reinstate). |
+| `macrocycle_id`         | INTEGER    | The plan version whose `workout generate` last wrote the session, carried forward by every other write. Goal stand-down reads it only on a day no plan covers (DESIGN_backward_evaluation.md §14.3). |
 | `created_at`            | TEXT       | UTC ISO — when the SESSION entered the plan, carried across its revisions. Distinct from the change's own timestamp. |
 | `benchmark_type`        | TEXT       | Benchmark identity: non-NULL ⟺ this session is a fitness test (`ftp_20min`, `run_5k_tt`, `e1rm`, …). Creation-time intent, carried forward by the append merge so a partial re-save preserves it; `change.append(clear_benchmark=True)` is the one way to blank it, used when an adaptation replaces a test with something that is no longer that test (`DESIGN_benchmark_workouts.md` §4.2). Rendered as `[BENCHMARK]` in `workout list`. |
 | `planned_zone_currency` | TEXT       | `hr` \| `power` (`DESIGN_intensity_distribution.md` §9.8) |
@@ -689,7 +689,7 @@ nothing, because an adapt that looked at the metrics and held is a real event.
 | `created_at`    | TEXT       | UTC ISO, when the command ran.                    |
 | `kind`          | TEXT       | `generate` · `adapt` · `tweak` · `rollback` · `stand-down` · `reinstate` · `reprint` (a new threshold printed into the sessions ahead, DESIGN_endurance_steps.md §6). Fixed at write time; one invocation has exactly one kind. An adapt or a tweak written into a range that held no session is stored as `generate` (DESIGN_week_as_written.md D5). |
 | `summary`       | TEXT       | The batch rationale. |
-| `macrocycle_id` | INTEGER    | The plan version in force when this ran: context for `workout batches`, distinct from the per-row tag. |
+| `macrocycle_id` | INTEGER    | The plan version in force when this ran: context for `workout batches`, distinct from the per-row tag. On a `stand-down`, the called-off goal's version, which reinstate finds its voids by (DESIGN_backward_evaluation.md §14.3). |
 | `note`          | TEXT       | The coach's one line to the athlete about this change. A `generate` writes it only when something they would notice changed (DESIGN_plan_change_continuity.md §6.3); an `adapt` that changed something stores its reason here too; a `rollback` writes its own line about what it undid. NULL on everything else (DESIGN_change_heads_up.md §6). |
 | `told_at`       | TEXT       | UTC ISO, when the athlete was told about this change: stamped as it is written when they watched the run, else by `bot changes`. A change is **waiting** when it has a `note`, no `told_at`, and still stands (DESIGN_change_heads_up.md §6). |
 | `commitment_end`| TEXT       | Last day of the commitment window in force when this ran, so a removal is judged by the window it was written under rather than by the one standing when the Calendar sync happens to run (§5.2). |

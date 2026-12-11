@@ -977,7 +977,7 @@ So archiving is the normal path and it stands the sessions down. §14.5 then
 took the last step this reasoning implies: `goal rm` *is* that path, and the
 delete became a flag on it.
 
-### 14.3 The sweep is scoped by plan version, not by date
+### 14.3 The sweep takes the goal's own days
 
 `archive_future_workouts` already existed for regeneration and `plan rollback`,
 and it takes every live workout from a date onward. That floor is right —
@@ -986,14 +986,47 @@ the date alone is the wrong *filter*: two goals' plans routinely have sessions i
 the same week, and a horizon long enough to cross from one goal's last mesocycle into
 the next is a case the generator explicitly supports.
 
-So the sweep takes an optional set of macrocycle IDs and archives only sessions
-tagged with them. Every version the goal owns is passed, not just the active one:
-a superseded version can still hold live rows.
+So the sweep takes only the sessions the goal owns. Amended 2026-12-10: a session
+belongs to the goal whose plan is in force on its date. That is the newest active plan
+version covering the day, read by `get_periodization_ids_for_date`, the reader that also
+tags a session `workout adapt` adds. The plans of goals already called off are skipped. On
+a day no plan covers, the session belongs to the goal whose plan wrote it, read from its
+`macrocycle_id` tag. The tag may name a superseded version; it still names the goal.
+Stand-down voids the goal's sessions from today on. Its change carries the goal's plan
+version in `workout_changes.macrocycle_id`. Reinstate copies back the sessions that change
+voided, where the void is still live.
 
-Untagged rows (`macrocycle_id IS NULL`, predating the tag) match no version and
-are therefore never swept. They are counted and reported instead. Guessing which
-goal a tagless session belonged to would be a coin flip, and silently sweeping it
-would be the same destructive move this section exists to avoid.
+The tag alone is not enough. It names the plan whose `workout generate` last wrote the
+session, not the plan its day belongs to now. Say a 10 km race on Sunday 20 December is
+the only goal. On Thursday 10 December `workout generate` writes 11 December to 7 January.
+The 10k's plan ends on the 20th, so the sessions from Monday the 21st on carry the 10k's
+tag. On Friday the athlete adds a spring marathon, and its plan starts on Monday 21
+December. The next `workout generate` carries on from 8 January, so 21 December to 7
+January keep the 10k's tag. On Monday 4 January the marathon is called off. A rule keyed
+on the tag stood down nothing before 8 January: the calendar still asked for that week's
+marathon training. The 10k called off on Thursday 17 December took the marathon's first
+two and a half weeks with it. Under the rule above the marathon owns 21 December on,
+whichever `workout generate` wrote it.
+
+A called-off goal's plan claims no day. Say the marathon, planned from 1 December to April,
+is called off on 5 December instead. The 10k is added, and `workout generate` writes to 2
+January. On 15 December the 10k is called off. The sessions from 21 December go with it:
+the marathon's plan still covers those days, but the marathon is already off.
+
+Reinstate brings back what the goal's own call-off removed, not what sits on its days now.
+Say the 10k is called off, and its runs on 18 and 24 December are stood down. A marathon
+planned from that day writes a ride on the 18th. The marathon is called off, then
+reinstated. Its ride comes back. The 10k's runs stay off, because the 10k is still off. A
+stand-down written before this amendment carries no plan version;
+`scripts/migrate_stand_down_stamp.py` copies its voids' tag onto it, once per instance.
+
+A session on a day no plan covers that carries no tag belongs to no goal and is never
+swept. Such sessions are counted and reported instead. Guessing which goal a tagless
+session belonged to would be a coin flip, and silently sweeping it would be the same
+destructive move this section exists to avoid.
+
+Not handled: two plans over the same dates. A new goal's plan can start today over the
+dates of a later goal's plan. The newest plan owns the shared days.
 
 ### 14.4 Reinstating asks first
 

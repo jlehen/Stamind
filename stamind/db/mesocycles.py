@@ -134,10 +134,12 @@ class MesocyclesMixin:
         return ([nearest] if nearest else []), []
 
     def _mesocycle_timeline_entries(
-        self, start_date: Optional[str] = None, end_date: Optional[str] = None
+        self, start_date: Optional[str] = None, end_date: Optional[str] = None,
+        goal_id: Optional[int] = None,
     ) -> List[Tuple[int, Mesocycle]]:
         """Non-overlapping `(objective_id, Mesocycle)` timeline across goals and kept plan
-        versions, built in one query (DESIGN_keep_past_plans.md §2.2)."""
+        versions, built in one query (DESIGN_keep_past_plans.md §2.2). With `goal_id`, that
+        goal's plan is kept as if it were not called off (DESIGN_backward_evaluation.md §14.3)."""
         with self._get_connection() as conn:
             rows = conn.execute("""
                 SELECT m.*,
@@ -159,9 +161,12 @@ class MesocyclesMixin:
         claimed: List[Tuple[str, str]] = []
         emitted: List[Tuple[int, Mesocycle]] = []
         for row in rows:
+            objective_status = row['_objective_status']
+            if row['_objective_id'] == goal_id:
+                objective_status = 'active'
             keep, cutoff = _version_cutoff(
                 row['_macro_status'], row['_superseded_at'],
-                row['_objective_status'], row['_archived_on'],
+                objective_status, row['_archived_on'],
             )
             if not keep:
                 continue
@@ -208,11 +213,13 @@ class MesocyclesMixin:
         ]
 
     def get_periodization_ids_for_date(
-        self, date: str
+        self, date: str, goal_id: Optional[int] = None
     ) -> Optional[Tuple[int, int, int]]:
         """Resolves the `(objective_id, macrocycle_id, mesocycle_id)` covering a date from
-        the kept mesocycle timeline, or None when uncovered (DESIGN_keep_past_plans.md §4.4)."""
-        entries = self._mesocycle_timeline_entries(date, date)
+        the kept mesocycle timeline, or None when uncovered (DESIGN_keep_past_plans.md §4.4).
+        With `goal_id`, that goal's plan counts even though it is being called off: which goal
+        owns a day, for calling that goal off (DESIGN_backward_evaluation.md §14.3)."""
+        entries = self._mesocycle_timeline_entries(date, date, goal_id)
         if not entries:
             return None
         objective_id, meso = entries[0]
