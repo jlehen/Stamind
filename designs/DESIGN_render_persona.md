@@ -239,6 +239,12 @@ Amended 2026-11-01 (ARCHITECTURE.md §15): `goal_list`, `plan`, `no_upcoming_goa
 `no_plan_yet` left the renderer when `goal list` and `plan show` became single-voice expert
 commands again. `CompanionRenderer.workout_list` now renders single-day windows alone.
 
+Amended 2026-12-11: `adapt_no_change`, `tweak_no_change`, `adapt_discarded`,
+`session_note_not_kept`, `constraint_candidate_discarded`, `signal_candidate_discarded` and
+`benchmark_not_recorded` left the renderer. Each pair said one thing in two tones, so the
+command prints the chat's sentence (method granularity, §4); the all-clear now says "your
+week", because "the plan" named the sessions.
+
 The chart caption in `progress` is the one subtle case: the companion form passes its
 first summary line to `_emit_chart` as the caption. That stays inside the companion
 `progress` override, which is free to call `_emit_chart` itself; the expert override

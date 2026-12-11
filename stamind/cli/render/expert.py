@@ -53,15 +53,6 @@ class ExpertRenderer:
     def adapt_strength_update(self, proposal: RevisionProposal) -> None:
         self.adapt_reason(proposal.reason)
 
-    def adapt_no_change(self) -> None:
-        print(green(
-            "\nAll metrics are green and the schedule is on track. "
-            "No changes recommended."
-        ))
-
-    def tweak_no_change(self) -> None:
-        print("\nNothing was changed.")
-
     def adapt_confirm_words(self) -> Tuple[str, str]:
         """The preview's heading and the question that follows it. The renderer only
         supplies the words; `runtime.prompt` asks (§4)."""
@@ -69,9 +60,6 @@ class ExpertRenderer:
             "PROPOSED WORKOUT ADAPTATIONS:",
             "Apply these adaptations to your schedule and sync to Calendar?",
         )
-
-    def adapt_discarded(self) -> None:
-        print("\nAdaptations discarded.")
 
     def adapt_applied(self) -> None:
         print(green("Adaptations applied and synced to calendar successfully."))
@@ -86,9 +74,6 @@ class ExpertRenderer:
     def session_note_question(self, text: str, day: str, today: str) -> str:
         """The queued question for a note the week planner could not place."""
         return f"Which session of {day} is this note about? “{text.strip()}”"
-
-    def session_note_not_kept(self) -> None:
-        print(gray("Note not kept with a session."))
 
     # -- confirming a note's candidates (cli/candidates.py) --
 
@@ -112,9 +97,6 @@ class ExpertRenderer:
         print(green(
             f"Captured constraint [{constraint_id}]: {title} ({_iso_span(start, end)})"
         ))
-
-    def constraint_candidate_discarded(self) -> None:
-        print("Discarded — not saved as a constraint.")
 
     def constraints_open_ended(self, titles: List[str], text: str) -> None:
         """A preference with no time bound has no home in the constraints table; the profile is
@@ -165,9 +147,6 @@ class ExpertRenderer:
             f"Logged {metric} ({days} day{'s' if days != 1 else ''}, "
             f"{_iso_span(start, end)})."
         ))
-
-    def signal_candidate_discarded(self) -> None:
-        print("Discarded — not logged as a signal.")
 
     def signal_not_logged(self, metric: str) -> None:
         notice(f"Could not log '{metric}' — no calendar write succeeded.")
@@ -329,9 +308,6 @@ class ExpertRenderer:
         session: Optional[dict], note: Optional[str],
     ) -> str:
         return benchmark_confirm_words(kind, value, prev, crosses)
-
-    def benchmark_not_recorded(self) -> None:
-        print(gray("Not recorded."))
 
     def benchmark_recorded(self, row: dict, prev: Optional[dict]) -> None:
         print_benchmark_recorded(row, prev)

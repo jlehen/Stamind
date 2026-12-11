@@ -250,7 +250,7 @@ class TestBenchmarkCLI(unittest.TestCase):
             input_value="n",
         )
         self.assertEqual(code, 0)
-        self.assertIn("Not recorded.", out)
+        self.assertIn("Okay — nothing written down.", out)
         self.assertEqual(test_db.get_benchmark_results(), [])
 
         # Accept: recorded, canonicalized sport.

@@ -17,7 +17,7 @@ from stamind.db.base import WeekHold
 from stamind.prompt import Choice, athlete_watching
 from stamind.sports import canonical_sport
 from stamind.types import Workout
-from stamind.text import red
+from stamind.text import green, red
 from stamind.output import notice, step, warn
 from stamind.clock import fmt_date, today_str as _today_str
 from stamind.cli.candidates import (
@@ -132,9 +132,9 @@ def _settle(
         runtime.render.adapt_reason(proposal.reason)
 
     if not proposal.workouts and tweak:
-        runtime.render.tweak_no_change()
+        print("\nSo I left your week as it is.")
     elif not proposal.workouts:
-        runtime.render.adapt_no_change()
+        print(green("\nAll clear — your week stands as it is. 💪"))
     if not proposal.workouts:
         # The pass still had its constraints in scope, which is all `honored_at`
         # claims — requiring a *change* would flag them forever (§8). A proposal that
@@ -150,7 +150,7 @@ def _settle(
         heading, question = runtime.render.adapt_confirm_words()
         runtime.render.revision_preview(proposal, heading)
         if not (args.auto or runtime.prompt.confirm(question)):
-            runtime.render.adapt_discarded()
+            print(f"\n{saved_proposal.KEPT_LINE}")
             return
 
     # A terminal let go of the week while it asked (`_adapt`), so a session may have been

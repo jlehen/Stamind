@@ -71,17 +71,8 @@ class CompanionRenderer(ExpertRenderer):
     def adapt_strength_update(self, proposal: RevisionProposal) -> None:
         self.adapt_reason(strength_update_text(proposal))
 
-    def adapt_no_change(self) -> None:
-        print(green("\nAll clear — the plan stands as it is. 💪"))
-
-    def tweak_no_change(self) -> None:
-        print("\nSo I left your week as it is.")
-
     def adapt_confirm_words(self) -> Tuple[str, str]:
         return "Here's what I'd change:", "Shall I make these changes?"
-
-    def adapt_discarded(self) -> None:
-        print("\nOkay — nothing changed.")
 
     def adapt_applied(self) -> None:
         print(green("Done — your week is updated. 💪"))
@@ -101,9 +92,6 @@ class CompanionRenderer(ExpertRenderer):
             f"You wrote: “{text.strip()}”\n"
             f"Which of {_whose_day(day, today)} sessions was that about?"
         )
-
-    def session_note_not_kept(self) -> None:
-        print("Okay — I won't keep it with a session.")
 
     # -- confirming a note's candidates --
     # The companion's main felt surface once notes stop riding the coach: she says
@@ -134,9 +122,6 @@ class CompanionRenderer(ExpertRenderer):
         self, constraint_id: int, title: str, start: str, end: str, today: str
     ) -> None:
         print(green("Noted — I'll work around that 👍"))
-
-    def constraint_candidate_discarded(self) -> None:
-        print("Okay — I won't note that one.")
 
     def constraints_open_ended(self, titles: List[str], text: str) -> None:
         """One forwardable message: her words are quoted so a Telegram forward carries
@@ -178,9 +163,6 @@ class CompanionRenderer(ExpertRenderer):
         self, metric: str, days: int, start: str, end: str, today: str
     ) -> None:
         print(green("Logged — thanks for telling me 👍"))
-
-    def signal_candidate_discarded(self) -> None:
-        print("Okay — I won't log that one.")
 
     def signal_not_logged(self, metric: str) -> None:
         print("Hmm — that didn't save. Tell me again in a bit?")
@@ -327,9 +309,6 @@ class CompanionRenderer(ExpertRenderer):
         session: Optional[dict], note: Optional[str],
     ) -> str:
         return simple_benchmark_question(kind, value, prev, date, session, note, _today_str())
-
-    def benchmark_not_recorded(self) -> None:
-        print("Okay — nothing written down.")
 
     def benchmark_recorded(self, row: dict, prev: Optional[dict]) -> None:
         print(green("Written down 💪"))

@@ -320,6 +320,12 @@ class CaptureNoteFromChatTest(_NoteCase):
         self.assertEqual(test_db.get_constraints(today_str(), None), [])
         self.assertNotIn(BUTTONS_SENTINEL, out)
 
+    def test_no_to_a_signal_logs_nothing(self):
+        question, _prompt = self.asked({"new_signals": [self.SIGNAL]})
+        out = self.tap(question, "a2")
+        self.assertIn("Okay — I won't log that one.", out)
+        self.assertEqual(test_db.get_daily_signals(today_str(), today_str()), [])
+
     def test_a_constraint_the_coach_cannot_reach_brings_no_offer(self):
         question, _prompt = self.asked(self._constraint(days=40))
         out = self.tap(question, "a1")
@@ -848,7 +854,21 @@ class TestResultQuestionTest(_CaptureCase):
         _, out = self._tap()
         confirmation = self._confirmation(out)
         _code, out, _ = run_cli(["bot", "queue", str(confirmation["id"]), "a2"])
-        self.assertIn("Okay — nothing written down.", out)
+        self.assertEqual(out.count("Okay — nothing written down."), 1)
+        self.assertNotIn("Nothing recorded.", out)
+        self.assertIsNone(test_db.get_latest_benchmark("ftp"))
+        self.assertIsNone(test_db.get_queue_item(self.item["id"])["closed_at"])
+
+    def test_a_no_on_a_terminal_says_one_line_and_leaves_the_question_waiting(self):
+        started_from(self, "terminal")
+        prompt = self.prompt(False, choice="a1")
+        prompt.ask_text = lambda message, **_: "250"
+        extraction = {"kind": "ftp", "value": "250", "performed": False,
+                      "session_id": None, "note": None}
+        with patch("stamind.openrouter.OpenRouterClient.complete", return_value=extraction):
+            _code, out, _ = run_cli(["queue", "answer", str(self.item["id"])])
+        self.assertEqual(out.count("Okay — nothing written down."), 1)
+        self.assertNotIn("Nothing recorded.", out)
         self.assertIsNone(test_db.get_latest_benchmark("ftp"))
         self.assertIsNone(test_db.get_queue_item(self.item["id"])["closed_at"])
 

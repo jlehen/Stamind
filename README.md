@@ -170,7 +170,7 @@ Decision Summary:
 HRV and resting HR sit on baseline and yesterday's ride stayed easy as
 prescribed. Today's strength session stands.
 
-All metrics are green and the schedule is on track. No changes recommended.
+All clear — your week stands as it is. 💪
 ```
 
 **Wednesday.** You slept badly and had two glasses of wine. You say so, in

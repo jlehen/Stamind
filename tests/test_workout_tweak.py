@@ -130,10 +130,11 @@ class CommandTest(_TweakCase):
             reason="Swapped.", workouts=[], range_start=TODAY, range_end=MESO_END,
             kind="tweak",
         )
-        exit_code, _out, _err = run_cli(
+        exit_code, out, _err = run_cli(
             ["workout", "tweak", "-y", "-d", THURSDAY, "-d", FRIDAY, "swap them"]
         )
         self.assertEqual(exit_code, 0)
+        self.assertIn("So I left your week as it is.", out)
         args, kwargs = service.workout_tweak.call_args
         self.assertEqual(args[0], "swap them")
         self.assertEqual(kwargs["tweak_dates"], [THURSDAY, FRIDAY])

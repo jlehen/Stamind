@@ -31,6 +31,9 @@ CANNOT_TRAIN = {'label': "yes, no training", 'trains': "The athlete cannot train
 CAN_TRAIN = {'label': "yes, I can train", 'trains': "The athlete can train during it."}
 DONT_ADD = "no, don't add it"
 NOT_ABOUT_A_SESSION = "not about a session"
+# What a "no" prints, on a terminal and in the chat alike.
+CONSTRAINT_NOT_NOTED = "Okay — I won't note that one."
+SIGNAL_NOT_LOGGED = "Okay — I won't log that one."
 
 
 def _span(candidate: Dict[str, Any], start_key: str, default_date: str) -> Tuple[str, str]:
@@ -151,7 +154,7 @@ def confirm_new_constraints(
             candidate['title'].strip(), start, end, date_str,
             no_end_days=candidate.get('no_end_days'),
         )):
-            runtime.render.constraint_candidate_discarded()
+            print(CONSTRAINT_NOT_NOTED)
             continue
         cid = _store_constraint(candidate, date_str)
         if cid is not None:
@@ -189,7 +192,7 @@ def confirm_new_signals(candidates: Sequence[Dict[str, Any]], date_str: str) -> 
             chosen = metric
 
         if not chosen:
-            runtime.render.signal_candidate_discarded()
+            print(SIGNAL_NOT_LOGGED)
             continue
         logged += _store_signal(candidate, date_str, chosen)
     return logged
@@ -224,7 +227,7 @@ def _apply_constraint(item: Dict[str, Any], index: int, text: Optional[str]) -> 
     payload = item['payload']
     answer = payload['answers'][index]
     if answer['label'] in (NO, DONT_ADD):
-        runtime.render.constraint_candidate_discarded()
+        print(CONSTRAINT_NOT_NOTED)
         return
     candidate = dict(payload['candidate'])
     said = (candidate.get('description') or '').strip().rstrip('.')
@@ -269,7 +272,7 @@ def _apply_signal(item: Dict[str, Any], index: int, text: Optional[str]) -> None
     payload = item['payload']
     metric = payload['answers'][index].get('metric')
     if not metric:
-        runtime.render.signal_candidate_discarded()
+        print(SIGNAL_NOT_LOGGED)
         return
     if _store_signal(payload['candidate'], payload['date'], metric) and payload['offer']:
         hand_off.ask_to_adjust_week("signal", item['queued_at'])
@@ -311,7 +314,7 @@ def _apply_note(item: Dict[str, Any], index: int, text: Optional[str]) -> None:
     payload = item['payload']
     answer = payload['answers'][index]
     if 'session' not in answer:
-        runtime.render.session_note_not_kept()
+        print("Okay — I won't keep it with a session.")
         return
     session = {'id': answer['session'], 'title': answer['label']}
     keep_note(session, payload['date'], payload['text'])

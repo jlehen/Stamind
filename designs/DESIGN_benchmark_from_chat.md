@@ -133,6 +133,9 @@ only the answer the item was queued with, on that item.
 | `docs/ARCHITECTURE.md`, `DESIGN_bot_simple_frontend.md` §12.8, `DESIGN_benchmark_workouts.md` §5.3 | the intent row; the auto-link Phase 3 wanted now arrives through the question |
 | `tests/test_cli_bot_capture.py`, `tests/test_athlete_queue.py` | one test per outcome above; `RouterTablesTest` picks up the new row on its own |
 
+Amended 2026-12-11: `benchmark_not_recorded` left the renderer; a "no" prints "Okay — nothing
+written down." on a terminal too.
+
 ## 7. Not handled
 
 A raw time the app would have to convert ("ran the 5k in 22:30") is asked back as a pace; the

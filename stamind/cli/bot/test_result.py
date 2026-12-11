@@ -117,11 +117,11 @@ def _session_id(raw: Any) -> Optional[int]:
         return None
 
 
-def capture_test_result(text: str, pinned: Optional[int] = None) -> bool:
+def capture_test_result(text: str, pinned: Optional[int] = None) -> Optional[bool]:
     """Reads one message into a `benchmark record` run. A terminal asks on the spot; the
-    chat saves the question that confirms it. False when a field was missing, or she said
-    no on the spot (§3). `pinned` is the session the morning-after question is about; the
-    capture is then shown that test alone."""
+    chat saves the question that confirms it. False when a field was missing; None when she
+    said no on the spot, which `benchmark record` has already answered (§3). `pinned` is the
+    session the morning-after question is about; the capture is then shown that test alone."""
     today = _today_str()
     sessions = recent_tests(today)
     if pinned is not None:
@@ -183,7 +183,9 @@ def capture_test_result(text: str, pinned: Optional[int] = None) -> bool:
         about = f"session:{result['session']}" if session else f"{sport}:{kind}:{result['date']}"
         queue_replacing(CONFIRM, {"result": result, "answers": list(YES_NO)}, about=about)
         return True
-    return _benchmarks.run_benchmark_record(_record_args(result)) is not None
+    if _benchmarks.run_benchmark_record(_record_args(result)) is None:
+        return None
+    return True
 
 
 def _record_args(result: Dict[str, Any], yes: bool = False) -> argparse.Namespace:
@@ -245,7 +247,10 @@ def _apply(item: Dict[str, Any], index: int, text: Optional[str]) -> None:
     """The typed answer goes to the capture with the session pinned. In the chat its
     confirmation is asked in its place, and this question waits for the next morning: a
     "No" on the confirmation leaves it to be asked again (DESIGN_chat_questions.md §6)."""
-    if not capture_test_result(text or "", item["payload"]["workout_id"]):
+    captured = capture_test_result(text or "", item["payload"]["workout_id"])
+    if captured is None:
+        raise NotApplied("")
+    if not captured:
         raise NotApplied("Nothing recorded.")
     if athlete_watching():
         raise PutOff()
@@ -291,7 +296,7 @@ def _confirm_stale(item: Dict[str, Any]) -> bool:
 def _apply_confirm(item: Dict[str, Any], index: int, text: Optional[str]) -> None:
     """"Yes" runs `benchmark record` with the answer already given; "No" writes nothing."""
     if index != YES:
-        runtime.render.benchmark_not_recorded()
+        print(_benchmarks.NOT_RECORDED)
         return None
     _benchmarks.run_benchmark_record(_record_args(item["payload"]["result"], yes=True))
     return None

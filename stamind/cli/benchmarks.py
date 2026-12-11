@@ -19,6 +19,9 @@ from stamind.benchmarks import (
 # `--threshold-pace` lands on args.threshold_pace.
 _KIND_FLAGS = {kind: "--" + kind.replace("_", "-") for kind in LOGBOOK_KINDS}
 
+# What a "no" to the record question prints, on a terminal and in the chat alike.
+NOT_RECORDED = "Okay — nothing written down."
+
 
 def parse_value(kind: str, raw: str) -> float:
     """Parses a CLI value string for `kind` into the stored float. Pace kinds accept
@@ -113,7 +116,7 @@ def run_benchmark_record(args: argparse.Namespace) -> Optional[int]:
     prev = runtime.db.get_latest_benchmark(kind)
     crosses = _crosses_replan_band(kind, value, prev)
     if not args.yes and not runtime.prompt.confirm(record_question(args)):
-        runtime.render.benchmark_not_recorded()
+        print(NOT_RECORDED)
         return None
 
     rid = runtime.db.add_benchmark_result(
