@@ -171,12 +171,9 @@ def print_new_strategy(
 
 
 def print_plan_generate_preview(proposal: dict) -> None:
-    """The expert `plan generate` preview: the review the coach was shown, when the
-    athlete asked to see it, then the strategy they are being asked to apply.
-
-    It used to print from inside the coach service, which left the one command whose
-    whole output is a preview with no persona seam — `workout generate`'s preview has
-    gone through the renderer since DESIGN_render_persona.md §5."""
+    """The `plan generate` preview: the review the coach was shown, when the athlete
+    asked to see it, then the strategy they are being asked to apply. One voice: the chat
+    never runs `plan generate` (DESIGN_render_persona.md §4, method granularity)."""
     width = default_wrap_width()
     if proposal.get('prior_training_review'):
         print_prior_training_review(proposal['prior_training_review'], width)
@@ -315,7 +312,7 @@ def _generate_one_plan(
         notice(proposal['strategy'])
         return
 
-    runtime.render.plan_generate_preview(proposal)
+    print_plan_generate_preview(proposal)
 
     if getattr(args, 'auto', False):
         apply = True

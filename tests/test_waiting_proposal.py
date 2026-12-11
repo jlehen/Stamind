@@ -938,7 +938,6 @@ class ChatRunTest(_Case):
         self.coach = coach
         coach.workout_adapt.return_value = proposal
         coach.workout_adapt.side_effect = think
-        coach.workout_tweak.return_value = proposal
         coach.capture_message_constraint.return_value = (None, None)
         prompt.confirm.side_effect = on_confirm
         with patch.object(runtime, "coach_service", coach, create=True), \
@@ -1003,7 +1002,7 @@ class ChatRunTest(_Case):
             self.eased(title="Short intervals", minutes=45),
             ("workout", "tweak", "no, shorten it instead"),
         )
-        shown = coach.workout_tweak.call_args.kwargs
+        shown = coach.workout_adapt.call_args.kwargs
         self.assertEqual(shown["open_proposal"], (
             f"Proposed on {THURSDAY}. The days it changes: {THURSDAY}.\n"
             + first["payload"]["text"]

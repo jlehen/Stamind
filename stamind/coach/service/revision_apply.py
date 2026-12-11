@@ -35,18 +35,6 @@ from stamind.strength import planner as strength_planner
 
 class RevisionApplyMixin:
     @staticmethod
-    def _vacated_rest(source: Workout, mover: Dict[str, Any]) -> Dict[str, Any]:
-        """The rest day left on the date a move carried a session out of.
-
-        Written here rather than asked of the week planner: the day it left is decided by
-        the move itself, and a planner that forgot to name it used to leave a hole
-        (DESIGN_workout_revisions.md §11)."""
-        return rest_in_place_of(
-            source, str(mover.get('change_reason') or ''),
-            f"{source['title']} moved to {mover['date']}.",
-        )
-
-    @staticmethod
     def _move_source(
         entry: Dict[str, Any], by_slot: Dict[Tuple[str, str], Workout],
         completed_keys: set, claimed: set,
@@ -135,7 +123,11 @@ class RevisionApplyMixin:
                 for w in window_workouts
             ):
                 continue
-            out.append(self._vacated_rest(by_slot[source], mover))
+            left = by_slot[source]
+            out.append(rest_in_place_of(
+                left, str(mover.get('change_reason') or ''),
+                f"{left['title']} moved to {mover['date']}.",
+            ))
             covered.add(day)
         return out
 

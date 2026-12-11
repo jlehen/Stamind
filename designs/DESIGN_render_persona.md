@@ -243,9 +243,12 @@ Amended 2026-12-11: `adapt_no_change`, `tweak_no_change`, `adapt_discarded`,
 `session_note_not_kept`, `constraint_candidate_discarded`, `signal_candidate_discarded` and
 `benchmark_not_recorded` left the renderer. Each pair said one thing in two tones, so the
 command prints the chat's sentence (method granularity, §4); the all-clear now says "your
-week", because "the plan" named the sessions.
+week", because "the plan" named the sessions. `plan_generate_preview`, `progress`,
+`queue_list` and `queue_closed_list` left it too: none had a companion form, so each command
+calls its own printer.
 
-The chart caption in `progress` is the one subtle case: the companion form passes its
+Original design, superseded (the companion `progress` override went with the Progress page):
+the chart caption in `progress` is the one subtle case: the companion form passes its
 first summary line to `_emit_chart` as the caption. That stays inside the companion
 `progress` override, which is free to call `_emit_chart` itself; the expert override
 draws the tables and the chart with the expert caption. The command body calls

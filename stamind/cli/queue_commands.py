@@ -21,8 +21,8 @@ from stamind.cli import strength_write
 from stamind.cli.bot import hand_off
 from stamind.cli.common import ensure_recent_data
 from stamind.cli.queue import (
-    NOTHING_WAITING_LINE, QUEUE_DONE_LINE, send_alone, send_item, send_next,
-    send_own_questions, settled_line, short_when,
+    NOTHING_WAITING_LINE, QUEUE_DONE_LINE, print_closed_queue_list, print_queue_list,
+    send_alone, send_item, send_next, send_own_questions, settled_line, short_when,
 )
 from stamind.cli.selectors import add_selector_args
 from stamind.cli.windows import has_selector, resolve_window
@@ -150,12 +150,12 @@ def run_queue_list(args: argparse.Namespace) -> None:
             item for item in runtime.db.closed_queue_items()
             if start <= clock.local_day(item["closed_at"]) <= end
         ]
-        runtime.render.queue_closed_list(items, start, end)
+        print_closed_queue_list(items, start, end)
         return
     if has_selector(args):
         notice("-d picks closed items by the day they closed, so it needs --closed.", red)
         return
-    runtime.render.queue_list(runtime.db.waiting_queue_items(), clock.now())
+    print_queue_list(runtime.db.waiting_queue_items(), clock.now())
 
 
 def run_queue_answer(args: argparse.Namespace) -> None:

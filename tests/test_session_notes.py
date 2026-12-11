@@ -200,9 +200,10 @@ class TestWorkoutAdaptKeepsTheNote(_Case):
 
     def test_a_tweak_request_is_not_kept(self, mock_coach, _g):
         ride = save_workout(test_db, TODAY, "cycling", "Climb-Pace 2x15")
-        mock_coach.workout_tweak.return_value = _proposal()
+        mock_coach.workout_adapt.return_value = _proposal()
         run_cli(["workout", "tweak", "--auto", "make today's ride 45 minutes"])
-        mock_coach.workout_tweak.assert_called_once()
+        mock_coach.workout_adapt.assert_called_once()
+        self.assertTrue(mock_coach.workout_adapt.call_args.kwargs["tweak"])
         self.assertEqual(self.notes(ride), [])
 
     def test_the_companion_says_which_session_in_day_words(self, mock_coach, _g):

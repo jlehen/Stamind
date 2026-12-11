@@ -71,19 +71,6 @@ class AdaptMixin:
             return True
         return not prescription_matches(proposal, live)
 
-    def workout_tweak(
-        self, message: str, tweak_dates: Sequence[str] = (),
-        today_str: Optional[str] = None, open_proposal: Optional[str] = None,
-        open_dates: Sequence[str] = (),
-    ) -> RevisionProposal:
-        """Changes the days a request is about: `workout adapt`'s path with a narrower job
-        (DESIGN_workout_tweak.md §3.2). Empty `tweak_dates` lets the week planner read the
-        days off the message."""
-        return self.workout_adapt(
-            today_str, message=message, tweak=True, tweak_dates=tweak_dates,
-            open_proposal=open_proposal, open_dates=open_dates,
-        )
-
     @staticmethod
     def _tweak_days(
         decision: Dict[str, Any], tweak_dates: Sequence[str], first: str, last: str
@@ -134,7 +121,10 @@ class AdaptMixin:
         `capture_message_constraint`, per the two-confirmation flow. Nothing here creates
         a constraint row or triggers a plan regen on its own.
 
-        `tweak` narrows the job to the days a request is about; see `workout_tweak`.
+        `tweak` makes it `workout tweak`: `message` is the request, and the job narrows to
+        the days it is about, `tweak_dates`, or the ones the week planner reads off the
+        message when that is empty (DESIGN_workout_tweak.md §3.2).
+
         `open_proposal` is the proposal the athlete has not answered, as the week planner is
         shown it, and `open_dates` the days it changes: the answer replaces it
         (DESIGN_waiting_proposal.md §6.2). `skip_week_planner` takes "no change" unasked, on

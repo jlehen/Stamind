@@ -204,7 +204,7 @@ def run_progress(args: argparse.Namespace) -> None:
     weeks_window = getattr(args, "weeks", None) or 8
 
     payload = timeline_rows.build_timeline_payload(runtime.db)
-    runtime.render.progress(payload, args, today, weeks_window)
+    print_progress_report(payload, args, today, weeks_window)
 
 
 def print_progress_report(

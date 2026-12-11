@@ -224,8 +224,8 @@ def _consult(
     try:
         if tweak:
             step("Asking the coach for the change...")
-            proposal = runtime.coach_service.workout_tweak(
-                args.message, tweak_dates=args.date or (), today_str=date_str,
+            proposal = runtime.coach_service.workout_adapt(
+                date_str, message=args.message, tweak=True, tweak_dates=args.date or (),
                 **saved_proposal.shown_to_week_planner(still_open),
             )
         else:

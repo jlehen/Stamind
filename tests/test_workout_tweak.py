@@ -107,8 +107,8 @@ class _TweakCase(unittest.TestCase):
                 redirect_stdout(io.StringIO()):
             client.complete.return_value = answer
             self.client = client
-            return coach_service.workout_tweak(
-                message, tweak_dates=days, today_str=today, **open_proposal,
+            return coach_service.workout_adapt(
+                today, message=message, tweak=True, tweak_dates=days, **open_proposal,
             )
 
     @staticmethod
@@ -126,7 +126,7 @@ class CommandTest(_TweakCase):
     @patch("stamind.runtime.coach_service")
     def test_every_d_reaches_the_service_with_the_message(self, service, _pull):
         from stamind.coach.proposals import RevisionProposal
-        service.workout_tweak.return_value = RevisionProposal(
+        service.workout_adapt.return_value = RevisionProposal(
             reason="Swapped.", workouts=[], range_start=TODAY, range_end=MESO_END,
             kind="tweak",
         )
@@ -135,8 +135,9 @@ class CommandTest(_TweakCase):
         )
         self.assertEqual(exit_code, 0)
         self.assertIn("So I left your week as it is.", out)
-        args, kwargs = service.workout_tweak.call_args
-        self.assertEqual(args[0], "swap them")
+        kwargs = service.workout_adapt.call_args.kwargs
+        self.assertEqual(kwargs["message"], "swap them")
+        self.assertTrue(kwargs["tweak"])
         self.assertEqual(kwargs["tweak_dates"], [THURSDAY, FRIDAY])
 
 

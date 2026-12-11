@@ -143,7 +143,7 @@ class TestAdaptEasing(unittest.TestCase):
             test_db.save_metric_cache("2026-06-03", 50, 60, 80, 20, None, None, None)
             seen = service.workout_adapt("2026-06-03")
             service.workout_revision_record_no_change(seen)
-            tweak = service.workout_tweak("Make Friday easy.", today_str="2026-06-03")
+            tweak = service.workout_adapt("2026-06-03", message="Make Friday easy.", tweak=True)
         self.assertIsNone(blind.seen["night"])
         self.assertEqual(seen.seen["night"], "2026-06-03")
         self.assertEqual(seen.seen["date"], "2026-06-03")

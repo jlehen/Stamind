@@ -426,9 +426,9 @@ one line each here; the flows are [§10](#10-key-data-flows).
   behind the replan proposal of `constraint add`/`edit`; its two thresholds are
   [§9](#9-configuration-configyaml) keys; human-confirmed, never an automatic
   `plan generate` (DESIGN_constraints.md §7).
-- **`workout_tweak(message, tweak_dates, today_str)`** — `workout_adapt(...,
-  tweak=True)` with the request's TASK; the reach is the mesocycle's end or
-  `TWEAK_REACH_DAYS` from today, whichever is later (DESIGN_workout_tweak.md §3).
+- **`workout_adapt(..., tweak=True, tweak_dates)`** — `workout tweak`: the request's
+  TASK; the reach is the mesocycle's end or `TWEAK_REACH_DAYS` from today, whichever is
+  later (DESIGN_workout_tweak.md §3).
 - **`workout_revision_apply(proposal)`** — the accepted half of adapt and tweak: one
   change of the proposal's kind, voids first, stamps `honored_at` (`honoring.stamp`);
   whether a revision counts as an easing is derived at read time
@@ -1554,7 +1554,7 @@ replan; the rest of the mesocycle does (`DESIGN_plan_staleness.md` §3–§4).
 
 1. `run_workout_tweak` runs `workout adapt`'s CLI flow (`_adapt(args, tweak=True)`): the
    same pull, preview and apply. `-d` may be given once per day.
-2. `CoachService.workout_tweak()` calls `workout_adapt(..., tweak=True)`: the TASK head
+2. It calls `CoachService.workout_adapt(..., tweak=True)`: the TASK head
    becomes the request's, the fatigue, drift and terminal-window sections are left out,
    and the request and every cancelled session ahead sit under sections of their own
    (DESIGN_workout_tweak.md §3, §4).

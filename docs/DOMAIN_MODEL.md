@@ -957,7 +957,7 @@ one writer forgets, the enum is lying with no way to tell.
    it reads stale without any writer remembering to reset a flag.
 6. **`macrocycle_id` is a tag, not a foreign key.** No cascade. See §9.7.
 7. **Nothing is written by a `propose` method.** `workout_generate` returns a
-   `GenerateProposal`; `workout_adapt`, `workout_tweak` and `workout_generate_strength`
+   `GenerateProposal`; `workout_adapt` (`workout tweak` too) and `workout_generate_strength`
    return a `RevisionProposal`; only the matching `*_apply` writes. This is enforced
    structurally: `tests/test_service_invariants.py` parses the source and fails any method
    returning a `*Proposal` that calls a database write, any proposal-taking method that
