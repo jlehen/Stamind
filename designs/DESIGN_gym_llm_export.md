@@ -77,8 +77,8 @@ Tapping **Export for LLM** opens the existing `#output-sheet` bottom sheet with:
 - title **Export for LLM**,
 - note `"Tap Copy all, or select part of the text below."`,
 - `#output-text` (`<textarea readonly>`) in `.prose` styling (proportional font, natural
-  wrapping, height `42vh`, `max-height: 48vh` so the button underneath stays in reach without
-  scrolling), filled with the scheduled session prompt, and
+  wrapping, height `42vh` so the button underneath stays in reach without scrolling), filled
+  with the scheduled session prompt, and
 - `#output-copy` labelled **Copy all**.
 
 Telegram's bottom button (`MainButton`) hides while `#output-sheet` is open, as `syncMainButton`
@@ -175,8 +175,8 @@ and fit the session's role in my plan.
 - `### Session notes` (omitted when both are empty):
   - `prescription.notes_of(workout)` — the untrimmed text below the exercise lines in
     `workout.get("description")`.
-  - If `workout.get("athlete_notes")` is non-empty, each note follows on its own line as
-    `Athlete note: <text>`.
+  - If `workout.get("athlete_notes")` is non-empty, each note's stripped `note["text"]`
+    (skipping blanks) follows on its own line as `Athlete note: <text>`.
 
 ### 4.3 `## Training context`
 
@@ -283,17 +283,16 @@ initialSession.r` with non-empty `text`, it stores `monthExport = llm.text` and 
 - `miniapp/app.js` — `loadMonthExport(initialSession)`, `exportForLlm()`, `{ prose, copyLabel }`
   options on `showSheet()`, and unified `copyOutput()` with `execCommand("copy")` fallback
   (including `setSelectionRange` for iOS).
-- `miniapp/style.css` — `.output.prose` styling (proportional font, `font-size: 14px`,
-  `line-height: 1.45`, `white-space: pre-wrap`, `height: 42vh`, `max-height: 48vh`,
-  `resize: none`).
+- `miniapp/style.css` — `.output.prose` styling (`font-family: inherit`, `font-size: 14px`,
+  `line-height: 1.45`, `height: 42vh`, `resize: none`).
 - `miniapp/calendar.js` — read `const llm = (snapshot.days[iso] || {}).llm;` in
-  `openSheet(iso)`, render **📋 Export gym for LLM** when present, and add
+  `openSheet(iso)`, render **📋 Export gym for LLM** when `llm && llm.text`, and add
   `openExportSheet(iso, llm)` in place with `‹` Back, `.export-text` textarea, and **Copy all**
   using the same copy sequence.
 - `miniapp/calendar.css` — add `textarea` to `button { font: inherit; color: inherit; }`, and
   add complete box + prose rules on `.export-text` (`width: 100%`, `height: 42vh`,
-  `max-height: 48vh`, `margin`, `padding`, `border`, `border-radius`, `background: var(--card)`,
-  `color: var(--text)`, `font-size: 14px`, `line-height: 1.45`, `white-space: pre-wrap`,
+  `margin: 8px 0`, `padding: 10px`, `border: 1px solid var(--line)`, `border-radius: 10px`,
+  `background: var(--card)`, `color: var(--text)`, `font-size: 14px`, `line-height: 1.45`,
   `resize: none`).
 - `docs/ARCHITECTURE.md` (§2, §16, §17), `designs/DESIGN_gym_logger.md` (§1),
   `designs/DESIGN_calendar_miniapp.md`, and `designs/DESIGN_miniapp_storage.md` (§4) — record
