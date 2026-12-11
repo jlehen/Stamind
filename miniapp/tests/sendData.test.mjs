@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import * as logic from "../logic.js";
+import * as storage from "../storage.js";
 import { freePort, servePage } from "./serve.mjs";
 
 // A Telegram client that answers every call and then does nothing with the log.
@@ -721,5 +722,201 @@ test("calendar signal edit flow: locked category, pre-filled inputs, back, and t
     assert.deepEqual(sent, {
       calendar_signal: { op: "rm", date: "2026-12-10", metric: "alcohol" },
     });
+  });
+});
+
+// ---------------------------------------------------------------------------------------
+// Exporting a scheduled gym session for LLM brainstorming (DESIGN_gym_llm_export.md §7).
+// ---------------------------------------------------------------------------------------
+
+async function sealFile(pageKey, content) {
+  // Inverse of `storage.unseal` (`DESIGN_miniapp_storage.md §5`): zlib compress + AES-GCM.
+  const enc = new TextEncoder();
+  const base = await crypto.subtle.importKey("raw", pageKey, "HKDF", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits(
+    { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(), info: enc.encode("file-key") },
+    base, 32 * 8,
+  );
+  const key = await crypto.subtle.importKey("raw", new Uint8Array(bits), "AES-GCM", false,
+                                            ["encrypt"]);
+  const raw = enc.encode(JSON.stringify(content));
+  const compressed = new Uint8Array(
+    await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream("deflate")))
+      .arrayBuffer(),
+  );
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const cipher = new Uint8Array(
+    await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, compressed),
+  );
+  const out = new Uint8Array(12 + cipher.length);
+  out.set(iv, 0);
+  out.set(cipher, 12);
+  return Buffer.from(out);
+}
+
+const LLM_PROMPT_TEXT = [
+  "I am in a new gym and some equipment for this scheduled strength session may not be available.",
+  "",
+  "## Session",
+  "2026-09-24 (Thu) — Gym: lower body strength (60 min)",
+  "",
+  "### Exercises",
+  "- Squat: belt squat — 1×5 @ 120 kg (warm-up), 3×4–6 @ 140 kg",
+].join("\n");
+
+test("gym logger Export for LLM: hidden without match, opens sheet with Copy all on match",
+     async (t) => {
+  await onPhone(t, async (page, site) => {
+    // Stub clipboard so Copy all is observable in headless Chromium.
+    await page.addInitScript(() => {
+      window.__copied = [];
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: {
+          writeText: async (text) => { window.__copied.push(text); },
+        },
+      });
+    });
+
+    // 1. Bare demo URL has no bucket params: #export-llm stays hidden.
+    await page.goto(`${site}/`, { waitUntil: "networkidle" });
+    await page.waitForSelector(".card");
+    assert.equal(await page.locator("#export-llm").isVisible(), false);
+
+    // 2. Mismatched revision `r` in the encrypted month file keeps #export-llm hidden.
+    const keyParam = "IiDj40QCoCdJWU3MtQSdXiIUxAfdHa2tsSjfchSeSAg";
+    const files = storage.storageFromHash(`#k=${keyParam}&b=test-b&f=123`);
+    const monthName = await storage.fileName(files.key, "calendar/2026-09");
+    const monthUrl = storage.fileUrl(files, monthName);
+    const session = { ...logic.demoSession(), r: 727 };
+    const sessionHash = `#z=${await packed(session)}&k=${keyParam}&b=test-b&f=123`;
+
+    let monthBody = await sealFile(files.key, {
+      v: 1,
+      days: { "2026-09-24": { llm: { r: 999, text: LLM_PROMPT_TEXT } } },
+    });
+    await page.route("https://storage.googleapis.com/**", (route) => {
+      if (route.request().url() === monthUrl) {
+        route.fulfill({ status: 200, body: monthBody });
+        return;
+      }
+      route.fulfill({ status: 404 });
+    });
+
+    await page.goto(`${site}/index.html${sessionHash}`, { waitUntil: "networkidle" });
+    await page.waitForSelector(".card");
+    assert.equal(await page.locator("#export-llm").isVisible(), false);
+
+    // 3. Matching revision `r: 727` reveals #export-llm; tapping opens prose sheet with Copy all.
+    monthBody = await sealFile(files.key, {
+      v: 1,
+      days: { "2026-09-24": { llm: { r: 727, text: LLM_PROMPT_TEXT } } },
+    });
+    await page.goto(`${site}/index.html${sessionHash}`, { waitUntil: "networkidle" });
+    await page.waitForSelector("#export-llm:not([hidden])");
+
+    // Tick a set first: Export for LLM still exports the scheduled prompt.
+    await page.locator(".card").first().locator(".set").first().locator(".tick").click();
+    await page.locator("#export-llm").click();
+    assert.equal(await page.locator("#output-sheet").isVisible(), true);
+    assert.equal(await page.evaluate(() => window.__mainButton), false);
+    assert.equal(await page.locator("#output-title").textContent(), "Export for LLM");
+    assert.equal(await page.locator("#output-text").getAttribute("readonly"), "");
+    const hasProse = () => page.locator("#output-text")
+      .evaluate((el) => el.classList.contains("prose"));
+    assert.equal(await hasProse(), true);
+    assert.equal(await page.locator("#output-text").inputValue(), LLM_PROMPT_TEXT);
+    assert.equal(await page.locator("#output-copy").textContent(), "Copy all");
+
+    await page.locator("#output-copy").click();
+    assert.equal(await page.locator("#output-copy").textContent(), "Copied ✓");
+    assert.deepEqual(await page.evaluate(() => window.__copied), [LLM_PROMPT_TEXT]);
+
+    // Closing restores MainButton; triggering Your log restores monospace and Copy.
+    await page.locator("#output-close").click();
+    assert.equal(await page.evaluate(() => window.__mainButton), true);
+    await page.evaluate(() => window.__finish());
+    await page.waitForSelector("#output-sheet:not([hidden])", { timeout: 4000 });
+    assert.equal(await page.locator("#output-title").textContent(), "Your log");
+    assert.equal(await hasProse(), false);
+    assert.equal(await page.locator("#output-copy").textContent(), "Copy");
+
+    // 4. Past log opened from the calendar keeps #export-llm hidden both locked and unlocked.
+    const log = {
+      v: 2, r: 727, d: "2026-09-24", st: "18:00", en: "19:00",
+      x: [{ n: "SQUAT/BELT_SQUAT", p: 2, sets: [[6, 140, 60]], w: [] }],
+    };
+    const pastUrl = `${site}/index.html#s=${logic.encodeSession(session)}`
+      + `&l=${logic.encodeSession(log)}&k=${keyParam}&b=test-b&f=123`;
+    await page.goto(pastUrl, { waitUntil: "networkidle" });
+    await page.waitForSelector(".card");
+    assert.equal(await page.locator("#export-llm").isVisible(), false);
+    await tapHeader(page, "#edit");
+    assert.equal(await page.locator("#export-llm").isVisible(), false);
+  });
+});
+
+test("calendar day sheet Export gym for LLM: in-place text box, Copy all, Back, omitted on past",
+     async (t) => {
+  await onPhone(t, async (page, site) => {
+    await page.addInitScript(() => {
+      window.__copied = [];
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: {
+          writeText: async (text) => { window.__copied.push(text); },
+        },
+      });
+    });
+
+    const cal = {
+      v: 1,
+      at: "2026-12-11T08:00",
+      today: "2026-12-11",
+      from: "2026-11-13",
+      to: "2027-01-22",
+      goal: null,
+      goals: [],
+      meso: [],
+      sig: ["alcohol"],
+      fit: ["2026-11-13", "2027-01-22"],
+      days: {
+        "2026-12-10": {
+          x: [{ i: "🏋️", g: "ok" }], u: [], c: 0,
+          sheet: [["Planned", ["🏋️ Past gym"]]],
+        },
+        "2026-12-12": {
+          x: [{ i: "🏋️" }], u: [], c: 0,
+          sheet: [["Planned", ["🏋️ Scheduled gym"]]],
+          llm: { r: 727, text: LLM_PROMPT_TEXT },
+        },
+      },
+    };
+    await page.goto(`${site}/calendar.html#c=${await packed(cal)}`,
+                    { waitUntil: "networkidle" });
+
+    // Past day has no export button.
+    await page.locator(".cell:has(.num:text-is('10'))").click();
+    assert.equal(await page.getByRole("button", { name: "📋 Export gym for LLM" }).count(), 0);
+    await page.locator("#sheet-close").click();
+
+    // Upcoming gym day opens Export for LLM in place with textarea, Copy all, and Back.
+    await page.locator(".cell:has(.num:text-is('12'))").click();
+    await page.getByRole("button", { name: "📋 Export gym for LLM" }).click();
+    assert.equal(await page.locator("#sheet-title").textContent(), "Export for LLM · 12 Dec");
+    assert.equal(await page.locator("#sheet-back").isVisible(), true);
+    const box = page.locator(".export-text");
+    assert.equal(await box.getAttribute("readonly"), "");
+    assert.equal(await box.inputValue(), LLM_PROMPT_TEXT);
+
+    const copyBtn = page.getByRole("button", { name: "Copy all" });
+    await copyBtn.click();
+    assert.equal(await page.getByRole("button", { name: "Copied ✓" }).count(), 1);
+    assert.deepEqual(await page.evaluate(() => window.__copied), [LLM_PROMPT_TEXT]);
+
+    // Back returns to the day sheet.
+    await page.locator("#sheet-back").click();
+    assert.equal(await page.locator("#sheet-title").textContent(), "12 Dec");
+    assert.equal(await page.locator("#sheet-back").isVisible(), false);
   });
 });

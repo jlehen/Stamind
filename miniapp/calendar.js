@@ -330,6 +330,13 @@ function openSheet(iso, week = null) {
     open.addEventListener("click", () => { window.location.href = loggedAddress(logged); });
     ui.sheetBody.append(open);
   }
+  const llm = (snapshot.days[iso] || {}).llm;
+  if (llm && llm.text) {
+    const exp = element("button", "full-day", "📋 Export gym for LLM");
+    exp.type = "button";
+    exp.addEventListener("click", () => openExportSheet(iso, llm));
+    ui.sheetBody.append(exp);
+  }
   if (inTelegram) {
     const loggedMetrics = new Set(signals.map((sig) => sig.m));
     const available = logic.signalCatalog(snapshot)
@@ -341,6 +348,49 @@ function openSheet(iso, week = null) {
       ui.sheetBody.append(add);
     }
   }
+  showSheet();
+}
+
+function fallbackCopy(box, btn) {
+  box.focus();
+  box.select();
+  box.setSelectionRange(0, box.value.length);
+  try {
+    if (document.execCommand("copy")) {
+      btn.textContent = "Copied ✓";
+      return;
+    }
+  } catch (_ignored) {
+    // Leave the text selected so the athlete can copy manually.
+  }
+  btn.textContent = "Select and copy";
+}
+
+function openExportSheet(iso, llm) {
+  // Show the scheduled gym prompt in place inside `#day-sheet` (DESIGN_gym_llm_export.md §3.2).
+  openDay = null;
+  ui.sheetBack.hidden = false;
+  ui.sheetBack.onclick = () => openSheet(iso, fromWeek);
+  ui.sheetTitle.textContent = `Export for LLM · ${logic.shortDay(iso)}`;
+  ui.sheetBody.replaceChildren();
+  ui.sheetBody.append(element("p", "sheet-note",
+                              "Tap Copy all, or select part of the text below."));
+  const box = element("textarea", "export-text");
+  box.readOnly = true;
+  box.value = llm.text;
+  const copyBtn = element("button", "full-day", "Copy all");
+  copyBtn.type = "button";
+  copyBtn.addEventListener("click", () => {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(box.value).then(
+        () => { copyBtn.textContent = "Copied ✓"; },
+        () => fallbackCopy(box, copyBtn),
+      );
+      return;
+    }
+    fallbackCopy(box, copyBtn);
+  });
+  ui.sheetBody.append(box, copyBtn);
   showSheet();
 }
 

@@ -45,6 +45,7 @@ const ui = {
   sessionNote: document.getElementById("session-note"),
   addExercise: document.getElementById("add-exercise"),
   exportMd: document.getElementById("export-md"),
+  exportLlm: document.getElementById("export-llm"),
   finish: document.getElementById("finish"),
   sent: document.getElementById("sent"),
   reset: document.getElementById("reset"),
@@ -111,6 +112,8 @@ let searchScope = null;
 let lifts = null;
 let lastLifted = new Map();
 let grouping = "movement";
+// The scheduled session's LLM prompt from the encrypted month file (DESIGN_gym_llm_export.md §5.2).
+let monthExport = null;
 // The chip whose three buttons show, `{ card, part }`, or null. Not saved.
 let openChip = null;
 // The button waiting for its second tap (`{ key, off }`), or null, and the timer that lets it
@@ -860,6 +863,30 @@ async function loadLifts() {
   }
 }
 
+// Loads the encrypted month file to reveal Export for LLM when its revision matches
+// `initialSession.r` (DESIGN_gym_llm_export.md §5.2). Skipped on past logs and bare URLs.
+async function loadMonthExport(session) {
+  if (opened || !session || !session.d) {
+    return;
+  }
+  const files = storage.storageFromHash(window.location.hash);
+  if (!files) {
+    return;
+  }
+  let file;
+  try {
+    file = await storage.fetchFile(files, `calendar/${session.d.slice(0, 7)}`);
+  } catch (problem) {
+    console.warn("the month file could not be had", problem);
+    return;
+  }
+  const llm = file && file.days && file.days[session.d] && file.days[session.d].llm;
+  if (llm && llm.r === session.r && llm.text) {
+    monthExport = llm.text;
+    ui.exportLlm.hidden = false;
+  }
+}
+
 function choose(row) {
   closeSearch();
   if (searchMode === "swap") {
@@ -919,17 +946,29 @@ function showOutput(result, hint) {
     + "You can also copy it and paste it in the chat with the bot.", hint);
 }
 
-function showSheet(title, text, note, hint) {
+function showSheet(title, text, note, hint, { prose = false, copyLabel = "Copy" } = {}) {
   ui.outputTitle.textContent = title;
   ui.outputHint.textContent = hint || "";
   ui.outputHint.hidden = !hint;
   // The hint is the failed send's, so Retry comes with it (§1).
   ui.outputRetry.hidden = !hint;
   ui.outputNote.textContent = note;
+  ui.outputText.classList.toggle("prose", prose);
   ui.outputText.value = text;
-  ui.outputCopy.textContent = "Copy";
+  ui.outputCopy.textContent = copyLabel;
   ui.outputSheet.hidden = false;
   syncMainButton();
+}
+
+function exportForLlm() {
+  if (!monthExport) {
+    return;
+  }
+  showSheet(
+    "Export for LLM", monthExport,
+    "Tap Copy all, or select part of the text below.", "",
+    { prose: true, copyLabel: "Copy all" },
+  );
 }
 
 // The Markdown goes straight to the clipboard; a phone that refuses it gets the sheet (§1).
@@ -946,16 +985,34 @@ function exportMarkdown() {
   }, refused);
 }
 
+// Mobile-safe copy sequence (DESIGN_gym_llm_export.md §3.3): async clipboard first without
+// selecting, then select + setSelectionRange + execCommand("copy") fallback for WebViews.
+function fallbackCopy(box, btn) {
+  box.focus();
+  box.select();
+  box.setSelectionRange(0, box.value.length);
+  try {
+    if (document.execCommand("copy")) {
+      btn.textContent = "Copied ✓";
+      return;
+    }
+  } catch (_ignored) {
+    // Leave the text selected for the phone's own Copy menu.
+  }
+  btn.textContent = "Select and copy";
+}
+
 function copyOutput() {
-  ui.outputText.select();
+  const box = ui.outputText;
+  const btn = ui.outputCopy;
   if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(ui.outputText.value).then(
-      () => { ui.outputCopy.textContent = "Copied"; },
-      () => { ui.outputCopy.textContent = "Select and copy"; },
+    navigator.clipboard.writeText(box.value).then(
+      () => { btn.textContent = "Copied ✓"; },
+      () => fallbackCopy(box, btn),
     );
     return;
   }
-  ui.outputCopy.textContent = "Select and copy";
+  fallbackCopy(box, btn);
 }
 
 function say(message) {
@@ -1059,6 +1116,7 @@ function wire() {
     () => applyQuiet(logic.setSessionNote(state, ui.sessionNote.value)));
   ui.addExercise.addEventListener("click", () => openSearch("add"));
   ui.exportMd.addEventListener("click", exportMarkdown);
+  ui.exportLlm.addEventListener("click", exportForLlm);
   onHeaderTap(ui.startClock, () => apply(logic.startClock(state, Date.now())));
   onHeaderTap(ui.resetClock, () => apply(logic.resetClock(state)));
   onHeaderTap(ui.resumeClock, () => applyUnrecorded(logic.resumeClock(state)));
@@ -1198,6 +1256,7 @@ async function start() {
   wireTelegram();
   const catalogLoad = loadCatalog();
   loadLifts();
+  loadMonthExport(session);
   savedStrengthView().then((saved) => { grouping = lines.viewOf(saved).grouping; });
   if (opened) {
     state = logic.stateFromLog(session, opened);

@@ -57,14 +57,8 @@ class Log(NamedTuple):
 
 
 def _notes(workout: Workout) -> str:
-    """The text under the exercise lines of the description, cut to NOTES_LIMIT chars (§3).
-
-    `prescription.render_description` writes the exercise lines first and the notes after
-    them, so as many lines are dropped off the front of the body as the session has
-    exercise lines (DESIGN_exercise_table.md §8)."""
-    body = prescription.body_of(workout.get("description")).splitlines()
-    written = prescription.exercise_lines(workout.get("prescribed_sets") or [])
-    return "\n".join(body[len(written):]).strip()[:NOTES_LIMIT]
+    """The text under the exercise lines of the description, cut to NOTES_LIMIT chars (§3)."""
+    return prescription.notes_of(workout)[:NOTES_LIMIT]
 
 
 def session_payload(workout: Workout) -> Dict[str, Any]:

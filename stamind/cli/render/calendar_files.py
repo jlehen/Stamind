@@ -17,7 +17,7 @@ from stamind.analytics.adherence import MISSED, REST_VIOLATION, graded_by_sets, 
 from stamind.calendar_days import Calendar, Day
 from stamind.clock import month_end, shift, week_start
 from stamind.sports import canonical_sport
-from stamind.strength import logger
+from stamind.strength import logger, prescription
 from stamind.cli.render import calendar_page, progress_page
 from stamind.cli.render.session_lines import (
     gap_words, simple_activity_line, simple_activity_minutes,
@@ -135,13 +135,16 @@ def week_sheets(cal: Calendar) -> Dict[str, Dict[str, Any]]:
     return sheets
 
 
-def month_files(cal: Calendar) -> Dict[str, Dict[str, Any]]:
+def month_files(
+    cal: Calendar, profile: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Dict[str, Any]]:
     """Each month `cal` spans as its file's content, by label: every day with its marks, its
-    whole sheet, workout text included, and its gym log; the numbers of every ended week
-    touching the month (DESIGN_calendar_as_written.md §6); the sheet of every begun week
-    touching it. A month with nothing on it still has a file (DESIGN_miniapp_storage.md §4):
-    `cal.days` holds every date of the range. A month whose first day `cal` does not hold has
-    none: `cal` reaches into it only for its next month's first week."""
+    whole sheet, workout text included, its gym log, and `llm` on scheduled gym days from today
+    onward (DESIGN_gym_llm_export.md §5.1); the numbers of every ended week touching the month
+    (DESIGN_calendar_as_written.md §6); the sheet of every begun week touching it. A month with
+    nothing on it still has a file (DESIGN_miniapp_storage.md §4): `cal.days` holds every date
+    of the range. A month whose first day `cal` does not hold has none: `cal` reaches into it
+    only for its next month's first week."""
     files = {}
     sheets = week_sheets(cal)
     for month in dict.fromkeys(day.date[:7] for day in cal.days):
@@ -169,6 +172,13 @@ def month_files(cal: Calendar) -> Dict[str, Dict[str, Any]]:
         logged = gym_log(day)
         if logged:
             entry["gym"] = logged
+        if day.date >= cal.today:
+            llm = prescription.day_llm_export(
+                [r["planned"] for r in day.results], day.date, goals=cal.goals,
+                mesocycles=cal.mesocycles, constraints=day.constraints, profile=profile,
+            )
+            if llm:
+                entry["llm"] = llm
         files[label]["days"][day.date] = entry
     return files
 
