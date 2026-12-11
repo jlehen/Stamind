@@ -63,58 +63,62 @@ closed, and add/edit/remove controls stay hidden (a plain browser has no `sendDa
 the two existing `if (tg)` checks in `miniapp/calendar.js` (`"💬 Full day in chat"` and
 `"📅 Today's sessions"`) to `inTelegram` as well so every `sendData` button follows one guard.
 
-Track the open sheet's state (`null`, `{ mode: "day", iso }`, or `{ mode: "form", iso }`). When
-`loadMonth()` finishes downloading `iso`'s month file, re-render the day sheet only when
-`mode === "day"` and no remove button is armed. Never replace `#day-sheet` while
-`mode === "form"`.
+Keep one nullable `openDay` variable (`iso` while a day sheet is showing, `null` when the sheet
+is closed or showing the signal form). When `loadMonth()` finishes downloading `openDay`'s
+month file, re-render `openSheet(openDay)` — leaving an open signal form untouched because
+`openDay` is `null` while the form is open.
 
 ### 3.2 Signals in the day sheet
 
 When a day has signals, the day sheet draws a **Signals** section (above **Constraints**, if
-any). Each signal row shows the formatted line (`🍷 alcohol: 2 — dinner`, omitting the value
-when absent — checking `sig.v != null` so `0` still renders — and omitting text that merely
-repeats the generated calendar title).
+any). Each signal shows the formatted line (`🍷 alcohol: 2 — dinner`, omitting the value when
+absent — checking `sig.v != null` so `0` still renders — and omitting text that merely repeats
+the generated calendar title).
 
-Inside Telegram, each signal row is a container holding two sibling `<button>` elements (never
-nested buttons):
-
-- **Edit button:** holds the signal's line; tapping it opens the signal form (§3.3) with that
-  category selected and its existing value and note pre-filled.
-- **Remove button (✕):** beside the line, at least 44×44 px tap target. It uses the same
-  two-tap arm pattern as the gym logger's card delete (`miniapp/app.js`):
-  - The first tap arms the button (`.armed` red tint, `aria-label="Tap again to remove
-    <words>"`) for 3 seconds without sending anything. A `pointerdown` anywhere outside an
-    armed button (matching `miniapp/app.js`, because iOS fires no `click` on plain text) or
-    closing/switching sheets disarms it.
-  - The second tap while armed calls `tg.sendData(signalRemoveMessage(iso, sig.m))`. Telegram
-    sends the payload to the bot and closes the calendar.
+Inside Telegram, each signal renders as a full-width `<button>` row with a trailing `›` chevron
+(matching `.plan-row` and `.week-row`). Tapping it opens that signal's Edit form (§3.3). Outside
+Telegram, signals render as plain lines.
 
 Under the sheet's sections (alongside `"💬 Full day in chat"` and `"🏋️ Open the gym log"` when
-present), a full-width button **📌 Add a signal** opens the signal form for that day.
+present), a full-width button **📌 Add a signal** opens the Add signal form for that day. If
+every known category is already logged on that day, **📌 Add a signal** is hidden.
 
 ### 3.3 The signal form
 
-Tapping **📌 Add a signal** (or an existing signal row) switches `#day-sheet` in place to the
-signal form, keeping a single modal overlay:
+Tapping **📌 Add a signal** or an existing signal row switches `#day-sheet` in place to the
+signal form, keeping a single modal overlay (`openDay = null`). Both modes share the same
+header (**‹** back button `#sheet-back` in `miniapp/calendar.html` returning to the day sheet,
+title, and **✕** close) and the same three optional inputs:
 
-- **Header:** a **‹** back button (`#sheet-back` in `miniapp/calendar.html`, returns to the day
-  sheet), title **`Add signal · 10 Dec`** (or **`Edit signal · 10 Dec`** when opened from an
-  existing signal), and **✕** (closes the sheet).
-- **Category:** wrapped pill buttons, one per known category from the snapshot's catalog (§4.1),
-  each showing `<emoji> <words>` (e.g. `🍷 Alcohol`, `😴 Disturbed sleep`, `🤒 Illness`,
-  `🥵 Heat`, `🤯 Stress`, `🛫 Travel`, `🍴 Underfuelling`, plus any config or previously logged
-  categories). One selected at a time (`aria-pressed="true"`).
-  - Track a `prefilled` flag on the form, cleared on any `input` event on Value or Note.
-    Selecting a category already logged on `iso` fills Value (using `sig.v != null`) and Note
-    from that signal and sets `prefilled = true`. Selecting a category not logged on `iso`
-    clears Value and Note only when `prefilled` is `true`, leaving athlete-typed text intact.
-  - When `end === iso` and the chosen category already exists on `iso`, the submit button reads
-    **Update signal**; otherwise **Log signal** (or **Log signal (N days)** when `end > iso`).
+- **Add mode** (opened from **📌 Add a signal**):
+  - Title: **`Add signal · 10 Dec`**.
+  - **Category:** wrapped pill buttons for every known category from the snapshot's catalog
+    (§4.1) **not already logged on `iso`**, each showing `<emoji> <words>` (e.g. `🍷 Alcohol`,
+    `😴 Disturbed sleep`, `🤒 Illness`, `🥵 Heat`, `🤯 Stress`, `🛫 Travel`, `🍴 Underfuelling`,
+    plus any config or previously logged categories). One selected at a time
+    (`aria-pressed="true"`).
+  - Submit button reads **Log signal** (or **Log signal (N days)** when `end > iso`), disabled
+    until a category is selected and inputs are valid.
+- **Edit mode** (opened by tapping an existing signal row on the day sheet):
+  - Locked to that signal's category, with no category chip grid.
+  - Title: **`🍷 Alcohol · 10 Dec`** (the signal's emoji, capitalized words, and day).
+  - Value (`sig.v != null`) and Note pre-filled from that signal; Through pre-filled with `iso`
+    (editable so a single-day signal can be extended to a span).
+  - Submit button reads **Update signal** when `end === iso`, or **Log signal (N days)** when
+    `end > iso`.
+  - Below Submit (separated by a 16 px gap), a muted danger button **Remove signal**. A local
+    two-tap guard inside its click handler arms it for 3 seconds — changing its label to **Tap
+    again to remove** on the first tap — and calls `tg.sendData(signalRemoveMessage(iso,
+    sig.m))` on the second tap. Closing the sheet or tapping **‹** destroys the form, so no
+    global `pointerdown` listener or cross-sheet disarm state is needed.
+
+Shared inputs in both modes:
+
 - **Value (optional):** `<input type="text" inputmode="decimal">`. Its placeholder comes from
-  the selected category's hint when it has one (`drinks (e.g. 2)`, `hours slept (e.g. 5.5)`,
-  `peak °C (e.g. 34)`), else `Optional number`. `validateSignalForm` trims the text and
-  normalizes `,` to `.` before parsing so both invalid input and European decimal commas behave
-  uniformly across mobile browsers and Node tests.
+  `calendar_logic.js`'s hint map for the 3 built-in numeric categories (`drinks (e.g. 2)`,
+  `hours slept (e.g. 5.5)`, `peak °C (e.g. 34)`), else `Optional number`. `validateSignalForm`
+  trims the text and normalizes `,` to `.` before parsing so both invalid input and European
+  decimal commas behave uniformly across mobile browsers and Node tests.
 - **Note (optional):** `<input type="text" placeholder="Optional note">`.
 - **Through (optional):** `<input type="date">` pre-filled with `iso`, `min="${iso}"`, and
   `max="${addDays(iso, 30)}"` (capping a single submission at `MAX_SIGNAL_SPAN_DAYS = 31` days
@@ -123,9 +127,8 @@ signal form, keeping a single modal overlay:
   When `end > iso`, a line underneath shows the span count (`3 days (10 Dec – 12 Dec)`). If
   `end < iso`, the span exceeds 31 days, or Value is non-empty and not a valid finite number,
   an inline error appears and submit stays disabled.
-- **Submit button:** full-width accent button, disabled until a category is selected and inputs
-  are valid. Tapping it calls `tg.sendData(signalAddMessage(start, end, metric, value, note))`,
-  which hands the payload to the bot and closes the calendar.
+- **Submit:** calls `tg.sendData(signalAddMessage(start, end, metric, value, note))`, which
+  hands the payload to the bot and closes the calendar.
 
 ---
 
@@ -133,40 +136,30 @@ signal form, keeping a single modal overlay:
 
 ### 4.1 Known signal categories (`sig` in the header)
 
-`stamind/signals.py` gains two small additions beside `DEFAULT_SIGNAL_METRICS` and
-`SIGNAL_EMOJI`:
-
-- `SIGNAL_VALUE_HINT: Dict[str, str]` mapping `"alcohol"` → `"drinks (e.g. 2)"`,
-  `"disturbed_sleep"` → `"hours slept (e.g. 5.5)"`, and `"heat"` → `"peak °C (e.g. 34)"`.
-- `ordered_known_metrics(vocabulary, usage) -> List[str]`: returns the non-empty normalized
-  keys of `vocabulary` (`signal_metrics()`, which merges `DEFAULT_SIGNAL_METRICS` and
-  `coach.signal_metrics` in definition order) followed by any extra non-empty normalized
-  categories present in `usage` (`db.list_signal_metrics()`), sorted alphabetically. This
-  matches `format_vocabulary`'s ordering and `known_metrics`'s empty-key filter.
+In `stamind/signals.py`, update `known_metrics(vocabulary, usage) -> List[str]` to preserve
+`vocabulary`'s definition order (`DEFAULT_SIGNAL_METRICS` plus `coach.signal_metrics`) followed
+by any extra non-empty normalized categories in `usage` (`db.list_signal_metrics()`) sorted
+alphabetically, and have `format_vocabulary` call `known_metrics` instead of duplicating that
+ordering.
 
 `stamind/calendar_days.py::Calendar` gains `signal_metrics: List[str]`, populated in `gather()`
-from `signals.ordered_known_metrics(signals.signal_metrics(), dbh.list_signal_metrics())`.
+from `signals.known_metrics(signals.signal_metrics(), dbh.list_signal_metrics())`.
 
-`stamind/cli/render/calendar_page.py::header(cal, at)` adds `"sig"`:
+`stamind/cli/render/calendar_page.py::header(cal, at)` adds `"sig": cal.signal_metrics` — a
+flat list of metric keys:
 
 ```json
-"sig": [
-  ["alcohol", "🍷", "drinks (e.g. 2)"],
-  ["disturbed_sleep", "😴", "hours slept (e.g. 5.5)"],
-  ["illness", "🤒"],
-  ["heat", "🥵", "peak °C (e.g. 34)"],
-  ["stress", "🤯"],
-  ["travel", "🛫"],
-  ["underfuelling", "🍴"]
-]
+"sig": ["alcohol", "disturbed_sleep", "illness", "heat", "stress", "travel", "underfuelling"]
 ```
 
-Each entry is `[metric, emoji]` or `[metric, emoji, hint]`. For the 7 built-in categories this
-adds ~100 bytes after zlib compression inside the 5 KB URL budget (`BUDGET_BYTES`). Because
+This adds ~35 bytes after zlib compression inside the 5 KB URL budget (`BUDGET_BYTES`). Because
 `index_file()` spreads `header(cal, at)`, the `calendar/index` bucket file automatically carries
-the freshest catalog too, and `withIndex()` merges it on the phone. If an older snapshot without
-`"sig"` is opened on the new page, `calendar_logic.js` falls back to `DEFAULT_SIGNALS` (the 7
-built-in categories).
+the freshest list too, and `withIndex()` merges it on the phone.
+
+`miniapp/calendar_logic.js` holds the 7 built-in emojis (`SIGNAL_EMOJI`, fallback `"📌"`,
+pinned to `stamind/signals.py::SIGNAL_EMOJI` by a sync test in `tests/test_calendar.py`), the
+3 built-in value hints (`SIGNAL_HINTS`), and the fallback metric list when an older snapshot
+without `"sig"` is opened.
 
 ### 4.2 Structured signals per day (`day.sig`)
 
@@ -193,10 +186,11 @@ In `calendar_page.py::sheet(cal, day)`:
   it already builds `"Goal"` from `snapshot.goals` and `"Deload"` from `snapshot.meso`).
 - **Details page (`"🔎 Tell me more"`):** `miniapp/details_logic.js::dayView` reads the same
   month file through `sheetFor(...)` and renders `view.parts`. Update `dayView` to fold
-  `found.signals` into a `["Signals", found.signals.map((s) => signalLine(snapshot, s))]` part
-  (placed before `"Constraints"` if present) and check `!parts.length`, so `"🔎 Tell me more"`
-  keeps showing that day's signals and still shows `"Nothing is planned on this day."` on empty
-  days.
+  `found.signals` into a `["Signals", found.signals.map(signalLine)]` part (placed before
+  `"Constraints"` if present) and check `!parts.length`, so `"🔎 Tell me more"` keeps showing
+  that day's signals and still shows `"Nothing is planned on this day."` on empty days. Because
+  `signalLine(sig)` uses `calendar_logic.js`'s emoji map directly, it needs no `header()` from
+  the month file.
 - **Rollout compatibility:** when an older snapshot or month file has no `day.sig` and its
   `day.sheet` still contains `"Signals and constraints"`, `sheetFor` passes that part through
   unchanged so nothing disappears during deploy.
@@ -243,12 +237,13 @@ Remove:
 
 ### 5.2 Validation and argv construction
 
-`calendar_page.signal_action(data: str) -> Optional[Tuple[Optional[List[str]], Optional[str]]]`
-parses and strictly validates the message:
+`calendar_page.signal_action(data: str) -> Optional[List[str]]` parses and strictly validates
+the message (matching `requested_day(data)` right above it):
 
 - If `data` is not a JSON dict with exact key set `{SIGNAL_REQUEST}`, return `None` (so
   `on_web_app_data` falls through to `_ingest_gym_log`, as today).
-- Otherwise, `data` is a `calendar_signal` message and must never reach `_ingest_gym_log`:
+- Otherwise, `data` is a `calendar_signal` message and must never reach `_ingest_gym_log`. Any
+  validation failure raises `ValueError`:
   - **`op == "add"`:**
     - `start`: required ISO date (`parse_date`), normalized via `day_str`.
     - `end`: optional ISO date, defaults to `start`; must satisfy `start <= end` and span
@@ -258,7 +253,7 @@ parses and strictly validates the message:
     - `value`: optional; if present and not `None`, must be `int` or `float` (not `bool`) and
       `math.isfinite(value)`.
     - `note`: optional (`None` or `str`), stripped.
-    - Builds argv:
+    - Returns argv:
       ```python
       span = start if end == start else f"{start}..{end}"
       argv = ["signal", "add", metric, "-d", span]
@@ -274,21 +269,20 @@ parses and strictly validates the message:
     - `date`: required ISO date, normalized via `day_str`.
     - `metric`: required `str`, normalized via `signals.normalize_metric`, non-empty and not
       starting with `"-"`.
-    - Builds argv: `["signal", "rm", f"--metric={metric}", "-d", date, "-y"]`. Passing
+    - Returns argv: `["signal", "rm", f"--metric={metric}", "-d", date, "-y"]`. Passing
       `--metric=...` (the flag `sig_rm` already defines) avoids both numeric-ID parsing in
       `args.targets` and dashless keyword rewriting; `-y` skips the multi-row confirmation
       prompt in case two duplicate rows exist for the same day and metric.
-  - Any validation failure returns `(None, "Could not read that signal — try again from the
-    calendar.")`.
 
 ### 5.3 Bot dispatch and refresh
 
 In `stamind/chat/messages.py::on_web_app_data`:
 
 1. Check `calendar_page.requested_day(data)` (unchanged).
-2. Check `calendar_page.signal_action(data)`:
-   - If `(None, error)`: reply with `error` via `_send_keyed` and return.
-   - If `(argv, None)`: log `f"calendar signal: {shlex.join(argv)}"` and call
+2. Call `calendar_page.signal_action(data)`:
+   - On `ValueError`: reply `"Could not read that signal — try again from the calendar."` via
+     `_send_keyed` and return.
+   - If an `argv` list is returned: log `f"calendar signal: {shlex.join(argv)}"` and call
      `await self._start_command(chat.id, argv)`.
 3. Otherwise fall through to `self._ingest_gym_log(chat.id, data)` (unchanged).
 
@@ -308,16 +302,17 @@ When the CLI subprocess finishes:
 directly, and `stamind/gcal/client.py::delete_event` prints `Deleted Google Calendar event
 <id>.` directly to stdout (and calls `warn(...)` on HTTP 404/410), which would leak internal
 event IDs into Telegram chat. To speak in companion voice when invoked from the bot
-(`STAMIND_RENDER=simple`) while keeping terminal output intact:
+(`STAMIND_RENDER=simple`, `STAMIND_FRONTEND=json`) while keeping terminal output intact:
 
 - In `stamind/gcal/client.py::delete_event`:
   - Print `"Deleted Google Calendar event …"` with `output.aside` instead of `print` (still
-    printed on a terminal and gated by `quiet_events()`, silent in companion chat).
+    printed on a terminal and gated by `quiet_events()`, silent in chat where
+    `STAMIND_FRONTEND=json`).
   - Catch `HttpError` with status `404` or `410` and return `True` silently (the event is
     already gone on Google Calendar, matching `sync_workout`).
 - In `stamind/cli/signals.py::run_signal_add`:
   - Emit the unknown-category nudge (`'{metric}' is a new signal category.`) with `aside(...)`
-    instead of `notice(...)` so it stays terminal-only.
+    instead of `notice(...)` so it stays silent in chat (`STAMIND_FRONTEND=json`).
   - Move `if missing: notice(...)` and the `if not written:` guard into the renderer, so
     `run_signal_add` always calls `runtime.render.signal_added(written, metric, value, label,
     start, end, missing)` after `write_signal_days`.
@@ -344,31 +339,31 @@ event IDs into Telegram chat. To speak in companion voice when invoked from the 
 
 ## 6. Where things live
 
-- `stamind/signals.py` — `SIGNAL_VALUE_HINT`, `ordered_known_metrics`.
+- `stamind/signals.py` — `known_metrics` keeps vocabulary order + sorted extras;
+  `format_vocabulary` reuses it.
 - `stamind/calendar_days.py` — `Calendar.signal_metrics` populated in `gather()`.
 - `stamind/cli/render/calendar_page.py` — `SIGNAL_REQUEST`, `MAX_SIGNAL_SPAN_DAYS`, `"sig"` in
-  `header()`, `"sig"` in `_marks()`, `"Constraints"` in `sheet()`, `signal_action()`. Currently
-  445 lines; if adding `signal_action()` crosses 500 lines (`AGENTS.md`), split the web-app
-  message decoders (`requested_day`, `signal_action`) into a sibling module.
+  `header()`, `"sig"` in `_marks()`, `"Constraints"` in `sheet()`, `signal_action()` (stays
+  under 500 lines, no sibling module split).
 - `stamind/gcal/client.py` — `delete_event` uses `output.aside` and treats HTTP 404/410 as
   already deleted.
 - `stamind/cli/signals.py` — `aside` for new-category nudge, `start = end = None`, delegate
   add/rm output to `runtime.render`.
 - `stamind/cli/render/expert.py` and `stamind/cli/render/companion.py` — `signal_added`,
   `signal_removed`, `signal_remove_none`.
-- `stamind/chat/messages.py` — handle `calendar_page.signal_action(data)` in `on_web_app_data`.
+- `stamind/chat/messages.py` — handle `calendar_page.signal_action(data)` and `ValueError` in
+  `on_web_app_data`.
 - `miniapp/calendar.html` — `#sheet-back` button in `.sheet-head`.
-- `miniapp/calendar_logic.js` — `SIGNAL_REQUEST`, `MAX_SIGNAL_SPAN_DAYS`, `DEFAULT_SIGNALS`,
-  `signalCatalog`, `signalLine`, `daySignals`, `addDays`, `spanDays`, `validateSignalForm`,
+- `miniapp/calendar_logic.js` — `SIGNAL_REQUEST`, `MAX_SIGNAL_SPAN_DAYS`, `SIGNAL_EMOJI`,
+  `SIGNAL_HINTS`, `signalCatalog`, `signalLine`, `addDays`, `spanDays`, `validateSignalForm`,
   `signalAddMessage`, `signalRemoveMessage`, updated `sheetFor`.
 - `miniapp/details_logic.js` — fold `found.signals` into `dayView` parts and check
   `!parts.length`.
-- `miniapp/calendar.js` — `inTelegram` guard on all `sendData` buttons, open-sheet state
-  preserved across `loadMonth()`, open sheet on any day inside Telegram, structured Signals
-  with sibling edit/two-tap-armed remove buttons (`pointerdown` disarm), Add/Edit signal form
-  with `prefilled` flag and `tg.sendData`.
-- `miniapp/calendar.css` — signal row, armed remove button, back button, category chips, form
-  controls.
+- `miniapp/calendar.js` — `inTelegram` guard on all `sendData` buttons, `openDay` refresh in
+  `loadMonth()`, open sheet on any day inside Telegram, tappable signal rows (`›`), Add mode
+  (unlogged category chips) and Edit mode (locked category + local two-tap **Remove signal**).
+- `miniapp/calendar.css` — tappable signal row, back button, category chips, form controls,
+  and muted danger remove button.
 - `docs/ARCHITECTURE.md` (§2, §17) and `designs/DESIGN_calendar_miniapp.md` (§6, §11) — update
   to reflect signal authoring from the calendar.
 
@@ -379,46 +374,47 @@ event IDs into Telegram chat. To speak in companion voice when invoked from the 
 - `tests/test_calendar.py`:
   - Update existing `"Signals and constraints"` assertions to check structured `day.sig` and
     `"Constraints"`.
-  - `header()` carries `"sig"` in `ordered_known_metrics` order (built-in + config + logged),
-    with emojis and hints.
+  - `header()` carries `"sig"` as a flat list in `known_metrics` order (built-in + config +
+    logged).
   - `_marks()` and `month_files()` carry structured `"sig"` entries (integer-valued float
     emitted as int, `0` preserved, `v` omitted when None, `t` omitted when matching
     `signal_summary`); `sheet()` emits `"Constraints"` alone.
   - `signal_action()` accepts valid single-day add, multi-day add, negative value, `0` value,
-    note with leading `-`, and rm (`--metric=...`); rejects malformed `calendar_signal` payloads
-    (missing/invalid date, `end < start`, span > 31 days, non-finite/bool value, non-string or
-    empty or `-`-prefixed metric, non-string note); returns `None` for `calendar_day` and gym
-    logs.
-  - Sync guard: `SIGNAL_REQUEST` in `miniapp/calendar_logic.js` matches
-    `calendar_page.SIGNAL_REQUEST`.
+    note with leading `-`, and rm (`--metric=...`); raises `ValueError` on malformed
+    `calendar_signal` payloads (missing/invalid date, `end < start`, span > 31 days,
+    non-finite/bool value, non-string or empty or `-`-prefixed metric, non-string note);
+    returns `None` for `calendar_day` and gym logs.
+  - Sync guards: `SIGNAL_REQUEST` and `SIGNAL_EMOJI` in `miniapp/calendar_logic.js` match
+    `calendar_page.SIGNAL_REQUEST` and `signals.SIGNAL_EMOJI`.
 - `tests/test_gcal_client.py`:
-  - `delete_event` prints via `aside` (silent when `STAMIND_RENDER=simple`, still prints on a
-    terminal) and treats HTTP 404/410 as `True` without calling `warn`.
+  - `delete_event` prints via `aside` (silent under `started_from(self, "chat")`, still prints
+    under `started_from(self, "terminal")`) and treats HTTP 404/410 as `True` without calling
+    `warn`.
 - `tests/test_chat_handlers.py`:
   - `on_web_app_data` dispatches `calendar_signal` add and rm (`--metric=...`) without writing
     a gym log.
   - Malformed `calendar_signal` replies with the error and writes no gym log.
 - `tests/test_cli_signals.py`:
   - Existing expert-mode tests stay green untouched (including ID-based `signal rm`).
-  - Companion-mode (`STAMIND_RENDER=simple`) tests for `signal add` (single day, multi-day,
-    value, `0` value, note, unknown category silent, calendar write failure) and `signal rm`
-    (matched and unmatched).
+  - Companion-mode (`STAMIND_RENDER=simple`, `started_from(self, "chat")`) tests for `signal
+    add` (single day, multi-day, value, `0` value, note, unknown category silent, calendar
+    write failure) and `signal rm` (matched and unmatched).
 - `miniapp/tests/calendar.test.mjs`:
-  - `signalCatalog` (from header and fallback), `signalLine` (including `0`), `daySignals`,
-    `sheetFor` (returns `null` on empty day, structured `day.sig`, legacy `"Signals and
-    constraints"`), `validateSignalForm` (decimal commas, empty Through date, `end < iso`,
-    span > 31), `signalAddMessage`, `signalRemoveMessage`.
+  - `signalCatalog` (from header and fallback), `signalLine` (including `0`), `sheetFor`
+    (returns `null` on empty day, structured `day.sig`, legacy `"Signals and constraints"`),
+    `validateSignalForm` (decimal commas, empty Through date, `end < iso`, span > 31),
+    `signalAddMessage`, `signalRemoveMessage`.
 - `miniapp/tests/details.test.mjs`:
   - `dayView` shows a day's signals from `day.sig` alongside planned/done/constraints, and
     returns `NOTHING_PLANNED` on an empty day.
 - `miniapp/tests/sendData.test.mjs` (Playwright, 390×844 viewport):
   - Empty day opens inside Telegram with **📌 Add a signal**.
   - Adding a single-day signal (including decimal comma) and a multi-day signal sends the exact
-    `calendar_signal` `add` payload via `tg.sendData`.
-  - Tapping an existing signal pre-fills value and note (`prefilled` flag clears when switching
-    to an unlogged category, preserves athlete-typed text) and labels submit **Update signal**.
-  - Two-tap armed **✕** on a signal: first tap arms without sending, `pointerdown` elsewhere
-    disarms, second tap while armed sends the `calendar_signal` `rm` payload.
+    `calendar_signal` `add` payload via `tg.sendData`; already-logged categories are omitted
+    from Add mode.
+  - Tapping an existing signal opens Edit mode locked to that category with value and note
+    pre-filled and **Update signal**; two-tap **Remove signal** arms on first tap and sends
+    the `calendar_signal` `rm` payload on second tap.
 
 ---
 
@@ -431,25 +427,8 @@ event IDs into Telegram chat. To speak in companion voice when invoked from the 
 - **Custom free-text signal categories in the Mini App.** Settled as out of scope: custom
   categories are still authored via `sm signal add` or added to `coach.signal_metrics` in
   `config.yaml`, after which they automatically appear as chips in the Mini App.
-- **Custom category names colliding with `signal add` dashless flag words** (`d`, `l`, `date`,
-  `label`, `value`, `help`). Not handled.
-- **Outside Telegram (plain browser).** There is no `sendData` channel, so add/edit/remove
-  controls stay hidden and empty days stay unopenable.
-- **Chat busy when `sendData` arrives.** If another foreground command is running in
-  `self.sessions`, `on_web_app_data` replies with `BUSY_NOTICE` and drops the payload; the
-  athlete retries. Long runs (`workout adapt`, `bot morning`) run in `self.long_runs` and do
-  not block signals.
 - **Telegram fails to close the Mini App on `sendData`.** No watchdog or copy-paste fallback
   (unlike the gym logger, re-entering a signal takes seconds, and pasted `{...}` chat text
   routes to `_ingest_gym_log`).
-- **Duplicate signals of the same metric on the same day.** `signal add` upserts by `(date,
-  metric)`; `signal rm --metric=<metric> -d <date> -y` removes all rows matching that day and
-  metric.
-- **External Google Calendar drift.** An event deleted directly in Google Calendar before an
-  edit (`add_signal_event` HTTP 404/410) or a mixed-case `metric` written by an external
-  syncer is not handled.
-- **Future day past `snapshot.end` and outside `fit` with only a signal before bucket load.**
-  `daySheet` shows `"This day's details did not fit"` above the signal until the month file
-  arrives; too rare to special-case.
 - **The free-text router (`sm bot route`).** Left unchanged; `add_signal` stays in
   `ROUTER_INTENTS` for athletes who still type signals in chat.
