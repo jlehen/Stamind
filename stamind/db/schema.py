@@ -6,8 +6,8 @@ from datetime import datetime, timezone
 SCHEMA_VERSION = 35
 
 # The append-only rule, as the database enforces it (DESIGN_workout_revisions.md §14).
-# `wipe_workouts` drops both triggers to clear the table and puts them back from here, so
-# the rule is written once; `IF NOT EXISTS` is what lets the one text serve both callers.
+# The tests' reset and the one-off scripts drop both triggers and put them back from here,
+# so the rule is written once; `IF NOT EXISTS` is what lets the one text serve them all.
 # Two statements, because `execute` takes one and `executescript` would commit.
 WORKOUTS_APPEND_ONLY_TRIGGERS = (
     """
@@ -497,8 +497,8 @@ class SchemaMixin:
             """)
 
             # Every set of a strength session as Garmin recorded it, rest entries included.
-            # Rows go with their activity, so the pull's deletion reconcile and the Garmin
-            # data wipe take them along (DESIGN_strength_tracking.md §5).
+            # Rows go with their activity, so the pull's deletion reconcile takes them
+            # along (DESIGN_strength_tracking.md §5).
             cursor.execute("""
                 CREATE TABLE IF NOT EXISTS exercise_sets (
                     id            INTEGER PRIMARY KEY AUTOINCREMENT,

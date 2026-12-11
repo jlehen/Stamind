@@ -364,7 +364,7 @@ What stays: `WorkoutChange.restore`, the method that copies an earlier revision 
 - The void kind `stand-down` is still "the athlete's own decision". Calling a goal off keeps
   the Calendar events, retitled `[Deleted]`. The adapt prompt still lists those sessions as
   deliberately removed. `ATHLETE_VOID_KINDS` now holds that one kind.
-- `workout push`, `workout wipe` and `workout prune-calendar` stay. They do not edit a
+- `workout push` and `workout prune-calendar` stay. They do not edit a
   session.
 
 ## 7. Migration

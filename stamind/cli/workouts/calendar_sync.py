@@ -1,4 +1,4 @@
-"""Workout CLI: push / wipe / prune-calendar, the commands that keep Google Calendar in step
+"""Workout CLI: push and prune-calendar, the commands that keep Google Calendar in step
 with the database."""
 import argparse
 import sys
@@ -96,35 +96,12 @@ def run_workout_push(args: argparse.Namespace) -> None:
     warn_stale_before(start_date)
 
 
-def run_workout_wipe(args: argparse.Namespace) -> None:
-    """Wipes all workouts from the database and Google Calendar after confirmation."""
-    if not args.yes:
-        if not runtime.prompt.confirm(
-            "Are you sure you want to wipe all workouts "
-            "(including Google Calendar events)?", danger=True
-        ):
-            print("Wipe cancelled.")
-            return
-
-    workouts = runtime.db.get_workouts(include_removed=True)
-    synced_workouts = [w for w in workouts if w.get('google_event_id')]
-    if synced_workouts:
-        step(f"Deleting {len(synced_workouts)} events from Google Calendar...")
-        for w in synced_workouts:
-            ge_id = w['google_event_id']
-            if ge_id:
-                runtime.calendar_syncer.delete_event(ge_id)
-
-    runtime.db.wipe_workouts()
-    print(green("All workouts wiped successfully."))
-
-
 def run_workout_prune_calendar(args: argparse.Namespace) -> None:
     """Deletes workout events on the calendar that no local workout row references.
 
     Ownership is read from the calendar side (the `source=stamind` tag), because the
     orphans this cleans up are exactly the ones the database can no longer name — a
-    fresh DB, a restored backup, or a wipe that never reached Calendar.
+    fresh DB or a restored backup.
     """
     start_date, end_date = resolve_window(args)
 

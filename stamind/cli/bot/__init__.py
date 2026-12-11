@@ -4,8 +4,8 @@ Hidden maintenance commands the Telegram bot spawns, never typed by the athlete
 (DESIGN_bot_simple_frontend.md §4.2, §5.3, §12). Three shapes and no fourth (§12.1): a
 **view** runs fixed argv, a **picker** lets the athlete's tap choose the row, a
 **capture** reads values out of the message. An operation that fits none of them belongs
-to the expert vocabulary — which is why nothing here reaches `plan generate`, a wipe, a
-model role or `restart`.
+to the expert vocabulary — which is why nothing here reaches `plan generate`, a model
+role or `restart`.
 
 `views` holds the views, the Garmin check and `bot changes`, `morning` the morning message
 and `bot today` (DESIGN_morning_waits_for_night.md), `session_questions` what both the

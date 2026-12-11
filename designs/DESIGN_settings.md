@@ -142,7 +142,7 @@ names the problem under "Ignored in config.yaml". A key emptied out (`fast_model
 says nothing at all, exactly like an absent one.
 
 The `settings` table needed no migration — it already existed for `llm_model` and
-`timezone`, and `db/wipes.py` already leaves it alone: a data wipe is about training
+`timezone`, and `db/wipes.py` (removed 2026-12-11) left it alone: a data wipe is about training
 history, not about when the athlete wants to be woken.
 
 ## §4 — The command

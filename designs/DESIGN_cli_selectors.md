@@ -88,7 +88,7 @@ there.
 | --- | --- | --- | --- | --- |
 | `forward` | today | stays open | today → +6d | `workout list`, `workout push`, `constraint list` |
 | `backward` | `default_span` before the end | today | −6d → today | `workout compare`, `data show-*`, `data pull`, `signal list`, `queue list --closed`, `workout batches` |
-| `none` | stays open | stays open | −6d → today | `data wipe`, `workout prune-calendar`, `data backfill-tss`, `data bootstrap`/`reflect` |
+| `none` | stays open | stays open | −6d → today | `workout prune-calendar`, `data backfill-tss`, `data bootstrap`/`reflect` |
 
 `default` (a selector string like `7d`, `14d`, `today..`) applies **only when no dimension
 is given at all**. Once the athlete names one side, the other is the direction's business —

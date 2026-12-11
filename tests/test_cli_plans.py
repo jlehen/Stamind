@@ -1,7 +1,6 @@
 """The `plan` command family, with the service mocked, and the retrospective views
 (DESIGN_cycle_retrospective.md §8, §9): `plan show` with and without `-v`, `plan retro redo`
-with `--words` and `--clear-words`, a failed redo, and `plan rm` and `plan wipe` deleting
-the records."""
+with `--words` and `--clear-words`, a failed redo, and `plan rm` deleting the records."""
 import json
 import os
 import unittest
@@ -964,11 +963,6 @@ class TestCliPlanRetrospectives(unittest.TestCase):
         code, out, _ = run_cli(["plan", "rm", str(self.goal)], input_value="y")
         self.assertEqual(code, 0)
         self.assertIn("2 retrospective record(s)", out)
-        self.assertEqual(test_db.get_retrospectives(), [])
-
-    def test_plan_wipe_deletes_the_records(self):
-        code, _, _ = run_cli(["plan", "wipe", "-y"])
-        self.assertEqual(code, 0)
         self.assertEqual(test_db.get_retrospectives(), [])
 
 

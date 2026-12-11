@@ -52,9 +52,3 @@ class AnalysisCacheMixin:
         except (ValueError, TypeError):
             result["reconstruction"] = None
         return result
-
-    def wipe_analysis_cache(self) -> None:
-        """Deletes all cached reconstructions."""
-        with self._get_connection() as conn:
-            conn.cursor().execute("DELETE FROM analysis_cache")
-            conn.commit()

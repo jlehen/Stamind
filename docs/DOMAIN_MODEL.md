@@ -249,7 +249,6 @@ one by accident:
 | `goal list` | The goals that matter — upcoming and completed. `-a/--all` adds the ones called off. |
 | `goal rm ID` | Calls the goal off — the same thing as `--status archived`, under the verb people reach for. Reversible, so it does not ask. |
 | `goal rm ID --purge` | **Destructive.** Deletes the goal and cascades to every plan version, mesocycle and feedback note. Prints that inventory plus the number of upcoming sessions it would strand, then asks (`-y` skips). For a goal entered by mistake. |
-| `goal wipe` | Delete all goals. |
 
 ---
 
@@ -323,7 +322,7 @@ keyed on the edit it was asked about, so the same edit is asked about once
                     │  kept, with its mesocycles and its notes  │
                     └───────────────────────────────────────┘
                                         │
-                                        │ plan rm / goal rm --purge / plan wipe
+                                        │ plan rm / goal rm --purge
                                         ▼
                                      deleted
 ```
@@ -445,7 +444,7 @@ These are easy to confuse, so they are named apart. The second and the third are
 | `plan diff [A] [B]` | Compare two versions: strategy prose, attached feedback, mesocycles added/removed/renamed/re-dated, snapshot deltas. |
 | `plan rollback` | Make a superseded version active again, and undo every workout change made since the plan that replaced it first wrote sessions. `-M` names a version other than the previous one. |
 | `plan feedback` | Append a note to the append-only log for the next version. `-m` files it to one mesocycle. `--rm ID` deletes one. `--replan` runs `plan generate` straight away. Bare `plan feedback` lists what is pending. |
-| `plan rm` / `plan wipe` | Delete every version of one goal's plan / every plan. |
+| `plan rm` | Delete every version of one goal's plan. |
 
 What `plan generate` reads before it calls the model: the science guidelines, the athlete
 profile, every upcoming goal, every active constraint, a 15-day training and metrics
@@ -940,8 +939,6 @@ one writer forgets, the enum is lying with no way to tell.
 1. **The log is append-only.** Two SQL triggers refuse every `UPDATE` and every `DELETE`
    on `workouts`, with one exception: seeding a first revision's `lineage_id` to its own
    id, which cannot be known until the insert assigns it. There is no other way in.
-   `workout wipe` is a reset, not a write: it lifts the triggers, empties the log together
-   with its changes and everything keyed to a session, and puts the triggers back.
 2. **At most one *live* session per (date, canonical sport)** — by construction, not by a
    lookup: the live row is the highest `id` in the slot, and there is exactly one. The
    slot key is the **canonical** sport, so a revision spelled `strength` and one spelled
@@ -995,7 +992,6 @@ first `generate` or `rollback` change written after the restored version was sup
 | `workout notify` | Companion mode only. Lists the changes whose `note` the athlete has not been sent yet, and asks the bot to send them. `--all` and `--sent` list the lines without sending. |
 | `workout push` | Sync to Google Calendar. Only stale rows unless `-f`. |
 | `workout prune-calendar` | Delete Calendar events no local row references. |
-| `workout wipe` | Delete all: the revisions, their changes, and everything keyed to a session. |
 
 ---
 
@@ -1345,7 +1341,7 @@ the progress timeline still labels the weeks just trained.
 | 8 | Adapt may not write past the end of the current mesocycle | Read bound + write-side filter |
 | 9 | A pass may stamp `honored_at` only for a constraint whose whole remaining window it wrote | `honoring.covered_ids`, decided at proposal time, stamped at apply |
 | 10 | At most one live workout per (date, canonical sport) | By construction: the live row is the highest `id` in the slot (`live_workouts`) |
-| 11 | `workouts` is append-only — no row is ever updated or deleted, short of `workout wipe` resetting the whole log | Two SQL triggers, `RAISE(ABORT)` |
+| 11 | `workouts` is append-only — no row is ever updated or deleted | Two SQL triggers, `RAISE(ABORT)` |
 | 12 | A session's identity is its `lineage_id`, and it survives both edits and date moves | `WorkoutChange._lineage_for`; the adaptation tally walks it |
 | 13 | A `propose` method never writes; an apply method always records the pass | `tests/test_service_invariants.py` (source-level) |
 | 14 | Workout state is derived from orthogonal axes, never a stored enum | The change `kind`, the lineage tally, `workout_calendar_state` |

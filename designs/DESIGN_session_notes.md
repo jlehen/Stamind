@@ -140,3 +140,4 @@ strength planner).
   stated in a note can so outlive the look back, inside the record. A record is not a home
   for a standing fact such as a climb record.
 - A note is never edited or removed on its own. `wipe_workouts` clears them with the sessions.
+  Amended 2026-12-11: `wipe_workouts` is removed, cut after the October code review: unused.

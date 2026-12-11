@@ -111,7 +111,7 @@ def build_parser():
     )
     help_parser.add_argument(
         "--all", action="store_true", dest="show_all",
-        help="Also list hidden maintenance commands (wipe, bootstrap, …)"
+        help="Also list hidden maintenance commands (bootstrap, prune-calendar, …)"
     )
 
     # shell command — drop into the interactive REPL. See _repl.

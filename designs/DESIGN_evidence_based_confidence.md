@@ -322,7 +322,8 @@ The three human actions and their effects are:
 > call the same `db.demote_learning`/`db.keep_learning`, so a proposal can be resolved
 > either at the end of a run or at any later moment. `learnings show <id>` additionally
 > renders the per-week evidence basis (supporting/contradicting, each with its `source`)
-> — the audit view §1 asks for but never specified.
+> — the audit view §1 asks for but never specified. Amended 2026-12-11: `learnings wipe` is
+> removed, cut after the October code review: unused.
 >
 > At the same time the per-learning proposal line moved **out of** `status`. `status` now
 > prints only a one-line roll-up:

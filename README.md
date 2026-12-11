@@ -390,7 +390,7 @@ Both sit on the same coaching logic and the same database.
 
 **The CLI** (`./sm`) is where everything that changes state lives. `./sm --help`
 lists the everyday commands; `./sm help --all` also shows the rarely-used
-maintenance ones such as `wipe`, `workout push` and `data backfill-tss`.
+maintenance ones such as `workout push` and `data backfill-tss`.
 
 **The Telegram bot** (`./sm-bot`) runs every message through the CLI as a
 subprocess, so it supports exactly what the CLI does. It is made for an athlete
@@ -433,7 +433,7 @@ Setup:
    ```
 
 Only allow-listed chat ids are served. Because the bot cannot ask for
-confirmation, destructive commands such as `wipe` and `rm` are declined unless
+confirmation, destructive commands such as `rm` are declined unless
 you pass their `-y` flag. A command that calls the thinking model first sends you
 what it is working from, then tells you how long the wait usually is, then the
 answer. The estimate is the median of that command's recent runs on your own

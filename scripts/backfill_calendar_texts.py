@@ -11,7 +11,7 @@ before those columns existed has none. This asks the fast model for them, once:
 
 It only fills what is empty, so a second run picks up what a failed one left. A short name
 is not a change to the session, so it is written onto the live revision in place, with the
-append-only triggers dropped and put back as `wipe_workouts` does.
+append-only triggers dropped and put back from `db/schema.py`.
 
 It adds the two columns first when they are missing (`migrate_calendar_columns.py`). It
 operates on the instance named by `STAMIND_CONFIG`. Run it once per athlete, from the

@@ -1,15 +1,14 @@
-"""`data pull`, `data backfill-tss` and `data wipe`: the local Garmin cache itself.
+"""`data pull` and `data backfill-tss`: the local Garmin cache itself.
 
 Every other command freshens the cache on its own through `ensure_recent_data`; these
-three are the ones the athlete runs when they want to say exactly which days to fetch,
-recompute or throw away.
+two are the ones the athlete runs when they want to say exactly which days to fetch or
+recompute.
 """
 import argparse
 from stamind import runtime
 from stamind.gcal.reconcile import mark_adherence_range
 from stamind.text import green, red
 from stamind.output import notice, warn
-from stamind.clock import fmt_date, fmt_span
 from stamind.cli.windows import resolve_window
 
 
@@ -61,47 +60,3 @@ def run_data_backfill_tss(args: argparse.Namespace) -> None:
         verbose=getattr(args, "verbose", False),
     )
     print(green(f"Backfill complete. {changed} activities updated."))
-
-
-def run_data_wipe(args: argparse.Namespace) -> None:
-    """Wipes locally cached data after confirmation. --garmin / --calendar scope the
-    wipe to Garmin evidence or ingested daily signals respectively (neither flag = both);
-    -d restricts it to a date window."""
-    garmin = getattr(args, "garmin", False)
-    calendar = getattr(args, "calendar", False)
-    # No scope flag means "everything" — keep the historical full-wipe behaviour.
-    if not garmin and not calendar:
-        garmin = calendar = True
-
-    start, end = resolve_window(args)
-
-    scope_parts = []
-    if garmin:
-        scope_parts.append("Garmin metrics, baselines, and activities")
-    if calendar:
-        scope_parts.append("ingested daily signals")
-    scope = " and ".join(scope_parts)
-
-    if start and end:
-        window = f" dated {fmt_span(start, end)}"
-    elif start:
-        window = f" dated {fmt_date(start)} onward"
-    elif end:
-        window = f" dated up to {fmt_date(end)}"
-    else:
-        window = ""
-
-    if not args.yes:
-        if not runtime.prompt.confirm(
-            f"Are you sure you want to wipe {scope}{window}?", danger=True
-        ):
-            print("Wipe cancelled.")
-            return
-
-    if garmin:
-        # The post-wipe PMC sweep is part of wiping now, not something the caller has
-        # to remember (see db/wipes.py).
-        runtime.db.wipe_garmin_data(start, end)
-    if calendar:
-        runtime.db.wipe_calendar_signals(start, end)
-    print(green(f"Wiped {scope}{window}."))

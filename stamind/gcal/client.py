@@ -315,8 +315,8 @@ class CalendarSyncer:
         """Every workout event on the calendar, found by tag rather than by stored id.
 
         The tag is the only ownership handle that survives the database: a fresh DB
-        (or a wipe that skipped the calendar) orphans events no row points at any
-        more, so `workout prune-calendar` has to sweep from the calendar side.
+        orphans events no row points at any more, so `workout prune-calendar` has to
+        sweep from the calendar side.
         """
         return self.list_events_by_tag(WORKOUT_EVENT_TAG)
 

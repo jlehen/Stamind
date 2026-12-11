@@ -78,12 +78,6 @@ class TestTheNoteFollowsTheSession(_Case):
         save_workout(test_db, TODAY, "cycling", "Easy Spin")
         self.assertEqual(test_db.get_workout(TODAY, "cycling")["athlete_notes"], [])
 
-    def test_wiping_the_sessions_wipes_their_notes(self):
-        ride = save_workout(test_db, TODAY, "cycling", "Climb-Pace 2x15")
-        test_db.add_session_note(ride, WORDS)
-        test_db.wipe_workouts()
-        with test_db._get_connection() as conn:
-            self.assertEqual(conn.execute("SELECT COUNT(*) FROM session_notes").fetchone()[0], 0)
 
 
 @patch("stamind.runtime.garmin")

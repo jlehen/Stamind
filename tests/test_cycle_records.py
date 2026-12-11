@@ -276,10 +276,6 @@ class TestRecordsGoWithTheirPlan(unittest.TestCase):
         test_db.delete_macrocycle_for_objective(self.goal)
         self.assertEqual(test_db.get_retrospectives(), [])
 
-    def test_plan_wipe_empties_the_table(self):
-        test_db.wipe_plans()
-        self.assertEqual(test_db.get_retrospectives(), [])
-
     def test_purging_the_goal_deletes_its_records(self):
         test_db.delete_objective(self.goal)
         self.assertEqual(test_db.get_retrospectives(), [])

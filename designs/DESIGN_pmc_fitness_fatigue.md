@@ -437,6 +437,9 @@ params exist for deliberate experimentation, not casual tuning.
   "wipe, then recompute" rule. Cost is one extra full sweep per wipe — wipes are
   rare and manual; acceptable.
 
+Amended 2026-12-11: `data wipe` and `db/wipes.py` are removed, cut after the October code
+review: unused.
+
 ---
 
 ## 5. Surfacing to the coach

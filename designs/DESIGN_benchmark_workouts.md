@@ -661,7 +661,8 @@ generic so an outdoor test just needs a preference edit.
     "latest row wins" makes delete-and-re-record a sufficient editing story.
   - `benchmark wipe` — advanced/hidden, alongside the other `wipe` verbs
     (`cli/benchmarks.py:188-197, 259-264`; `db/wipes.py:19-22`). Confirmation-gated;
-    the blunt reset for a bad import.
+    the blunt reset for a bad import. Amended 2026-12-11: removed, cut after the October
+    code review: unused.
 - `status` shows the current effective threshold per kind and its last-tested date,
   with `max_hr` labelled `(config)` (`cli/status.py:128-157`).
 - The intensity **mesocycle report** renders anchor movement across the reported window —

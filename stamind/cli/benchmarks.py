@@ -211,23 +211,10 @@ def run_benchmark_rm(args: argparse.Namespace) -> None:
     print(green(f"Removed benchmark result ID {args.id}."))
 
 
-def run_benchmark_wipe(args: argparse.Namespace) -> None:
-    """Wipes the entire benchmark logbook after confirmation."""
-    if not args.yes:
-        if not runtime.prompt.confirm(
-            "Are you sure you want to wipe all benchmark results?", danger=True
-        ):
-            print("Wipe cancelled.")
-            return
-    runtime.db.wipe_benchmarks()
-    reprint_sessions(None)
-    print(green("All benchmark results wiped successfully."))
-
-
-def reprint_sessions(kind: Optional[str]) -> None:
-    """Prints the sessions ahead again with the thresholds now in use, after `kind` changed,
-    or after a wipe when None (DESIGN_endurance_steps.md §6)."""
-    latest = runtime.db.get_latest_benchmark(kind) if kind else None
+def reprint_sessions(kind: str) -> None:
+    """Prints the sessions ahead again with the thresholds now in use, after `kind` changed
+    (DESIGN_endurance_steps.md §6)."""
+    latest = runtime.db.get_latest_benchmark(kind)
     summary = "A test result was removed."
     if latest:
         name = steps.ANCHOR_NAMES.get(kind, label_for_kind(kind))
@@ -304,14 +291,5 @@ def add_benchmark_parser(subparsers):
     )
     b_rm.set_defaults(func=run_benchmark_rm)
     b_rm.add_argument("id", type=int, help="Benchmark result ID to remove")
-
-    # benchmark wipe
-    b_wipe = b_subparsers.add_parser(
-        "wipe", advanced=True, help="Wipe all benchmark results"
-    )
-    b_wipe.set_defaults(func=run_benchmark_wipe)
-    b_wipe.add_argument(
-        "-y", "--yes", action="store_true", help="Skip confirmation prompt"
-    )
 
     return benchmark_parser

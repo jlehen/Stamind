@@ -1,5 +1,5 @@
-"""The version history of a plan: `plan versions`, `plan diff`, `plan rollback`,
-`plan rm` and `plan wipe`.
+"""The version history of a plan: `plan versions`, `plan diff`, `plan rollback`
+and `plan rm`.
 
 A new plan supersedes its predecessor rather than overwriting it, so each of these reads
 the lineage `stamind/plan_versions.py` builds (DESIGN_plan_rollback.md §6)."""
@@ -314,19 +314,6 @@ def run_plan_rm(args: argparse.Namespace) -> None:
                 f" - ID {sg['id']}: '{sg['title']}' "
                 f"(Target date: {fmt_date(sg['target_date'])})",
             )
-
-
-def run_plan_wipe(args: argparse.Namespace) -> None:
-    """Wipes all plans from the database after confirmation."""
-    if not args.yes:
-        if not runtime.prompt.confirm(
-            "Are you sure you want to wipe all periodization plans?", danger=True
-        ):
-            print("Wipe cancelled.")
-            return
-
-    runtime.db.wipe_plans()
-    print(green("All periodization plans wiped successfully."))
 
 
 def run_plan_rollback(args: argparse.Namespace) -> None:

@@ -23,7 +23,6 @@ from stamind.db.retrospectives import RetrospectivesMixin
 from stamind.db.queue import QueueMixin
 from stamind.db.page_files import PageFilesMixin
 from stamind.db.strength import StrengthMixin
-from stamind.db.wipes import WipesMixin
 
 
 class Database(
@@ -44,7 +43,6 @@ class Database(
     QueueMixin,
     PageFilesMixin,
     StrengthMixin,
-    WipesMixin,
     SchemaMixin,
     BaseDB,
 ):

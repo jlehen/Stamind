@@ -890,7 +890,7 @@ class RetrospectiveQuestionTest(_QueueCase):
 
     def test_a_plan_is_asked_about_in_its_own_words(self):
         """One question at the end of a plan, about the plan."""
-        test_db.wipe_plans()
+        test_db.delete_macrocycle_for_objective(self.goal)
         self._plan(("Aerobic base 2", "2026-08-24", "2026-09-13"))
         item = self._question()
         self.assertEqual(test_db.get_retrospective(int(item["subject"]))["level"], "plan")

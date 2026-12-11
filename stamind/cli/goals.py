@@ -222,19 +222,6 @@ def _purge_goal(args: argparse.Namespace, goal: dict) -> None:
     print(green(f"Goal with ID {args.id} purged: the goal and its plan history are gone."))
 
 
-def run_goal_wipe(args: argparse.Namespace) -> None:
-    """Wipes all goals from the database after confirmation."""
-    if not args.yes:
-        if not runtime.prompt.confirm(
-            "Are you sure you want to wipe all goals?", danger=True
-        ):
-            print("Wipe cancelled.")
-            return
-
-    runtime.db.wipe_objectives()
-    print(green("All goals wiped successfully."))
-
-
 def add_goal_parser(subparsers):
     # goal command & subparsers
     goal_parser = subparsers.add_parser(
@@ -324,12 +311,5 @@ def add_goal_parser(subparsers):
         "-a", "--all", action="store_true",
         help="Include the goals you called off"
     )
-
-    # goal wipe
-    g_wipe = goal_subparsers.add_parser(
-        "wipe", advanced=True, help="Wipe all goals")
-    g_wipe.set_defaults(func=run_goal_wipe)
-    g_wipe.add_argument("-y", "--yes", action="store_true", help="Skip confirmation prompt")
-    
 
     return goal_parser

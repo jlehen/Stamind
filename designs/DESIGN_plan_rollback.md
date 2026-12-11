@@ -281,7 +281,8 @@ pointing at `sm plan rollback --macrocycle <id>`.
 - **No "redo" verb.** Rolling forward again is done with `--macrocycle`, not a dedicated
   command.
 - **`plan rm` / `plan wipe`** delete *all* versions for the objective — rollback is
-  for undoing regenerations, not for resurrecting a deleted plan.
+  for undoing regenerations, not for resurrecting a deleted plan. Amended 2026-12-11:
+  `plan wipe` is removed, cut after the October code review: unused.
 
 ## 9. `workout rollback` — the same undo on the workout axis
 

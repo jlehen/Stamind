@@ -81,10 +81,15 @@ def started_from(testcase, where: str) -> None:
 
 
 # Delete children before parents to satisfy foreign-key constraints. `workouts` is
-# absent on purpose: it is append-only and guarded by a trigger, so it is reset through
-# `wipe_workouts`, which also clears its changes and Calendar state
+# append-only and guarded by two triggers, so the reset drops them and puts them back
 # (DESIGN_workout_revisions.md §14).
 _ALL_TABLES = [
+    "workouts",
+    "workout_changes",
+    "workout_calendar_state",
+    "prescribed_sets",
+    "strength_checks",
+    "session_notes",
     "page_files",
     "retrospectives",
     "plan_feedback",
@@ -106,11 +111,17 @@ _ALL_TABLES = [
 
 
 def clear_all_tables(db) -> None:
-    db.wipe_workouts()
+    from stamind.db.schema import WORKOUTS_APPEND_ONLY_TRIGGERS
     with db._get_connection() as conn:
-        for table in _ALL_TABLES:
-            conn.execute(f"DELETE FROM {table}")
-        conn.commit()
+        conn.execute("DROP TRIGGER IF EXISTS workouts_no_update")
+        conn.execute("DROP TRIGGER IF EXISTS workouts_no_delete")
+        try:
+            for table in _ALL_TABLES:
+                conn.execute(f"DELETE FROM {table}")
+        finally:
+            for statement in WORKOUTS_APPEND_ONLY_TRIGGERS:
+                conn.execute(statement)
+            conn.commit()
 
 
 def rebind_test_db(test_db) -> None:

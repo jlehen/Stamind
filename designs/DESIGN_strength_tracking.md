@@ -373,8 +373,8 @@ CREATE TABLE exercise_sets (
 ```
 
 Every row hangs off a Garmin activity, so the table needs no idea of where a row came
-from. The foreign key is what makes the pull's deletion reconcile and the Garmin data wipe,
-which both delete activity rows, take the sets with the activity. The reconcile itself is
+from. The foreign key is what makes the pull's deletion reconcile, which deletes activity
+rows, take the sets with the activity. The reconcile itself is
 untouched.
 
 `load_kg` is stored as Garmin reports it, grams divided by a thousand; a weight of -1 or
@@ -1565,8 +1565,9 @@ rewrite leaves `constraints_seen` stamped with that constraint, so `has_work` st
 until the constraint changes or the athlete runs `workout generate --strength-only`. A move,
 which appends a copy of the session on another date, copies the sets with it, or the moved
 session would carry kilograms in its text with no rows behind them. A void has none. The
-cascade is there for the wipes, the only code that deletes planned sessions. Revision 7 also
-stored the pattern; the vocabulary gives it from the exercise, so the column is gone.
+cascade was there for the wipes (removed 2026-12-11), the only code that deleted planned
+sessions. Revision 7 also stored the pattern; the vocabulary gives it from the exercise, so
+the column is gone.
 
 **The preview shows the kilograms.** `workout generate`'s preview prints one line per
 session today, without the description, so kilograms written before it would be accepted

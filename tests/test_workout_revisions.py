@@ -26,10 +26,8 @@ from stamind.db import Database
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 DB_DIR = ROOT / "stamind/db"
 
-# The one name allowed to write `workouts` outside the append path: the `data wipe` reset,
-# which is a reset rather than a write path to convert (§14). The one-off rebuild is
-# exempt by living in `scripts/`, outside the directory this glob walks.
-EXEMPT_FUNCTIONS = ("wipe_workouts",)
+# The one-off scripts and the tests' reset write `workouts` outside the append path; they
+# are exempt by living outside the directory this glob walks (§14).
 
 # Where reads of the raw table are legitimate: the three modules the append path is cut
 # into, which own the slot lookup every append starts from and the history surfaces. Keyed
@@ -68,8 +66,6 @@ class TestWorkoutsTableIsAppendOnly(unittest.TestCase):
         for path in sorted(DB_DIR.glob("*.py")):
             tree = ast.parse(path.read_text())
             for fn in _functions(tree):
-                if fn.name in EXEMPT_FUNCTIONS:
-                    continue
                 sql = _sql_strings(fn)
                 if "delete from workouts" in sql:
                     offenders.append(f"{path.name}:{fn.name} deletes from workouts")
@@ -109,7 +105,7 @@ class TestWorkoutsTableIsAppendOnly(unittest.TestCase):
                 continue
             tree = ast.parse(path.read_text())
             for fn in _functions(tree):
-                if fn.name in EXEMPT_FUNCTIONS + READ_EXEMPT_FUNCTIONS:
+                if fn.name in READ_EXEMPT_FUNCTIONS:
                     continue
                 if "from workouts" in _sql_strings(fn):
                     offenders.append(f"{path.name}:{fn.name} selects from workouts")

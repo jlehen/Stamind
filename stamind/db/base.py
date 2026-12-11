@@ -195,7 +195,7 @@ class BaseDB:
 class SettingsMixin:
     """App preferences kept as key/value rows.
 
-    See DESIGN_model_selection.md §2. Not training data — a data wipe leaves these alone.
+    See DESIGN_model_selection.md §2. Not training data.
     """
 
     def get_setting(self, key: str) -> Optional[str]:

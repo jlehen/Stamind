@@ -194,6 +194,8 @@ registered second name.
 | `rm`   | `r` | Remove by id |
 | `wipe` | `w` | Remove all (guarded; `-y`/`--yes` for the bot) |
 
+Amended 2026-12-11: `constraint wipe` is removed, cut after the October code review: unused.
+
 ```
 constraint add TITLE [--start YYYY-MM-DD] [--end YYYY-MM-DD] [--desc TEXT]
                      [--rest] [--replan | --no-replan]

@@ -150,44 +150,5 @@ class TestTransaction(unittest.TestCase):
         self.assertEqual(len(test_db.get_metrics_cache()), 2)
 
 
-class TestWipingOwnsItsRecompute(unittest.TestCase):
-    """The post-wipe PMC sweep was enforced by one CLI call site plus one test; any
-    other caller silently left deleted load baked into later days' CTL/ATL."""
-
-    def setUp(self):
-        clear_all_tables(test_db)
-
-    def _seed(self):
-        for day in range(1, 11):
-            date = f"2026-06-{day:02d}"
-            test_db.save_metric_cache(
-                date=date, rhr=50, hrv=70, sleep_score=80, stress=20
-            )
-            test_db.save_completed_activity(
-                activity_id=f"a{day}", date=date, start_time=f"{date} 08:00:00",
-                activity_name="Run", activity_type="running", duration_sec=3600.0,
-                distance_km=10.0, elevation_gain_m=0.0, avg_hr=140, max_hr=160,
-                rpe=5, tss=50.0,
-            )
-        from stamind.garmin.derived import recompute_derived
-        recompute_derived(dbh=test_db)
-
-    def test_wiping_the_window_walks_the_ewmas_again(self):
-        self._seed()
-        before = {m["date"]: m["ctl"] for m in test_db.get_metrics_cache()}
-        self.assertTrue(any(v for v in before.values()), "no CTL to compare against")
-
-        # Remove the first half's evidence; the later days' CTL must fall.
-        test_db.wipe_garmin_data("2026-06-01", "2026-06-05")
-
-        after = {m["date"]: m["ctl"] for m in test_db.get_metrics_cache()}
-        self.assertTrue(after, "the later days should survive the ranged wipe")
-        for date, ctl in after.items():
-            self.assertLess(
-                ctl, before[date],
-                f"{date} still carries load from the wiped days (CTL {ctl} vs {before[date]})",
-            )
-
-
 if __name__ == "__main__":
     unittest.main()

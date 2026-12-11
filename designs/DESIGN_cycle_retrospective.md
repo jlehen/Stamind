@@ -361,7 +361,8 @@ has not ended, the date check removes this record (§3).
 
 **A plan deleted.** `plan rm` and `goal rm --purge` delete a plan for good. They delete its
 records too. The list they show before asking includes the records. `plan wipe` deletes
-every plan, and every record with them.
+every plan, and every record with them. Amended 2026-12-11: `plan wipe` is removed, cut after
+the October code review: unused.
 
 ## 7. What `plan generate` reads
 

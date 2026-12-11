@@ -484,7 +484,7 @@ the version stamp, and one mixin per domain the rest. The `workouts` table takes
 `workout_change.py` is the only way to write a session and the one way to undo one,
 `workouts.py` reads a session as it stands today, and `workout_history.py` answers what
 happened to it. App preferences (`SettingsMixin`) live in `base.py`: key/value rows, not
-training data, so a wipe leaves them alone.
+training data.
 
 - Every method opens a fresh `sqlite3` connection (context manager), commits,
   and closes.
@@ -522,13 +522,13 @@ training data, so a wipe leaves them alone.
 ### Methods by domain
 
 Each mixin follows one naming convention (`add_*`/`save_*` writers, `get_*`/`get_*s`
-readers, `update_*` partial patch, `delete_*` hard delete, `wipe_*` clear), so the
+readers, `update_*` partial patch, `delete_*` hard delete), so the
 signatures are read off the mixin in `stamind/db/`. Only what the convention does not say:
 
 - **Constraints** (`constraints.py`): `get_constraints(start, end)` returns the rows
   overlapping a window, open-ended when `end` is None.
 - **Daily Signals** (`signals.py`): reconciled by Calendar event id, so the writer and
-  deleter are `*_by_event` variants beside the id-based ones; cleared by `wipe_metrics`.
+  deleter are `*_by_event` variants beside the id-based ones.
 - **Workouts** (`workouts.py`): the table is a log, so there is no `save_`, `update_` or
   `delete_`; the write side is `workout_change`. The readers return the hydrated session
   (the live revision plus what its lineage derives); `get_workout_by_id` takes a lineage
@@ -550,19 +550,13 @@ signatures are read off the mixin in `stamind/db/`. Only what the convention doe
   `named_by = athlete`; `strength_set_rows` is the one query the strength history is built
   from; every write that changes what the history shows calls `bump_strength_history`
   (DESIGN_strength_tracking.md §5, §9).
-- **Wipes** (`wipes.py`): `wipe_garmin_data(start, end)` also clears `analysis_cache`,
-  resets the watermarks on a full wipe, and runs `garmin.recompute_derived()` itself after
-  its transaction commits, because deleted load stays baked into every later day's CTL
-  until a sweep re-derives it (DESIGN_pmc_fitness_fatigue.md §4);
-  `wipe_calendar_signals` always resets the Calendar sync token; `wipe_metrics()` is both.
 - **Coach Learnings** (`learnings.py`): `get_learnings()` annotates `dormant`,
   `archived` and `proposed_confidence`; `add_learning` seeds a synthetic basis; the
   evidence mutators (`apply_learning_deltas`, `recompute_all_confidence`,
   `apply_staleness_steps`, `demote_learning`, `keep_learning`) implement the model
   (DESIGN_evidence_based_confidence.md §3, §6).
 - **Analysis Cache** (`analysis.py`): one row per `horizon`, keyed by an evidence
-  fingerprint; `wipe_analysis_cache()` is the single wipe path
-  (DESIGN_backward_evaluation.md §5.1).
+  fingerprint (DESIGN_backward_evaluation.md §5.1).
 - **Macrocycles/Mesocycles** (`periodization.py`, `mesocycles.py`): versioned. `save_macrocycle`
   supersedes the goal's active version (kept) and inserts the new one, running the
   mesocycles through `repair_mesocycle_contiguity` (DOMAIN_MODEL.md §4);
@@ -835,7 +829,7 @@ What the athlete said about a session, word for word (DESIGN_session_notes.md). 
 lineage, so it follows the session across revisions and a move. Written by `workout adapt -m`
 once the coach's call returns; hydration reads it back as the session's `athlete_notes`, and
 every prompt that lists the session prints it under it. Never edited or trimmed: the prompts are
-bounded by their own look back. `wipe_workouts` clears it with the sessions.
+bounded by their own look back.
 
 | Column       | Type       | Notes                                              |
 |--------------|------------|----------------------------------------------------|
@@ -866,7 +860,6 @@ plan" pages (DESIGN_miniapp_storage.md §6). The step after every command upload
 unless this table holds the index file's address with a fingerprint (a first upload that
 failed leaves a row with only its error), so a database `data publish` never
 published, a worktree's or the test suite's, uploads nothing. `data unpublish` empties it.
-Untouched by every `wipe`.
 
 | Column        | Type    | Notes                                                        |
 |---------------|---------|---------------------------------------------------------------|
@@ -941,7 +934,7 @@ only the columns it uses. See §10 (Data Pull), §13 (Daily Signals),
 
 ### settings
 App preferences that outlive one invocation but are not training data: a key/value
-store, untouched by every `wipe`. Every athlete-facing key is one entry in the
+store. Every athlete-facing key is one entry in the
 `stamind/settings.py` registry, written only by `settings set` (DESIGN_settings.md §2; the
 registry is the list, [§9](#9-configuration-configyaml) the config keys where a
 setting has one). Four internal markers are not preferences: `push_morning_last`, the
@@ -966,8 +959,8 @@ and when an edit to them was first seen, which also bumps the history stamp (§9
 Questions and messages held for the athlete until she is there to answer
 (DESIGN_athlete_queue.md §3). A `(kind, subject)` is queued once, ever, so a dropped
 question is never asked again. The line's order is `ready_at, id` (§13.2). Every instant is a UTC
-ISO string to the microsecond, in one form, so the columns compare as strings. Untouched by
-every `wipe`, and closed rows are kept; `queue list --closed` lists them.
+ISO string to the microsecond, in one form, so the columns compare as strings. Closed rows
+are kept; `queue list --closed` lists them.
 
 | Column      | Type    | Notes                                                              |
 |-------------|---------|--------------------------------------------------------------------|
@@ -1122,7 +1115,7 @@ later version of the plan cannot lose it. The date check creates and removes the
 | Column          | Type                    | Notes                                   |
 |-----------------|-------------------------|-----------------------------------------|
 | `id`            | INTEGER PK              | The handle `plan retro redo` takes      |
-| `objective_id`  | INTEGER FK→objectives   | Cascade delete, so `goal rm --purge` removes the records. `plan rm` and `plan wipe` keep the goal and delete the records themselves |
+| `objective_id`  | INTEGER FK→objectives   | Cascade delete, so `goal rm --purge` removes the records. `plan rm` keeps the goal and deletes the records itself |
 | `level`         | TEXT                    | `'mesocycle'` or `'plan'`               |
 | `name`          | TEXT                    | The mesocycle's name, or the goal's title for a plan. Shown, and not part of the key |
 | `start_date`    | TEXT                    | First day covered                       |
@@ -1141,7 +1134,7 @@ versions when its goal and its start date are the same.
 
 ### analysis_cache
 Cached backward-evaluation reconstruction, one row per `horizon`, keyed by an evidence
-fingerprint and cleared by `wipe_metrics` (DESIGN_backward_evaluation.md §5.1). The
+fingerprint (DESIGN_backward_evaluation.md §5.1). The
 horizon selects the question: `long` (`data bootstrap`) asks for the periodization
 structure, `short` (`data reflect`) only how the athlete responded (§10.3). Three readers:
 `plan generate`'s review (`CoachService._cached_reconstructions()`, both slots),
@@ -1266,17 +1259,14 @@ instead (DESIGN_cli_noargs.md §a3).
 | `goal`       | `edit`       | `g e`    | Edit objective by ID. `--status archived` calls the goal off: it stands its upcoming sessions down and clears their Calendar events, keeping the plan, its versions and its feedback. `--status active` reinstates the goal and offers those sessions back, floored at today (DESIGN_backward_evaluation.md §14) |
 | `goal`       | `rm`         | `g r`    | Call the goal off, the same action as `goal edit --status archived`, without asking (`goal edit --status active` brings it all back). `--purge` deletes the objective and everything the cascade takes with it, printing the inventory and asking first; `-y` skips the prompt (DESIGN_backward_evaluation.md §14.5) |
 | `goal`       | `list`       | `g l`    | List the goals that matter — upcoming and completed. Called-off goals are hidden and counted in a footer; `-a/--all` shows them (§14.5) |
-| `goal`       | `wipe`       | —        | Delete all objectives                                                    |
 | `constraint` | `add`        | `cons a` | Author a constraint (positional `TITLE`, `--start`, `--end` via `parse_single_date`, `--desc`, `--rest`, `--replan`/`--no-replan`; never prompts — see DESIGN_cli_noargs.md §a2) |
 | `constraint` | `edit`       | `cons e` | Adjust scope / rest / text / replan by ID (`--rest`/`--no-rest`); `--start` alone on a single-day constraint moves `--end` with it, and any edit leaving `--end` before `--start` is refused |
 | `constraint` | `rm`         | `cons r` | End a constraint under way on yesterday, keeping its past; delete one that has not started; one already ended is left as it is. `--purge` always deletes. The chat's "🗑 Remove one" runs it (DESIGN_constraint_ending.md §6) |
 | `constraint` | `list`       | `cons l` | List constraints from the current mesocycle onward (`-a`/`--all`, `-v`, selectors `-d`/`-m`/`-M`/`-g`; default anchor: active mesocycle start, else show all) |
 | `constraint` | `show`       | `cons s` | Show a constraint in detail (incl. plan-shaping status and whether a coach pass has honored it) |
-| `constraint` | `wipe`       | —        | Delete all constraints                                                  |
 | `benchmark`  | `record`     | `be rec` | Log a fitness-test result to the `benchmark_results` logbook: positional `SPORT` plus one anchor flag (`--ftp`, `--lthr`, `--threshold-pace`, `--css`, `--e1rm`, `--mas`), `-d/--date` (default today), `--note`, `--source` (`manual` default), `--session ID` (the planned test it satisfies, stored as `workout_id`). The confirm and the lines after it speak through `runtime.render`, since `bot capture test_result` reaches this command from chat (DESIGN_benchmark_from_chat.md §3). An implausible sport/anchor pair (`SPORT_ANCHORS`) warns and asks; `-y` skips that prompt ([§5](#benchmark_results)). Then reprints the sessions ahead with steps (`steps.reprint`, DESIGN_endurance_steps.md §6). `b` alone is ambiguous with `bot` |
 | `benchmark`  | `list`       | `be l`   | The logbook newest first, each row with its delta against the previous row of the same kind |
 | `benchmark`  | `rm`         | `be rm`  | Delete one logbook row by ID, then reprint as `record` does              |
-| `benchmark`  | `wipe`       | —        | Delete the whole logbook (hidden; `-y`), then reprint as `record` does   |
 | `signal`     | `add`        | `sig a`  | Author daily signal(s) (positional `METRIC [TEXT…]` or `-l/--label`, `--value N`, `-d RANGE` — no `-m`/`-M`, a signal spans days not mesocycles; one tagged all-day event per day) |
 | `signal`     | `rm`         | `sig r`  | Remove signal(s) by positional ID(s) or metric, and/or selectors `-d`/`-m`/`-M`/`-g` (deletes calendar event + local row) |
 | `signal`     | `list`       | `sig l`  | List signals (positional `METRIC` or `--metric`, selectors `-d`/`-m`/`-M`/`-g`; default window `metrics_lookback_days`) |
@@ -1288,7 +1278,6 @@ instead (DESIGN_cli_noargs.md §a3).
 | `learnings`  | `restore`    | —        | Bring an archived learning back, at tentative, with its evidence        |
 | `learnings`  | `demote`     | —        | Accept a pending confidence downgrade by ID                            |
 | `learnings`  | `keep`       | —        | Dismiss + affirm a pending downgrade by ID                             |
-| `learnings`  | `wipe`       | —        | Delete all coach learnings                                             |
 | `plan`       | `generate`   | `pl g`   | Generate/reuse macrocycle+mesocycles (`-f` to force, `-y/--auto` to apply without the preview, `--fresh` for a clean slate that withholds the plan in place from the prompt, `--show-llm-context` to also print the planned-vs-actual review the prompt carries — off by default, DESIGN_output_verbosity.md §7; `--feedback TEXT` first files TEXT as a plan-level note, exactly as `plan feedback "TEXT"` does, and refuses a goal range or a goal with no plan yet — DESIGN_plan_feedback.md §4). `-g/--goal [RANGE]` takes the shared range grammar: one ID plans that goal alone, bounded to its own span (opening the day after the goal before it); a range plans every upcoming goal it covers, in date order, one strategy call each — `-g ..2` is everything through goal 2 (DESIGN_cli_selectors.md §9) |
 | `plan`       | `show`       | `pl s`   | Show a periodization plan: the strategy's `summary` and the mesocycle timeline with each mesocycle's `summary`. `-v` prints the full `strategy` and `focus`, the feedback notes and the snapshotted inputs, and flags inputs that changed since the plan was built, with both routes out, `plan generate` or `plan keep` (DESIGN_plan_staleness.md §9). `-vv` adds the retrospective records under the text they look back on (DESIGN_cycle_retrospective.md §8). `-g/--goal ID` (any status), `-M/--macrocycle ID` (a superseded version: each plan version is a macrocycle), `-a/--all`, `-w/--workouts` |
 | `plan`       | `retrospective` | —     | A goal's retrospective records in the layout of `plan show` and nothing else: the plan's record in place of the strategy, each mesocycle's in place of its focus, with the record ID that `plan retro redo` takes (`cli/plans/retro.py`, DESIGN_cycle_retrospective.md §8). `-g/--goal ID` (any status). Read-only, no model call |
@@ -1299,7 +1288,6 @@ instead (DESIGN_cli_noargs.md §a3).
 | `plan`       | `rollback`   | `pl rb`  | Restore a superseded plan version + its workouts (`-g/--goal ID`, `-M/--macrocycle ID`, `-y`); defaults to the chronologically previous version. The inverse of eager generation (DESIGN_plan_rollback.md) |
 | `plan`       | `rm`         | `pl rm`  | Delete plan for a goal ID, with the goal's retrospective records, which the inventory it prints before asking counts. The old `pl d` alias is gone — `d` now prefixes `diff` |
 | `plan`       | `feedback`   | `pl f`   | Append a note about the plan to its append-only log — bare text is plan-level, `-m [ATOM]` files it to one mesocycle of any upcoming goal's plan by name-infix / date / mesocycle ID (bare `-m` = the current mesocycle), and that mesocycle picks the plan. Bare run lists what is pending, `--rm ID [-y]` deletes one, `--replan` runs `plan generate` straight away (the same as `plan generate --feedback` for a plan-level note), `-g/--goal ID` targets another goal's plan (and confines `-m` to it). No LLM at capture; the next `plan generate` reads the whole log and must address every note (DESIGN_plan_feedback.md) |
-| `plan`       | `wipe`       | —        | Delete all plans, and every retrospective record with them               |
 | `progress`   | `fitness`    | `pr`     | The Fitness view, and a bare `progress` with the same flags (DESIGN_cli_noargs.md §a3): the progress timeline, measured load to date, plan-projected forward (CTL/ATL/TSB), weekly planned-vs-actual bars with the hours planned and done (`-w/--weeks N|all`, `--chart [PATH]` for a PNG, `--explain` for the TSB-lag note; DESIGN_progress_timeline.md). A view's flags go after its word (DESIGN_progress_page.md §6) |
 | `progress`   | `weeks`      | `pr w`   | One line per week that has ended in the `-w` window, graded per sport against its sessions as written (`written_week.week_line`); the week under way is never graded. `weeks DATE`: that week in full, a short sport's changed sessions under it with the day and the reason (DESIGN_week_as_written.md §5) |
 | `progress`   | `mesocycles` | `pr m`   | The mesocycle under way, then every retrospective record newest first, a plan's above the mesocycles it closes, each through `print_retrospective` (DESIGN_progress_page.md §3.3) |
@@ -1315,8 +1303,7 @@ instead (DESIGN_cli_noargs.md §a3).
 | `workout`    | `adapt`      | `w a`    | Run daily adaptation check (`-d/--date` one day: `YYYY-MM-DD`, `today`, `-1d`; `-m` athlete note — kept, since adapt takes no mesocycle selector; `--lookback DAYS` overrides `metrics_lookback_days` for this run; `-y` auto-apply). Draws the same end-of-schedule hint `status` does, and **refuses** outright when every mesocycle of the plan is behind today (DESIGN_runway_nudge.md §4). From the terminal it asks the same replace question as `workout generate` — counting itself as reaching every day from the one it adapts, since only the week planner's answer says which days it writes — presents `-m` to the week planner as the athlete's coach's note, and prints under the reason when it reaches the athlete (DESIGN_change_heads_up.md §3, §5, §8). The `-m` note is also stored with the day's session, and the command asks which session when the day has several (DESIGN_session_notes.md §3) |
 | `workout`    | `tweak`      | `w t`    | Ask the coach for a change the athlete decided (`MESSAGE` positional, e.g. `"Saturday: a 4 hour hike instead of the ride"`): shorter or harder, another sport, other exercises in a strength session, a session added, dropped or brought back, moved, two days swapped. `workout adapt`'s flow, preview and apply with a narrower job: only the days the request is about may change, each between today and the end of the current mesocycle, or a week ahead when that is later (DESIGN_workout_tweak.md §3.2). `-d DATE` names a day and may be given more than once; without it the week planner reads the days off the message. `-y` applies without asking; `--no-pull` and the LLM debug flags as on `adapt`. Recorded as kind `tweak`, undone by `workout rollback` (DESIGN_workout_tweak.md §3) |
 | `workout`    | `push`       | `w p`    | Sync planned workouts to Google Calendar. Defaults to today onward; pushes only unsynced unless `-f`/`--force` re-pushes already-synced ones; past days get their verdict mark back. |
-| `workout`    | `wipe`       | —        | Delete all workouts                                                      |
-| `workout`    | `prune-calendar` | —    | Delete Calendar workout events that no local row references — the orphans a fresh DB, a restored backup, or a wipe that never reached Calendar leaves behind. Ownership read from the `source=stamind` tag, not from stored ids; events of soft-removed workouts are kept. `-d RANGE` windows it (as on `data wipe`), `-n`/`--dry-run` previews, `-y` skips the prompt |
+| `workout`    | `prune-calendar` | —    | Delete Calendar workout events that no local row references — the orphans a fresh DB or a restored backup leaves behind. Ownership read from the `source=stamind` tag, not from stored ids; events of soft-removed workouts are kept. `-d RANGE` windows it, `-n`/`--dry-run` previews, `-y` skips the prompt |
 | `data`       | `pull`       | `d p`    | Fetch Garmin activities/metrics and Google Calendar signals (`-d RANGE`/`--metrics-only`/`--activities-only`/`--sleep`). Defaults to the last 2 days ending today. |
 | `data`       | `bootstrap`  | `d b`    | Cold-start reconstruction over the full backlog; seeds evidence-based learnings, sets the reflect watermark. Flags: `-d RANGE`, `--context`, `--force`, `--inspect-only`, `--auto`. No date filter → window auto-detected (since previous goal, else 12 wk). |
 | `data`       | `reflect`    | `d r`    | Incremental analysis since the reflect watermark; updates learnings + physiological insights (no cycle inference — §10.3) and resolves pending demotions (same flags as `bootstrap`). Window ends on the last completed week unless an end date is given, so a mid-week run with nothing complete costs nothing. `--auto`: unattended — staleness demotions auto-apply, contradiction ones stay queued. |
@@ -1327,7 +1314,6 @@ instead (DESIGN_cli_noargs.md §a3).
 | `data`       | `publish`    | `--force` | Check the bucket's setup step by step (bucket and token known, service account accepted, write and rewrite a test file, download it with no credential and fresh, no listing), then upload every file of the pages, every month from the first, and delete any other file in this bot's folder. Refuses a folder holding files this database never uploaded unless `--force` (DESIGN_miniapp_storage.md §9) |
 | `data`       | `unpublish`  | `--force` | Delete this bot's files from the bucket, the index file first, and empty `page_files`; same guard as `publish` |
 | `data`       | `backup`     | — | Upload a snapshot of the database (SQLite backup, gzipped), the config file, the service account key, `garminconnect.tar.gz` and `science.tar.gz` (excluding `.git`; missing dirs skipped) to `google.backup_bucket`, folder = `user_profile.name`, else the basename of `data_dir`; refuses the pages' bucket; exits non-zero on a failure (README, "Backups") |
-| `data`       | `wipe`       | `--garmin`, `--calendar`, `-d RANGE`, `-y` | Delete cached data. No scope flag = everything (Garmin evidence + daily signals) and reset watermarks; `--garmin`/`--calendar` narrow the scope; date flags restrict to a window |
 | `settings`   | `list`       | `se l`   | Every preference with its value and where that value came from — the stored row, `config.yaml`, or the built-in default. With a NAME, that one setting in detail: the numbered model menu for `thinking-model`, the local clock for `timezone`. A bare `settings` lists — the read-only-family exception (DESIGN_cli_noargs.md §a3, applied by DESIGN_settings.md §4) |
 | `settings`   | `set`        | `se s`, `se use` | Change one preference: `settings set thinking-model 3`, `settings set timezone Europe/Paris`, `settings set morning-time 07:00`. The name takes any unambiguous prefix. Validated by the setting's own parser — a value it cannot read is refused and nothing is written. Stored in `settings`; survives restarts |
 | `settings`   | `reset`      | `se r`   | Forget one stored preference so `config.yaml`, or the built-in default, rules again |
@@ -2038,8 +2024,7 @@ Four layout decisions with no design doc and no other home in this document.
   returns on the spot.
 - **`db/analysis.py` stays under the size floor** as a concept of its own (AGENTS.md): one
   reconstruction per horizon, keyed by an evidence fingerprint
-  (DESIGN_backward_evaluation.md §5.1), with no tie to `db/activities.py` but a shared
-  wipe.
+  (DESIGN_backward_evaluation.md §5.1), with no tie to `db/activities.py`.
 
 ### The multi-day schedule, goals, and plan live on their pages alone
 In the companion chat, `"🗓 Calendar"` and `"🎯 Goals & plan"` are the only read-only

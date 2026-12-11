@@ -193,18 +193,6 @@ def run_constraint_rm(args: argparse.Namespace) -> None:
     )
 
 
-def run_constraint_wipe(args: argparse.Namespace) -> None:
-    """Wipes all constraints after confirmation."""
-    if not args.yes:
-        if not runtime.prompt.confirm(
-            "Are you sure you want to wipe all constraints?", danger=True
-        ):
-            print("Wipe cancelled.")
-            return
-    runtime.db.wipe_constraints()
-    print(green("All constraints wiped successfully."))
-
-
 def add_constraint_parser(subparsers):
     # constraint command & subparsers (DESIGN_constraints.md). Everything the athlete asks
     # the coach to work around, at any horizon; supersedes `lifeevent`.
@@ -322,12 +310,5 @@ def add_constraint_parser(subparsers):
     cons_rm.add_argument("id", type=int, help="Constraint ID to remove")
     cons_rm.add_argument("--purge", action="store_true",
                          help="Delete the constraint for good, its past days included")
-
-    # constraint wipe
-    cons_wipe = constraint_subparsers.add_parser(
-        "wipe", advanced=True, help="Wipe all constraints")
-    cons_wipe.set_defaults(func=run_constraint_wipe)
-    cons_wipe.add_argument("-y", "--yes", action="store_true",
-                           help="Skip confirmation prompt")
 
     return constraint_parser

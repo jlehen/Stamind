@@ -4,7 +4,7 @@
 Stamind writes the same tagged `source=<signal_tag>` all-day events the
 external syncer produces, then mirrors them into `daily_signals` locally so they
 show up before the next `data pull`. Removal deletes the calendar event too, so a
-full re-pull (`data wipe --calendar`) can't resurrect it.
+full re-pull can't resurrect it.
 """
 import argparse
 import sys

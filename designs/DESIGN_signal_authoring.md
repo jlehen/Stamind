@@ -109,7 +109,7 @@ signal rm [METRIC] [-d RANGE] [-m|-M|-g RANGE] [--metric M] [-y]
 ```
 - Deleting must remove the **calendar event** too, not just the local row:
   otherwise the event sits visible on the calendar and a token-reset recovery
-  (`data wipe --calendar`) would resurrect it. So `rm` deletes the Google event
+  (`data wipe --calendar`, removed 2026-12-11) would resurrect it. So `rm` deletes the Google event
   then the row (mirrors the ingest's cancelled-event → delete path).
 - Range/metric form deletes all matches; confirm `[y/N]` when >1 row matches,
   which `-y/--yes` skips for scripted use.

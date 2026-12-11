@@ -263,6 +263,7 @@ an old window hits cache) is deferred until missed.
 - `wipe_analysis_cache()` — for `data wipe` symmetry. It is what
   `wipe_garmin_data()` calls to clear the slots: the reconstructions are derived
   from exactly the evidence that wipe deletes, so they are meaningless afterwards.
+  Amended 2026-12-11: removed with `data wipe`, cut after the October code review: unused.
 
 Reuse decision (in `CoachService`): compute the current fingerprint, call
 `get_analysis_cache(horizon)`; reuse when fingerprints match and `--force` is

@@ -95,8 +95,8 @@ asks for needs the timestamp — a value-only getter cannot answer *when*.
 
 Not reused: `sync_state`. Its columns are dates and watermarks; a model identifier is neither.
 
-`db/wipes.py` leaves `settings` alone — a data wipe is about training history, not about which
-model the athlete prefers.
+`db/wipes.py` (removed 2026-12-11) left `settings` alone — a data wipe is about training
+history, not about which model the athlete prefers.
 
 ## §3 — Resolution order
 

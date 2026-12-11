@@ -42,7 +42,8 @@ key — the same generic key/value store the chosen LLM model uses
   place to say the same thing is a second place to be wrong, and the config already
   carries what an instance *is* (which database, which Garmin account) rather than what
   its athlete currently prefers.
-- **Survives a wipe**, like every other setting: a data wipe is about training history.
+- **Survives a wipe** (wipes removed 2026-12-11), like every other setting: a data wipe is
+  about training history.
 
 With no row stored, dates follow the machine — exactly the old behaviour, so an install
 that never runs the command notices nothing. `describe()` reports that state as "the

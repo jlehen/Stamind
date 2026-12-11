@@ -5,7 +5,7 @@ from stamind.cli.plans.generate import run_plan_generate
 from stamind.cli.plans.retro import run_plan_retro, run_plan_retrospective
 from stamind.cli.plans.show import run_plan_keep, run_plan_show
 from stamind.cli.plans.versions import (
-    run_plan_diff, run_plan_rm, run_plan_rollback, run_plan_versions, run_plan_wipe,
+    run_plan_diff, run_plan_rm, run_plan_rollback, run_plan_versions,
 )
 from stamind.cli.selectors import CURRENT, parse_id_range
 
@@ -338,12 +338,5 @@ def add_plan_parser(subparsers, pull_bypass_parser, llm_debug_parser):
         "--clear-words", action="store_true", dest="clear_words",
         help="Remove the athlete's own words before writing the record again"
     )
-
-    # plan wipe
-    p_wipe = plan_subparsers.add_parser(
-        "wipe", advanced=True, help="Wipe all periodization plans")
-    p_wipe.set_defaults(func=run_plan_wipe)
-    p_wipe.add_argument("-y", "--yes", action="store_true", help="Skip confirmation prompt")
-    
 
     return plan_parser

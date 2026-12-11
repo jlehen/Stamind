@@ -1098,6 +1098,10 @@ reset, not a write path to convert. It drops the two triggers, deletes `workouts
 and it is the second name `test_workouts_table_is_append_only` declares, beside the
 migration function.
 
+Amended 2026-12-11: `workout wipe`, `data wipe` and `wipe_workouts` are removed, cut after the
+October code review: unused. The tests' reset in `tests/helpers.py` now drops and recreates
+the triggers itself, outside the directory the test walks.
+
 **Behaviour tests, each pinning something this design claims:**
 
 - The DO NOT COMPOUND guard survives a move **end to end**. Build the §4 example — two
