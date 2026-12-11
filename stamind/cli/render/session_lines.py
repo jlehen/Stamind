@@ -236,6 +236,12 @@ def simple_compare_lines(
 def simple_gap_words(gaps: List[Gap]) -> str:
     """Which way a session went off its plan: 'shorter than planned', 'longer but easier
     than planned' (DESIGN_calendar_miniapp.md §3.2). `gaps` is `off_plan_gaps`' list."""
+    return f"{gap_words(gaps)} than planned"
+
+
+def gap_words(gaps: List[Gap]) -> str:
+    """'shorter', 'longer but easier': the words alone, which a card on the calendar's week
+    sheet also shows (DESIGN_calendar_week_sheet.md §3)."""
     words = []
     for gap in gaps:
         if gap.measure == SETS:
@@ -246,9 +252,9 @@ def simple_gap_words(gaps: List[Gap]) -> str:
             continue
         words.append("easier" if gap.ratio < 1 else "harder")
     if len(words) == 1:
-        return f"{words[0]} than planned"
+        return words[0]
     joiner = "and" if (gaps[0].ratio < 1) == (gaps[1].ratio < 1) else "but"
-    return f"{words[0]} {joiner} {words[1]} than planned"
+    return f"{words[0]} {joiner} {words[1]}"
 
 
 def simple_date_word(date_str: str) -> str:

@@ -37,8 +37,9 @@ def progress_url(storage: str) -> str:
     return f"{PAGE_URL}#{storage.lstrip('&')}"
 
 
-def _sport(grade: SportGrade) -> Dict[str, Any]:
-    """One sport of an ended week: what the Weeks tab's line and its opened lines show."""
+def sport(grade: SportGrade) -> Dict[str, Any]:
+    """One sport of an ended week: what the Weeks tab's line and its opened lines show, and
+    the calendar's week sheet (DESIGN_calendar_week_sheet.md §6)."""
     return {
         "sport": grade.sport, "icon": sport_emoji(grade.sport),
         "sessions": grade.measure == SESSIONS, "written": grade.written, "done": grade.done,
@@ -57,7 +58,7 @@ def _week(week: Dict[str, Any], grade: List[SportGrade], today: str) -> Dict[str
         "under_way": week["in_progress"], "ahead": week["week_commencing"] > today,
     }
     if grade:
-        row["grade"] = [_sport(sport) for sport in grade]
+        row["grade"] = [sport(one) for one in grade]
     return row
 
 

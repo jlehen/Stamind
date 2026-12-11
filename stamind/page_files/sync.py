@@ -7,10 +7,10 @@ from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 from urllib.parse import urlsplit
 
 from stamind import calendar_days, clock, journal, plan_inputs, runtime
-from stamind.clock import month_end, month_start
+from stamind.clock import month_end, month_start, week_start
 from stamind.config import config
 from stamind.cli.render import (
-    calendar_page, plan_page, progress_page, proposal_lines, strength_page,
+    calendar_files, calendar_page, plan_page, progress_page, proposal_lines, strength_page,
 )
 from stamind.output import aside
 from stamind.page_files import bucket as _bucket
@@ -87,13 +87,14 @@ def build(dbh, today: str, every_month: bool = False) -> Dict[str, Dict[str, Any
     window = calendar_page.window(today)
     cal = calendar_days.gather(dbh, month_start(window[0]), month_end(window[1]), today)
     first = min(dbh.first_training_day() or window[0], window[0])[:7]
-    months_cal = cal
-    if every_month:
-        # One pass over the whole history (§9.2).
-        months_cal = calendar_days.gather(dbh, first + "-01", month_end(window[1]), today)
-    files = calendar_page.month_files(months_cal)
+    # The months' own pass, over the whole history when `every_month` (§9.2). It starts on a
+    # Monday, so the first month's first week is whole in its file
+    # (DESIGN_calendar_week_sheet.md §6).
+    months_from = f"{first}-01" if every_month else month_start(window[0])
+    months_cal = calendar_days.gather(dbh, week_start(months_from), month_end(window[1]), today)
+    files = calendar_files.month_files(months_cal)
     at = clock.now()
-    files[INDEX] = calendar_page.index_file(cal, at, window, first, window[1][:7])
+    files[INDEX] = calendar_files.index_file(cal, at, window, first, window[1][:7])
     files[PLAN] = plan_page.plan_file(cal, at, plan_inputs.athlete_science_documents())
     proposal = proposal_file(dbh, at)
     if proposal is not None:

@@ -463,8 +463,9 @@ token with BotFather, write the new one in the config, restart the bot, run
   `recipe.py`; the four requests to Google, which are upload, download, list and delete,
   in `bucket.py`; and the step after a command (§6) together with the fill (§9) in
   `sync.py`.
-- `stamind/cli/render/calendar_page.py` and `plan_page.py` build the files' content from
-  the list of days, beside the buttons' data.
+- `stamind/cli/render/calendar_page.py` and `plan_page.py` build the buttons' data from the
+  list of days; `calendar_files.py` the calendar's month and index files, `plan_page.py` the
+  plan file (amended 2026-12-11, DESIGN_calendar_week_sheet.md §6).
 - `stamind_cli.py`: `run_once` calls the step after a command.
 - `stamind/cli/data/`: `sm data publish` and `sm data unpublish`. `stamind/cli/status.py`:
   the line of §10.

@@ -1212,7 +1212,7 @@ override set is the opted-in list, and the expert table renderers stay in their 
 modules with `ExpertRenderer` delegating. `cli/render/__init__.py` maps the package and
 states the import rule; `test_simple_render.py` exempts `cli/render/` by directory and
 `cli/bot/` file by file; `tests/helpers.run_cli` drops the cached renderer per invocation.
-The three calendar files there are [§17](#17-calendar-telegram-mini-app-and-sm-calendar)
+The four calendar files there are [§17](#17-calendar-telegram-mini-app-and-sm-calendar)
 (DESIGN_render_persona.md).
 
 Tests bind the database through `tests.helpers.rebind_test_db` ([§14](#14-testing)). Two
@@ -2167,8 +2167,10 @@ The Progress page's Strength tab and the gym page share the lifts file,
 `cli/render/strength_page.py` (DESIGN_strength_progress.md §8).
 
 **Where the code is.** `stamind/calendar_days.py` gathers the facts, one `Day` per date,
-and each view words them itself: `cli/render/calendar_page.py` (the page's snapshot, month
-files, structured `day.sig` entries, and `signal_action` validation),
+and each view words them itself: `cli/render/calendar_page.py` (the page's snapshot, the
+day's marks and sheet the files share, structured `day.sig` entries, and `signal_action`
+validation), `cli/render/calendar_files.py` (the month files, each with the sheet of every
+begun week touching its month, and the index file; DESIGN_calendar_week_sheet.md §6),
 `cli/render/plan_page.py` ("Goals & plan", whose mesocycles come from
 `calendar_page.py::meso_entry`, deload date included, and whose bucket file carries the
 athlete's `science/` documents for the Guidelines tab, DESIGN_science_page.md §4.2),
