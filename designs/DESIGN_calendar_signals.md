@@ -1,6 +1,6 @@
 # Design: Logging Daily Signals from the Calendar Mini App
 
-**Status:** Draft · **Date:** 2026-12-11 · **Branch:** `calendar-signals`
+**Status:** Implemented · **Date:** 2026-12-11 · **Branch:** `calendar-signals`
 
 A button on the Calendar Telegram Mini App's day sheet to add, update, and remove daily signals
 on any chosen day, without going through the Telegram free-text router. Builds on
