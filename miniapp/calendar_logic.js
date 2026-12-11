@@ -300,7 +300,8 @@ export const GOAL = "Goal";
 export const DELOAD = "Deload";
 
 export function sheetFor(snapshot, iso) {
-  // The day's sheet, opening with the goals set on that day (§3.5), then the deload.
+  // The day's sheet, opening with the goals set on that day (§3.5), then the deload,
+  // carrying structured signals from `day.sig` (DESIGN_calendar_signals.md §4.2).
   const found = daySheet(snapshot, iso);
   const opening = [];
   const goals = goalsOn(snapshot, iso).map((goal) => goal.t);
@@ -311,10 +312,18 @@ export function sheetFor(snapshot, iso) {
   if (deload) {
     opening.push([DELOAD, [deloadDates(deload)]]);
   }
-  if (!opening.length) {
-    return found;
+  const parts = [...opening, ...((found && found.parts) || [])];
+  const day = snapshot.days && snapshot.days[iso];
+  const signals = (day && Array.isArray(day.sig) && day.sig.length) ? day.sig : [];
+  const missing = found && found.missing ? found.missing : undefined;
+  if (!parts.length && !signals.length && !missing) {
+    return null;
   }
-  return { ...found, parts: [...opening, ...((found && found.parts) || [])] };
+  const result = { parts, signals };
+  if (missing) {
+    result.missing = missing;
+  }
+  return result;
 }
 
 function daySheet(snapshot, iso) {
@@ -339,9 +348,159 @@ function daySheet(snapshot, iso) {
   return { missing: didNotFit(fit) };
 }
 
-// Word for word the bot's `DAY_REQUEST` (cli/render/calendar_page.py); a Python test holds
-// the two together.
+// Word for word the bot's `DAY_REQUEST` and `SIGNAL_REQUEST` (cli/render/calendar_page.py);
+// a Python test holds both together.
 export const DAY_REQUEST = "calendar_day";
+export const SIGNAL_REQUEST = "calendar_signal";
+export const MAX_SIGNAL_SPAN_DAYS = 31;
+
+// Pinned to `stamind/signals.py::SIGNAL_EMOJI` by `tests/test_calendar.py`
+// (DESIGN_calendar_signals.md §4.1).
+export const SIGNAL_EMOJI = {
+  alcohol: "🍷",
+  disturbed_sleep: "😴",
+  illness: "🤒",
+  heat: "🥵",
+  stress: "🤯",
+  travel: "🛫",
+  underfuelling: "🍴",
+};
+export const DEFAULT_SIGNAL_EMOJI = "📌";
+export const SIGNAL_HINTS = {
+  alcohol: "drinks (e.g. 2)",
+  disturbed_sleep: "hours slept (e.g. 5.5)",
+  heat: "peak °C (e.g. 34)",
+};
+const DEFAULT_SIGNAL_METRICS = Object.keys(SIGNAL_EMOJI);
+
+export function signalEmoji(metric) {
+  return SIGNAL_EMOJI[metric] || DEFAULT_SIGNAL_EMOJI;
+}
+
+export function metricWords(metric) {
+  return String(metric || "").replace(/_/g, " ").trim();
+}
+
+export function metricTitle(metric) {
+  const words = metricWords(metric);
+  return words ? words[0].toUpperCase() + words.slice(1) : "";
+}
+
+export function signalCatalog(snapshot) {
+  // Known categories from the header's `sig`, or the built-in fallback for older snapshots
+  // (DESIGN_calendar_signals.md §4.1).
+  const raw = snapshot && Array.isArray(snapshot.sig) && snapshot.sig.length
+    ? snapshot.sig : DEFAULT_SIGNAL_METRICS;
+  const seen = new Set();
+  const items = [];
+  for (const key of raw) {
+    if (typeof key !== "string" || !key || seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    items.push({
+      key,
+      emoji: signalEmoji(key),
+      label: metricTitle(key),
+      hint: SIGNAL_HINTS[key] || "",
+    });
+  }
+  return items;
+}
+
+export function signalLine(sig) {
+  // `🍷 alcohol: 2 — dinner`, keeping `0` and omitting empty text (§3.2).
+  let line = `${signalEmoji(sig.m)} ${metricWords(sig.m)}`;
+  if (sig.v != null) {
+    line += `: ${sig.v}`;
+  }
+  if (sig.t) {
+    line += ` — ${sig.t}`;
+  }
+  return line;
+}
+
+function utcDayMs(iso) {
+  const [year, month, day] = iso.split("-").map(Number);
+  return Date.UTC(year, month - 1, day);
+}
+
+function isIsoDay(iso) {
+  return typeof iso === "string" && /^\d{4}-\d{2}-\d{2}$/.test(iso)
+    && isoDay(parseDay(iso)) === iso;
+}
+
+export function addDays(iso, days) {
+  const date = parseDay(iso);
+  date.setDate(date.getDate() + days);
+  return isoDay(date);
+}
+
+export function spanDays(start, end) {
+  return Math.round((utcDayMs(end) - utcDayMs(start)) / 86400000) + 1;
+}
+
+export function validateSignalForm({ start, end, metric, valueText, note }) {
+  // Empty Through date defaults to `start`; commas normalize to `.` (§3.3).
+  const resolvedEnd = (end == null || String(end).trim() === "") ? start : String(end).trim();
+  if (!isIsoDay(start) || !isIsoDay(resolvedEnd)) {
+    return { ok: false, error: "Enter a valid end date.", days: 0, end: resolvedEnd };
+  }
+  const days = spanDays(start, resolvedEnd);
+  if (days < 1) {
+    return {
+      ok: false, error: "End date must be on or after the start date.", days, end: resolvedEnd,
+    };
+  }
+  if (days > MAX_SIGNAL_SPAN_DAYS) {
+    return {
+      ok: false, error: `A signal can span at most ${MAX_SIGNAL_SPAN_DAYS} days.`, days,
+      end: resolvedEnd,
+    };
+  }
+  const rawVal = valueText == null ? "" : String(valueText).trim();
+  let value = null;
+  if (rawVal !== "") {
+    const parsed = Number(rawVal.replace(/,/g, "."));
+    if (!Number.isFinite(parsed)) {
+      return { ok: false, error: "Enter a valid number for value.", days, end: resolvedEnd };
+    }
+    value = parsed;
+  }
+  const cleanMetric = typeof metric === "string" ? metric.trim() : "";
+  if (!cleanMetric) {
+    return { ok: false, error: "", days, end: resolvedEnd };
+  }
+  return {
+    ok: true,
+    error: "",
+    start,
+    end: resolvedEnd,
+    days,
+    metric: cleanMetric,
+    value,
+    note: note == null ? "" : String(note).trim(),
+  };
+}
+
+export function signalAddMessage(start, end, metric, value, note) {
+  const body = { op: "add", start, metric };
+  if (end && end !== start) {
+    body.end = end;
+  }
+  if (value != null) {
+    body.value = value;
+  }
+  const cleanNote = note == null ? "" : String(note).trim();
+  if (cleanNote) {
+    body.note = cleanNote;
+  }
+  return JSON.stringify({ [SIGNAL_REQUEST]: body });
+}
+
+export function signalRemoveMessage(date, metric) {
+  return JSON.stringify({ [SIGNAL_REQUEST]: { op: "rm", date, metric } });
+}
 
 export function asksForFullDay(snapshot, iso) {
   // "💬 Full day in chat" sits under a day that holds a session (§6), for as long as its

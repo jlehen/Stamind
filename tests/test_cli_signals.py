@@ -3,8 +3,11 @@ import os
 import unittest
 from unittest.mock import patch
 
-from tests.helpers import clear_all_tables, run_cli, rebind_test_db
+from tests.helpers import (
+    clear_all_tables, pin_clock, rebind_test_db, run_cli, started_from,
+)
 from stamind.clock import fmt_date
+from stamind.text import strip_ansi
 from tests import test_db_path
 
 TEST_DB_PATH = test_db_path("test_stamind_cli_signals.db")
@@ -137,3 +140,125 @@ class TestCliSignals(unittest.TestCase):
         self.assertEqual(exit_code, 1)
         mock_calendar.delete_event.assert_not_called()
         self.assertEqual(len(test_db.get_daily_signals()), 1)
+
+
+class TestCliSignalsCompanion(unittest.TestCase):
+    """Companion-mode rendering for `signal add` and `signal rm`
+    (DESIGN_calendar_signals.md §5.4)."""
+
+    @classmethod
+    def setUpClass(cls):
+        if os.path.exists(TEST_DB_PATH):
+            os.remove(TEST_DB_PATH)
+        global test_db
+        test_db = Database(db_path=TEST_DB_PATH)
+        rebind_test_db(test_db)
+
+    @classmethod
+    def tearDownClass(cls):
+        if os.path.exists(TEST_DB_PATH):
+            try:
+                os.remove(TEST_DB_PATH)
+            except OSError:
+                pass
+
+    def setUp(self):
+        rebind_test_db(test_db)
+        clear_all_tables(test_db)
+        pin_clock(self, "2026-12-11")
+        started_from(self, "chat")
+        patcher = patch.dict(os.environ, {"STAMIND_RENDER": "simple"})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    @patch("stamind.runtime.calendar_syncer")
+    def test_add_single_day_value_and_note(self, mock_calendar):
+        mock_calendar.calendar_id = "cal-1"
+        mock_calendar.add_signal_event.return_value = "evt-1"
+        code, stdout, _ = run_cli([
+            "signal", "add", "alcohol", "-d", "2026-12-10",
+            "--value=2", "--label=dinner",
+        ])
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            strip_ansi(stdout).strip(),
+            "Logged 🍷 alcohol (2) for Thu Dec 10 — dinner 👍",
+        )
+
+    @patch("stamind.runtime.calendar_syncer")
+    def test_add_multi_day_and_zero_value(self, mock_calendar):
+        mock_calendar.calendar_id = "cal-1"
+        ids = iter(["evt-1", "evt-2", "evt-3", "evt-4"])
+        mock_calendar.add_signal_event.side_effect = lambda *a, **k: next(ids)
+        code, stdout, _ = run_cli([
+            "signal", "add", "illness", "-d", "2026-12-09..2026-12-11",
+        ])
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            strip_ansi(stdout).strip(),
+            "Logged 🤒 illness for Wed Dec 09 to today 👍",
+        )
+        code, stdout, _ = run_cli([
+            "signal", "add", "alcohol", "-d", "2026-12-10", "--value=0",
+        ])
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            strip_ansi(stdout).strip(),
+            "Logged 🍷 alcohol (0) for Thu Dec 10 👍",
+        )
+
+    @patch("stamind.runtime.calendar_syncer")
+    def test_add_unknown_category_nudge_is_silent_in_chat(self, mock_calendar):
+        mock_calendar.calendar_id = "cal-1"
+        mock_calendar.add_signal_event.return_value = "evt-1"
+        code, stdout, _ = run_cli([
+            "signal", "add", "sauna_session", "-d", "2026-12-10",
+        ])
+        self.assertEqual(code, 0)
+        text = strip_ansi(stdout).strip()
+        self.assertEqual(text, "Logged 📌 sauna session for Thu Dec 10 👍")
+        self.assertNotIn("new signal category", text)
+
+    @patch("stamind.runtime.calendar_syncer")
+    def test_add_write_failures_render_in_companion_voice(self, mock_calendar):
+        mock_calendar.calendar_id = "cal-1"
+        mock_calendar.add_signal_event.return_value = None
+        code, stdout, _ = run_cli([
+            "signal", "add", "alcohol", "-d", "2026-12-10",
+        ])
+        self.assertEqual(code, 0)
+        self.assertIn("didn't save", strip_ansi(stdout))
+
+        # Partial write failure: one day saved, one failed.
+        results = iter(["evt-1", None])
+        mock_calendar.add_signal_event.side_effect = lambda *a, **k: next(results)
+        code, stdout, _ = run_cli([
+            "signal", "add", "illness", "-d", "2026-12-10..2026-12-11",
+        ])
+        self.assertEqual(code, 0)
+        text = strip_ansi(stdout)
+        self.assertIn("Logged 🤒 illness for Thu Dec 10 to today 👍", text)
+        self.assertIn("1 day", text)
+        self.assertNotIn("2026-12-", text)
+
+    @patch("stamind.runtime.calendar_syncer")
+    def test_rm_matched_and_unmatched(self, mock_calendar):
+        mock_calendar.calendar_id = "cal-1"
+        test_db.upsert_daily_signal_by_event("evt-9", "2026-12-10", "alcohol", 2.0, "dinner")
+        code, stdout, _ = run_cli([
+            "signal", "rm", "--metric=alcohol", "-d", "2026-12-10", "-y",
+        ])
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            strip_ansi(stdout).strip(),
+            "Removed 🍷 alcohol from Thu Dec 10 👍",
+        )
+        # Removing again reports already gone.
+        code, stdout, _ = run_cli([
+            "signal", "rm", "--metric=alcohol", "-d", "2026-12-10", "-y",
+        ])
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            strip_ansi(stdout).strip(),
+            "Nothing to remove — that signal is already gone.",
+        )

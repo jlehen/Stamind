@@ -10,8 +10,8 @@ import argparse
 import sys
 from stamind import runtime, signals
 from stamind.config import config
-from stamind.text import bold, cyan, dim, green, magenta, red
-from stamind.output import notice
+from stamind.text import bold, cyan, dim, magenta, red
+from stamind.output import aside, notice
 from stamind.clock import date_range, fmt_date, fmt_span, today_str as _today_str
 from stamind.cli.selectors import add_selector_args
 from stamind.cli.windows import has_selector, resolve_window
@@ -53,23 +53,12 @@ def run_signal_add(args: argparse.Namespace) -> None:
     if metric not in known:
         near = signals.nearest_known(metric, known)
         hint = f" Close to existing '{near}'." if near else ""
-        notice(f"'{metric}' is a new signal category.{hint}")
+        aside(f"'{metric}' is a new signal category.{hint}")
 
     days = date_range(start, end)
     written = signals.write_signal_days(start, end, metric, value, label)
     missing = sorted(set(days) - {row["date"] for row in written})
-    if missing:
-        notice(f"Failed to write signal event for: {', '.join(missing)}.", red)
-
-    if not written:
-        return
-    for row in written:
-        print(_signal_line(row))
-    count = len(written)
-    print(green(
-        f"Logged '{written[0]['text']}' as {magenta(metric)} "
-        f"({count} day{'s' if count != 1 else ''})."
-    ))
+    runtime.render.signal_added(written, metric, value, label, start, end, missing)
 
 
 def run_signal_list(args: argparse.Namespace) -> None:
@@ -110,6 +99,7 @@ def run_signal_rm(args: argparse.Namespace) -> None:
     calendar event before the local row so a full re-pull can't resurrect it."""
     ids = [t for t in (args.targets or []) if t.isdigit()]
     metric = args.metric or next((t for t in (args.targets or []) if not t.isdigit()), None)
+    start = end = None
     if ids:
         rows = []
         for cid in ids:
@@ -128,7 +118,7 @@ def run_signal_rm(args: argparse.Namespace) -> None:
         start, end = resolve_window(args)
         rows = runtime.db.get_daily_signals(start, end, metric)
         if not rows:
-            notice("No matching signals.")
+            runtime.render.signal_remove_none()
             return
         if len(rows) > 1 and not args.yes:
             for row in rows:
@@ -139,13 +129,11 @@ def run_signal_rm(args: argparse.Namespace) -> None:
                 print("Removal cancelled.")
                 return
 
-    removed = 0
     for row in rows:
         if row.get("google_event_id"):
             runtime.calendar_syncer.delete_event(row["google_event_id"])
         runtime.db.delete_daily_signal(row["id"])
-        removed += 1
-    print(green(f"Removed {removed} signal{'s' if removed != 1 else ''}."))
+    runtime.render.signal_removed(rows, metric, start, end)
 
 
 def add_signal_parser(subparsers):

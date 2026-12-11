@@ -1,6 +1,6 @@
 // The details page's logic (DESIGN_short_messages.md §6): what the button asks for, a proposal
 // or a day, and what the page shows of the file. No DOM here, so `node --test` runs it.
-import { LOADED, sheetFor, shortDay } from "./calendar_logic.js?v=dev";
+import { LOADED, sheetFor, shortDay, signalLine } from "./calendar_logic.js?v=dev";
 
 // What the page says when it has nothing to show (§6.2, §6.3).
 export const COULD_NOT_LOAD =
@@ -51,14 +51,27 @@ export function proposalView(file, wanted) {
 
 export function dayView(file, day) {
   // The day's sheet as the Calendar draws it from the same month file, without the goal
-  // the Calendar reads from another file (§6.1).
+  // the Calendar reads from another file (§6.1, DESIGN_calendar_signals.md §4.2).
   if (!file) {
     return { problem: COULD_NOT_LOAD };
   }
   const found = sheetFor({ days: file.days || {}, loaded: { [day.slice(0, 7)]: LOADED },
                            goals: [] }, day);
-  if (!found || !found.parts) {
+  if (!found) {
     return { problem: NOTHING_PLANNED };
   }
-  return { title: shortDay(day), parts: found.parts };
+  const parts = [...(found.parts || [])];
+  if (found.signals && found.signals.length) {
+    const signalsPart = ["Signals", found.signals.map(signalLine)];
+    const at = parts.findIndex(([heading]) => heading === "Constraints");
+    if (at >= 0) {
+      parts.splice(at, 0, signalsPart);
+    } else {
+      parts.push(signalsPart);
+    }
+  }
+  if (!parts.length) {
+    return { problem: NOTHING_PLANNED };
+  }
+  return { title: shortDay(day), parts };
 }

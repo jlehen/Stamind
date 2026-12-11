@@ -302,6 +302,45 @@ class GymLogHandlerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([s[1] for s in started], [["workout", "show", "-d", "2026-09-26"]])
         self.assertFalse(os.path.exists(self.gym_logs()))
 
+    async def test_calendar_signal_add_and_rm_dispatch_and_write_no_log(self):
+        """DESIGN_calendar_signals.md §5.3: signal add/rm payloads dispatch straight to the
+        CLI without writing a gym log."""
+        chat_bot = build_chat_bot(self)
+        started = record_commands(self, chat_bot)
+        add_data = json.dumps({"calendar_signal": {
+            "op": "add", "start": "2026-12-10", "end": "2026-12-12",
+            "metric": "illness", "value": 38.5, "note": "sore throat",
+        }})
+        update, _replied = web_app_update(data=add_data)
+        await chat_bot.on_web_app_data(update, SimpleNamespace(bot=chat_bot.bot))
+
+        rm_data = json.dumps({"calendar_signal": {
+            "op": "rm", "date": "2026-12-10", "metric": "alcohol",
+        }})
+        update, _replied = web_app_update(data=rm_data)
+        await chat_bot.on_web_app_data(update, SimpleNamespace(bot=chat_bot.bot))
+
+        self.assertEqual([s[1] for s in started], [
+            ["signal", "add", "illness", "-d", "2026-12-10..2026-12-12",
+             "--value=38.5", "--label=sore throat"],
+            ["signal", "rm", "--metric=alcohol", "-d", "2026-12-10", "-y"],
+        ])
+        self.assertFalse(os.path.exists(self.gym_logs()))
+
+    async def test_malformed_calendar_signal_replies_error_and_writes_no_log(self):
+        chat_bot = build_chat_bot(self)
+        started = record_commands(self, chat_bot)
+        bad_data = json.dumps({"calendar_signal": {
+            "op": "add", "start": "2026-12-10", "end": "2026-12-08", "metric": "alcohol",
+        }})
+        update, replied = web_app_update(data=bad_data)
+        with mock.patch.object(chat_bot, "_keyboard", return_value="fresh-keyboard"):
+            await chat_bot.on_web_app_data(update, SimpleNamespace(bot=chat_bot.bot))
+        self.assertEqual(started, [])
+        self.assertEqual(replied[0][0], "Could not read that signal — try again from the calendar.")
+        self.assertEqual(replied[0][1]["reply_markup"], "fresh-keyboard")
+        self.assertFalse(os.path.exists(self.gym_logs()))
+
 
 class CallbackHandlerTest(unittest.IsolatedAsyncioTestCase):
     """What `on_callback` does with a tap on each of the four button namespaces."""

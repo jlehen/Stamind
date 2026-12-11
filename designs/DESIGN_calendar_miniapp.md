@@ -442,8 +442,11 @@ answer. The gym logger already uses this way back. The message is
 `{"calendar_day": "2026-09-26"}`. `on_web_app_data` recognises it and runs
 `workout show -d 2026-09-26`, which prints one day with its full text (amended 2026-10-21:
 it was `workout list -d`, the command behind "📅 Today", which the short messages make
-short; DESIGN_short_messages.md §4). Any other message is still a gym log. The button shows only under a
-day that has a session, and only when the page was opened from Telegram.
+short; DESIGN_short_messages.md §4). Amended 2026-12-11 (DESIGN_calendar_signals.md §5):
+`on_web_app_data` also recognises `{"calendar_signal": ...}` messages from the day sheet's
+signal form and runs `signal add` or `signal rm`. Any other message is still a gym log. The
+full-day button shows only under a day that has a session, and only when the page was opened
+from Telegram.
 
 **The gym log.** Under a day that has a gym log, the sheet offers "🏋️ Open the gym log"
 once that month's file has arrived. It opens the gym logger on that log, locked, in the
@@ -565,7 +568,8 @@ to Telegram's own parameters, the tint and its depth, and the two-session rule.
 ## 11. Not handled, not decided
 
 - **Editing** from the calendar: moving or dropping a session, or adding a constraint on a
-  tapped day. The first edit will need the page to send data back, as the gym logger does.
+  tapped day. (Amended 2026-12-11: daily signals can now be added, updated, and removed from
+  the day sheet; see DESIGN_calendar_signals.md.)
 - **Replacing Google Calendar.** The daily signals are read from Google Calendar events
   (DESIGN_calendar_signal_ingest.md), so replacing it means a new way to record them first.
 - **Offline.** The data is in the address, but the page's files come from GitHub Pages.

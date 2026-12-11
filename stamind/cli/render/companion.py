@@ -186,6 +186,41 @@ class CompanionRenderer(ExpertRenderer):
     def signal_not_logged(self, metric: str) -> None:
         print("Hmm — that didn't save. Tell me again in a bit?")
 
+    # -- `signal add` / `signal rm` (DESIGN_calendar_signals.md §5.4) --
+
+    def signal_added(
+        self, written: List[Dict[str, Any]], metric: str, value: Optional[float],
+        label: str, start: str, end: str, missing: List[str],
+    ) -> None:
+        if not written:
+            self.signal_not_logged(metric)
+            return
+        emoji = signals.signal_emoji(metric)
+        words = signals.metric_words(metric)
+        shown = "" if value is None else f" ({value:g})"
+        when = simple_span_words(start, end, _today_str())
+        note = f" — {label}" if label else ""
+        print(green(f"Logged {emoji} {words}{shown} for {when}{note} 👍"))
+        if missing:
+            n = len(missing)
+            print(f"Couldn't save {n} day{'s' if n != 1 else ''} to the calendar.")
+
+    def signal_removed(
+        self, rows: List[Dict[str, Any]], metric: Optional[str],
+        start: Optional[str], end: Optional[str],
+    ) -> None:
+        if metric and start and end:
+            emoji = signals.signal_emoji(metric)
+            words = signals.metric_words(metric)
+            when = simple_span_words(start, end, _today_str())
+            print(green(f"Removed {emoji} {words} from {when} 👍"))
+            return
+        count = len(rows)
+        print(green(f"Removed {count} signal{'s' if count != 1 else ''} 👍"))
+
+    def signal_remove_none(self) -> None:
+        print("Nothing to remove — that signal is already gone.")
+
     # -- listings --
 
     def workout_list(

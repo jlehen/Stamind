@@ -114,11 +114,8 @@ def format_vocabulary(vocabulary: Dict[str, str], usage: List[dict]) -> str:
     category recurs rather than describing one occasion.
     """
     counts = {normalize_metric(row["metric"]): row for row in usage}
-    names = list(vocabulary.keys())
-    for name in sorted(counts.keys()):
-        if name in vocabulary:
-            continue
-        names.append(name)
+    glosses = {normalize_metric(key): value for key, value in vocabulary.items()}
+    names = known_metrics(vocabulary, usage)
 
     lines = []
     for name in names:
@@ -127,7 +124,7 @@ def format_vocabulary(vocabulary: Dict[str, str], usage: List[dict]) -> str:
         if row:
             days = row["count"]
             seen = f"{days} day{'s' if days != 1 else ''}, last {row['last_date']}"
-        gloss = vocabulary.get(name) or "logged previously, no description configured"
+        gloss = glosses.get(name) or "logged previously, no description configured"
         lines.append(textwrap.fill(
             f"- {name} ({seen}): {gloss}", width=100, subsequent_indent="  "
         ))
@@ -163,15 +160,18 @@ def metric_words(metric: str) -> str:
 
 
 def known_metrics(vocabulary: Dict[str, str], usage: List[dict]) -> List[str]:
-    """Every category the athlete might reasonably reuse: the config-merged vocabulary plus
-    anything already logged (DESIGN_signal_extraction.md §5).
+    """Every category the athlete might reasonably reuse: `vocabulary` in definition order,
+    then any extra logged categories sorted alphabetically (DESIGN_signal_extraction.md §5,
+    DESIGN_calendar_signals.md §4.1).
 
     Takes both inputs rather than reading them, so `config` (which imports this module) and
     the CLI can each call it without a cycle or a coach-service build.
     """
-    known = set(vocabulary)
-    known |= {normalize_metric(row["metric"]) for row in usage}
-    return sorted(k for k in known if k)
+    names = list(dict.fromkeys(k for k in (normalize_metric(m) for m in vocabulary) if k))
+    seen = set(names)
+    extras = {normalize_metric(row["metric"]) for row in usage}
+    names.extend(sorted(k for k in extras if k and k not in seen))
+    return names
 
 
 def nearest_known(metric: str, known: List[str], cutoff: float = 0.6) -> Optional[str]:

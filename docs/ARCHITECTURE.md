@@ -233,7 +233,7 @@ One line per module; the rule each keeps is the part worth knowing before openin
 | `rpe_reminder.py` | — | The `rpe_reminder` queue kind: enter an RPE in Garmin ([§15](#15-design-rationale--history)) |
 | `retrospective_question.py` | — | The `retrospective` queue kind (DESIGN_cycle_retrospective.md §4) |
 | `constraint_ending.py` | — | The `constraint_ending` queue kind, "is that end date still right?", and its `date_check`, which the morning message and `workout adapt` run on today's date: a constraint of `coach.long_constraint_days` or more, ending within 3 days, is asked about once per end date; an extension writes `end_date` and clears `honored_at` (DESIGN_constraint_ending.md §3) |
-| `calendar_days.py` | — | The one list of days the calendar page and `sm calendar` draw: `gather` → a `Calendar` of `Day`s, facts only, reads and never pulls (DESIGN_calendar_miniapp.md §4); each day also held against what `workout generate` wrote: a session's `fill`, the written sessions `dropped`, `changes`, `changed`, and the ended weeks' grades (DESIGN_calendar_as_written.md §6) |
+| `calendar_days.py` | — | The one list of days the calendar page and `sm calendar` draw: `gather` → a `Calendar` of `Day`s (`signal_metrics` included, DESIGN_calendar_signals.md §4.1), facts only, reads and never pulls (DESIGN_calendar_miniapp.md §4); each day also held against what `workout generate` wrote: a session's `fill`, the written sessions `dropped`, `changes`, `changed`, and the ended weeks' grades (DESIGN_calendar_as_written.md §6) |
 | `timeline_rows.py` | — | The one row fetch behind `sm progress` and `/api/timeline.png`; outside `analytics/` because it reads the database |
 | `benchmarks.py` | — | The fitness-test anchor kinds per sport (`SPORT_ANCHORS`, `anchors_for_sport`) ([§5](#benchmark_results)) |
 | `signals.py` | — | The daily-signal vocabulary and its emojis (`SIGNAL_EMOJI`), and `write_signal_days` ([§13](#13-daily-signals-calendar-ingest)) |
@@ -272,7 +272,7 @@ flow for each lives in [§10](#10-key-data-flows).
 | Intensity distribution / time in zone | `analytics/intensity.py` (which sports qualify and in which currency; `judgeable`, `COVERAGE_MIN_BY_SPORT`, keys canonical; `zone_weeks`, the weeks `/api/zones` and the Progress page share), `analytics/zone_tables.py`, `analytics/mesocycle_report.py`, `coach/service/mesocycle_context.py` (`_intensity_mesocycle_context` for adapt, `_mesocycle_progress_context` for `workout generate`, `_planning_zone_currencies`), `coach/service/history_context.py`, `cli/status.py`, `cli/progress_zones.py`, `plan_versions.py:reported_mesocycles`, `cli/render/progress_page.py` (the rates per mesocycle), `progression.weekly_aggregates`, `cli/data/show.py` (`--zones`), `/api/zones` + `static/progress.js`. DESIGN_intensity_distribution.md |
 | Planned time in zone (a session's intensity target) | `db/schema.py` (`planned_zone_currency`, `planned_zone1..7_sec`), `db/workout_change.py:WorkoutChange.append`, `coach/steps.py:zone_seconds` (the only source: worked out from the steps), `intensity.parse_planned_zones`/`format_planned_zones`, `gcal/event.py`, `coach/formatting.py`, `cli/workouts/session_line.py::prescription_lines`. DESIGN_intensity_distribution.md §9.8, DESIGN_endurance_steps.md §5 |
 | A run, a ride or a swim as steps | `coach/steps.py` (`fault`, `finish`, `describe`, `reprint`), `coach/engine/sessions.py` (`endurance_task`, `STEPS_FIELD`, `ask_week_planner`), the `steps` column (`db/workout_change.py:append`), `coach/revisions.py` (the row shape), `coach/formatting.py:_for_the_week_planner`, `cli/benchmarks.py:reprint_sessions`. DESIGN_endurance_steps.md |
-| Calendar push / daily-signal ingest | `stamind/gcal/` ([§13](#13-daily-signals-calendar-ingest)) |
+| Calendar push / daily-signal ingest and authoring | `stamind/gcal/`, `stamind/signals.py`, `cli/signals.py`, `cli/render/calendar_page.py:signal_action` ([§13](#13-daily-signals-calendar-ingest), [§17](#17-calendar-telegram-mini-app-and-sm-calendar)) |
 | Workout state (modified/calendar/removed) | `stamind/workout_state.py`, `db/workouts.py` ([§5](#workout-state--three-orthogonal-axes-not-one-enum)) |
 | What "planned" means for a week that has ended, and its grade per sport | `analytics/written_week.py` (`written_week`, `graded_workouts`, `week_grade`, `graded_weeks`, `week_grade_lines`, `changed_line`, `week_line`; `departed` and `calendar_change` for the calendar), `db/workout_history.py:get_slot_history`, the readers (`calendar_days.py`, `timeline_rows.py`, `coach/service/mesocycle_context.py`, `coach/service/history_context.py:_mesocycle_review`, `coach/service/retrospective.py:_retrospective_numbers`), `cli/progress_weeks.py` (`sm progress weeks`). DESIGN_week_as_written.md, DESIGN_progress_page.md §6 |
 | What became of a planned session (the adherence verdict) | `analytics/adherence.py` (`classify_adherence`, `STATUS_LABELS`, `unplanned_kind`, `off_plan_gaps`), `analytics/compare.py` (`adherence_window`, `adherence_verdicts`, `compare_days`, `format_actual`), `gcal/reconcile.py:mark_adherence_range`, `gcal/event.py` (the title tag), `cli/workouts/session_line.py::adherence_marker`, `cli/workouts/listing.py::_list_verdicts`, `/api/workouts` + `static/workouts.js`, `calendar_days.py` ([§5](#workout-state--three-orthogonal-axes-not-one-enum), [§17](#17-calendar-telegram-mini-app-and-sm-calendar)) |
@@ -2155,31 +2155,32 @@ why they are not in `cli/render/`).
 
 ## 17. Calendar (Telegram Mini App and `sm calendar`)
 
-The calendar is read-only: the sessions, what Garmin recorded, the goals, the
-constraints, the signals and the mesocycles, and it changes nothing. The contract is
-DESIGN_calendar_miniapp.md (§9 says where things live, §11 what it leaves out); the
-encrypted month files both pages read from a bucket are DESIGN_miniapp_storage.md (§12
-says where things live). A cell's colour compares with what `workout generate` wrote, its
-corner with what the coach asked, and an eighth column holds each ended week's numbers
-(DESIGN_calendar_as_written.md §2, §6 says where things live). The Progress page's Strength tab
-and the gym page share the lifts file, `cli/render/strength_page.py` (DESIGN_strength_progress.md
-§8).
+The calendar shows the sessions, what Garmin recorded, the goals, the constraints, the signals
+and the mesocycles. Sessions, goals, constraints and mesocycles are read-only; inside Telegram,
+the day sheet lets the athlete add, update and remove daily signals directly
+(DESIGN_calendar_signals.md). The calendar contract is DESIGN_calendar_miniapp.md (§9 says
+where things live, §11 what it leaves out); the encrypted month files both pages read from a
+bucket are DESIGN_miniapp_storage.md (§12 says where things live). A cell's colour compares
+with what `workout generate` wrote, its corner with what the coach asked, and an eighth column
+holds each ended week's numbers (DESIGN_calendar_as_written.md §2, §6 says where things live).
+The Progress page's Strength tab and the gym page share the lifts file,
+`cli/render/strength_page.py` (DESIGN_strength_progress.md §8).
 
 **Where the code is.** `stamind/calendar_days.py` gathers the facts, one `Day` per date,
-and each view words them itself: `cli/render/calendar_page.py` (the page's snapshot and
-month files), `cli/render/plan_page.py` ("Goals & plan", whose mesocycles come from
+and each view words them itself: `cli/render/calendar_page.py` (the page's snapshot, month
+files, structured `day.sig` entries, and `signal_action` validation),
+`cli/render/plan_page.py` ("Goals & plan", whose mesocycles come from
 `calendar_page.py::meso_entry`, deload date included, and whose bucket file carries the
 athlete's `science/` documents for the Guidelines tab, DESIGN_science_page.md §4.2),
-`cli/render/calendar_grid.py`
-(the terminal grid behind `cli/calendar.py`), and `cli/render/progress_page.py` (the
-Progress page's file, DESIGN_progress_page.md §4). The pages are `miniapp/calendar.html`,
-`plan.html` (with `science_logic.js` for the Guidelines tab), `details.html` (a proposal in
-full, DESIGN_short_messages.md §6) and
+`cli/render/calendar_grid.py` (the terminal grid behind `cli/calendar.py`), and
+`cli/render/progress_page.py` (the Progress page's file, DESIGN_progress_page.md §4). The
+pages are `miniapp/calendar.html`, `plan.html` (with `science_logic.js` for the Guidelines
+tab), `details.html` (a proposal or day in full, DESIGN_short_messages.md §6) and
 `progress.html`, and their `*_logic.js` under node tests, with `storage.js` the bucket read
 they share. `page_files/sync.py` adds the bucket parameters to the buttons and uploads the
 files that changed after every command (`after_command`, from `run_once`). On the bot's
 side, `ChatBot._page_buttons` builds the addresses on every send, the Progress page's only
-where the pages are published, `RepliesMixin._send_keyed`
-is the one send that attaches the keyboard, and `on_web_app_data` turns a `calendar_day`
-message into `workout show -d <date>`; any other page message is a gym log
-([§16](#16-gym-logger-telegram-mini-app)).
+where the pages are published, `RepliesMixin._send_keyed` is the one send that attaches the
+keyboard, and `on_web_app_data` turns a `calendar_day` message into `workout show -d <date>`
+and a `calendar_signal` message into `signal add` or `signal rm` (DESIGN_calendar_signals.md
+§5); any other page message is a gym log ([§16](#16-gym-logger-telegram-mini-app)).

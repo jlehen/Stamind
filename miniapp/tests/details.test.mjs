@@ -62,6 +62,34 @@ test("a day with nothing, and a month file that did not arrive", () => {
   assert.deepEqual(logic.dayView(null, "2026-10-20"), { problem: logic.COULD_NOT_LOAD });
 });
 
+test("dayView folds structured day.sig into Signals before Constraints", () => {
+  const month = {
+    v: 1, at: "2026-12-11T08:00",
+    days: {
+      "2026-12-10": {
+        x: [{ i: "🏃" }],
+        sig: [{ m: "alcohol", v: 2, t: "dinner" }, { m: "illness" }],
+        sheet: [
+          ["Planned", ["🏃 Thu: Easy run — 40 min"]],
+          ["Done", ["✅ 🏃 Easy run — 40 min"]],
+          ["Constraints", ["Travel"]],
+        ],
+      },
+      "2026-12-09": { x: [], sig: [{ m: "heat", v: 34 }] },
+    },
+  };
+  assert.deepEqual(logic.dayView(month, "2026-12-10").parts, [
+    ["Planned", ["🏃 Thu: Easy run — 40 min"]],
+    ["Done", ["✅ 🏃 Easy run — 40 min"]],
+    ["Signals", ["🍷 alcohol: 2 — dinner", "🤒 illness"]],
+    ["Constraints", ["Travel"]],
+  ]);
+  assert.deepEqual(logic.dayView(month, "2026-12-09").parts, [
+    ["Signals", ["🥵 heat: 34"]],
+  ]);
+  assert.deepEqual(logic.dayView(month, "2026-12-11"), { problem: logic.NOTHING_PLANNED });
+});
+
 test("a file that did not arrive, or that the upload has not caught up with, asks for a retry",
   () => {
     assert.deepEqual(logic.proposalView(null, 25), { problem: logic.COULD_NOT_LOAD });
