@@ -2,7 +2,7 @@
 // draws, the week lines and the record cards. Today is the file's, never the phone's, and
 // every word is the one the file carries; the page formats only numbers (choice 9). No DOM
 // here, so `node --test` runs it.
-import { isoDay, parseDay, shortDay } from "./calendar_logic.js?v=dev";
+import { gradeLines, isoDay, parseDay, shortDay } from "./calendar_logic.js?v=dev";
 
 // What the page says when it has nothing to show (§3).
 export const COULD_NOT_LOAD =
@@ -242,10 +242,7 @@ export function weekRows(file, key) {
     rows.push({
       kind: "week", label: `${shortDay(week.monday)}:`,
       parts: week.grade.map((sport) => ({ text: sportWords(sport), short: sport.short })),
-      lines: week.grade.flatMap((sport) => [
-        { text: `${sport.icon} ${sport.line}`, short: sport.short },
-        ...sport.changed.map((text) => ({ text, under: true })),
-      ]),
+      lines: gradeLines(week.grade),
     });
   }
   return rows;

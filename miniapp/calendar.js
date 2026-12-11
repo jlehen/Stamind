@@ -26,6 +26,7 @@ const ui = {
   problem: document.getElementById("problem"),
   sheet: document.getElementById("day-sheet"),
   sheetBack: document.getElementById("sheet-back"),
+  sheetBox: document.querySelector("#day-sheet .sheet-box"),
   sheetTitle: document.getElementById("sheet-title"),
   sheetBody: document.getElementById("sheet-body"),
   sheetClose: document.getElementById("sheet-close"),
@@ -45,6 +46,12 @@ let files = null;
 // ISO date while a day sheet is open; null when closed or showing the signal form
 // (DESIGN_calendar_signals.md §3.1).
 let openDay = null;
+// Each month's file on its way, so a card can wait for the one its day is in.
+const arriving = {};
+// The Monday of the week whose sheet is open, or whose card opened the day on screen, which
+// the day's ✕ goes back to (DESIGN_calendar_week_sheet.md §2); null otherwise.
+let fromWeek = null;
+let showingWeek = false;
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -119,13 +126,25 @@ function renderCell(iso) {
 
 function renderWeek(week) {
   // The eighth column: an ended week's numbers, a short sport in amber
-  // (DESIGN_calendar_as_written.md §2).
-  const cell = element("div", "week-cell");
+  // (DESIGN_calendar_as_written.md §2). Once a month's file brought the week's sheet, it
+  // opens it: "so far" on the week under way, then "›" (DESIGN_calendar_week_sheet.md §2).
+  const monday = logic.weekMonday(week);
+  const sheet = logic.weekSheet(snapshot, monday);
+  const cell = element(sheet ? "button" : "div", "week-cell");
   for (const sport of logic.weekNumbers(snapshot, week)) {
     const line = element("div", sport.short ? "short" : "");
     line.append(element("span", "", sport.icon), element("span", "", sport.words));
     cell.append(line);
   }
+  if (!sheet) {
+    return cell;
+  }
+  cell.type = "button";
+  if (sheet.now) {
+    cell.append(element("div", "", logic.SO_FAR));
+  }
+  cell.append(element("div", "week-go", "›"));
+  cell.addEventListener("click", () => openWeek(monday));
   return cell;
 }
 
@@ -190,13 +209,21 @@ async function loadIndex() {
   renderMonth();
 }
 
-async function loadMonth(month) {
-  // A file that arrives for a month she has left changes nothing on screen.
+function loadMonth(month) {
+  // Settles once the month's file arrived or could not be had; a second call while it is on
+  // its way waits for the same one.
   const key = logic.monthKey(month);
-  const state = snapshot.loaded[key];
-  if (state === logic.LOADED || state === logic.LOADING) {
-    return;
+  if (snapshot.loaded[key] === logic.LOADED) {
+    return Promise.resolve();
   }
+  if (!arriving[key]) {
+    arriving[key] = fetchMonth(month, key).finally(() => { delete arriving[key]; });
+  }
+  return arriving[key];
+}
+
+async function fetchMonth(month, key) {
+  // A file that arrives for a month she has left changes nothing on screen.
   snapshot = logic.withMonthState(snapshot, key, logic.LOADING);
   if (logic.monthKey(months[shown]) === key) {
     renderMonth();
@@ -212,13 +239,8 @@ async function loadMonth(month) {
     renderMonth();
   }
   if (openDay && openDay.slice(0, 7) === key) {
-    openSheet(openDay);
+    openSheet(openDay, fromWeek);
   }
-}
-
-function closeSheet() {
-  openDay = null;
-  ui.sheet.hidden = true;
 }
 
 function renderSignalsSection(iso, signals) {
@@ -238,7 +260,27 @@ function renderSignalsSection(iso, signals) {
   }
 }
 
-function openSheet(iso) {
+function showSheet() {
+  // A sheet always opens at its top, whatever was scrolled before
+  // (DESIGN_calendar_week_sheet.md §2).
+  ui.sheet.hidden = false;
+  ui.sheetBox.scrollTop = 0;
+}
+
+function closeSheet() {
+  // A day opened from a card goes back to its week; anything else goes back to the grid.
+  openDay = null;
+  if (!showingWeek && fromWeek) {
+    openWeek(fromWeek);
+    return;
+  }
+  fromWeek = null;
+  showingWeek = false;
+  ui.sheet.hidden = true;
+}
+
+function openSheet(iso, week = null) {
+  // The day's sheet; `week` is the Monday of the week whose card opened it.
   const found = logic.sheetFor(snapshot, iso);
   if (!found && !inTelegram) {
     if (openDay === iso) {
@@ -247,6 +289,8 @@ function openSheet(iso) {
     return;
   }
   openDay = iso;
+  fromWeek = week;
+  showingWeek = false;
   ui.sheetBack.hidden = true;
   ui.sheetBack.onclick = null;
   ui.sheetTitle.textContent = logic.shortDay(iso);
@@ -297,7 +341,7 @@ function openSheet(iso) {
       ui.sheetBody.append(add);
     }
   }
-  ui.sheet.hidden = false;
+  showSheet();
 }
 
 function signalField(labelText, input) {
@@ -312,7 +356,7 @@ function openSignalForm(iso, existing) {
   const editing = Boolean(existing);
   let metric = editing ? existing.m : "";
   ui.sheetBack.hidden = false;
-  ui.sheetBack.onclick = () => openSheet(iso);
+  ui.sheetBack.onclick = () => openSheet(iso, fromWeek);
   ui.sheetTitle.textContent = editing
     ? `${logic.signalEmoji(existing.m)} ${logic.metricTitle(existing.m)} · ${logic.shortDay(iso)}`
     : `Add signal · ${logic.shortDay(iso)}`;
@@ -452,7 +496,95 @@ function openSignalForm(iso, existing) {
 
   refresh();
   ui.sheetBody.append(form);
-  ui.sheet.hidden = false;
+  showSheet();
+}
+
+function openWeek(monday) {
+  // The week's sheet, in the box the day's sheet uses (DESIGN_calendar_week_sheet.md §2):
+  // the week's grade, then each day's name above its cards.
+  const week = logic.weekSheet(snapshot, monday);
+  if (!week) {
+    return;
+  }
+  openDay = null;
+  fromWeek = monday;
+  showingWeek = true;
+  ui.sheetBack.hidden = true;
+  ui.sheetBack.onclick = null;
+  ui.sheetTitle.textContent = week.title;
+  ui.sheetBody.replaceChildren();
+  if (week.grade.length) {
+    ui.sheetBody.append(element("h3", "part", logic.AS_WRITTEN));
+    const lines = element("div", "week-lines");
+    for (const line of week.grade) {
+      const className = ["line", line.short ? "short" : "", line.under ? "under" : ""];
+      lines.append(element("p", className.join(" ").trim(), line.text));
+    }
+    ui.sheetBody.append(lines);
+  }
+  if (week.days.length) {
+    ui.sheetBody.append(element("h3", "part", logic.AS_ASKED));
+  }
+  for (const day of week.days) {
+    ui.sheetBody.append(element("p", "day-name", day.name));
+    for (const card of day.cards) {
+      ui.sheetBody.append(renderCard(card, day.iso, monday));
+    }
+  }
+  if (week.empty) {
+    ui.sheetBody.append(element("p", "sheet-note", week.empty));
+  }
+  showSheet();
+}
+
+function renderCard(card, iso, monday) {
+  // One session against what the coach last asked: its title and word, the bar of done
+  // against asked, the numbers (DESIGN_calendar_week_sheet.md §3). A tap opens its day.
+  const box = element("button", `card day-card g-${card.g}`);
+  box.type = "button";
+  const head = element("span", "day-card-head");
+  head.append(element("span", "day-card-title", `${card.i} ${card.t}`),
+              element("span", "day-card-word", card.w));
+  box.append(head);
+  const bar = card.b ? logic.barParts(card.b[0], card.b[1]) : null;
+  if (bar) {
+    const track = element("span", "bar");
+    const done = element("span", "bar-done");
+    done.style.flexBasis = `${bar.green * 100}%`;
+    track.append(done);
+    if (bar.kind) {
+      const end = element("span", `bar-${bar.kind}`);
+      end.style.flexBasis = `${bar.end * 100}%`;
+      track.append(end);
+    }
+    box.append(track);
+  }
+  if (card.n) {
+    box.append(element("span", "day-card-numbers", card.n));
+  }
+  box.addEventListener("click", () => openCard(iso, monday));
+  return box;
+}
+
+async function openCard(iso, monday) {
+  // A day of the other month lives in that month's file, fetched first. Nothing opens if
+  // the week's sheet was closed meanwhile; the sheet says so if the file could not be had
+  // (DESIGN_calendar_week_sheet.md §6).
+  const date = logic.parseDay(iso);
+  const month = { year: date.getFullYear(), month: date.getMonth() };
+  const key = logic.monthKey(month);
+  if (snapshot.loaded[key] !== logic.LOADED) {
+    await loadMonth(month);
+    if (!showingWeek || fromWeek !== monday) {
+      return;
+    }
+    if (snapshot.loaded[key] !== logic.LOADED) {
+      openWeek(monday);
+      ui.sheetBody.prepend(element("p", "sheet-note", logic.DAY_NOT_LOADED));
+      return;
+    }
+  }
+  openSheet(iso, monday);
 }
 
 function renderStale() {

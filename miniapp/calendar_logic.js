@@ -556,7 +556,8 @@ export function withMonthState(data, key, state) {
 }
 
 export function withMonth(data, key, file) {
-  // A month file's days replace that month's days; its weeks join those the page holds.
+  // A month file's days replace that month's days; its weeks' numbers and sheets join those
+  // the page holds.
   const days = {};
   for (const [iso, day] of Object.entries(data.days)) {
     if (iso.slice(0, 7) !== key) {
@@ -564,7 +565,9 @@ export function withMonth(data, key, file) {
     }
   }
   const weeks = { ...data.weeks, ...file.weeks };
-  return withMonthState({ ...data, weeks, days: { ...days, ...file.days } }, key, LOADED);
+  const sheets = { ...data.sheets, ...file.sheets };
+  return withMonthState({ ...data, weeks, sheets, days: { ...days, ...file.days } }, key,
+                        LOADED);
 }
 
 export function monthNote(data, month) {
@@ -578,4 +581,73 @@ export function monthNote(data, month) {
     return "This month could not be loaded.";
   }
   return "";
+}
+
+// ---------------------------------------------------------------------------------------
+// The week's sheet (DESIGN_calendar_week_sheet.md §2, §3): opened from the eighth column,
+// drawn from the `sheets` the month files carry.
+// ---------------------------------------------------------------------------------------
+
+// The two parts, in the words of the calendar's key (§2, choice 7).
+export const AS_WRITTEN = "Against what was initially planned for this week";
+export const AS_ASKED = "Day by day, against what the coach last requested";
+// The eighth column of the week under way (§2).
+export const SO_FAR = "so far";
+// A week with no card (§2).
+export const NOTHING_YET = "Nothing done yet this week.";
+export const NOTHING_RECORDED = "Nothing recorded for this week.";
+// A card whose day is in a month whose file could not be had (§6).
+export const DAY_NOT_LOADED = "That day could not be loaded.";
+
+export function gradeLines(grade) {
+  // An ended week's grade as the Progress page's Weeks tab opens it: a line per sport, a
+  // short one in amber, then each session no longer as written, under it.
+  return grade.flatMap((sport) => [
+    { text: `${sport.icon} ${sport.line}`, short: sport.short },
+    ...sport.changed.map((text) => ({ text, under: true })),
+  ]);
+}
+
+export function dayName(iso) {
+  // "Mon 30", above the day's cards.
+  const date = parseDay(iso);
+  return `${DAYS[date.getDay()]} ${date.getDate()}`;
+}
+
+export function weekSheet(snapshot, monday) {
+  // What the week's sheet draws, or null when the page holds no sheet for that week: no
+  // file has brought one yet, or the week is still ahead.
+  const sheet = (snapshot.sheets || {})[monday];
+  if (!sheet) {
+    return null;
+  }
+  const days = sheet.days.map(([iso, cards]) => ({ iso, name: dayName(iso), cards }));
+  let empty = "";
+  if (!days.length) {
+    empty = sheet.now ? NOTHING_YET : NOTHING_RECORDED;
+  }
+  return {
+    title: `Week of ${shortDay(monday)}${sheet.now ? `, ${SO_FAR}` : ""}`,
+    now: Boolean(sheet.now),
+    grade: gradeLines(sheet.grade || []),
+    days,
+    empty,
+  };
+}
+
+export function barParts(done, asked) {
+  // A card's bar (§3, D4): green for what was done of what was asked, then a blue end for
+  // what was left or an orange end for what was added, each a share of the larger of the
+  // two. Null when nothing was asked.
+  if (!asked) {
+    return null;
+  }
+  const whole = Math.max(done, asked);
+  if (done < asked) {
+    return { green: done / whole, end: (asked - done) / whole, kind: "less" };
+  }
+  if (done > asked) {
+    return { green: asked / whole, end: (done - asked) / whole, kind: "more" };
+  }
+  return { green: 1, end: 0, kind: null };
 }
