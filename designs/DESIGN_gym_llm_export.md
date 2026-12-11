@@ -63,11 +63,15 @@ These decisions are settled with the author:
 
 It is Tuesday 18:00. The athlete opens **🏋️ Log today's gym** (`miniapp/index.html`). Under
 **Export to Markdown** in `.foot` sits a second full-width button, **Export for LLM**
-(`#export-llm`). Like `#order` and `#add-exercise`, `#export-llm` starts `hidden` in HTML so it
-cannot be tapped before `exercises.json` (the exercise catalog) arrives; `render()` sets
-`ui.exportLlm.hidden = Boolean(opened)`. That keeps it hidden on a **past log** opened from the
-calendar (`opened` is non-null, `#s=…&l=…`, `DESIGN_gym_logger.md §8`), whether locked or
-unlocked after **✏️ Edit**.
+(`#export-llm`).
+
+`#export-llm` starts `hidden` in HTML and is revealed only when `loadMonthExport(initialSession)`
+downloads the encrypted month file (`calendar/YYYY-MM`) and finds a matching revision
+(`day.llm.r === initialSession.r`). When the page opens a **past log** from the calendar
+(`opened` is non-null, `#s=…&l=…`, `DESIGN_gym_logger.md §8`), `loadMonthExport` is skipped, so
+`#export-llm` stays hidden whether locked or unlocked after **✏️ Edit**. This follows the same
+bucket-backed visibility rule as each card's `🕘` lift-history button and the Calendar's export
+button (`§3.2`).
 
 Tapping **Export for LLM** opens the existing `#output-sheet` bottom sheet with:
 - title **Export for LLM**,
@@ -82,11 +86,10 @@ already does. The page never auto-selects `#output-text` on open or focus, so th
 either tap **Copy all** at once or long-press inside the box to select a subset without fighting
 an automatic full-text selection.
 
-`showSheet()` manages shared `#output-sheet` state across all three modes (raw JSON log,
-clipboard-refused Markdown, and LLM export): it clears `showingLlmFallback`, cancels any active
-`outputCopyTimer`, toggles `.prose` on `#output-text` per mode, and records the button's mode
-label (`"Copy"` for log/Markdown, `"Copy all"` for LLM export). `#output-close` clears
-`showingLlmFallback` and `outputCopyTimer` too.
+`showSheet(title, text, note, hint, { prose = false, copyLabel = "Copy" } = {})` toggles
+`.prose` on `#output-text` and sets `#output-copy`'s label each time `#output-sheet` opens, so
+the raw JSON log (`"Your log"`) and clipboard-refused `"Markdown"` keep monospace styling and
+`"Copy"`.
 
 Even if the athlete has already ticked a warm-up set or edited a card, **Export for LLM** always
 exports the **scheduled** session (matching the calendar), never only ticked sets.
@@ -96,14 +99,11 @@ exports the **scheduled** session (matching the calendar), never only ticked set
 It is Monday evening. The athlete wants to plan ahead for Thursday's gym session, which is not
 the single nearest gym day. They open **🗓 Calendar** (`miniapp/calendar.html`) and tap
 Thursday. Once Thursday's month file has arrived, a full-width button **📋 Export gym for LLM**
-appears at the bottom of `#day-sheet` (or **📋 Export: \<title\>** per session if a day ever
-holds more than one scheduled gym session).
+appears at the bottom of `#day-sheet`.
 
 Because copying text needs no `sendData` channel to the bot, this button shows both inside
-Telegram and in a plain browser. Past calendar days (`day.date < today`) never carry an export
-in the month file, and `gymExportsFor(snapshot, iso)` also returns `[]` whenever
-`snapshot.today && iso < snapshot.today` so a stale month file after midnight never shows the
-button on a past day.
+Telegram and in a plain browser. Past calendar days (`day.date < today`) never carry `day.llm`
+in the month file, so they never show the button.
 
 Tapping **📋 Export gym for LLM** switches `#day-sheet` in place (following `openSignalForm` in
 `miniapp/calendar.js`):
@@ -118,18 +118,16 @@ Tapping **📋 Export gym for LLM** switches `#day-sheet` in place (following `o
 ### 3.3 Copying reliably on a phone
 
 Every copy button in `#output-sheet` (all three modes) and in Calendar's export view uses one
-copy sequence:
-1. Cancel any running 2-second flash timer for that button.
-2. If `navigator.clipboard.writeText` is available, call it with the textarea's value (without
+copy sequence, with no revert timer (matching existing `copyOutput` in `miniapp/app.js`):
+1. If `navigator.clipboard.writeText` is available, call it with the textarea's value (without
    calling `.select()`, so the phone does not pop up selection handles). On success, set the
-   button label to **Copied ✓** and start a 2-second timer restoring the mode label (`"Copy"` or
-   `"Copy all"`).
-3. If `navigator.clipboard.writeText` is missing or rejects (some Telegram mobile WebViews block
+   button label to **Copied ✓**.
+2. If `navigator.clipboard.writeText` is missing or rejects (some Telegram mobile WebViews block
    the async clipboard API), call `box.focus()`, `box.select()`, and
    `box.setSelectionRange(0, box.value.length)` (needed on iOS WebViews for `<textarea
-   readonly>`), then try `document.execCommand("copy")`. On `true`, flash **Copied ✓** for 2
-   seconds as above.
-4. If both fail, leave the whole textarea selected and set the button label to **Select and
+   readonly>`), then try `document.execCommand("copy")`. On `true`, set the button label to
+   **Copied ✓**.
+3. If both fail, leave the whole textarea selected and set the button label to **Select and
    copy** so the athlete can tap the phone's own Copy menu.
 
 ---
@@ -138,7 +136,7 @@ copy sequence:
 
 The prompt is plain Markdown emitted without hard line wraps inside prose paragraphs so it wraps
 cleanly on a 390 px screen and pastes cleanly into any LLM. Empty sections and empty bullets are
-omitted.
+omitted. Python is the single source of truth; neither Mini App formats the prompt.
 
 ### 4.1 Framing paragraph
 
@@ -153,7 +151,7 @@ and fit the session's role in my plan.
 
 - Header line: `<YYYY-MM-DD> (<Weekday>) — <title>` plus ` (<duration_minutes> min)` when
   `duration_minutes` is present and truthy. `<Weekday>` is the three-letter English weekday
-  (`Mon`–`Sun`, matching Python `%a` / `clock.fmt_date` and JS `DAYS` in `miniapp/logic.js`).
+  (`Mon`–`Sun`, via `%a`, matching `clock.fmt_date`).
 - `### Brief` (omitted when empty): `prescription.brief_of(workout.get("description"))`,
   stripping a leading `[Title]` bracket line (`prescription.title_line(...)`) when present so
   the title is not printed twice.
@@ -216,7 +214,7 @@ items with `str(...)`, stripping each, skipping blanks, and joining with `", "`)
 
 ---
 
-## 5. Data delivery & fallback
+## 5. Data delivery
 
 ### 5.1 Month files (`calendar/YYYY-MM`)
 
@@ -225,23 +223,28 @@ The Telegram reply keyboard is already near Telegram's 9.9 KB limit (`DESIGN_min
 encrypted month files (`calendar/YYYY-MM`) that `page_files/sync.py` already builds after every
 command and that both Mini Apps already know how to fetch and decrypt.
 
+In Stamind's database (`stamind/db/workout_change.py::live_revision`), each live session is
+keyed by `(date, sport_canonical)`, so a day holds at most one live `strength_training` session
+(the same reason `day["gym"]` is a single object). `day["llm"]` is therefore a single object,
+not a list.
+
 In `stamind/cli/render/calendar_page.py::month_files(cal, profile=None)`:
 - Add optional `profile: Optional[Dict[str, Any]] = None` (matching `plan_page.plan_file`'s
   `docs=None` pattern so unit tests calling `month_files(cal)` never read the operator's live
   `config.yaml`).
 - For each day in `cal.days` with `day.date >= cal.today`, call
-  `prescription.day_llm_exports([r["planned"] for r in day.results], day.date,
+  `prescription.day_llm_export([r["planned"] for r in day.results], day.date,
   goals=cal.goals, mesocycles=cal.mesocycles, constraints=day.constraints, profile=profile)`.
-- `day_llm_exports` selects every workout with `not workout.get("removed")`,
-  `canonical_sport(str(workout.get("sport_type") or "")) == "strength_training"`, and non-empty
-  `prescribed_sets` (matching `chat/keyboards.py::gym_button`'s predicate), returning one entry
-  per workout:
+- `day_llm_export` finds the day's live `strength_training` workout with `not
+  workout.get("removed")`, `canonical_sport(str(workout.get("sport_type") or "")) ==
+  "strength_training"`, and non-empty `prescribed_sets` (matching
+  `chat/keyboards.py::gym_button`'s predicate), returning `None` if absent or:
   ```json
-  {"r": 1160, "t": "Full Body A: Quad + Horizontal Upper (Build Week 1)", "text": "..."}
+  {"r": 1160, "text": "..."}
   ```
   where `"r"` is `workout.get("revision_id")` (matching `logger.session_payload`'s `"r"`, never
-  the lineage `workout["id"]`) and `"t"` is `workout.get("title") or ""`.
-- When the list is non-empty, store `entry["llm"] = exports` on that day in the month file.
+  the lineage `workout["id"]`).
+- When non-`None`, store `entry["llm"] = exported` on that day in the month file.
 - `stamind/page_files/sync.py::build()` passes `config.user_profile` to
   `calendar_page.month_files(months_cal, config.user_profile)`.
 
@@ -250,39 +253,23 @@ framing sentence and profile lines across ~8 gym days in one month adds negligib
 `VERSION` stays `1` on calendar files and `2` on gym logger payloads, so deploying `miniapp/`
 before `vm` pulls (or `vm` before Pages finishes) breaks nothing in either direction.
 
-### 5.2 Gym Logger fetch & offline fallback
+### 5.2 Gym Logger fetch
 
 The gym button's address already carries `&k=…&b=…&f=…` (`stamind/chat/app.py::_gym_button`,
 `DESIGN_strength_progress.md §8`). On startup in `miniapp/app.js::start()`, alongside
-`loadLifts()`, a non-blocking `loadMonthExport(session)` downloads `calendar/<session.d[:7]>`
-via `storage.fetchFile` (skipped when `opened` is set or when the hash has no bucket params).
-
-When the athlete taps **Export for LLM**:
-1. Look up `monthExport`: in the loaded month file's `days[initialSession.d].llm`, find the
-   entry whose `r === initialSession.r`.
-2. If found, show its full `text` (brief, exercises, untrimmed notes, training context, injuries,
-   and preferences).
-3. Otherwise (no bucket configured, offline, demo URL, month file still in flight, or stale gym
-   button whose revision `r` differs from the month file's), set `showingLlmFallback = true` and
-   call `toLlmPrompt(initialSession, catalog)` in `miniapp/markdown.js`. That produces the
-   framing paragraph + `## Session` (`<YYYY-MM-DD> (<Weekday>) — <title>`, without
-   `(<duration_minutes> min)`, since the button payload carries no duration) + `### Exercises`
-   (using `logic.wordsOf(catalog, key)` for exercise names — accepting `[Squat] Belt squat` on
-   the offline fallback — plus a local 3-line warm-up check matching `isWarmup`, full `lo–hi`
-   rep ranges, loads/bodyweight, units, `/side`, `(optional)`, and cues) + `### Session notes`
-   (`initialSession.notes`).
-4. If `loadMonthExport()` later resolves with a matching `r` entry while
-   `showingLlmFallback && !ui.outputSheet.hidden && document.activeElement !== ui.outputText`,
-   update `#output-text` in place with the full text, clear `showingLlmFallback`, cancel any
-   active `outputCopyTimer`, and reset `#output-copy` to `"Copy all"` (so a stale `"Copied ✓"`
-   from copying the fallback never misleads the athlete).
+`loadLifts()`, a non-blocking `loadMonthExport(initialSession)` downloads
+`calendar/<session.d[:7]>` via `storage.fetchFile` (skipped when `opened` is set or when the
+hash has no bucket params). If `file.days[session.d].llm` exists and its `r ===
+initialSession.r` with non-empty `text`, it stores `monthExport = llm.text` and sets
+`ui.exportLlm.hidden = false`. Tapping **Export for LLM** opens `#output-sheet` with
+`monthExport`.
 
 ---
 
 ## 6. Where things live
 
 - `stamind/strength/prescription.py` — `notes_of(workout)`, `llm_export(...)`, and
-  `day_llm_exports(...)` (stays around 230 lines; no import of `stamind.coach` or
+  `day_llm_export(...)` (stays around 230 lines; no import of `stamind.coach` or
   `calendar_days`).
 - `stamind/strength/logger.py` — `_notes(workout)` delegates to
   `prescription.notes_of(workout)[:NOTES_LIMIT]`.
@@ -291,23 +278,18 @@ When the athlete taps **Export for LLM**:
   (staying at or under 499 lines; if it ever crosses 500, split inbound message parsing
   `requested_day`/`signal_action` out).
 - `stamind/page_files/sync.py` — pass `config.user_profile` into `calendar_page.month_files`.
-- `miniapp/markdown.js` — `LLM_PROMPT_HEADER` and `toLlmPrompt(session, catalog)` (pure,
-  DOM-free, with its own 3-line warm-up check so `miniapp/logic.js` stays untouched; brings the
-  file from 72 to ~140 lines).
 - `miniapp/index.html` — `#export-llm` button (`hidden` initially) under `#export-md` in
   `.foot`.
-- `miniapp/app.js` — `ui.exportLlm.hidden = Boolean(opened)` in `render()`, `loadMonthExport()`,
-  `exportForLlm()`, shared `#output-sheet` state cleanup (`showingLlmFallback`,
-  `outputCopyTimer`, `.prose`, mode label), and unified `copyOutput()` with
-  `execCommand("copy")` fallback (including `setSelectionRange` for iOS).
+- `miniapp/app.js` — `loadMonthExport(initialSession)`, `exportForLlm()`, `{ prose, copyLabel }`
+  options on `showSheet()`, and unified `copyOutput()` with `execCommand("copy")` fallback
+  (including `setSelectionRange` for iOS).
 - `miniapp/style.css` — `.output.prose` styling (proportional font, `font-size: 14px`,
   `line-height: 1.45`, `white-space: pre-wrap`, `height: 42vh`, `max-height: 48vh`,
   `resize: none`).
-- `miniapp/calendar_logic.js` — `gymExportsFor(snapshot, iso)` (filtering `iso < snapshot.today`)
-  and `exportButtonLabel(entry, count)`.
-- `miniapp/calendar.js` — render export button(s) on `#day-sheet` and `openExportSheet(iso,
-  entry)` in place with `‹` Back, `.export-text` textarea, and **Copy all** using the same copy
-  sequence.
+- `miniapp/calendar.js` — read `const llm = (snapshot.days[iso] || {}).llm;` in
+  `openSheet(iso)`, render **📋 Export gym for LLM** when present, and add
+  `openExportSheet(iso, llm)` in place with `‹` Back, `.export-text` textarea, and **Copy all**
+  using the same copy sequence.
 - `miniapp/calendar.css` — add `textarea` to `button { font: inherit; color: inherit; }`, and
   add complete box + prose rules on `.export-text` (`width: 100%`, `height: 42vh`,
   `max-height: 48vh`, `margin`, `padding`, `border`, `border-radius`, `background: var(--card)`,
@@ -330,55 +312,44 @@ When the athlete taps **Export for LLM**:
     notes, athlete notes, goal (event and horizon), mesocycle + `strength_aim` + deload +
     summary/focus fallback, active constraints, chronic injuries & preferences (string, list,
     whitespace/None items skipped), and omits empty sections.
-  - `day_llm_exports` selects only live `strength_training` workouts with `prescribed_sets`,
-    writes `revision_id` (not lineage `id`) into `"r"`, and resolves the covering mesocycle and
-    nearest non-archived goal on or after `day_date`.
+  - `day_llm_export` selects the day's live `strength_training` workout with `prescribed_sets`,
+    returns `None` when none qualifies, writes `revision_id` (not lineage `id`) into `"r"`, and
+    resolves the covering mesocycle and nearest non-archived goal on or after `day_date`.
 - `tests/test_calendar.py`:
-  - `month_files(cal, profile=...)` attaches `day["llm"]` only for `day.date >= cal.today`
-    when a strength session has `prescribed_sets`; past days, non-strength days, and strength
-    sessions without `prescribed_sets` omit `llm`.
+  - `month_files(cal, profile=...)` attaches `day["llm"]` (`{"r", "text"}`) only for
+    `day.date >= cal.today` when a strength session has `prescribed_sets`; past days,
+    non-strength days, and strength sessions without `prescribed_sets` omit `llm`.
 - `tests/test_page_files.py`:
   - `sync.build()` (with `config.data["user_profile"]` pinned via `patch.dict`) passes
     `user_profile` into `month_files()` so published future month files carry injuries and
     preferences and keep stable fingerprints across unchanged runs.
 - `tests/test_layering.py`:
   - Existing layering tests pass unchanged.
-- `miniapp/tests/markdown.test.mjs`:
-  - `toLlmPrompt` formats framing prompt, date/3-letter weekday/title, full `lo–hi` rep ranges,
-    warm-ups, bodyweight, `s`/`m` units, `/side`, chains, `(optional)`, cues, and notes;
-    untouched by ticked sets or card edits (takes `initialSession`).
-- `miniapp/tests/calendar.test.mjs`:
-  - `gymExportsFor` returns `[]` when absent or when `iso < snapshot.today`, and returns the
-    array on `iso >= snapshot.today`; `exportButtonLabel` uses `"📋 Export gym for LLM"` for 1
-    session and `"📋 Export: <title>"` for multiple.
 - `miniapp/tests/sendData.test.mjs` (Playwright, 390×844 viewport):
-  - Gym Logger: tapping **Export for LLM** opens `#output-sheet` with a read-only `.prose`
-    textarea and **Copy all**, hides Telegram's `MainButton`, uses the bucket month file when
-    loaded and falls back to `toLlmPrompt` offline, clears `.prose` and timer when opening
-    `"Your log"`, and hides **Export for LLM** on an opened past log (both locked and unlocked).
+  - Gym Logger: `#export-llm` stays hidden without a matching month file (demo/offline,
+    mismatched revision `r`, or opened past log locked/unlocked); when the encrypted month file
+    loads with matching `r`, `#export-llm` appears, tapping it opens `#output-sheet` with a
+    read-only `.prose` textarea and **Copy all**, hides Telegram's `MainButton`, tapping
+    **Copy all** copies the text and sets **Copied ✓**, and reopening `#output-sheet` for
+    `"Your log"` restores monospace and `"Copy"`.
   - Calendar: tapping **📋 Export gym for LLM** on an upcoming gym day switches `#day-sheet` in
-    place with `‹` Back, read-only `.export-text` textarea, and **Copy all**; tapping `‹`
-    returns to the day sheet; past days show no export button.
+    place with `‹` Back, read-only `.export-text` textarea, and **Copy all** (tapping copies
+    and sets **Copied ✓**); tapping `‹` returns to the day sheet; past days show no export
+    button.
 
 ---
 
 ## 8. Not handled, not decided
 
-- **Past or missed gym days on the calendar.** Days before `today` do not carry `day.llm`, and
-  the bot drops yesterday's gym button on its first message the next morning (`keyboards.py`).
-  If an unrefreshed button from yesterday is still opened after a command refreshes the month
-  file, **Export for LLM** falls back to `toLlmPrompt` (exercises and notes, without context or
-  injuries). To get full context, ask the coach to move the session to today.
-- **Gym Logger reopened on a newer revision while logging an older one (`keepsSaved`).**
-  **Export for LLM** exports the button's `initialSession` (matching **Start over**), not the
-  superseded in-progress revision on the cards.
-- **Calendar without published bucket files.** The calendar URL snapshot (`#c=`) holds no
-  workout descriptions, so **📋 Export gym for LLM** appears only once the month file has
-  arrived (the same rule as `"🏋️ Open the gym log"`, `DESIGN_gym_logger.md §8`).
-- **Scheduled gym sessions beyond the calendar's 6-week window.** `calendar_page.window(today)`
-  runs 6 weeks ahead; sessions further out have no month file and are typically not yet
-  generated anyway.
-- **Recent lift history in the prompt.** Settled as out of scope; the athlete can inspect
-  recent lifts via the card's `🕘` sheet if they want a starting load for a swapped exercise.
+- **Past or missed gym days on the calendar.** Days before `today` do not carry `day.llm`. To
+  do yesterday's missed session today, ask the coach to move it to today.
+- **Without published bucket files (or a stale gym button).** Both Mini Apps read the prompt
+  from the encrypted month file, so neither shows the export button until the month file arrives
+  with a matching revision — the same rule as `"🏋️ Open the gym log"` and the Gym Logger's `🕘`
+  lift history.
+- **Gym Logger reopened on a newer revision while logging an older one (`keepsSaved`, where the
+  phone keeps an already-started session on the cards).** **Export for LLM** exports the
+  button's scheduled `initialSession` (matching **Start over**), not the superseded in-progress
+  revision on the cards.
 - **Details page (`miniapp/details.html`).** Not changed; the Gym Logger and Calendar cover
   both today's session and every scheduled gym day ahead.
