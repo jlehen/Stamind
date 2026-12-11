@@ -241,6 +241,9 @@ function renderSignalsSection(iso, signals) {
 function openSheet(iso) {
   const found = logic.sheetFor(snapshot, iso);
   if (!found && !inTelegram) {
+    if (openDay === iso) {
+      closeSheet();
+    }
     return;
   }
   openDay = iso;
@@ -360,12 +363,9 @@ function openSignalForm(iso, existing) {
       spanNote.textContent = `${check.days} days (${logic.shortDay(iso)} – `
         + `${logic.shortDay(check.end)})`;
       spanNote.hidden = false;
-    } else {
-      spanNote.hidden = true;
-    }
-    if (!check.error && check.days > 1) {
       submitBtn.textContent = `Log signal (${check.days} days)`;
     } else {
+      spanNote.hidden = true;
       submitBtn.textContent = editing ? "Update signal" : "Log signal";
     }
     submitBtn.disabled = !check.ok;
@@ -430,20 +430,22 @@ function openSignalForm(iso, existing) {
     removeBtn.type = "button";
     let armed = false;
     let timer = null;
+    function disarmRemove() {
+      armed = false;
+      removeBtn.classList.remove("armed");
+      removeBtn.textContent = "Remove signal";
+    }
     removeBtn.addEventListener("click", () => {
       if (armed) {
         clearTimeout(timer);
+        disarmRemove();
         tg.sendData(logic.signalRemoveMessage(iso, existing.m));
         return;
       }
       armed = true;
       removeBtn.classList.add("armed");
       removeBtn.textContent = "Tap again to remove";
-      timer = setTimeout(() => {
-        armed = false;
-        removeBtn.classList.remove("armed");
-        removeBtn.textContent = "Remove signal";
-      }, 3000);
+      timer = setTimeout(disarmRemove, 3000);
     });
     form.append(removeBtn);
   }

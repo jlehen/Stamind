@@ -114,6 +114,7 @@ def format_vocabulary(vocabulary: Dict[str, str], usage: List[dict]) -> str:
     category recurs rather than describing one occasion.
     """
     counts = {normalize_metric(row["metric"]): row for row in usage}
+    glosses = {normalize_metric(key): value for key, value in vocabulary.items()}
     names = known_metrics(vocabulary, usage)
 
     lines = []
@@ -123,7 +124,7 @@ def format_vocabulary(vocabulary: Dict[str, str], usage: List[dict]) -> str:
         if row:
             days = row["count"]
             seen = f"{days} day{'s' if days != 1 else ''}, last {row['last_date']}"
-        gloss = vocabulary.get(name) or "logged previously, no description configured"
+        gloss = glosses.get(name) or "logged previously, no description configured"
         lines.append(textwrap.fill(
             f"- {name} ({seen}): {gloss}", width=100, subsequent_indent="  "
         ))

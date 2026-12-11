@@ -262,6 +262,7 @@ class SnapshotTest(CalendarTestCase):
             js = handle.read()
         self.assertIn(f'DAY_REQUEST = "{calendar_page.DAY_REQUEST}"', js)
         self.assertIn(f'SIGNAL_REQUEST = "{calendar_page.SIGNAL_REQUEST}"', js)
+        self.assertIn(f"MAX_SIGNAL_SPAN_DAYS = {calendar_page.MAX_SIGNAL_SPAN_DAYS}", js)
         match = re.search(r"export const SIGNAL_EMOJI = \{([^}]+)\};", js)
         self.assertIsNotNone(match, "SIGNAL_EMOJI missing in calendar_logic.js")
         js_emojis = dict(re.findall(r'(\w+):\s*"([^"]+)"', match.group(1)))
