@@ -1,6 +1,6 @@
 """The benchmark logbook: the anchor vocabulary (`anchors_for_sport`, the units, the
-direction-aware delta), the rows, the effective thresholds, the CLI, and the placement
-guards."""
+direction-aware delta), the rows, the effective thresholds, the CLI, and the anchors on
+record the week planner reads."""
 import os
 import unittest
 
@@ -369,8 +369,8 @@ class TestBenchmarkCLI(unittest.TestCase):
         self.assertIn("No session with ID", out)
 
 
-class TestBenchmarkPlacementGuards(unittest.TestCase):
-    """The boundary-week check after generation (§4.1)."""
+class TestAnchorHistory(unittest.TestCase):
+    """The anchors on record the week planner reads (§4.1)."""
 
     @classmethod
     def setUpClass(cls):
@@ -392,16 +392,7 @@ class TestBenchmarkPlacementGuards(unittest.TestCase):
     def setUp(self):
         clear_all_tables(test_db)
 
-    @staticmethod
-    def _capture(fn, *args):
-        import io
-        from unittest.mock import patch
-        out = io.StringIO()
-        with patch("sys.stdout", out):
-            result = fn(*args)
-        return result, out.getvalue()
-
-    def _macrocycle_with_boundary(self):
+    def _macrocycle(self):
         obj_id = test_db.add_objective(
             title="Gran Fondo", target_date="2026-10-15",
             sport_type="cycling",
@@ -415,188 +406,10 @@ class TestBenchmarkPlacementGuards(unittest.TestCase):
             }],
         )
 
-    def test_boundary_week_without_a_benchmark_warns(self):
-        macro_id = self._macrocycle_with_boundary()
-        workouts = [
-            {"date": "2026-08-26", "sport_type": "cycling", "title": "Z2"},
-            {"date": "2026-08-30", "sport_type": "running", "title": "Long run"},
-        ]
-        _, out = self._capture(
-            coach_service._warn_missing_boundary_benchmarks,
-            workouts, [], test_db.get_mesocycles_for_macrocycle(macro_id), "2026-08-03",
-        )
-        flat = " ".join(out.split())    # `notice` wraps, so match across line breaks
-        self.assertIn("No benchmark scheduled in the boundary week of 'Base 1'", flat)
-        self.assertIn("2026-08-24 to 2026-08-30", flat)
-
-    def test_boundary_week_with_a_benchmark_is_silent(self):
-        macro_id = self._macrocycle_with_boundary()
-        workouts = [
-            {"date": "2026-08-26", "sport_type": "cycling", "title": "FTP Test",
-             "benchmark_type": "ftp_20min"},
-            {"date": "2026-08-30", "sport_type": "running", "title": "Long run"},
-        ]
-        _, out = self._capture(
-            coach_service._warn_missing_boundary_benchmarks,
-            workouts, [], test_db.get_mesocycles_for_macrocycle(macro_id), "2026-08-03",
-        )
-        self.assertEqual(out, "")
-
-    def test_rest_constraint_over_the_boundary_week_wins(self):
-        macro_id = self._macrocycle_with_boundary()
-        workouts = [{"date": "2026-08-26", "sport_type": "cycling", "title": "Z2"}]
-        rest = [{
-            "title": "Family holiday", "start_date": "2026-08-25",
-            "end_date": "2026-08-31", "rest": 1,
-        }]
-        _, out = self._capture(
-            coach_service._warn_missing_boundary_benchmarks,
-            workouts, rest, test_db.get_mesocycles_for_macrocycle(macro_id), "2026-08-03",
-        )
-        self.assertEqual(out, "")
-
-    def test_boundary_week_reaching_the_goal_week_is_not_checked(self):
-        """A goal-directed macrocycle's last mesocycle tapers into the event, so its boundary
-        week is the goal's own: no test is asked for there (§4.1)."""
-        obj_id = test_db.add_objective(
-            title="Hill climb", target_date="2026-09-30",
-            sport_type="cycling",
-        )
-        macro_id = test_db.save_macrocycle(
-            objective_id=obj_id, strategy="Build", goals_hash="g",
-            constraints_hash="c",
-            mesocycles=[
-                {"name": "Specific", "start_date": "2026-08-31",
-                 "end_date": "2026-09-20", "focus": "Climb"},
-                {"name": "Taper", "start_date": "2026-09-21",
-                 "end_date": "2026-09-30", "focus": "Peak"},
-            ],
-        )
-        # Only the Specific mesocycle's boundary (2026-09-20) should be asked about; the Taper
-        # mesocycle ends on race day itself.
-        workouts = [{"date": d, "sport_type": "cycling", "title": "Z2"}
-                    for d in ("2026-09-18", "2026-09-25", "2026-09-30")]
-        _, out = self._capture(
-            coach_service._warn_missing_boundary_benchmarks,
-            workouts, [], test_db.get_mesocycles_for_macrocycle(macro_id), "2026-08-31",
-        )
-        self.assertIn("boundary week of 'Specific'", out)
-        self.assertNotIn("Taper", out)
-
-    def test_boundary_week_with_an_already_completed_benchmark_is_silent(self):
-        """Regenerating mid-boundary-week must not advise regenerating to recover a test
-        the athlete has already done (DESIGN_mesocycle_progress.md §4.1)."""
-        macro_id = self._macrocycle_with_boundary()
-        save_workout(test_db,
-            date="2026-08-25", sport_type="cycling", title="FTP Test",
-            description="[FTP Test]\n20-min test", benchmark_type="ftp_20min",
-            macrocycle_id=macro_id,
-        )
-        # Regenerating on the 27th: the freshly generated span reaches the mesocycle's end (so
-        # the boundary week IS checked) but holds no benchmark, the test being two days
-        # behind it.
-        workouts = [
-            {"date": "2026-08-28", "sport_type": "cycling", "title": "Z2"},
-            {"date": "2026-08-30", "sport_type": "running", "title": "Long run"},
-        ]
-        _, out = self._capture(
-            coach_service._warn_missing_boundary_benchmarks,
-            workouts, [], test_db.get_mesocycles_for_macrocycle(macro_id), "2026-08-27",
-        )
-        self.assertEqual(out, "")
-
-    def test_a_displaced_future_benchmark_does_not_satisfy_the_boundary_week(self):
-        """The stored-workout lookup is bounded below gen_start: the previous plan's future
-        rows are still live when this check runs and must not answer for the sessions being
-        written."""
-        macro_id = self._macrocycle_with_boundary()
-        save_workout(test_db,
-            date="2026-08-28", sport_type="cycling", title="FTP Test",
-            description="[FTP Test]\n20-min test", benchmark_type="ftp_20min",
-            macrocycle_id=macro_id,
-        )
-        workouts = [
-            {"date": "2026-08-28", "sport_type": "cycling", "title": "Z2"},
-            {"date": "2026-08-30", "sport_type": "running", "title": "Long run"},
-        ]
-        _, out = self._capture(
-            coach_service._warn_missing_boundary_benchmarks,
-            workouts, [], test_db.get_mesocycles_for_macrocycle(macro_id), "2026-08-27",
-        )
-        self.assertIn("No benchmark scheduled in the boundary week of 'Base 1'", out)
-
-    def test_recent_planned_test_before_the_span_silences_the_warning(self):
-        """A test within MIN_RETEST_DAYS of the boundary means none is due there
-        (benchmarks.md §1 floor) — warning would nag toward violating it."""
-        macro_id = self._macrocycle_with_boundary()
-        save_workout(test_db,
-            date="2026-08-10", sport_type="cycling", title="FTP Test",
-            description="[FTP Test]\n20-min test", benchmark_type="ftp_20min",
-            macrocycle_id=macro_id,
-        )
-        workouts = [{"date": "2026-08-28", "sport_type": "cycling", "title": "Z2"},
-                    {"date": "2026-08-30", "sport_type": "running", "title": "Long run"}]
-        _, out = self._capture(
-            coach_service._warn_missing_boundary_benchmarks,
-            workouts, [], test_db.get_mesocycles_for_macrocycle(macro_id), "2026-08-14",
-        )
-        self.assertEqual(out, "")
-
-    def test_recent_test_in_the_same_batch_silences_the_warning(self):
-        """The floor counts tests this run itself is placing, not only history."""
-        macro_id = self._macrocycle_with_boundary()
-        workouts = [
-            {"date": "2026-08-20", "sport_type": "cycling", "title": "FTP Test",
-             "benchmark_type": "ftp_20min"},
-            {"date": "2026-08-30", "sport_type": "running", "title": "Long run"},
-        ]
-        _, out = self._capture(
-            coach_service._warn_missing_boundary_benchmarks,
-            workouts, [], test_db.get_mesocycles_for_macrocycle(macro_id), "2026-08-03",
-        )
-        self.assertEqual(out, "")
-
-    def test_measured_logbook_result_silences_but_a_manual_seed_does_not(self):
-        """Only a measurement starts the interval clock — a seeded value is a guess."""
-        macro_id = self._macrocycle_with_boundary()
-        workouts = [{"date": "2026-08-28", "sport_type": "cycling", "title": "Z2"},
-                    {"date": "2026-08-30", "sport_type": "running", "title": "Long run"}]
-        mesos = test_db.get_mesocycles_for_macrocycle(macro_id)
-        seed = test_db.add_benchmark_result(
-            date="2026-08-15", sport_type="cycling", anchor_kind="ftp",
-            value=220.0, unit="W", source="manual",
-        )
-        _, out = self._capture(
-            coach_service._warn_missing_boundary_benchmarks,
-            workouts, [], mesos, "2026-08-14",
-        )
-        self.assertIn("No benchmark scheduled in the boundary week of 'Base 1'", out)
-        test_db.delete_benchmark_result(seed)
-        test_db.add_benchmark_result(
-            date="2026-08-15", sport_type="cycling", anchor_kind="ftp",
-            value=235.0, unit="W", source="test",
-        )
-        _, out = self._capture(
-            coach_service._warn_missing_boundary_benchmarks,
-            workouts, [], mesos, "2026-08-14",
-        )
-        self.assertEqual(out, "")
-
-    def test_boundary_outside_the_generated_span_is_not_checked(self):
-        macro_id = self._macrocycle_with_boundary()
-        # The span stops well before the 2026-08-30 boundary, so there is nothing to warn
-        # about yet — the test simply has not been generated into view.
-        workouts = [{"date": "2026-08-05", "sport_type": "cycling", "title": "Z2"}]
-        _, out = self._capture(
-            coach_service._warn_missing_boundary_benchmarks,
-            workouts, [], test_db.get_mesocycles_for_macrocycle(macro_id), "2026-08-03",
-        )
-        self.assertEqual(out, "")
-
     def test_anchor_history_names_provenance_and_planned_tests(self):
         """ANCHORS ON RECORD: a manual seed reads as never measured, and a planned test
         before the span is listed so the interval floor can count it (§4.1)."""
-        macro_id = self._macrocycle_with_boundary()
+        macro_id = self._macrocycle()
         test_db.add_benchmark_result(
             date="2026-07-31", sport_type="cycling", anchor_kind="ftp",
             value=220.0, unit="W", source="manual",

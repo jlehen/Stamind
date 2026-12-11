@@ -2,20 +2,18 @@
 
 A `rest` constraint is the one edge that never reaches the model, so its days are forced
 to rest here (DESIGN_constraints.md §5, §6). Every date of a generated span must carry a
-row, so an empty one is backfilled (DESIGN_runway_nudge.md §2.1). A mesocycle boundary
-that ended up with no benchmark is warned about rather than filled in, and `workout adapt`
-keeps one entry per date and sport, a fitness test winning (DESIGN_benchmark_workouts.md
-§4.1). An entry dated outside the days a run writes is dropped with a notice
+row, so an empty one is backfilled (DESIGN_runway_nudge.md §2.1). `workout adapt` keeps
+one entry per date and sport, a fitness test winning (DESIGN_benchmark_workouts.md §4.1). An
+entry dated outside the days a run writes is dropped with a notice
 (DESIGN_mesocycle_boundary.md §7). `workout generate` and `workout adapt` both pass their
 sessions through these.
 
 It is one mixin of :class:`CoachService` — see coach/service/__init__.py.
 """
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
 from stamind.types import Constraint, Workout
-from stamind.benchmarks import MIN_RETEST_DAYS
 from stamind.clock import fmt_date
 from stamind.sports import canonical_sport
 from stamind.output import notice, step
@@ -246,99 +244,3 @@ class GuardsMixin:
         for day, title in sorted(forced_rest.items()):
             cleaned.append(cls._rest_workout(day, f"constraint '{title}'"))
         return cleaned
-
-    def _event_date_for_macrocycle(self, macrocycle_id: int) -> Optional[date]:
-        """The event date a macrocycle's boundary tests must keep clear of — None when
-        unresolvable, and None for a horizon goal, whose date has no event a test could
-        compete with."""
-        macro = self._db.get_macrocycle(macrocycle_id)
-        if not macro:
-            return None
-        objective = self._db.get_objective(macro.get('objective_id'))
-        if (objective or {}).get('date_type') == 'horizon':
-            return None
-        target = (objective or {}).get('target_date')
-        if not target:
-            return None
-        try:
-            return datetime.strptime(target, "%Y-%m-%d").date()
-        except ValueError:
-            return None
-
-    def _warn_missing_boundary_benchmarks(
-        self, workouts: List[Dict[str, Any]], constraints: List[Constraint],
-        mesocycles: List[Dict[str, Any]], gen_start: str
-    ) -> None:
-        """Boundary-week post-check (§4.1): warn — don't auto-insert — when a covered
-        mesocycle-boundary week ended up with no benchmark. Same spirit as the rest-window
-        pass, but a surfaced warning the athlete can act on (regenerate), not a silent fix.
-        Stays quiet when the boundary week sits under a `rest` constraint — rest wins — and
-        for a boundary week reaching into the goal's own week, where a maximal test would
-        compete with the event it is meant to serve (§4.1).
-
-        `mesocycles` govern this span, which may come from more than one
-        plan when a long horizon runs from one goal into the next — so the goal week that
-        silences a test is read per mesocycle, not once for the run."""
-        if not workouts or not mesocycles:
-            return
-        dated = [w for w in workouts if w.get('date')]
-        span_end = max(w['date'] for w in dated)
-        rest_windows = self._hard_rest_windows(constraints)
-        for m in mesocycles:
-            end = m.get('end_date', '')
-            # Only boundary weeks whose end falls inside the generated span.
-            if not (gen_start <= end <= span_end):
-                continue
-            end_obj = datetime.strptime(end, "%Y-%m-%d").date()
-            # Goal week wins: a boundary week ending inside it gets no test (§4.1) —
-            # unless the goal is a horizon, which has no event week to protect.
-            goal_obj = self._event_date_for_macrocycle(m['macrocycle_id'])
-            if goal_obj and end_obj > goal_obj - timedelta(days=7):
-                continue
-            win_start = (end_obj - timedelta(days=6)).strftime("%Y-%m-%d")
-            # Rest wins: a full-rest window overlapping the boundary week silences the check.
-            if any(s <= end and e >= win_start for (s, e, _t) in rest_windows):
-                continue
-            # A test already run earlier in this boundary week counts (§4.1): regenerating
-            # mid-boundary-week would otherwise advise regenerating again to recover a
-            # benchmark the athlete has already done. Bounded below gen_start because the
-            # displaced plan's future rows are still live here — only an accepted proposal
-            # archives them — and would answer for sessions this run proposes to replace.
-            already_run = any(
-                w.get('benchmark_type') and win_start <= w['date'] < gen_start
-                for w in self._db.get_workouts(start_date=win_start, end_date=end)
-            )
-            has_benchmark = already_run or any(
-                w.get('benchmark_type') and win_start <= w['date'] <= end
-                for w in dated
-            )
-            if has_benchmark:
-                continue
-            # The science/benchmarks.md §1 interval floor wins: a test inside
-            # MIN_RETEST_DAYS of this boundary means none is due here, so warning would
-            # nag the athlete into violating the floor the generator just honored. Any
-            # anchor silences — the check cannot know which anchor a missing test would
-            # have measured, and a false silence costs one un-nudged athlete where a
-            # false nag contradicts the plan.
-            recent_start = (
-                end_obj - timedelta(days=MIN_RETEST_DAYS)
-            ).strftime("%Y-%m-%d")
-            recent_test = (
-                any(w.get('benchmark_type') and recent_start <= w['date'] < win_start
-                    for w in dated)
-                or any(
-                    w.get('benchmark_type') and w['date'] < gen_start
-                    for w in self._db.get_workouts(
-                        start_date=recent_start, end_date=end)
-                )
-                or any(
-                    r.get('source') == 'test' and recent_start <= r['date'] <= end
-                    for r in self._db.get_benchmark_results()
-                )
-            )
-            if not recent_test:
-                notice(
-                    f"No benchmark scheduled in the boundary week of '{m.get('name', '')}' "
-                    f"({win_start} to {end}), and none tested in the {MIN_RETEST_DAYS} "
-                    f"days before it. If a test is due, consider regenerating.",
-                )

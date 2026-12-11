@@ -456,6 +456,8 @@ gets its test. Only the run-in to the event is protected.
   already done. That lookup is bounded below `gen_start`, because the displaced plan's
   future rows are still live when the check runs and must not answer for sessions this
   run just replaced (DESIGN_mesocycle_progress.md §4.1).
+  Amended 2026-12-11: the post-check and its warning are removed, cut after the October
+  code review: unused. The placement instruction in the prompt still asks for the test.
 
 **Not placing a test the mesocycle already ran.** The placement instruction above is
 unconditional on its own, so a regeneration inside the boundary week re-places a

@@ -236,16 +236,8 @@ class WorkoutGenMixin:
         # The constraint wins on its own dates, so its title is the reason there.
         void_reasons.update(forced_reasons)
 
-        # Boundary-week benchmark post-check (§4.1): warn (don't auto-insert) if a covered
-        # mesocycle boundary lacks a fitness test. Runs after the rest pass so a rest-covered
-        # boundary week is already silenced.
-        self._warn_missing_boundary_benchmarks(
-            workouts, constraints, mesocycles, gen_start_str
-        )
-
         # Coverage backstop (DESIGN_runway_nudge.md §2.1): every date of the span carries a
         # row, so a hole is the schedule ending rather than a rest day the model skipped.
-        # After the benchmark post-check, which reads the span the model actually reached.
         workouts = self._fill_coverage_gaps(workouts, gen_start_str, gen_end_str)
 
         # The kilograms, written by a call of its own from the sets the athlete actually
