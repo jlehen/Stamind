@@ -38,11 +38,6 @@ def normalize_sports(value: Any) -> str:
     return ",".join(parts) if parts else "general"
 
 
-def valid_confidence(value: Any) -> Optional[str]:
-    """Returns the confidence value if it is a recognized level, else None."""
-    return value if value in CONFIDENCE_LEVELS else None
-
-
 def confidence_rank(value: Any) -> int:
     """Ordinal rank for comparing levels. RETIRE_PROPOSAL / unknown rank below tentative."""
     try:

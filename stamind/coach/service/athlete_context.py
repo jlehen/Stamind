@@ -19,7 +19,7 @@ from typing import Any, List, Optional, Tuple, Dict
 from stamind import learning_doubts, runtime
 from stamind.clock import local_day
 from stamind.config import config
-from stamind.types import Objective, Constraint
+from stamind.types import Objective
 from stamind.text import cmd
 from stamind.output import notice
 import stamind.coach.formatting as _formatting
@@ -329,25 +329,4 @@ class AthleteContextMixin:
             f"The training history read into this plan ends {window_end} ({lag} days ago); "
             f"sessions since then did not shape it. Run " + cmd("data reflect")
             + " first to bring it up to date.",
-        )
-
-    def _get_coach_system_prompt(
-        self, objectives: List[Objective], constraints: List[Constraint],
-        custom_task: str = "", objective_id: Optional[int] = None
-    ) -> str:
-        guidelines = self._load_science_guidelines()
-        strategy, meso_text = self._get_active_strategy_and_meso_text(
-            objectives, objective_id=objective_id
-        )
-        learnings = self._get_learnings_text()
-        profile = self._effective_profile()
-        return self.engine._build_system_prompt(
-            objectives=objectives,
-            constraints=constraints,
-            guidelines=guidelines,
-            strategy=strategy,
-            meso_text=meso_text,
-            learnings=learnings,
-            profile=profile,
-            custom_task=custom_task
         )

@@ -4,7 +4,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
-from tests.helpers import clear_all_tables, run_cli, rebind_test_db
+from tests.helpers import add_learning, clear_all_tables, run_cli, rebind_test_db
 from stamind.clock import fmt_date
 from stamind.config import config
 from tests import test_db_path
@@ -67,7 +67,7 @@ class TestCliStatus(unittest.TestCase):
             title="London Marathon", target_date=GOAL_DATE,
             sport_type="running",
         )
-        learning_id = test_db.add_learning("Rest well on Fridays")
+        learning_id = add_learning(test_db, "Rest well on Fridays")
 
         exit_code, stdout, stderr = self.run_cli(["status"])
         self.assertEqual(exit_code, 0)

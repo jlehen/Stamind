@@ -101,7 +101,8 @@ class TestGoalDateType(unittest.TestCase):
         self._add_goal(title="Climb PB", date_type="horizon")
 
         mock_client.complete.side_effect = [MOCK_MACRO_RESPONSE, MOCK_WORKOUTS_RESPONSE]
-        coach_service.replan(force=False)
+        coach_service.plan_generate(force=False)
+        coach_service.workout_generate()
         self.assertEqual(mock_client.complete.call_count, 2)
 
         plan_prompt = mock_client.complete.call_args_list[0][0][0]
@@ -125,7 +126,8 @@ class TestGoalDateType(unittest.TestCase):
         self._add_goal()
 
         mock_client.complete.side_effect = [MOCK_MACRO_RESPONSE, MOCK_WORKOUTS_RESPONSE]
-        coach_service.replan(force=False)
+        coach_service.plan_generate(force=False)
+        coach_service.workout_generate()
         self.assertEqual(mock_client.complete.call_count, 2)
 
         plan_prompt = mock_client.complete.call_args_list[0][0][0]

@@ -15,7 +15,7 @@ import unittest
 from unittest.mock import patch
 
 from tests.helpers import (
-    clear_all_tables, rebind_test_db, save_workout, skip_strength_planner,
+    add_learning, clear_all_tables, rebind_test_db, save_workout, skip_strength_planner,
 )
 from tests import test_db_path
 
@@ -179,8 +179,8 @@ class TestAdaptPrompt(unittest.TestCase):
             }
         }):
             # Pre-existing observation shown to the model as context.
-            lid = test_db.add_learning(
-                "Elevated RHR after consecutive hard days", sports="running"
+            lid = add_learning(
+                test_db, "Elevated RHR after consecutive hard days", sports="running"
             )
 
             # Even if the model returns learning_updates, adapt must ignore them.

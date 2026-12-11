@@ -356,17 +356,9 @@ class StrengthMixin:
         with self._get_connection() as conn:
             return self._prescribed_set_rows(conn, revision_ids)
 
-    def get_strength_check(self, lineage_id: int) -> Optional[str]:
-        """The stamp this session's kilograms were last weighed against, or None."""
-        with self._get_connection() as conn:
-            row = conn.execute(
-                "SELECT checked_against FROM strength_checks WHERE lineage_id = ?",
-                (lineage_id,),
-            ).fetchone()
-            return row["checked_against"] if row else None
-
     def strength_checks_for(self, lineage_ids: Sequence[int]) -> Dict[int, str]:
-        """Those stamps for several sessions at once."""
+        """The stamp each session's kilograms were last weighed against, by lineage; a
+        session never weighed is absent."""
         if not lineage_ids:
             return {}
         placeholders = ",".join("?" * len(lineage_ids))

@@ -288,11 +288,8 @@ Only the fully unselected case moves. `resolve_window` fills a forward-direction
 unbounded start with today before this runs, so `-m ..<id>`, `-d ..DATE` and their siblings
 still open at today and keep the meaning §2 gives them.
 
-The change is not backwards compatible, so a run says which days it no longer touches:
-when the span opens later than today, or when live sessions sit past its end,
-`_warn_span_change` names both readings and points at `-d today..END` for the old one. It
-is transitional and fires only when the two would actually differ — which includes a bare
-`workout generate` whose plan already reaches past the default horizon.
+The change was not backwards compatible, so for a while a run said which days it no longer
+touched (`_warn_span_change`). That notice was transitional and was removed on 2026-12-11.
 
 ### The cost this leaves standing
 
@@ -325,9 +322,8 @@ to N's own span: the day after the goal before it, whether or not that goal has 
 
 The CLI resolves the goal and the start (`_plan_targets`/`_goal_span_start` in
 stamind/cli/windows.py) and the service takes `start_date` as a parameter, so the selector
-policy stays on the CLI side (§3). The service owns the notice, because only it holds both
-readings: it prints one when the caller's bound and its own derivation disagree, which is
-exactly when the days before the goal were about to be absorbed.
+policy stays on the CLI side (§3). A notice that named both readings when they disagreed was
+transitional and was removed on 2026-12-11.
 
 ### A range plans every goal it covers
 

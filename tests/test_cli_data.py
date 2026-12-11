@@ -5,7 +5,7 @@ import unittest
 from contextlib import redirect_stdout
 from unittest.mock import patch
 
-from tests.helpers import clear_all_tables, run_cli, rebind_test_db
+from tests.helpers import add_learning, clear_all_tables, run_cli, rebind_test_db
 from tests import test_db_path
 
 TEST_DB_PATH = test_db_path("test_stamind_cli_data.db")
@@ -94,7 +94,7 @@ class TestCliData(unittest.TestCase):
 
     @patch("stamind.runtime.coach_service")
     def test_data_bootstrap_command(self, mock_coach):
-        learning_id = test_db.add_learning("Athlete responds well to high sleep score")
+        learning_id = add_learning(test_db, "Athlete responds well to high sleep score")
 
         mock_coach.data_bootstrap.return_value = {
             "macrocycle_summary": "Simulated base building results",
@@ -175,8 +175,8 @@ class TestCliData(unittest.TestCase):
         from stamind.cli.data.analysis import _render_analysis_report
         from stamind.text import visible_len
 
-        learning_id = test_db.add_learning(
-            "Long-run durability is the limiter: pace decays sharply beyond 90 minutes "
+        learning_id = add_learning(
+            test_db, "Long-run durability is the limiter: pace decays sharply beyond 90 minutes "
             "even at conversational effort, consistently across the last three mesocycles."
         )
         result = {

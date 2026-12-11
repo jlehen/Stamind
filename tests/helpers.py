@@ -340,3 +340,33 @@ def save_workout(
             change.void(date=date, sport_type=sport_type, reason=removed_reason)
     saved = db.get_workout(date, sport_type)
     return saved['id'] if saved else None
+
+
+def add_learning(db, text, sports="general", confidence="tentative"):
+    """Adds one learning at `confidence` and returns its id.
+
+    A fixture builder, not an app path: the app adds a learning only through the reflect
+    merge (`apply_learning_deltas`), which needs the weeks cited. This seeds as many
+    supporting weeks as the level needs, so a recompute keeps it."""
+    from datetime import timedelta, timezone
+    from stamind.clock import local_day
+    from stamind.config import config
+    from stamind.learning_confidence import normalize_sports
+
+    now = datetime.now(timezone.utc).isoformat()
+    thresholds = config.learning_confidence_thresholds
+    need = {
+        "established": thresholds.get("established", 5),
+        "moderate": thresholds.get("moderate", 3),
+    }.get(confidence, 1)
+    day = date.fromisoformat(local_day(now))
+    weeks = [(day - timedelta(weeks=i)).isoformat() for i in range(need)]
+    with db._get_connection() as conn:
+        cursor = conn.execute(
+            "INSERT INTO coach_learnings (text, sports, confidence, created_at, "
+            "updated_at, last_reinforced_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (text, normalize_sports(sports), confidence, now, now, now),
+        )
+        lid = cursor.lastrowid
+        db._add_evidence_weeks(cursor, lid, weeks, +1, "reflect", now)
+        return lid

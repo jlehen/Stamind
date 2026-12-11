@@ -321,17 +321,10 @@ class WorkoutGenMixin:
         Returns the sessions the plan now holds in the slots it proposed.
         """
         summary = proposal.reasoning
-        # The plan version governing the span's start — context for `workout batches`,
-        # while each row keeps its own per-date tag (§3).
-        span_macro = next(
-            (w.get('macrocycle_id') for w in proposal.workouts
-             if w.get('macrocycle_id') is not None), None
-        )
         with (
             verbose_events() if verbose else nullcontext(),
             self._db.workout_change(
-                kind="generate", summary=summary, macrocycle_id=span_macro,
-                note=proposal.athlete_note,
+                kind="generate", summary=summary, note=proposal.athlete_note,
                 commitment_end=proposal.commitment_end,
             ) as change,
         ):

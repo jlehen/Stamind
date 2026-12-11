@@ -219,9 +219,7 @@ def _write_revision(
     names = ", ".join(dict.fromkeys(_short_name(row["exercise"]) for row in written_rows))
     brief = f"{prescription.ATHLETE_WRITTEN_MARKER} {names}. {BRIEF_TAIL}"
     note = change_note or f"{_day_label(day, today_str())}'s gym session is now: {names}."
-    with runtime.db.workout_change(
-        kind="tweak", summary=note, macrocycle_id=workout.get("macrocycle_id"), note=note,
-    ) as change:
+    with runtime.db.workout_change(kind="tweak", summary=note, note=note) as change:
         appended = change.append(
             date=day, sport_type=workout["sport_type"], title=workout["title"],
             short_name=workout.get("short_name"), summary=f"Your own session: {names}.",

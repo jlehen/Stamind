@@ -72,11 +72,6 @@ def label_for_kind(kind: str) -> str:
     return anchor.label if anchor else kind
 
 
-def anchor_for_kind(kind: str) -> Optional[AnchorKind]:
-    """The AnchorKind for `kind`, or None if unknown."""
-    return ANCHOR_KINDS.get(kind)
-
-
 def unit_for_kind(kind: str) -> str:
     """The canonical unit string for `kind` (empty if unknown)."""
     a = ANCHOR_KINDS.get(kind)

@@ -10,7 +10,7 @@ import os
 import unittest
 from unittest.mock import patch
 
-from tests.helpers import clear_all_tables, rebind_test_db
+from tests.helpers import add_learning, clear_all_tables, rebind_test_db
 from stamind.db import Database
 from tests import test_db_path
 
@@ -292,8 +292,8 @@ class TestWorkoutAnalysis(unittest.TestCase):
     def test_existing_learnings_injected_into_prompt(self, mock_client):
         # Existing observations must appear in the analysis prompt (with ids) so the
         # model can revise/reinforce them instead of only re-adding duplicates.
-        lid = test_db.add_learning(
-            "Recovers slowly after back-to-back hard days",
+        lid = add_learning(
+            test_db, "Recovers slowly after back-to-back hard days",
             sports="running", confidence="moderate"
         )
         mock_client.complete.return_value = {

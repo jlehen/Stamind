@@ -136,23 +136,10 @@ def _print_feedback_diff(entry: dict, width: int) -> None:
             )
 
 
-def _print_missing_snapshot(missing: str) -> None:
-    """Says which side lacks the snapshot, so a plan predating the column is never read
-    as everything having been added or removed."""
-    if missing == "both":
-        print(f"  {gray('not recorded on either version')}")
-        return
-    side = "A" if missing == "old" else "B"
-    print(f"  {gray(f'not recorded on {side} — that plan predates the snapshot')}")
-
-
 def _print_records_diff(diff: dict, width: int, kind: str) -> None:
     """Renders a `plan_versions.diff_records` result (snapshotted goals or constraints).
 
     `kind` names the entity in each ID tag — both kinds share one screen."""
-    if diff['missing']:
-        _print_missing_snapshot(diff['missing'])
-        return
     if not (diff['added'] or diff['removed'] or diff['changed']):
         print(f"  {gray('unchanged')}")
         return
@@ -172,9 +159,6 @@ def _print_records_diff(diff: dict, width: int, kind: str) -> None:
 
 def _print_thresholds_diff(diff: dict, width: int) -> None:
     """Renders a `plan_versions.diff_thresholds` result."""
-    if diff['missing']:
-        _print_missing_snapshot(diff['missing'])
-        return
     if not (diff['added'] or diff['removed'] or diff['changed']):
         print(f"  {gray('unchanged')}")
         return

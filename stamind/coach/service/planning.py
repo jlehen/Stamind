@@ -9,7 +9,7 @@ current again. The sessions under a plan are `generate.py`.
 It is one mixin of :class:`CoachService` — see coach/service/__init__.py.
 """
 from datetime import datetime, timedelta
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
 from stamind.types import Workout
 from stamind.clock import local_day, today_str as _today_str
@@ -113,23 +113,11 @@ class PlanningMixin:
                 plan_start_date = today_date
 
         # A named goal bounds its own span, so the caller's start wins over the
-        # derivation above (DESIGN_cli_selectors.md §9). Transitional: the two readings
-        # differ only when the days before this goal were about to be swallowed into its
-        # plan, so that is the only time it is worth a word.
+        # derivation above (DESIGN_cli_selectors.md §9).
         if start_date is not None:
-            requested = max(
+            plan_start_date = max(
                 datetime.strptime(start_date, "%Y-%m-%d").date(), today_date
             )
-            if requested != plan_start_date:
-                notice(
-                    "Note: -g now plans this goal's own span. This plan starts on "
-                    f"{requested.strftime('%Y-%m-%d')} — the day after the goal before "
-                    f"it. It used to start on {plan_start_date.strftime('%Y-%m-%d')}, "
-                    "swallowing that earlier goal's days into this plan. Plan that goal "
-                    "separately to cover them.",
-                )
-                print()
-            plan_start_date = requested
 
         # The plan window. There is no lower or upper bound on how long it may be: how a
         # three-week run-in or a two-year horizon should be periodized is a question the
@@ -419,34 +407,3 @@ class PlanningMixin:
             'unhonored': unhonored,
         }
 
-    def replan(
-        self, force: bool = False, objective_id: Optional[int] = None
-    ) -> Tuple[str, List[Workout]]:
-        """Runs `plan generate`, then `workout generate`, from today onwards.
-
-        Unattended by design — it applies the generated workouts without a preview, unlike
-        the CLI's `workout generate`, which shows them and asks."""
-        objectives = self._db.upcoming_objectives()
-        if not objectives:
-            return (
-                "No active goals found. Stamind needs at least one objective to "
-                "start planning.",
-                []
-            )
-
-        # Workouts follow the mesocycles covering the days they land on, so the plan just
-        # saved needs no naming here — it is the newest, and therefore wins any overlap
-        # with an older goal's plan. Named explicitly all the same, so an explicit replan
-        # of one goal still settles that contest its way (DESIGN_cli_selectors.md §8).
-        proposal = self.plan_generate(force=force, objective_id=objective_id)
-        planned_goal = proposal['goal']
-        macro = (
-            self._db.get_macrocycle_for_objective(planned_goal['id'])
-            if planned_goal else None
-        )
-        generated = self.workout_generate(
-            prefer_macro_id=macro['id'] if macro else None
-        )
-        if not generated.workouts:
-            return generated.reasoning, []
-        return generated.reasoning, self.workout_generate_apply(generated)

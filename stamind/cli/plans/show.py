@@ -38,51 +38,26 @@ def _print_plan_feedback(macrocycle: dict, width: int) -> None:
 
 
 def _print_constraint_entry(e: dict, width: int) -> None:
-    """One constraint line under a "Constraints considered" heading.
-
-    Snapshots are historical JSON, so tolerate three shapes: the current one (a `rest`
-    flag), the pre-rev-6 constraint (binding/sport/type), and the original lifeevent
-    (event_type/impact_description). Read whichever is present.
-    """
-    if 'rest' in e:
-        enforcement = "no training" if e.get('rest') else "advisory"
-    else:
-        enforcement = e.get('binding') or ''
-    label = e.get('type') or e.get('event_type') or ''
-    sport = e.get('sport')
-    tags = " ".join(
-        t for t in (
-            label,
-            enforcement,
-            (f"[{sport}]" if sport else ""),
-        ) if t
-    )
+    """One constraint line under a "Constraints considered" heading."""
     pad = print_hanging(
         f"  - [Constraint ID: {e.get('id')}] ", e.get('title', ''), width, cyan
     )
     print_segments(
         pad,
         [
-            tags,
+            "no training" if e.get('rest') else "advisory",
             f"{cyan(fmt_date(e.get('start_date')))} -> "
             f"{cyan(fmt_date(e.get('end_date')))}",
         ],
         width,
     )
-    detail = e.get('description') or e.get('impact_description')
-    if detail:
-        print_indented(detail, pad, width, gray)
+    if e.get('description'):
+        print_indented(e['description'], pad, width, gray)
 
 
 def _print_considered_inputs(macrocycle: dict) -> None:
     """Prints the goals, constraints and threshold anchors the plan was generated from."""
     goals, events, all_events, thresholds = plan_versions.input_snapshots(macrocycle)
-    if goals is None and events is None and thresholds is None:
-        print(gray("Inputs considered: not recorded (plan predates input snapshots)."))
-        print()
-        return
-
-    goals, events = goals or [], events or []
     width = default_wrap_width()
 
     print(bold("Goals considered:"))
@@ -127,13 +102,12 @@ def _print_considered_inputs(macrocycle: dict) -> None:
 
     # The effective threshold anchors the plan prescribed against; drift past
     # `coach.threshold_replan_pct` is what makes it stale (ARCHITECTURE §5, macrocycles).
-    if thresholds is not None:
-        print(bold("Thresholds considered:"))
-        if thresholds:
-            for key in sorted(thresholds):
-                print(f"  - {key}: {cyan(f'{thresholds[key]:g}')}")
-        else:
-            print(f"  {gray('None recorded')}")
+    print(bold("Thresholds considered:"))
+    if thresholds:
+        for key in sorted(thresholds):
+            print(f"  - {key}: {cyan(f'{thresholds[key]:g}')}")
+    else:
+        print(f"  {gray('None recorded')}")
     print()
 
 

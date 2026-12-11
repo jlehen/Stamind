@@ -281,7 +281,7 @@ class TestRevisionBehaviour(unittest.TestCase):
     def test_restoring_leaves_the_revision_it_replaced_in_the_chain(self):
         self._generate(("2026-09-01", "cycling", "Long ride", 90))
         session = self.db.get_workout("2026-09-01", "cycling")
-        before = self.db.get_workout_revision(session["revision_id"])
+        before = self.db.get_lineage_revisions(session["id"])[-1]
         with self.db.workout_change(kind="tweak") as change:
             change.void(date="2026-09-01", sport_type="cycling", reason="ill")
         with self.db.workout_change(kind="rollback") as change:
@@ -453,7 +453,7 @@ class TestShortName(unittest.TestCase):
 
     def test_a_void_and_its_restore_keep_the_short_name(self):
         self._write("generate", "Long run", 120, short_name="Long")
-        before = self.db.get_workout_revision(self._live()["revision_id"])
+        before = self.db.get_lineage_revisions(self._live()["id"])[-1]
         with self.db.workout_change(kind="tweak") as change:
             change.void(date="2026-09-01", sport_type="running", reason="ill")
         with self.db.workout_change(kind="rollback") as change:

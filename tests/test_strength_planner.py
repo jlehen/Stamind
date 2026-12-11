@@ -1179,7 +1179,9 @@ class ThroughAdaptTest(_PlannerCase):
         self.assertEqual([r["load_kg"] for r in gym["prescribed_sets"]], [145.0])
         self.assertIn("Squat: belt squat 3×4–6 @ 145 kg", gym["description"])
         self.assertIsNotNone(test_db.get_workout("2026-09-17", "running"))
-        self.assertEqual(test_db.get_strength_check(gym["id"]), proposal.strength_stamp)
+        self.assertEqual(
+            test_db.strength_checks_for([gym["id"]]), {gym["id"]: proposal.strength_stamp}
+        )
 
     def test_the_day_a_gym_session_moved_away_from_is_not_sent(self):
         """Thursday holds intervals and the gym. The week planner moves the gym to Friday
@@ -1520,16 +1522,16 @@ class RecordingTest(_PlannerCase):
         # A read landing between building the history and applying is not weighed.
         test_db.bump_strength_history()
         planner.record_checks(test_db, SimpleNamespace(**planner.proposal_fields(result)))
-        self.assertEqual(test_db.get_strength_check(session["id"]), result.stamp)
-        self.assertLess(test_db.get_strength_check(session["id"]),
-                        test_db.strength_history_stamp())
+        checked = test_db.strength_checks_for([session["id"]])[session["id"]]
+        self.assertEqual(checked, result.stamp)
+        self.assertLess(checked, test_db.strength_history_stamp())
 
     def test_a_declined_proposal_leaves_no_row(self):
         session = self.gym("2026-09-17", row("SQUAT/BELT_SQUAT", 3, 4, 6, 140.0))
         test_db.bump_strength_history()
         self.replies = [{"sessions": [answer("2026-09-17", keep=True)]}]
         self.strength_pass([])
-        self.assertIsNone(test_db.get_strength_check(session["id"]))
+        self.assertEqual(test_db.strength_checks_for([session["id"]]), {})
 
 
 class PromptTest(_PlannerCase):

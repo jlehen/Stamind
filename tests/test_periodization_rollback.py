@@ -210,14 +210,14 @@ class TestPlanAndWorkoutRollback(unittest.TestCase):
         )
         thu, fri, sat = _days_out(3), _days_out(4), _days_out(5)
         a_id = self._plan_v1(mock_client, strategy="A")
-        with test_db.workout_change(kind="generate", macrocycle_id=a_id) as change:
+        with test_db.workout_change(kind="generate") as change:
             change.append(date=thu, sport_type="cycling", title="A ride", macrocycle_id=a_id)
             change.append(date=fri, sport_type="running", title="A run", macrocycle_id=a_id)
             change.append(date=sat, sport_type="cycling", title="A long", macrocycle_id=a_id)
         with test_db.workout_change(kind="adapt") as change:
             change.append(date=sat, sport_type="cycling", title="A long, eased")
         b_id = self._plan_v1(mock_client, strategy="B", force=True)
-        with test_db.workout_change(kind="generate", macrocycle_id=b_id) as change:
+        with test_db.workout_change(kind="generate") as change:
             change.append(date=thu, sport_type="cycling", title="B tempo", macrocycle_id=b_id)
             change.void(date=fri, sport_type="running", reason="Not in plan B")
         obj_id = test_db.get_active_objective()["id"]
@@ -245,7 +245,7 @@ class TestPlanAndWorkoutRollback(unittest.TestCase):
         )
         thu, sat, sun = _days_out(3), _days_out(5), _days_out(6)
         a_id = self._plan_v1(mock_client, strategy="A")
-        with test_db.workout_change(kind="generate", macrocycle_id=a_id) as change:
+        with test_db.workout_change(kind="generate") as change:
             change.append(date=thu, sport_type="cycling", title="A ride", macrocycle_id=a_id)
             change.append(date=sat, sport_type="cycling", title="A long", macrocycle_id=a_id)
         b_id = self._plan_v1(mock_client, strategy="B", force=True)
@@ -253,7 +253,7 @@ class TestPlanAndWorkoutRollback(unittest.TestCase):
             lineage = change.live_revision(sat, "cycling")["lineage_id"]
             change.void(date=sat, sport_type="cycling", reason="Moved to Sunday")
             change.append(date=sun, sport_type="cycling", title="A long", lineage_id=lineage)
-        with test_db.workout_change(kind="generate", macrocycle_id=b_id) as change:
+        with test_db.workout_change(kind="generate") as change:
             change.append(date=thu, sport_type="cycling", title="B tempo", macrocycle_id=b_id)
 
         coach_service.plan_rollback(objective_id=test_db.get_active_objective()["id"])

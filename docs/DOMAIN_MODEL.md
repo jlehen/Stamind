@@ -778,7 +778,7 @@ that differs from the live one only in its short name is not written
 | `kind` | One of six words, fixed at write time: `generate`, `adapt`, `tweak`, `rollback`, `stand-down`, `reinstate`. A `tweak` is a change the athlete asked for (`DESIGN_workout_tweak.md §3.3`). |
 | `summary` | Why the whole batch was written. |
 | `created_at` | When the command ran. |
-| `macrocycle_id` | The plan version in force when it ran. Context for `workout batches`, distinct from the tag on each revision. On a `stand-down`, the called-off goal's version: what reinstate finds its voids by. |
+| `macrocycle_id` | Written by a `stand-down` alone: the called-off goal's plan version, what reinstate finds its voids by. Distinct from the tag on each revision. |
 | `note` | The coach's one line to the athlete about this change. NULL when there is nothing the athlete would notice. |
 | `told_at` | When the athlete was told. Stamped as the change is written when they watched the run, else when the bot sends the line (`DESIGN_change_heads_up.md §6`). |
 | `commitment_end` | The last day of the commitment window (§7) a `workout generate` ran under. It decides whether a void that run wrote keeps its Calendar event (below). |

@@ -1,11 +1,9 @@
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
-from stamind import clock
-from stamind.config import config
 from stamind.learning_confidence import (
     RETIRE_PROPOSAL, confidence_rank, derive_confidence,
-    learning_is_dormant, normalize_sports, step_down, valid_confidence,
+    learning_is_dormant, normalize_sports, step_down,
 )
 
 # `coach_learnings.status`. Retiring a learning archives it, so a slip is restored with its
@@ -73,28 +71,6 @@ class LearningsMixin:
             return [dict(row) for row in cursor.fetchall()]
 
     # ------------------------------------------------------------- basic CRUD
-
-    def add_learning(
-        self, text: str, sports: str = "general", confidence: str = "tentative"
-    ) -> int:
-        """Adds a single observation record and returns its id.
-
-        A synthetic supporting basis sized to sustain the requested `confidence` is seeded
-        (source 'manual'), so the app-computed recompute keeps the level instead of demoting
-        it for lack of evidence — mirroring the grandfather migration (§9)."""
-        now = datetime.now(timezone.utc).isoformat()
-        sports = normalize_sports(sports)
-        confidence = valid_confidence(confidence) or "tentative"
-        with self._get_connection() as conn:
-            cursor = conn.cursor()
-            cursor.execute(
-                "INSERT INTO coach_learnings (text, sports, confidence, created_at, "
-                "updated_at, last_reinforced_at) VALUES (?, ?, ?, ?, ?, ?)",
-                (text, sports, confidence, now, now, now)
-            )
-            lid = cursor.lastrowid
-            self._seed_synthetic_evidence(cursor, lid, confidence, now, source="manual")
-            return lid
 
     def update_learning(self, learning_id: int, text: str) -> None:
         """Revises the text of an existing observation record."""
@@ -178,22 +154,6 @@ class LearningsMixin:
             )
             inserted += cursor.rowcount
         return inserted
-
-    def _seed_synthetic_evidence(
-        self, cursor, learning_id: int, confidence: str, anchor_iso: str, source: str
-    ) -> None:
-        """Seeds enough distinct synthetic supporting weeks (stepping back from the anchor
-        week) to sustain `confidence`, so a basis-derived recompute keeps the level (§9)."""
-        thresholds = config.learning_confidence_thresholds
-        need = {
-            "established": thresholds.get("established", 5),
-            "moderate": thresholds.get("moderate", 3),
-            "tentative": 1,
-        }.get(confidence, 1)
-        anchor = _monday_str(clock.local_day(anchor_iso))
-        base = datetime.strptime(anchor, "%Y-%m-%d").date()
-        weeks = [(base - timedelta(weeks=i)).strftime("%Y-%m-%d") for i in range(need)]
-        self._add_evidence_weeks(cursor, learning_id, weeks, +1, source, anchor_iso)
 
     def _recompute_confidence(self, cursor, learning_id: int, now: str) -> None:
         """Re-derives a learning's confidence from its basis and applies the upgrade/propose
@@ -382,18 +342,6 @@ class LearningsMixin:
             for lid in touched:
                 self._recompute_confidence(cursor, lid, now)
         return tally
-
-    def recompute_all_confidence(self) -> None:
-        """Re-derives confidence for every learning from its basis (upgrade auto-applies,
-        downgrade is proposed). Used to re-level after `learning_confidence_thresholds`
-        changes — no migration needed (§3)."""
-        now = datetime.now(timezone.utc).isoformat()
-        with self._get_connection() as conn:
-            cursor = conn.cursor()
-            cursor.execute("SELECT id FROM coach_learnings")
-            ids = [row["id"] for row in cursor.fetchall()]
-            for lid in ids:
-                self._recompute_confidence(cursor, lid, now)
 
     # ---------------------------------------------------- staleness & proposals
 

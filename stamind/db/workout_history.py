@@ -49,14 +49,6 @@ class WorkoutHistoryMixin:
                 return None
             return {**hydrated[0], "superseded": not slot_live}  # type: ignore[return-value]
 
-    def get_workout_revision(self, revision_id: int) -> Optional[Dict[str, Any]]:
-        """One physical revision, raw."""
-        with self._get_connection() as conn:
-            row = conn.execute(
-                "SELECT * FROM workouts WHERE id = ?", (revision_id,)
-            ).fetchone()
-            return dict(row) if row else None
-
     def get_lineage_revisions(self, lineage_id: int) -> List[Dict[str, Any]]:
         """Every form one session has ever had, oldest first, with its change joined.
 

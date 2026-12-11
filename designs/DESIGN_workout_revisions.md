@@ -101,7 +101,8 @@ day no plan covers (DESIGN_backward_evaluation.md §14.3), a generate spanning t
 writes two values across its rows exactly as today, and `change.append` takes it per row
 like any other field. The change-level copy here is context for `workout batches`, and on a
 `stand-down` it names the goal called off, which reinstate reads (§10); a generate spanning
-two plans stamps the version governing the span's start.
+two plans stamps the version governing the span's start. Amended 2026-12-11: only a
+`stand-down` writes the change-level copy; `workout batches` reads the row-level tag.
 
 A change row is written even when the pass appends nothing. An adapt that looked at the
 metrics and held is a real event, and worth being able to see. `workout batches` labels a

@@ -6,8 +6,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
-from tests.helpers import clear_all_tables, run_cli, rebind_test_db, save_workout
-from stamind.clock import fmt_date
+from tests.helpers import clear_all_tables, run_cli, rebind_test_db
 from stamind.coach.proposals import GenerateProposal
 from tests import test_db_path
 
@@ -179,44 +178,6 @@ class TestCliWorkoutsGenerateSpan(unittest.TestCase):
         kwargs = mock_coach.workout_generate.call_args.kwargs
         self.assertEqual(kwargs["start_date"], build["start_date"])
         self.assertEqual(kwargs["end_date"], build["end_date"])
-
-    @patch("stamind.cli.workouts.generate.ensure_recent_data")
-    @patch("stamind.runtime.prompt")
-    @patch("stamind.runtime.coach_service")
-    def test_generate_warns_only_when_the_old_reading_would_differ(
-        self, mock_coach, mock_prompt, _ensure
-    ):
-        """The span change is transitional, so the run says which days it no longer
-        touches — and stays quiet when the two readings agree."""
-        mock_coach.workout_generate.return_value = _proposal()
-        mock_coach.config_changed.return_value = None
-        mesocycles = self._two_mesocycle_plan()
-        base, build = mesocycles["Base"], mesocycles["Build"]
-
-        # The notice is wrapped for the terminal; compare on a single logical line.
-        def _said(argv):
-            exit_code, stdout, _ = self.run_cli(argv)
-            self.assertEqual(exit_code, 0)
-            return " ".join(stdout.split())
-
-        # A span opening later than today: the days before it are no longer rebuilt.
-        said = _said(["workout", "generate", "-m", str(build["id"]), "-f"])
-        self.assertIn("now rebuilds a bounded span", said)
-        self.assertIn(fmt_date(build["start_date"]), said)
-        self.assertIn("keeps the sessions it already has", said)
-        self.assertIn("to rebuild from today again", said)
-
-        # A session past the span's end: it is no longer cancelled either.
-        save_workout(test_db,
-            date=build["end_date"], sport_type="running", title="Later",
-            description="30 min",
-        )
-        said = _said(["workout", "generate", "-m", str(base["id"]), "-f"])
-        self.assertIn("keep their place instead of being cancelled", said)
-
-        # Nothing before the span and nothing after it — no warning to give.
-        said = _said(["workout", "generate", "-g", "-f"])
-        self.assertNotIn("now rebuilds a bounded span", said)
 
     @patch("stamind.cli.workouts.generate.ensure_recent_data")
     @patch("stamind.runtime.prompt")

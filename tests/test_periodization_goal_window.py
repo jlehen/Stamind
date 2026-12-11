@@ -1,7 +1,6 @@
 """Which goal a plan is for, and which days it opens and closes on
 (DESIGN_cli_selectors.md, "A named goal is bounded to its own span").
 """
-import io
 import os
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -53,8 +52,7 @@ class TestPlanGoalWindow(unittest.TestCase):
     @patch("stamind.coach.engine.openrouter_client")
     def test_a_named_goal_bounds_the_plan_to_its_own_span(self, mock_client):
         """`plan generate -g N` opens N's plan after the goal before it, even when that
-        goal has no plan of its own yet — and says so, because the reading it replaces
-        swallowed those days into N's plan (DESIGN_cli_selectors.md §9)."""
+        goal has no plan of its own yet (DESIGN_cli_selectors.md §9)."""
         pin_clock(self, "2026-08-23")
         test_db.add_objective(
             title="Tune-up 10k", target_date="2026-09-15", sport_type="running",
@@ -64,20 +62,13 @@ class TestPlanGoalWindow(unittest.TestCase):
         )
         mock_client.complete.return_value = {"strategy": "s", "mesocycles": []}
 
-        with patch("sys.stdout", new_callable=io.StringIO) as out:
-            coach_service.plan_generate(
-                force=True, objective_id=obj_id, auto_apply=False,
-                start_date="2026-09-16",
-            )
+        coach_service.plan_generate(
+            force=True, objective_id=obj_id, auto_apply=False, start_date="2026-09-16",
+        )
         prompt = mock_client.complete.call_args_list[0][0][0]
         self.assertIn(
             "The first mesocycle must start on the start date (2026-09-16).", prompt
         )
-        # The two readings differ here, so the run names both.
-        said = " ".join(out.getvalue().split())
-        self.assertIn("now plans this goal's own span", said)
-        self.assertIn("2026-09-16", said)
-        self.assertIn("2026-08-23", said)
 
         # Unbounded, the tune-up's days are still swallowed — the old reading, which
         # `-g ..N` keeps spellable.
@@ -89,23 +80,6 @@ class TestPlanGoalWindow(unittest.TestCase):
         self.assertIn(
             "The first mesocycle must start on the start date (2026-08-23).", prompt
         )
-
-    @patch("stamind.coach.engine.openrouter_client")
-    def test_a_bound_the_derivation_already_agrees_with_says_nothing(self, mock_client):
-        """The notice is transitional, so it stays quiet when both readings pick the same
-        first day."""
-        pin_clock(self, "2026-08-23")
-        obj_id = test_db.add_objective(
-            title="Autumn Marathon", target_date="2026-12-06", sport_type="running",
-        )
-        mock_client.complete.return_value = {"strategy": "s", "mesocycles": []}
-
-        with patch("sys.stdout", new_callable=io.StringIO) as out:
-            coach_service.plan_generate(
-                force=True, objective_id=obj_id, auto_apply=False,
-                start_date="2026-08-23",
-            )
-        self.assertNotIn("own span", out.getvalue())
 
     @patch("stamind.coach.engine.openrouter_client")
     def test_plans_a_goal_only_weeks_away(self, mock_client):

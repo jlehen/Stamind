@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 
 from stamind.learning_confidence import (
     RETIRE_PROPOSAL, confidence_rank, derive_confidence, learning_is_dormant,
-    normalize_sports, step_down, valid_confidence,
+    normalize_sports, step_down,
 )
 
 
@@ -33,9 +33,6 @@ class TestTheConfidenceModel(unittest.TestCase):
         self.assertEqual(normalize_sports(""), "general")
         self.assertEqual(normalize_sports("Running, Cycling"), "running,cycling")
         self.assertEqual(normalize_sports(["Running", " Hiking "]), "running,hiking")
-
-        self.assertEqual(valid_confidence("established"), "established")
-        self.assertIsNone(valid_confidence("bogus"))
 
         base = datetime.now(timezone.utc)
         # Higher confidence survives longer: established budget is 180 days.

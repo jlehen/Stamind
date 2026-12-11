@@ -305,13 +305,13 @@ class TestCliPlans(unittest.TestCase):
         self.assertIn("Build the aerobic base.", stdout)
         self.assertNotIn("Build base then taper", stdout)
         self.assertNotIn("Aerobic threshold volume", stdout)
-        self.assertNotIn("Inputs considered", stdout)
+        self.assertNotIn("Goals considered", stdout)
 
         exit_code, stdout, stderr = self.run_cli(["plan", "show", "-v"])
         self.assertEqual(exit_code, 0)
         self.assertIn("Build base then taper", stdout)
         self.assertIn("Aerobic threshold volume", stdout)
-        self.assertIn("Inputs considered", stdout)
+        self.assertIn("Goals considered", stdout)
         self.assertNotIn("Base, then taper.", stdout)
         self.assertNotIn("Build the aerobic base.", stdout)
 
@@ -637,7 +637,7 @@ class TestCliPlans(unittest.TestCase):
             title="Replanned Goal", target_date="2026-08-01", sport_type="cycling",
         )
         first = self._plan(oid, "A")
-        with test_db.workout_change(kind="generate", macrocycle_id=first) as change:
+        with test_db.workout_change(kind="generate") as change:
             for day, sport, title, minutes in (
                 ("2026-06-04", "cycling", "Long ride", 60),
                 ("2026-06-05", "running", "Easy run", 40),
@@ -646,7 +646,7 @@ class TestCliPlans(unittest.TestCase):
                 change.append(date=day, sport_type=sport, title=title,
                               duration_minutes=minutes, tss=minutes, macrocycle_id=first)
         second = self._plan(oid, "B")
-        with test_db.workout_change(kind="generate", macrocycle_id=second) as change:
+        with test_db.workout_change(kind="generate") as change:
             change.void(date="2026-06-05", sport_type="running", reason="Dropped.")
             change.append(date="2026-06-04", sport_type="cycling", title="Tempo ride",
                           duration_minutes=90, tss=90, macrocycle_id=second)
@@ -693,11 +693,11 @@ class TestCliPlans(unittest.TestCase):
             title="Rolled Goal", target_date="2026-12-15", sport_type="cycling",
         )
         first = self._plan(oid, "A", "2026-09-07", "2026-10-04")
-        with test_db.workout_change(kind="generate", macrocycle_id=first) as change:
+        with test_db.workout_change(kind="generate") as change:
             change.append(date="2026-09-10", sport_type="cycling", title="Long ride",
                           duration_minutes=60, tss=60, macrocycle_id=first)
         second = self._plan(oid, "B", "2026-09-07", "2026-10-04")
-        with test_db.workout_change(kind="generate", macrocycle_id=second) as change:
+        with test_db.workout_change(kind="generate") as change:
             change.append(date="2026-09-10", sport_type="cycling", title="Tempo ride",
                           duration_minutes=90, tss=90, macrocycle_id=second)
 

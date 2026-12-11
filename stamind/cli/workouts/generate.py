@@ -10,7 +10,7 @@ from typing import List, Optional, Tuple
 from stamind import runtime, settings
 from stamind.config import config
 from stamind.text import (
-    bold, cmd, cyan, gray, green, keep_whole, pad_visible, red, wrap_text, yellow,
+    bold, cmd, cyan, gray, green, pad_visible, red, wrap_text, yellow,
 )
 from stamind.output import notice
 from stamind.clock import fmt_date, shift, today_str as _today_str
@@ -19,7 +19,7 @@ from stamind.cli import staleness
 from stamind.cli.common import ensure_recent_data, print_strength_notes
 from stamind.cli.queue import send_alone, send_own_questions
 from stamind.cli.runway import schedule_coverage
-from stamind.cli.windows import has_selector as _has_selector, resolve_window
+from stamind.cli.windows import resolve_window
 from stamind.cli.workouts import proposal as saved
 from stamind.cli.workouts.heads_up import (
     generate_dates, newest_written, print_send_notice, replacing_unsent, week_changed,
@@ -199,51 +199,6 @@ def _resolve_span(args: argparse.Namespace) -> Optional[tuple[str, str]]:
     return span_start, span_end
 
 
-def _warn_span_change(span_start: str, span_end: str) -> None:
-    """Names the days this run no longer touches, now that the selectors bound BOTH ends
-    of the span instead of only its end (DESIGN_cli_selectors.md §8).
-
-    Transitional, and only for a selected span: it fires when the old reading and the new
-    one differ. An unselected run opens after the covered days by rule, so its caller does
-    not ask."""
-    today = _today_str()
-    tail = runtime.db.get_workouts(start_date=shift(span_end, 1))
-    if span_start <= today and not tail:
-        return
-
-    lead = (
-        "Note: generation now rebuilds a bounded span and leaves every day outside it "
-        "alone — -d/-m/-M/-g name both of its ends. "
-    )
-    if span_start > today:
-        lead += (
-            f"This run rebuilds {fmt_date(span_start)} → {fmt_date(span_end)}; before, it "
-            f"rebuilt today → {fmt_date(span_end)} and cancelled every session after that."
-        )
-    else:
-        lead += (
-            f"This run rebuilds today → {fmt_date(span_end)} and stops there; before, it "
-            "also cancelled every session after that."
-        )
-    notice(lead)
-    if span_start > today:
-        notice(
-            f"  - {fmt_date(today)} → {fmt_date(shift(span_start, -1))} keeps the "
-            f"sessions it already has.",
-        )
-    if tail:
-        notice(
-            f"  - The {len(tail)} session(s) after {fmt_date(span_end)} keep their place "
-            f"instead of being cancelled.",
-        )
-    if span_start > today:
-        notice(
-            "  Pass " + cmd(keep_whole(f"-d today..{span_end}"), quote=False)
-            + " to rebuild from today again.",
-        )
-    print()
-
-
 def standing_outcome_words(line) -> str:
     """What this run does to a session the athlete was already told about (§4.5).
 
@@ -377,12 +332,6 @@ def _generate(
 ) -> None:
     span_start, span_end = span
     prefer_macro_id = _preferred_macro_id(args)
-    # Only for a span the athlete bounded: the transitional notice is about selectors
-    # naming both ends, and the default opening after the covered days is now the rule
-    # rather than a deviation worth a note on every run (§8).
-    if _has_selector(args):
-        _warn_span_change(span_start, span_end)
-
     fresh = getattr(args, 'fresh', False)
     if getattr(args, 'propose', False):
         propose_weeks(span, prefer_macro_id, fresh)

@@ -3,10 +3,10 @@ contradiction/demote/keep, staleness), decay, and `analysis_cache`."""
 import os
 import unittest
 from datetime import datetime, timedelta, timezone
-from unittest import mock
-from zoneinfo import ZoneInfo
 
-from tests.helpers import clear_all_tables, pin_clock, unstamp_schema, rebind_test_db, save_workout
+from tests.helpers import (
+    add_learning, clear_all_tables, pin_clock, unstamp_schema, rebind_test_db, save_workout,
+)
 from tests import test_db_path
 
 TEST_DB_PATH = test_db_path("test_stamind_db.db")
@@ -14,7 +14,6 @@ TEST_DB_PATH = test_db_path("test_stamind_db.db")
 from stamind.db import (
     Database,
 )
-from stamind import clock
 from stamind.db.objectives import goal_state
 
 test_db = Database(db_path=TEST_DB_PATH)
@@ -192,27 +191,6 @@ class TestDatabase(unittest.TestCase):
 
     # --- Coach learnings (Phase 2 enrichment) ---
 
-    def test_learning_enrichment_defaults_and_fields(self):
-        lid = test_db.add_learning(
-            "Handles long runs well", sports="running", confidence="moderate"
-        )
-        learnings = test_db.get_learnings()
-        self.assertEqual(len(learnings), 1)
-        learning = learnings[0]
-        self.assertEqual(learning["id"], lid)
-        self.assertEqual(learning["text"], "Handles long runs well")
-        self.assertEqual(learning["sports"], "running")
-        self.assertEqual(learning["confidence"], "moderate")
-        self.assertFalse(learning["dormant"])
-        # A fresh record's last reinforcement is its creation.
-        self.assertEqual(learning["last_reinforced_at"], learning["created_at"])
-
-        # Omitted scope/confidence fall back to general/tentative.
-        test_db.add_learning("Generic note")
-        generic = test_db.get_learnings()[-1]
-        self.assertEqual(generic["sports"], "general")
-        self.assertEqual(generic["confidence"], "tentative")
-
     # Five distinct calendar weeks (each normalizes to its own Monday).
     WEEKS = ["2026-05-04", "2026-05-12", "2026-05-20", "2026-05-28", "2026-06-05"]
 
@@ -246,24 +224,11 @@ class TestDatabase(unittest.TestCase):
         self.assertTrue(test_db.restore_learning(lid))
         self.assertEqual(test_db.get_learning(lid)["confidence"], "tentative")
 
-    def test_a_learning_added_late_on_sunday_counts_for_the_athletes_week(self):
-        """23:30 on Sunday 6 September in New York is Monday 03:30 in UTC. Read in UTC,
-        the seeded evidence lands on the week of 7 September, one week late."""
-        lid = test_db.add_learning("Sleeps badly after late rides")
-        with mock.patch.object(clock, "_zone", ZoneInfo("America/New_York")):
-            with test_db._get_connection() as conn:
-                test_db._seed_synthetic_evidence(
-                    conn.cursor(), lid, "tentative", "2026-09-07T03:30:00+00:00", "manual"
-                )
-        weeks = {e["week_commencing"] for e in test_db.get_learning_evidence(lid)}
-        self.assertIn("2026-08-31", weeks)
-        self.assertNotIn("2026-09-07", weeks)
-
     def test_the_merge_counts_what_it_could_not_act_on(self):
         """Skipping a malformed delta is right; hiding the skip is not — a caller has to be
         able to tell "authored nothing" from "understood nothing"
         (DESIGN_backward_evaluation.md §13)."""
-        lid = test_db.add_learning("Tolerates volume")
+        lid = add_learning(test_db, "Tolerates volume")
         tally = test_db.apply_learning_deltas([
             {"op": "add", "text": "Recovers fast"},          # applied
             {"op": "reinforce", "id": lid},                   # applied (no new week is fine)
@@ -370,7 +335,7 @@ class TestDatabase(unittest.TestCase):
         self.assertIsNone(learning["proposed_confidence"])
 
     def test_reinforce_with_new_week_revives_dormant(self):
-        lid = test_db.add_learning("Tentative observation")  # 21-day budget
+        lid = add_learning(test_db, "Tentative observation")  # 21-day budget
         old = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
         with test_db._get_connection() as conn:
             conn.execute(
@@ -388,7 +353,7 @@ class TestDatabase(unittest.TestCase):
         """Every run lowers a dormant learning one level and re-arms its clock; below
         tentative it is archived, and restored with its basis
         (DESIGN_learning_doubt_nudge.md §3.2, §6)."""
-        lid = test_db.add_learning("Aging note", confidence="moderate")  # 60-day budget
+        lid = add_learning(test_db, "Aging note", confidence="moderate")  # 60-day budget
         old = (datetime.now(timezone.utc) - timedelta(days=90)).isoformat()
         with test_db._get_connection() as conn:
             conn.execute(

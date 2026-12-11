@@ -333,7 +333,9 @@ class WorkoutChangeMixin:
         `note` is the coach's line to the athlete about this change and `commitment_end`
         the last day of the window in force while it ran
         (DESIGN_plan_change_continuity.md §6.3, §5.2). A change the athlete watched is
-        told as it is written (DESIGN_change_heads_up.md §6).
+        told as it is written (DESIGN_change_heads_up.md §6). `macrocycle_id` is passed by a
+        `stand-down` alone: the called-off goal's plan version, which reinstate reads
+        (DESIGN_backward_evaluation.md §14.3).
 
         It holds the week lock, so it waits while a run of the week planner looks at the
         week (DESIGN_long_runs_beside_chat.md §3).

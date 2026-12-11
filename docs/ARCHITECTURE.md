@@ -414,8 +414,6 @@ one line each here; the flows are [§10](#10-key-data-flows).
 - **`workout_generate_strength(start_date, end_date)`** — `--strength-only`: the strength
   planner alone, as a `RevisionProposal` of kind `generate` (DESIGN_strength_tracking.md
   §9).
-- **`replan(force, objective_id)`** — `plan_generate` then `workout_generate` and its
-  apply, no preview: the unattended path.
 - **`workout_adapt(target_date_str, message=None)`** → a `RevisionProposal` with
   `reason`, `workouts`, `pairs`/`removals`, and from a note the unconfirmed constraint
   and signal candidates (DESIGN_constraints.md §8, DESIGN_signal_extraction.md). The
@@ -551,8 +549,7 @@ signatures are read off the mixin in `stamind/db/`. Only what the convention doe
   from; every write that changes what the history shows calls `bump_strength_history`
   (DESIGN_strength_tracking.md §5, §9).
 - **Coach Learnings** (`learnings.py`): `get_learnings()` annotates `dormant`,
-  `archived` and `proposed_confidence`; `add_learning` seeds a synthetic basis; the
-  evidence mutators (`apply_learning_deltas`, `recompute_all_confidence`,
+  `archived` and `proposed_confidence`; the evidence mutators (`apply_learning_deltas`,
   `apply_staleness_steps`, `demote_learning`, `keep_learning`) implement the model
   (DESIGN_evidence_based_confidence.md §3, §6).
 - **Analysis Cache** (`analysis.py`): one row per `horizon`, keyed by an evidence
@@ -684,7 +681,7 @@ nothing, because an adapt that looked at the metrics and held is a real event.
 | `created_at`    | TEXT       | UTC ISO, when the command ran.                    |
 | `kind`          | TEXT       | `generate` · `adapt` · `tweak` · `rollback` · `stand-down` · `reinstate` · `reprint` (a new threshold printed into the sessions ahead, DESIGN_endurance_steps.md §6). Fixed at write time; one invocation has exactly one kind. An adapt or a tweak written into a range that held no session is stored as `generate` (DESIGN_week_as_written.md D5). |
 | `summary`       | TEXT       | The batch rationale. |
-| `macrocycle_id` | INTEGER    | The plan version in force when this ran: context for `workout batches`, distinct from the per-row tag. On a `stand-down`, the called-off goal's version, which reinstate finds its voids by (DESIGN_backward_evaluation.md §14.3). |
+| `macrocycle_id` | INTEGER    | Written by a `stand-down` alone: the called-off goal's plan version, which reinstate finds its voids by (DESIGN_backward_evaluation.md §14.3). Older rows of other kinds may carry one; nothing reads it. |
 | `note`          | TEXT       | The coach's one line to the athlete about this change. A `generate` writes it only when something they would notice changed (DESIGN_plan_change_continuity.md §6.3); an `adapt` that changed something stores its reason here too; a `rollback` writes its own line about what it undid. NULL on everything else (DESIGN_change_heads_up.md §6). |
 | `told_at`       | TEXT       | UTC ISO, when the athlete was told about this change: stamped as it is written when they watched the run, else by `bot changes`. A change is **waiting** when it has a `note`, no `told_at`, and still stands (DESIGN_change_heads_up.md §6). |
 | `commitment_end`| TEXT       | Last day of the commitment window in force when this ran, so a removal is judged by the window it was written under rather than by the one standing when the Calendar sync happens to run (§5.2). |
@@ -1045,7 +1042,7 @@ DESIGN_evidence_based_confidence.md §5).
 | `learning_id`     | INTEGER    | FK → coach_learnings.id (ON DELETE CASCADE)        |
 | `week_commencing` | TEXT       | YYYY-MM-DD (Monday) — the evidence anchor          |
 | `polarity`        | INTEGER    | +1 supporting · −1 contradicting                   |
-| `source`          | TEXT       | `reflect` \| `bootstrap` \| `manual` \| `migration`     |
+| `source`          | TEXT       | `reflect` \| `bootstrap`                           |
 | `reason`          | TEXT       | On a contradicting week: what went against the learning, one line from reflect (DESIGN_learning_doubt_nudge.md §4) |
 | `created_at`      | TEXT       | ISO timestamp                                      |
 
@@ -1060,10 +1057,10 @@ DESIGN_evidence_based_confidence.md §5).
 | `goals_hash`      | TEXT                  | SHA-256 of objectives at generation time         |
 | `constraints_hash`| TEXT                  | SHA-256 of the plan-shaping (replan=1) constraints at generation time (§7) |
 | `config_hash`     | TEXT                  | SHA-256 of the plan-shaping `user_profile` fields, thresholds, `name` and equipment excluded (DESIGN_plan_staleness.md §3) |
-| `config_snapshot` | TEXT                  | JSON of the effective threshold anchors the plan was generated with; staleness only past `coach.threshold_replan_pct` drift; NULL on older plans. Shown by `plan show`, compared by `plan diff` |
+| `config_snapshot` | TEXT                  | JSON of the effective threshold anchors the plan was generated with; staleness only past `coach.threshold_replan_pct` drift. Shown by `plan show`, compared by `plan diff` |
 | `profile_snapshot`| TEXT                  | JSON of the plan-shaping profile fields the plan was generated with, so the staleness reason can name the one that moved; NULL on older plans (§5) |
-| `goals_snapshot`  | TEXT                  | JSON of the goals the plan was generated from; NULL on older plans. Shown by `plan show` |
-| `constraints_snapshot` | TEXT             | JSON of the plan-shaping constraints the plan was generated from; NULL on older plans |
+| `goals_snapshot`  | TEXT                  | JSON of the goals the plan was generated from. Shown by `plan show` |
+| `constraints_snapshot` | TEXT             | JSON of the plan-shaping constraints the plan was generated from |
 | `created_at`      | TEXT                  | ISO timestamp                                    |
 | `status`          | TEXT                  | `active` or `superseded`; exactly one active version per objective, and readers filter on it (DESIGN_plan_rollback.md) |
 | `superseded_at`   | TEXT                  | ISO timestamp a version stopped being active; NULL while active. `plan rollback` undoes from the first `generate` or `rollback` change written after it (DESIGN_plan_rollback.md §4) |

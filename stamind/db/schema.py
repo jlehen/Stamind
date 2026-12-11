@@ -143,8 +143,8 @@ class SchemaMixin:
 
             # One row per command invocation that wrote workouts (§3). `kind` is fixed at
             # write time from the §3 vocabulary, `summary` is the batch rationale, and
-            # `macrocycle_id` is the plan version in force when the command ran — context
-            # for `workout batches`, distinct from the per-row tag on `workouts`.
+            # `macrocycle_id` is written by a `stand-down` alone: the called-off goal's plan
+            # version, which reinstate reads (DESIGN_backward_evaluation.md §14.3).
             cursor.execute("""
                 CREATE TABLE IF NOT EXISTS workout_changes (
                     id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -339,7 +339,7 @@ class SchemaMixin:
                     learning_id INTEGER NOT NULL,
                     week_commencing TEXT NOT NULL, -- YYYY-MM-DD (Monday)
                     polarity INTEGER NOT NULL,     -- +1 supporting | -1 contradicting
-                    source TEXT,                   -- 'reflect'|'bootstrap'|'plan'|'manual'|'migration'
+                    source TEXT,                   -- 'reflect'|'bootstrap'
                     created_at TEXT NOT NULL,
                     reason TEXT,                   -- contradicting: what went against it
                     UNIQUE(learning_id, week_commencing, polarity),

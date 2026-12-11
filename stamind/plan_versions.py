@@ -35,30 +35,21 @@ RENAME_RATIO = 0.4
 
 def input_snapshots(
     macrocycle: Dict[str, Any]
-) -> Tuple[Optional[list], Optional[list], Optional[list], Optional[dict]]:
+) -> Tuple[list, list, Optional[list], dict]:
     """The goals, plan-shaping constraints, all active constraints, and threshold anchors
-    snapshotted when the plan was generated (see db.save_macrocycle), or None each when
-    that plan predates the column.
+    snapshotted when the plan was generated (see db.save_macrocycle).
 
     Snapshots reflect the inputs the plan was actually built on rather than the current
-    live records, which may have since changed. Plans predating the constraints rename
-    fall back to the legacy lifeevents snapshot. `all_events` is every constraint active
+    live records, which may have since changed. `all_events` is every constraint active
     at generation time (each tagged with a `replan` flag), a superset of `events` — the
     prompt is built from all of them, but only the `replan = 1` subset fingerprints the
-    plan (DESIGN_constraints.md §7) — and is None on plans predating that column even when
-    `events` is present."""
-    raw_goals = macrocycle.get('goals_snapshot')
-    raw_events = (
-        macrocycle.get('constraints_snapshot')
-        or macrocycle.get('lifeevents_snapshot')
-    )
+    plan (DESIGN_constraints.md §7) — and is None on plans predating that column."""
     raw_all_events = macrocycle.get('all_constraints_snapshot')
-    raw_config = macrocycle.get('config_snapshot')
     return (
-        json.loads(raw_goals) if raw_goals else None,
-        json.loads(raw_events) if raw_events else None,
+        json.loads(macrocycle.get('goals_snapshot') or "[]"),
+        json.loads(macrocycle.get('constraints_snapshot') or "[]"),
         json.loads(raw_all_events) if raw_all_events else None,
-        json.loads(raw_config) if raw_config else None,
+        json.loads(macrocycle.get('config_snapshot') or "{}"),
     )
 
 
@@ -146,7 +137,7 @@ def _diff_mesocycle_pair(old: Dict[str, Any], new: Dict[str, Any]) -> Dict[str, 
     """Compares two mesocycles taken to be the same phase across versions."""
     fields = [
         {"field": key, "from": old.get(key) or None, "to": new.get(key) or None}
-        for key in ('phase', 'deload_start', 'strength_aim')
+        for key in ('deload_start', 'strength_aim')
         if (old.get(key) or None) != (new.get(key) or None)
     ]
     dates = None
@@ -205,23 +196,8 @@ def diff_mesocycles(
     return out
 
 
-def _missing_side(old: Any, new: Any) -> Optional[str]:
-    """Which version lacks a snapshot entirely, so a plan predating the column is never
-    read as everything having been added or removed."""
-    if old is None and new is None:
-        return "both"
-    if old is None:
-        return "old"
-    if new is None:
-        return "new"
-    return None
-
-
-def diff_records(old: Optional[list], new: Optional[list]) -> Dict[str, Any]:
+def diff_records(old: list, new: list) -> Dict[str, Any]:
     """Diffs two snapshotted input lists (goals / constraints) keyed by record ID."""
-    missing = _missing_side(old, new)
-    if missing:
-        return {"missing": missing, "added": [], "removed": [], "changed": []}
     old_by_id = {r.get('id'): r for r in old}
     new_by_id = {r.get('id'): r for r in new}
     added, removed, changed = [], [], []
@@ -238,15 +214,12 @@ def diff_records(old: Optional[list], new: Optional[list]) -> Dict[str, Any]:
             ]
             if fields:
                 changed.append({"id": rid, "title": b.get('title', ''), "fields": fields})
-    return {"missing": None, "added": added, "removed": removed, "changed": changed}
+    return {"added": added, "removed": removed, "changed": changed}
 
 
-def diff_thresholds(old: Optional[dict], new: Optional[dict]) -> Dict[str, Any]:
+def diff_thresholds(old: dict, new: dict) -> Dict[str, Any]:
     """Diffs the threshold anchors the two versions were generated against, reporting
     relative drift — the quantity `CoachService.config_changed` judges staleness on."""
-    missing = _missing_side(old, new)
-    if missing:
-        return {"missing": missing, "added": [], "removed": [], "changed": []}
     added, removed, changed = [], [], []
     for key in sorted(set(old) | set(new)):
         a, b = old.get(key), new.get(key)
@@ -261,7 +234,7 @@ def diff_thresholds(old: Optional[dict], new: Optional[dict]) -> Dict[str, Any]:
                 "key": key, "from": a, "to": b,
                 "pct": ((b - a) / a * 100.0) if a else None,
             })
-    return {"missing": None, "added": added, "removed": removed, "changed": changed}
+    return {"added": added, "removed": removed, "changed": changed}
 
 
 def diff_feedback(
