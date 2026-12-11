@@ -27,7 +27,8 @@ written are under "Done lately", and a mesocycle's record is read in full only i
 In the chat, one sentence each:
 
 - **"✅ Done lately" is your days.** One line per session, ✅ or ❌, and the count, as it was
-  before the week grade.
+  before the week grade. Amended 2026-12-11: the days are the calendar's week sheet now, and
+  the chat has no "✅ Done lately" (DESIGN_calendar_week_sheet.md §4).
 - **"📈 Progress" is your weeks and your mesocycles, on a page.** It opens a page with five tabs:
   Fitness, Weeks, Mesocycles, Intensity and Strength (DESIGN_strength_progress.md §4.1).
 
@@ -423,7 +424,7 @@ and 28 KB, the companion's 86 ms and 13 KB.
 | D1 | Where progress is shown in the chat | A page with tabs replaces the chat's text and image | One view, readable on a phone, quick to switch | Athlete | 2026-11-12 |
 | D2 | How the chart reaches the page | The page draws it from the numbers in its file | It fits the phone, the span switches at once, and no command pays for drawing an image | Athlete | 2026-11-12 |
 | D3 | Which tabs | Fitness, Weeks, Mesocycles and Intensity, all four | No reason found to leave one out | Athlete | 2026-11-12 |
-| D4 | "✅ Done lately" | The days alone, as before the week grade | The week paragraph made it unreadable | Athlete | 2026-11-12 |
+| D4 | "✅ Done lately" | The days alone, as before the week grade. Superseded 2026-12-11: the button left for the calendar's week sheet (DESIGN_calendar_week_sheet.md §4) | The week paragraph made it unreadable | Athlete | 2026-11-12 |
 | D5 | The weeks in the terminal | They move from `workout compare` to `sm progress` | The same split as the chat: compare the days, progress the weeks | Athlete | 2026-11-12 |
 | D6 | Choices 1, 5, 6, 7, 11, 12 and 14 | Kept as written; 5 "to try" | | Athlete | 2026-11-12 |
 | D7 | The names on the chart | "Fitness (CTL)", "Form (TSB)": the plain name, the code's in brackets | Choice 4, with the brackets added | Athlete | 2026-11-12 |

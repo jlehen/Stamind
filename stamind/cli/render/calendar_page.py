@@ -1,6 +1,7 @@
 """The calendar page's snapshot: the list of days in companion words, packed into the
-button's address (DESIGN_calendar_miniapp.md §3, §5), and the content of the calendar's
-files in the bucket (DESIGN_miniapp_storage.md §4).
+button's address (DESIGN_calendar_miniapp.md §3, §5), and what the calendar's files in the
+bucket share with it: a day's marks and sheet, a week's numbers. The files themselves are
+`calendar_files.py`, which reads this module and is never read by it.
 
 `calendar_url` is what the bot calls. Every line of a day's sheet comes from a companion
 line builder the chat already uses, or from the week grade's words (§5). The marks the
@@ -21,9 +22,8 @@ from stamind.analytics.adherence import (
 )
 from stamind.analytics.written_week import SESSIONS, SportGrade, changed_words, percent
 from stamind.calendar_days import Calendar, Day, next_goal
-from stamind.clock import day_str, month_end, parse_date, shift
+from stamind.clock import day_str, parse_date, shift
 from stamind.sports import canonical_sport
-from stamind.strength import logger
 from stamind.cli.render.plan_lines import simple_goal_line
 from stamind.cli.render.session_lines import (
     simple_compare_lines, simple_day_lines, sport_emoji,
@@ -155,7 +155,7 @@ def _signal_entry(row: Dict[str, Any]) -> Dict[str, Any]:
     return entry
 
 
-def _marks(day: Day, today: str) -> Dict[str, Any]:
+def day_marks(day: Day, today: str) -> Dict[str, Any]:
     """The cell: sessions with their fill's grade, faded icons, whether a constraint covers
     it, its distinct signal emojis (`s`) and structured signals (`sig`) when non-empty
     (DESIGN_calendar_signals.md §4.2), dropped sessions (`d`) and coach grades (`k`)
@@ -188,7 +188,7 @@ def _marks(day: Day, today: str) -> Dict[str, Any]:
     return marks
 
 
-def _has_marks(marks: Dict[str, Any]) -> bool:
+def has_marks(marks: Dict[str, Any]) -> bool:
     return any(marks.get(key) for key in ("x", "u", "c", "s", "d"))
 
 
@@ -208,23 +208,16 @@ def week_marks(grade: List[SportGrade]) -> List[List[Any]]:
     return marks
 
 
-def _weeks(cal: Calendar, first: str, last: str) -> Dict[str, List[List[Any]]]:
+def week_numbers(cal: Calendar, first: str, last: str) -> Dict[str, List[List[Any]]]:
     """The numbers of each ended week of `cal` that touches `first` to `last`, by Monday."""
     return {monday: week_marks(grade) for monday, grade in cal.weeks
             if monday <= last and first <= shift(monday, 6)}
 
 
 def _done_lines(day: Day, today: str) -> List[str]:
-    """That day's lines from "✅ Done lately", without its heading, its tally and the day
-    word each line opens with (§5). A session still ahead has none."""
+    """That day's lines (§5). A session still ahead has none."""
     behind = [r for r in day.results if glyph(r, day.date, today) != AHEAD]
-    extra = day.worth_showing()
-    if not behind and not extra:
-        return []
-    lines = simple_compare_lines([(day.date, behind, extra)], day.date, day.date, today)
-    lead = datetime.strptime(day.date, "%Y-%m-%d").strftime("%a %d") + " · "
-    return [line[len(lead):] if line.startswith(lead) else line
-            for line in lines[1:] if not line.startswith("\n")]
+    return simple_compare_lines(behind, day.worth_showing())
 
 
 def _constraint_lines(day: Day) -> List[str]:
@@ -238,9 +231,10 @@ def _constraint_lines(day: Day) -> List[str]:
     return lines
 
 
-def _in_schedule(cal: Calendar, day: str) -> bool:
+def in_schedule(cal: Calendar, day: str) -> bool:
     """Whether the written schedule covers `day`: inside a mesocycle, and not past the
-    schedule's last day. An empty day there is a rest day, as the chat says (§5)."""
+    schedule's last day. An empty day there is a rest day, as the chat says (§5), with a
+    rest day's card on the week's sheet (DESIGN_calendar_week_sheet.md §3)."""
     if cal.schedule_end is None or day > cal.schedule_end:
         return False
     return any(str(m["start_date"]) <= day <= str(m["end_date"]) for m in cal.mesocycles)
@@ -255,7 +249,7 @@ def sheet(cal: Calendar, day: Day, texts: bool = False) -> List[Any]:
     parts: List[Any] = []
     planned = [r["planned"] for r in day.results]
     lines: List[str] = []
-    if planned or _in_schedule(cal, day.date):
+    if planned or in_schedule(cal, day.date):
         lines = simple_day_lines(planned, day.date, descriptions=texts, wrap=False,
                                  short=day.date < cal.today, fall_back=False)
     if texts:
@@ -304,11 +298,11 @@ def header(cal: Calendar, at: datetime) -> Dict[str, Any]:
 def snapshot(cal: Calendar, at: datetime) -> Tuple[Dict[str, Any], Dict[str, list]]:
     """The payload without its sheets, and the sheets by date (§5); its `weeks` are the
     numbers of the window's ended weeks (DESIGN_calendar_as_written.md §6)."""
-    payload = {**header(cal, at), "weeks": _weeks(cal, cal.start, cal.end), "days": {}}
+    payload = {**header(cal, at), "weeks": week_numbers(cal, cal.start, cal.end), "days": {}}
     sheets: Dict[str, list] = {}
     for day in cal.days:
-        marks = _marks(day, cal.today)
-        if _has_marks(marks):
+        marks = day_marks(day, cal.today)
+        if has_marks(marks):
             payload["days"][day.date] = marks
         parts = sheet(cal, day)
         if parts:
@@ -367,7 +361,7 @@ def _drop_sheet(payload: Dict[str, Any], day: str) -> None:
     if marks is None:
         return
     marks.pop("sheet", None)
-    if not _has_marks(marks):
+    if not has_marks(marks):
         del payload["days"][day]
 
 
@@ -381,44 +375,6 @@ def month_label(month: str) -> str:
     """The label of a month's file, such as `calendar/2026-09`."""
     return f"calendar/{month}"
 
-
-def gym_log(day: Day) -> Optional[Dict[str, Any]]:
-    """The day's gym log beside its matching revision (DESIGN_gym_logger.md §8), or None."""
-    for r in day.results:
-        log = (r["completed"] or {}).get("gym_log")
-        if log and log["revision_id"] == r["planned"].get("revision_id"):
-            return {"s": logger.session_payload(r["planned"]), "l": json.loads(log["payload"])}
-    return None
-
-
-def month_files(cal: Calendar) -> Dict[str, Dict[str, Any]]:
-    """Each month `cal` spans as its file content (DESIGN_miniapp_storage.md §4,
-    DESIGN_calendar_as_written.md §6)."""
-    files = {}
-    for month in dict.fromkeys(day.date[:7] for day in cal.days):
-        first = f"{month}-01"
-        files[month_label(month)] = {"v": VERSION, "weeks": _weeks(cal, first, month_end(first)),
-                                     "days": {}}
-    for day in cal.days:
-        entry = _marks(day, cal.today)
-        parts = sheet(cal, day, texts=True)
-        if parts:
-            entry["sheet"] = parts
-        elif not _has_marks(entry):
-            continue
-        logged = gym_log(day)
-        if logged:
-            entry["gym"] = logged
-        files[month_label(day.date[:7])]["days"][day.date] = entry
-    return files
-
-
-def index_file(cal: Calendar, at: datetime, window_days: Tuple[str, str], first: str,
-               last: str) -> Dict[str, Any]:
-    """The index file: the payload without its days, for the window, plus the first and
-    the last month that have a file (DESIGN_miniapp_storage.md §4)."""
-    return {**header(cal, at), "from": window_days[0], "to": window_days[1],
-            "first": first, "last": last}
 
 _ABSENT = object()
 

@@ -110,8 +110,8 @@ def simple_comparison_lines(compared: comparison.Comparison, by_sets: bool) -> L
     """A strength session against its planned lines, in companion words: the totals, the
     exercises done as planned on one line, then each one that differed
     (DESIGN_strength_planned_vs_done.md §2). The words hold a colon, so the exercises done as
-    planned are joined with semicolons (DESIGN_exercise_table.md §4). Shared by "Done lately"
-    and `bot strength_ingest`."""
+    planned are joined with semicolons (DESIGN_exercise_table.md §4). Shared by the calendar's
+    day sheet and `bot strength_ingest`."""
     lines = [comparison.totals_line(compared, by_sets)]
     as_planned = [vocabulary.words(row.exercise) for row in compared.rows
                   if row.mark == comparison.DONE]

@@ -247,16 +247,18 @@ address is never journalled (amended 2026-10-21, DESIGN_short_messages.md §5).
 ### 5.1 Persistent reply keyboard
 
 Simple mode replaces the command menu with a `ReplyKeyboardMarkup` (persistent, resized)
-of six buttons (two per row, in table order), each mapping to fixed argv:
+of five buttons (two per row, in table order), each mapping to fixed argv:
 
 | Button           | Runs                          |
 |------------------|-------------------------------|
 | 📅 Today         | `workout list -d today`       |
 | 🗓 Calendar      | a page; replaced "🗓 My week" (`workout list`), DESIGN_calendar_miniapp.md §6 |
-| ✅ Done lately   | `workout compare -d 7d --no-mark` (§6) |
-| 🎯 Goals & plan  | a page; replaced "🎯 Goals" (`goal list`) and "🧭 My plan" (`plan show`), DESIGN_calendar_miniapp.md §3.7 |
 | 📈 Progress      | `progress --chart`            |
+| 🎯 Goals & plan  | a page; replaced "🎯 Goals" (`goal list`) and "🧭 My plan" (`plan show`), DESIGN_calendar_miniapp.md §3.7 |
 | 💬 Talk to me    | shows the capture prompt (§5.2)|
+
+Amended 2026-12-11: "✅ Done lately" (`workout compare -d 7d --no-mark`) left the keyboard for
+the calendar's week sheet (DESIGN_calendar_week_sheet.md §4).
 
 The `/start` welcome and `set_my_commands` menu get simple-mode variants to match.
 Labels live in one table in `stamind/chat/keyboards.py`, import-safe and
@@ -472,6 +474,10 @@ not a miss. The ❌ is the one place the companion names a gap per line: in a lo
 the gap *is* the news, and the rule governs the opening and the closing, not the facts
 in between. The button passes `--no-mark`, so a tap is a read: stamping the Calendar
 with adherence stays with the morning push and the expert CLI.
+
+> **Removed 2026-12-11** (DESIGN_calendar_week_sheet.md §4). The chat has no look back:
+> `workout compare` typed in the chat prints the terminal's report. `simple_compare_lines`
+> writes only a day sheet's lines on the calendar, with no heading, no count and no ⏳ line.
 
 **The adapt preview is prose too.** The first opt-in covered only the adapt *result*
 (the reason line and the no-change line); the preview between them still printed the
@@ -1146,7 +1152,7 @@ has that value, and a newer question about the same setting closes an older one.
 | Intent | Shape | Runs |
 |---|---|---|
 | `show_today` `show_week` `show_goals` `show_plan` `show_progress` `show_constraints` | view | *(unchanged, §5.3/§11)* |
-| `show_done` | view | `workout compare -d 7d --no-mark` (§6, 2026-09-03) |
+| `show_done` | page reply | "Open 🗓 Calendar below to see how your last days went." (DESIGN_calendar_week_sheet.md §4; was `workout compare -d 7d --no-mark`, §6) |
 | `coach_message` | — | `adapt -m` *(unchanged — state should invoke the coach)* |
 | `add_constraint` / `add_signal` | capture | `bot capture note` *(off adapt, §12.3)* |
 | `edit_constraint` | capture+nominate | → `constraint edit <id> …` (§12.4) |

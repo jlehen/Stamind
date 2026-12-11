@@ -205,6 +205,17 @@ class BuildTest(FilesTestCase):
             "calendar/2026-09", "calendar/2026-10", "calendar/2026-11", sync.INDEX, sync.PLAN,
             sync.PROGRESS, sync.STRENGTH})
 
+    def test_the_first_months_first_week_is_whole_in_its_file(self):
+        """It is 30 September and the window starts on 2 September. September's file carries
+        the week of 31 August from its Monday, and August gets no file
+        (DESIGN_calendar_week_sheet.md §6)."""
+        save_workout(test_db, date="2026-08-31", sport_type="running", title="Easy run",
+                     duration_minutes=40, tss=30)
+        files = sync.build(test_db, TODAY)
+        [monday, cards] = files["calendar/2026-09"]["sheets"]["2026-08-31"]["days"][0]
+        self.assertEqual((monday, cards[0]["w"]), ("2026-08-31", "Missed"))
+        self.assertNotIn("calendar/2026-08", files)
+
     def test_the_lifts_file_belongs_to_no_month_and_goes_up_last(self):
         """DESIGN_strength_progress.md §8: its upload does not force the index file up."""
         self.assertIn(sync.STRENGTH, sync.NOT_MONTHS)
@@ -220,7 +231,11 @@ class BuildTest(FilesTestCase):
         self.assertEqual(months[0], "calendar/2026-05")
         self.assertEqual(months[-1], "calendar/2026-11")
         self.assertEqual(len(months), 7)
-        self.assertEqual(files["calendar/2026-06"], {"v": 1, "weeks": {}, "days": {}})
+        # Each begun week opens, an empty one too (DESIGN_calendar_week_sheet.md §2).
+        empty_weeks = {monday: {"days": []} for monday in
+                       ("2026-06-01", "2026-06-08", "2026-06-15", "2026-06-22", "2026-06-29")}
+        self.assertEqual(files["calendar/2026-06"],
+                         {"v": 1, "weeks": {}, "sheets": empty_weeks, "days": {}})
         self.assertIn("2026-05-10", files["calendar/2026-05"]["days"])
 
     def test_a_month_file_holds_the_workout_text_as_stored(self):
@@ -437,18 +452,21 @@ class AfterCommandTest(FilesTestCase):
             loaded = recipe.unseal(key, FakeBucket.files[(BUCKET, FOLDER, plan_name)])
             self.assertNotIn("docs", loaded)
 
-    def test_a_new_activity_uploads_its_month_then_the_index_and_the_progress_last(self):
+    def test_a_new_activity_uploads_its_months_then_the_index_and_the_progress_last(self):
         use_storage(self)
         self.publish()
         _activity("a0930", TODAY)
         run_cli(["calendar", "--no-pull"])
         key = recipe.page_key(TOKEN)
+        # The week of Monday 28 September is whole in both months' files
+        # (DESIGN_calendar_week_sheet.md §6).
         self.assertEqual(FakeBucket.uploads, [recipe.file_name(key, "calendar/2026-09"),
+                                              recipe.file_name(key, "calendar/2026-10"),
                                               recipe.file_name(key, sync.INDEX),
                                               recipe.file_name(key, sync.PROGRESS)])
 
     def test_a_terminal_reads_one_line_about_the_upload_and_the_chat_none(self):
-        line = "Pages' files updated: 3 file(s) uploaded to the bucket."
+        line = "Pages' files updated: 4 file(s) uploaded to the bucket."
         use_storage(self)
         os.environ.pop("STAMIND_VERBOSE", None)
         self.publish()
@@ -460,7 +478,7 @@ class AfterCommandTest(FilesTestCase):
         started_from(self, "chat")
         _activity("a0929", "2026-09-29")
         self.assertNotIn("Pages' files updated", run_cli(["calendar", "--no-pull"])[1])
-        self.assertEqual(len(FakeBucket.uploads), 6)
+        self.assertEqual(len(FakeBucket.uploads), 8)
 
     def test_a_line_that_only_printed_help_uploads_nothing(self):
         use_storage(self)
@@ -477,7 +495,7 @@ class AfterCommandTest(FilesTestCase):
             sync.after_command()
         self.assertEqual(FakeBucket.uploads, [])
         sync.after_command()
-        self.assertEqual(len(FakeBucket.uploads), 3)
+        self.assertEqual(len(FakeBucket.uploads), 4)
 
     def test_a_failed_upload_goes_to_the_journal_and_status_and_the_command_goes_on(self):
         use_storage(self)

@@ -21,7 +21,7 @@ from tests.helpers import clear_all_tables, pin_clock, rebind_test_db, run_cli, 
 from stamind import calendar_days, signals
 from stamind.analytics.adherence import DURATION, LOAD, Gap, off_plan_gaps
 from stamind.cli.render import calendar_grid
-from stamind.cli.render import calendar_page, plan_page
+from stamind.cli.render import calendar_files, calendar_page, plan_page
 from stamind.cli.render.session_lines import simple_gap_words
 from stamind.config import config
 from stamind.db import Database
@@ -207,7 +207,7 @@ class SnapshotTest(CalendarTestCase):
         self.assertNotIn("Constraints", dict(sheets["2026-09-22"]))
         # Month files carry the same structured `sig` and emit `"Constraints"` alone.
         cal = self.gather("2026-09-01", "2026-09-30")
-        days = calendar_page.month_files(cal)["calendar/2026-09"]["days"]
+        days = calendar_files.month_files(cal)["calendar/2026-09"]["days"]
         self.assertEqual(days["2026-09-22"]["sig"], payload["days"]["2026-09-22"]["sig"])
         self.assertEqual(dict(days["2026-09-26"]["sheet"])["Constraints"],
                          ["Wedding — Away, no training"])

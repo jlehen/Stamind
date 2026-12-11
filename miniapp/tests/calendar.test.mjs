@@ -424,3 +424,67 @@ test("signalAddMessage and signalRemoveMessage encode calendar_signal payloads",
     { calendar_signal: { op: "rm", date: "2026-12-10", metric: "alcohol" } },
   );
 });
+
+// ---------------------------------------------------------------------------------------
+// The week's sheet (DESIGN_calendar_week_sheet.md §2, §3, §6).
+// ---------------------------------------------------------------------------------------
+
+// It is Friday 11 December. November's file and December's both carry the week of Monday
+// 30 November; December's also the week under way.
+const ENDED = {
+  grade: [{ icon: "🚴", line: "cycling: written 190, done 181 (95%)", short: false,
+            changed: [] },
+          { icon: "🏋️", line: "strength_training: written 2 sessions, done 1, short",
+            short: true, changed: ["Wed 2 Dec Upper body: dropped, changed Tue 1 Dec"] }],
+  days: [["2026-11-30", [{ i: "🛌", t: "Rest day", w: "As asked", g: "ok" }]],
+         ["2026-12-01", [{ i: "🚴", t: "Endurance ride", w: "As asked", g: "ok", b: [58, 60],
+                           n: "58 of 60 min · 26.9 km" }]]],
+};
+const UNDER_WAY = { now: 1, days: [] };
+
+test("the bar: green done, then a blue end left or an orange end added", () => {
+  assert.deepEqual(logic.barParts(30, 40), { green: 0.75, end: 0.25, kind: "less" });
+  assert.deepEqual(logic.barParts(60, 60), { green: 1, end: 0, kind: null });
+  assert.deepEqual(logic.barParts(200, 150), { green: 0.75, end: 0.25, kind: "more" });
+  assert.equal(logic.barParts(35, 0), null);
+  assert.equal(logic.barParts(35, undefined), null);
+});
+
+test("a month file's week sheets join those the page holds", () => {
+  const november = { ...SEPTEMBER_FILE, sheets: { "2026-11-23": UNDER_WAY,
+                                                  "2026-11-30": ENDED } };
+  const december = { ...SEPTEMBER_FILE, sheets: { "2026-11-30": ENDED,
+                                                  "2026-12-07": UNDER_WAY } };
+  const data = logic.withMonth(logic.withMonth(button(), "2026-11", november), "2026-12",
+                               december);
+  assert.deepEqual(Object.keys(data.sheets).sort(),
+                   ["2026-11-23", "2026-11-30", "2026-12-07"]);
+});
+
+test("an ended week: its grade as the Weeks tab opens it, then each day's cards", () => {
+  const week = logic.weekSheet({ sheets: { "2026-11-30": ENDED } }, "2026-11-30");
+  assert.equal(week.title, "Week of 30 Nov");
+  assert.equal(week.now, false);
+  assert.deepEqual(week.grade, [
+    { text: "🚴 cycling: written 190, done 181 (95%)", short: false },
+    { text: "🏋️ strength_training: written 2 sessions, done 1, short", short: true },
+    { text: "Wed 2 Dec Upper body: dropped, changed Tue 1 Dec", under: true },
+  ]);
+  assert.deepEqual(week.days.map((day) => [day.iso, day.name, day.cards.length]),
+                   [["2026-11-30", "Mon 30", 1], ["2026-12-01", "Tue 1", 1]]);
+  assert.equal(week.empty, "");
+});
+
+test("the week under way is so far, and a week with no card says so", () => {
+  const week = logic.weekSheet({ sheets: { "2026-12-07": UNDER_WAY } }, "2026-12-07");
+  assert.equal(week.title, "Week of 7 Dec, so far");
+  assert.deepEqual(week.grade, []);
+  assert.equal(week.empty, logic.NOTHING_YET);
+  const ended = logic.weekSheet({ sheets: { "2026-10-26": { days: [] } } }, "2026-10-26");
+  assert.equal(ended.empty, logic.NOTHING_RECORDED);
+});
+
+test("no sheet, no button: a week no file brought, or still ahead", () => {
+  assert.equal(logic.weekSheet(button(), "2026-09-28"), null);
+  assert.equal(logic.weekSheet({ sheets: { "2026-12-07": UNDER_WAY } }, "2026-12-14"), null);
+});

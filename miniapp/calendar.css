@@ -686,6 +686,87 @@ h1 {
   color: #ffffff;
 }
 
+/* ----- the week's sheet (DESIGN_calendar_week_sheet.md §2, §3) ----- */
+
+/* The eighth column opens the week once a month's file brought its sheet. */
+button.week-cell {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  text-align: left;
+}
+
+.week-go {
+  color: var(--accent);
+  font-size: 13px;
+}
+
+.day-name {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: var(--hint);
+}
+
+.card.day-card {
+  display: block;
+  width: 100%;
+  margin: 6px 0;
+  border: 0;
+  text-align: left;
+  font-size: 15px;
+}
+
+.day-card.g-miss {
+  border: 2px solid var(--miss-line);
+}
+
+.day-card-head {
+  display: flex;
+  gap: 8px;
+}
+
+/* A long title gives way, so the word stays whole on one line. */
+.day-card-title {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The word in the colour the day's corner would have; grey for an activity nobody asked. */
+.day-card-word {
+  white-space: nowrap;
+}
+
+.g-ok .day-card-word { color: rgb(var(--ok-rgb)); }
+.g-less .day-card-word { color: rgb(var(--less-rgb)); }
+.g-more .day-card-word { color: rgb(var(--more-rgb)); }
+.g-miss .day-card-word { color: var(--miss-line); }
+.g-extra .day-card-word { color: var(--hint); }
+
+/* Green for what was done of what was asked, then a blue end left or an orange end added. */
+.bar {
+  display: flex;
+  height: 8px;
+  margin: 8px 0 4px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--line);
+}
+
+.bar-done { background: rgb(var(--ok-rgb)); }
+.bar-less { background: rgb(var(--less-rgb)); }
+.bar-more { background: rgb(var(--more-rgb)); }
+
+.day-card-numbers {
+  display: block;
+  margin-top: 2px;
+  font-size: 14px;
+  color: var(--hint);
+}
+
 /* ----- the details page (DESIGN_short_messages.md §6) ----- */
 
 .summary {

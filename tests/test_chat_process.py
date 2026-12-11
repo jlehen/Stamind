@@ -340,7 +340,7 @@ class CalendarKeyboardTest(unittest.TestCase):
         (DESIGN_progress_page.md §5). Unpublished, the case above keeps the command."""
         with mock.patch.object(page_files, "button_params", return_value="&k=key&b=pages&f=1"):
             _kind, rows = build_chat_bot(self)._keyboard(42)
-        self.assertEqual(rows[2][0], (keyboards.PROGRESS_LABEL,
+        self.assertEqual(rows[1][0], (keyboards.PROGRESS_LABEL,
                                       progress_page.PAGE_URL + "#k=key&b=pages&f=1"))
 
 
@@ -450,7 +450,7 @@ class WebAppButtonTest(unittest.TestCase):
             self.skipTest("python-telegram-bot is not installed")
         markup = telegram_api.reply_keyboard(
             [[("🏋️ Log today's gym", "https://jlehen.github.io/Stamind/#s=e30")],
-             ["📅 Today", "✅ Done lately"]]
+             ["📅 Today", "📈 Progress"]]
         )
         gym, plain = markup.keyboard[0][0], markup.keyboard[1][0]
         self.assertEqual(gym.text, "🏋️ Log today's gym")

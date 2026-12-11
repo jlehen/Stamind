@@ -119,7 +119,6 @@ TODAY_VIEW_ARGV = ["workout", "list", "-d", "today"]
 # pickers live here — fixed argv, no slots; help and unclear are answered by the bot.
 ROUTER_INTENT_ARGV = {
     "show_today": TODAY_ARGV,
-    "show_done": ["workout", "compare", "-d", "7d", "--no-mark"],
     "show_progress": ["progress", "--chart"],
     "show_constraints": ["bot", "constraints"],
     "remove_constraint": ["bot", "constraints"],
@@ -131,6 +130,7 @@ ROUTER_INTENT_ARGV = {
 # sends this line under a fresh keyboard instead of spawning a CLI command.
 ROUTER_PAGE_REPLIES = {
     "show_week": "Open 🗓 Calendar below to see your week.",
+    "show_done": "Open 🗓 Calendar below to see how your last days went.",
     "show_plan": "Open 🎯 Goals & plan below to see your plan.",
     "show_goals": "Open 🎯 Goals & plan below to see your goals.",
 }
@@ -199,7 +199,6 @@ ROUTER_CAPTURE_INTENTS = {
 # "passing that on to your coach" say which inbox took the message (§12.3).
 ROUTER_ECHO = {
     "show_today": "showing today",
-    "show_done": "showing what you've done lately",
     "show_progress": "showing your progress",
     "coach_message": "passing that on to your coach",
     "tweak_session": "asking your coach to change that",

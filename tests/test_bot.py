@@ -142,14 +142,15 @@ class SimpleKeyboardTest(unittest.TestCase):
         self.assertEqual(keyboards.keyboard_action("💬 Talk to me"), ("capture", None))
 
     def test_welcome_names_every_keyboard_label(self):
-        """The welcome teaches the keyboard, so a relabelled button cannot drift
-        out of it (§5.1)."""
-        for label, _ in keyboards.SIMPLE_KEYBOARD:
-            self.assertIn(label, keyboards.SIMPLE_WELCOME, label)
-        self.assertIn(keyboards.CALENDAR_LABEL, keyboards.SIMPLE_WELCOME)
-        self.assertIn(keyboards.PLAN_LABEL, keyboards.SIMPLE_WELCOME)
-        self.assertNotIn("My week", keyboards.SIMPLE_WELCOME)
-        self.assertNotIn("My plan", keyboards.SIMPLE_WELCOME)
+        """The welcome teaches the keyboard, so a relabelled button cannot drift out of it
+        (§5.1): its lines name the buttons of the keyboard with its pages, in its order
+        (DESIGN_calendar_week_sheet.md §4)."""
+        rows = keyboards.simple_keyboard_rows(
+            calendar=(keyboards.CALENDAR_LABEL, "u"), plan=(keyboards.PLAN_LABEL, "u"),
+        )
+        labels = [cell[0] if isinstance(cell, tuple) else cell for row in rows for cell in row]
+        buttons = keyboards.SIMPLE_WELCOME.split("Use the buttons below:\n")[1].split("\n\n")[0]
+        self.assertEqual([line.split(" — ")[0] for line in buttons.splitlines()], labels)
         self.assertTrue(
             keyboards.SIMPLE_WELCOME.endswith("Or just write to me in your own words.")
         )
@@ -225,12 +226,13 @@ class GymButtonTest(unittest.TestCase):
         withgym = keyboards.simple_keyboard_rows(("🏋️ Log today's gym", "https://x/#s=e30"))
         self.assertEqual(withgym[0], [("🏋️ Log today's gym", "https://x/#s=e30")])
         self.assertEqual(withgym[1:], plain)
-        self.assertEqual(plain[0], ["📅 Today", "✅ Done lately"])
+        self.assertEqual(plain, [["📅 Today", "📈 Progress"], ["💬 Talk to me"]])
 
     def test_the_two_pages_take_the_places_of_my_week_goals_and_my_plan(self):
         """DESIGN_calendar_miniapp.md §6, §3.7: the calendar's (label, url) cell sits
         beside "📅 Today" where "🗓 My week" was, and the "Goals & plan" cell after
-        "✅ Done lately", where "🎯 Goals" and "🧭 My plan" were."""
+        "📈 Progress", where "🎯 Goals" and "🧭 My plan" were. "✅ Done lately" left for the
+        calendar's week sheet (DESIGN_calendar_week_sheet.md §4)."""
         calendar = (keyboards.CALENDAR_LABEL, "https://x/calendar.html#c=eJw")
         plan = (keyboards.PLAN_LABEL, "https://x/plan.html#c=eJw")
         gym = ("🏋️ Log today's gym", "https://x/#s=e30")
@@ -238,11 +240,11 @@ class GymButtonTest(unittest.TestCase):
         self.assertEqual(rows, [
             [gym],
             ["📅 Today", calendar],
-            ["✅ Done lately", plan],
-            ["📈 Progress", "💬 Talk to me"],
+            ["📈 Progress", plan],
+            ["💬 Talk to me"],
         ])
         labels = [label for label, _ in keyboards.SIMPLE_KEYBOARD]
-        for gone in ("🗓 My week", "🎯 Goals", "🧭 My plan"):
+        for gone in ("🗓 My week", "🎯 Goals", "🧭 My plan", "✅ Done lately"):
             self.assertNotIn(gone, labels)
         self.assertIsNone(keyboards.keyboard_action(keyboards.CALENDAR_LABEL))
         self.assertIsNone(keyboards.keyboard_action(keyboards.PLAN_LABEL))
@@ -252,8 +254,8 @@ class GymButtonTest(unittest.TestCase):
         command button, which an old keyboard's tap still runs."""
         progress = (keyboards.PROGRESS_LABEL, "https://x/progress.html#k=a&b=b&f=f")
         rows = keyboards.simple_keyboard_rows(progress=progress)
-        self.assertEqual(rows[1], [progress, "💬 Talk to me"])
-        self.assertEqual(keyboards.simple_keyboard_rows()[1], ["📈 Progress", "💬 Talk to me"])
+        self.assertEqual(rows[0], ["📅 Today", progress])
+        self.assertEqual(keyboards.simple_keyboard_rows()[0], ["📅 Today", "📈 Progress"])
         self.assertEqual(
             keyboards.keyboard_action(keyboards.PROGRESS_LABEL), ("run", ["progress", "--chart"])
         )
@@ -307,7 +309,7 @@ class GuardrailTest(unittest.TestCase):
     (DESIGN_morning_waits_for_night.md §5)."""
 
     ALLOWED_PREFIXES = {
-        ("workout", "list"), ("workout", "compare"), ("progress", "--chart"),
+        ("workout", "list"), ("progress", "--chart"),
         ("bot", "constraints"), ("bot", "goals"), ("bot", "capture"), ("bot", "today"),
     }
 
@@ -321,16 +323,6 @@ class GuardrailTest(unittest.TestCase):
             if argv is None:
                 continue
             self.assertIn(tuple(argv[:2]), self.ALLOWED_PREFIXES, label)
-
-    def test_a_look_back_never_stamps_the_calendar(self):
-        """`workout compare` writes adherence tags to Calendar events unless told not
-        to; from a tap or a routed message it is a read (§5.1)."""
-        argvs = [argv for _, argv in keyboards.SIMPLE_KEYBOARD if argv]
-        argvs += list(routing.ROUTER_INTENT_ARGV.values())
-        compares = [argv for argv in argvs if argv[:2] == ["workout", "compare"]]
-        self.assertTrue(compares)
-        for argv in compares:
-            self.assertIn("--no-mark", argv)
 
     def test_router_argv_stays_read_only(self):
         for intent, argv in routing.ROUTER_INTENT_ARGV.items():
@@ -385,7 +377,8 @@ class RouterTablesTest(unittest.TestCase):
 
     def test_page_reply_intents_point_to_keyboard_pages_and_run_nothing(self):
         self.assertEqual(
-            set(routing.ROUTER_PAGE_REPLIES), {"show_week", "show_plan", "show_goals"}
+            set(routing.ROUTER_PAGE_REPLIES),
+            {"show_week", "show_done", "show_plan", "show_goals"},
         )
         for intent, reply in routing.ROUTER_PAGE_REPLIES.items():
             self.assertIn(intent, routing.ROUTER_INTENTS, intent)

@@ -21,7 +21,7 @@ TEST_DB_PATH = test_db_path("test_calendar_as_written.db")
 
 from stamind import calendar_days
 from stamind.analytics.written_week import WrittenSession, graded_weeks
-from stamind.cli.render import calendar_page
+from stamind.cli.render import calendar_files, calendar_page
 from stamind.clock import shift
 from stamind.db import Database
 
@@ -196,7 +196,7 @@ class SheetTest(_Case):
         super().setUp()
         the_two_weeks()
         cal = calendar_days.gather(test_db, "2026-11-01", "2026-11-30", TODAY)
-        self.days = calendar_page.month_files(cal)["calendar/2026-11"]["days"]
+        self.days = calendar_files.month_files(cal)["calendar/2026-11"]["days"]
 
     def planned(self, n):
         return dict(self.days[_day(n)]["sheet"])["Planned"]
@@ -225,7 +225,7 @@ class SheetTest(_Case):
         # The week of Monday 26 October ends on Sunday 1 November: both months hold it.
         _write("generate", _session(-6, title="Tuesday ride"))
         cal = calendar_days.gather(test_db, "2026-09-01", "2026-11-30", TODAY)
-        files = calendar_page.month_files(cal)
+        files = calendar_files.month_files(cal)
         self.assertEqual(sorted(files["calendar/2026-11"]["weeks"]), ["2026-10-26", MON])
         self.assertEqual(list(files["calendar/2026-10"]["weeks"]), ["2026-10-26"])
         self.assertEqual(files["calendar/2026-09"]["weeks"], {})
@@ -299,7 +299,7 @@ class MoreDaysTest(_Case):
         _write("adapt", _session(1, title="Tempo", minutes=45, tss=35),
                _session(2, title="Easy", minutes=90, tss=60), reason="Swapped the load.")
         cal = calendar_days.gather(test_db, "2026-11-01", "2026-11-30", TODAY)
-        days = calendar_page.month_files(cal)["calendar/2026-11"]["days"]
+        days = calendar_files.month_files(cal)["calendar/2026-11"]["days"]
         [cut] = [line for line in dict(days[_day(1)]["sheet"])["Planned"]
                  if line.startswith("Tempo: ")]
         self.assertTrue(cut.startswith("Tempo: cut from 90 to 45 min, changed "), cut)

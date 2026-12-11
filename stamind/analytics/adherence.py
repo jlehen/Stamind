@@ -161,7 +161,7 @@ class Gap:
         return self.actual / self.planned
 
 
-def _graded_by_sets(
+def graded_by_sets(
     w: Dict[str, Any], matched_act: Dict[str, Any]
 ) -> Optional[comparison.Comparison]:
     """The sets comparison of a strength session with planned lines, paired with an
@@ -192,7 +192,7 @@ def off_plan_gaps(w: Dict[str, Any], matched_act: Dict[str, Any]) -> List[Gap]:
     Empty means the session was performed within tolerance. Single source of truth for
     `analyze_adherence`, `classify_adherence` and the companion's words and colours for a
     session off its plan (DESIGN_calendar_miniapp.md §3.2)."""
-    compared = _graded_by_sets(w, matched_act)
+    compared = graded_by_sets(w, matched_act)
     if compared is not None:
         if compared.share >= comparison.DONE_SHARE:
             return []
@@ -214,7 +214,7 @@ def _discrepancy_reasons(
 ) -> List[str]:
     """`off_plan_gaps` as the grader's notes, one per measure off the plan. A session
     its sets grade gets the one "sets:" reason (DESIGN_strength_planned_vs_done.md §6)."""
-    compared = _graded_by_sets(w, matched_act)
+    compared = graded_by_sets(w, matched_act)
     if compared is not None:
         return comparison.reasons(compared)
     reasons: List[str] = []

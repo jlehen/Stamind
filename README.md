@@ -402,16 +402,17 @@ Learnings and History. Each panel names the CLI command that would change it.
 **The Telegram bot** (`./sm-bot`) runs every message through the CLI as a
 subprocess, so it supports exactly what the CLI does. It is made for an athlete
 who does not want a command language. A persistent keyboard covers the daily
-surface: Today, Calendar (a month grid in a page), Done lately, Goals & plan (a
-timeline in a page), Progress, and Talk to me. Free text goes through a small
-intent router on the fast model: "what's on today" shows the day, "I'm wrecked"
-goes to the coach, "no running until Friday" is saved as a constraint after a
-confirmation. The bot opens each day with a morning message and three buttons,
-and replies read as short prose rather than tables. The two pages show ten weeks
-without the workout texts, because their data travels in the button. With a
-bucket set up ([The pages' files in a bucket](#the-pages-files-in-a-bucket)),
-they show every workout's text, every mesocycle's full description, and every
-month back to the first day Stamind knows.
+surface: Today, Calendar (a month grid in a page, where a tap on a week shows
+how it went), Progress, Goals & plan (a timeline in a page), and Talk to me.
+Free text goes through a small intent router on the fast model: "what's on
+today" shows the day, "I'm wrecked" goes to the coach, "no running until Friday"
+is saved as a constraint after a confirmation. The bot opens each day with a
+morning message and three buttons, and replies read as short prose rather than
+tables. The two pages show ten weeks without the workout texts, because their
+data travels in the button. With a bucket set up ([The pages' files in a
+bucket](#the-pages-files-in-a-bucket)), they show every workout's text, every
+mesocycle's full description, and every month back to the first day Stamind
+knows.
 
 Typed commands still work: a message that starts with a slash is a command line,
 such as `/status`, `/workout list -d 1w` or `/help workout`.

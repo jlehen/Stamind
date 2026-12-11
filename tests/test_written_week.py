@@ -379,11 +379,10 @@ class ProgressWeeksTest(_ShortGymWeek):
 
 
 class CompareTest(_ShortGymWeek):
-    """`workout compare` and "✅ Done lately" are the days again (DESIGN_progress_page.md
-    §5, §6)."""
+    """`workout compare` is the days again (DESIGN_progress_page.md §5, §6)."""
 
-    def _compare(self, render="expert"):
-        with patch.dict(os.environ, {"STAMIND_RENDER": render}):
+    def _compare(self):
+        with patch.dict(os.environ, {"STAMIND_RENDER": "expert"}):
             return run_cli(["workout", "compare", "-d", f"{MON}..{_day(6)}", "--no-pull",
                             "--no-mark"])[1]
 
@@ -392,12 +391,6 @@ class CompareTest(_ShortGymWeek):
         self.assertNotIn("WEEKS AS WRITTEN", out)
         self.assertNotIn("written 1 session", out)
         self.assertIn("No discrepancies found. Great adherence!", out)
-
-    def test_the_chat_adds_no_week_line_under_the_days(self):
-        out = self._compare(render="simple")
-        self.assertIn("Looking back", out)
-        self.assertNotIn("as it was written", out)
-        self.assertNotIn("Sick.", out)
 
 
 if __name__ == "__main__":

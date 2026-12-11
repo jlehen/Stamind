@@ -8,7 +8,7 @@ a module and not methods.
 
 `plan_lines.py` is the other half of the voice, and borrows the date words from here."""
 from datetime import datetime
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
 from stamind.benchmarks import format_delta, format_value, is_improvement, label_for_kind
 from stamind.strength import comparison
@@ -172,70 +172,50 @@ def simple_activity_minutes(act: Dict[str, Any]) -> int:
     return round((act.get("duration_sec") or 0) / 60)
 
 
-def simple_compare_lines(
-    days: List[Tuple[str, list, list]], start: str, end: str, today: str,
-) -> List[str]:
-    """Simple rendering of a look back: one dated line per planned session and per
-    extra activity, in a four-glyph vocabulary that needs no legend — ✅ followed the
-    plan, ❌ did not, ➕ an effort the plan did not ask for, ⏳ still ahead today
-    (DESIGN_bot_simple_frontend.md §6). A kept rest day is a ✅ like any other session;
-    a rest day trained through is a ❌ that says what was done instead.
+def simple_compare_lines(results: list, unplanned: list) -> List[str]:
+    """The lines of a day's sheet on the calendar: one line per planned session and per
+    extra activity, in a three-glyph vocabulary that needs no legend — ✅ followed the
+    plan, ❌ did not, ➕ an effort the plan did not ask for (DESIGN_calendar_miniapp.md §1).
+    A kept rest day is a ✅ like any other session; a rest day trained through is a ❌ that
+    says what was done instead.
 
-    `days` is `compare_days`' list; the caller has already dropped the efforts too small
-    to mention. The closing count follows the §6 tone rule: what was done leads, the
-    gap is a plain number after it, and a window with nothing behind it is not a miss."""
-    lines = [f"🔎 Looking back, {simple_span_words(start, end, today)}:"]
-    total = done = 0
-    for date_str, results, unplanned in days:
-        day = datetime.strptime(date_str, "%Y-%m-%d").strftime("%a %d")
-        for r in results:
-            w = r["planned"]
-            act = r["completed"]
-            if w["sport_type"] == "rest":
-                if act:
-                    lines.append(
-                        f"{day} · ❌ 🛌 Rest day, but you trained: {simple_activity_line(act)}"
-                    )
-                    lines.extend(simple_set_lines(act))
-                elif r.get("pending"):
-                    lines.append(f"{day} · 🛌 Rest day")
-                else:
-                    lines.append(f"{day} · ✅ 🛌 Rest day")
-                continue
-            if r.get("pending"):
-                lines.append(f"{day} · ⏳ {simple_session_line(w)}")
-                continue
-            total += 1
+    `results` are the day's results without the sessions still ahead, `unplanned` its
+    activities worth a line."""
+    lines = []
+    for r in results:
+        w = r["planned"]
+        act = r["completed"]
+        if w["sport_type"] == "rest":
             if act:
-                done += 1
-                did = f"you did {simple_activity_minutes(act)} min"
-                gaps = off_plan_gaps(w, act)
-                if gaps:
-                    did = f"{did}, {simple_gap_words(gaps)}"
-                lines.append(f"{day} · ✅ {simple_session_line(w)} ({did})")
-                lines.extend(simple_session_sets(w, act))
+                lines.append(f"❌ 🛌 Rest day, but you trained: {simple_activity_line(act)}")
+                lines.extend(simple_set_lines(act))
             else:
-                lines.append(f"{day} · ❌ {simple_session_line(w)}")
-        for act in unplanned:
-            lines.append(f"{day} · ➕ {simple_activity_line(act)}, not on the plan")
-            lines.extend(simple_set_lines(act))
-    if len(lines) == 1:
-        return ["Nothing to look back on yet — your sessions are ahead of you 💪"]
-    session_word = "session" if total == 1 else "sessions"
-    if total == 0:
-        lines.append("\nNo sessions were due — rest well 🎉")
-    elif done == total:
-        lines.append(f"\nAll {total} {session_word} done — brilliant 🎉")
-    elif done:
-        lines.append(f"\n{done} of {total} {session_word} done — keep it rolling 💪")
-    else:
-        lines.append(f"\n0 of {total} {session_word} done — the plan is ready when you are 💪")
+                lines.append("✅ 🛌 Rest day")
+            continue
+        if act:
+            did = f"you did {simple_activity_minutes(act)} min"
+            gaps = off_plan_gaps(w, act)
+            if gaps:
+                did = f"{did}, {simple_gap_words(gaps)}"
+            lines.append(f"✅ {simple_session_line(w)} ({did})")
+            lines.extend(simple_session_sets(w, act))
+        else:
+            lines.append(f"❌ {simple_session_line(w)}")
+    for act in unplanned:
+        lines.append(f"➕ {simple_activity_line(act)}, not on the plan")
+        lines.extend(simple_set_lines(act))
     return lines
 
 
 def simple_gap_words(gaps: List[Gap]) -> str:
     """Which way a session went off its plan: 'shorter than planned', 'longer but easier
     than planned' (DESIGN_calendar_miniapp.md §3.2). `gaps` is `off_plan_gaps`' list."""
+    return f"{gap_words(gaps)} than planned"
+
+
+def gap_words(gaps: List[Gap]) -> str:
+    """'shorter', 'longer but easier': the words alone, which a card on the calendar's week
+    sheet also shows (DESIGN_calendar_week_sheet.md §3)."""
     words = []
     for gap in gaps:
         if gap.measure == SETS:
@@ -246,9 +226,9 @@ def simple_gap_words(gaps: List[Gap]) -> str:
             continue
         words.append("easier" if gap.ratio < 1 else "harder")
     if len(words) == 1:
-        return f"{words[0]} than planned"
+        return words[0]
     joiner = "and" if (gaps[0].ratio < 1) == (gaps[1].ratio < 1) else "but"
-    return f"{words[0]} {joiner} {words[1]} than planned"
+    return f"{words[0]} {joiner} {words[1]}"
 
 
 def simple_date_word(date_str: str) -> str:
