@@ -2,12 +2,11 @@
 with the database."""
 import argparse
 import sys
-from datetime import datetime, timedelta
 from stamind import runtime
 from stamind.workout_state import calendar_status
 from stamind.text import cmd, cyan, dim, green, red
 from stamind.output import notice, step, warn
-from stamind.clock import fmt_date, fmt_span, today_str as _today_str
+from stamind.clock import fmt_date, fmt_span, shift, today_str as _today_str
 from stamind.cli.windows import resolve_window
 from stamind.gcal.event import event_day
 from stamind.gcal.reconcile import mark_adherence_range
@@ -21,9 +20,7 @@ def warn_stale_before(start_date: str) -> None:
     re-push it. Freshness is derived, not stored (see stamind.workout_state), so
     the marker is durable; this just makes it visible outside the pushed range."""
     try:
-        cutoff = (
-            datetime.strptime(start_date, "%Y-%m-%d") - timedelta(days=1)
-        ).strftime("%Y-%m-%d")
+        cutoff = shift(start_date, -1)
     except ValueError:
         return
     earlier = runtime.db.get_workouts(end_date=cutoff, include_removed=True)

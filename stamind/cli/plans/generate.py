@@ -270,7 +270,6 @@ def _generate_one_plan(
             target_goals = [o for o in objectives if o['id'] == goal_id]
             next_goal = target_goals[0] if target_goals else None
         else:
-            objectives.sort(key=lambda x: str(x['target_date']))
             next_goal = objectives[0]
             # Name the defaulted goal so a bare `plan generate` isn't silent
             # about which objective it planned for (DESIGN_cli_noargs.md §b).

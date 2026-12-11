@@ -11,7 +11,6 @@ are fed the `assemble_timeline` payload (§6.0), so the formatting is unit-testa
 database."""
 import argparse
 import sys
-from datetime import timedelta
 from typing import Any, Dict, List, Optional
 
 from stamind import runtime
@@ -19,7 +18,7 @@ from stamind.analytics import chart, timeline
 from stamind.analytics.pmc import PMC_TSB_LAG_NOTE
 from stamind.text import cmd, dim, keep_whole, red, visible_len, wrap_text
 from stamind.output import notice
-from stamind.clock import parse_date, today_str as _today_str
+from stamind.clock import parse_date, shift, today_str as _today_str, week_start
 from stamind.cli.argparse_ext import pull_flags
 from stamind.cli.common import ensure_recent_data
 from stamind.cli.progress_load import (
@@ -74,10 +73,9 @@ def render_progress(
     # Sparkline: one CTL sample per displayed past week (its last day <= today).
     ctl_samples: List[Optional[float]] = []
     for w in past_weeks:
-        w_start = parse_date(w["week_commencing"])
         sample: Optional[float] = None
         for offset in range(6, -1, -1):
-            d = (w_start + timedelta(days=offset)).strftime("%Y-%m-%d")
+            d = shift(w["week_commencing"], offset)
             if d <= today and d in by_date:
                 sample = by_date[d].get("ctl")
                 break
@@ -144,8 +142,7 @@ def render_progress(
     ):
         if not date or parse_date(date).weekday() == aligned:
             continue  # a plan starting Monday / ending Sunday leaves no partial week
-        d = parse_date(date)
-        if (d - timedelta(days=d.weekday())).strftime("%Y-%m-%d") in shown:
+        if week_start(date) in shown:
             notes.append(f"plan {verb} {short_date(date)} ({weekday(date)})")
     lines += format_weekly_table(
         display_weeks, today, has_inferred,

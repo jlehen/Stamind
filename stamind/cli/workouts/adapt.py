@@ -8,7 +8,6 @@ the athlete's chat does not ask and apply: it saves the proposal, sends it and e
 (DESIGN_waiting_proposal.md §2).
 """
 import argparse
-from datetime import datetime, timedelta
 from typing import List, Optional
 from stamind import athlete_queue, constraint_ending, runtime
 from stamind.coach.proposals import NOTE_SESSION_UNCLEAR
@@ -19,7 +18,7 @@ from stamind.sports import canonical_sport
 from stamind.types import Workout
 from stamind.text import green, red
 from stamind.output import notice, step, warn
-from stamind.clock import fmt_date, today_str as _today_str
+from stamind.clock import fmt_date, shift, today_str as _today_str
 from stamind.cli.candidates import (
     confirm_new_constraints, confirm_new_signals, keep_note, queue_candidates,
     queue_note_question, tell_open_ended,
@@ -181,8 +180,7 @@ def _adapt(args: argparse.Namespace, tweak: bool = False) -> None:
     # window; here we only tell the athlete how many days fed the decision, not the numbers.
     try:
         history_days = getattr(args, "lookback", None) or config.metrics_lookback_days
-        date_obj = datetime.strptime(date_str, "%Y-%m-%d").date()
-        start_date = (date_obj - timedelta(days=history_days - 1)).strftime("%Y-%m-%d")
+        start_date = shift(date_str, 1 - history_days)
         metrics_history = runtime.db.get_metrics_cache(start_date=start_date, end_date=date_str)
         step(f"\nUsing {len(metrics_history)} days of recovery metrics "
              f"(past {history_days}-day window).")

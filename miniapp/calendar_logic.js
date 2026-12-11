@@ -20,10 +20,15 @@ export const STRIPS = 6;
 // The snapshot (§5): zlib, then base64url, after `c=` in the part of the address after '#'.
 // ---------------------------------------------------------------------------------------
 
-export function packedFromHash(hash) {
-  // Telegram adds its own launch parameters after the '#', so `c=` is found among them.
-  const match = /(?:^|[#&])c=([^&]+)/.exec(hash || "");
+export function hashValue(hash, name) {
+  // What follows `name=` after the '#', or null. Telegram adds its own launch parameters
+  // there, so it is found among them.
+  const match = new RegExp(`(?:^|[#&])${name}=([^&]+)`).exec(hash || "");
   return match ? match[1] : null;
+}
+
+export function packedFromHash(hash) {
+  return hashValue(hash, "c");
 }
 
 export function base64urlBytes(encoded) {

@@ -11,7 +11,7 @@ here writes before a `yes`: the service's `capture_message_*` do, in both cases.
 A third question is queued the same way: which of the day's sessions the note is about,
 when the week planner could not tell (DESIGN_session_notes.md §3).
 """
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from stamind import clock, runtime, signals
@@ -258,7 +258,7 @@ def _signal_wording(item: Dict[str, Any]) -> str:
 def _out_of_look_back(day: str) -> bool:
     """Whether `day` is further back than the days the coach's prompts look back over."""
     earliest = clock.today_date() - timedelta(days=max(config.metrics_lookback_days, 1) - 1)
-    return datetime.strptime(day, "%Y-%m-%d").date() < earliest
+    return clock.parse_date(day) < earliest
 
 
 def _signal_stale(item: Dict[str, Any]) -> bool:

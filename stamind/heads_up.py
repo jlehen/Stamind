@@ -119,7 +119,7 @@ def waiting() -> List[Dict[str, Any]]:
     """The changes waiting to be told, oldest first, each carrying `touches_today`: whether
     it wrote a session dated today, which is what stops it waiting for the next morning
     (§4)."""
-    today = clock.now().strftime("%Y-%m-%d")
+    today = clock.today_str()
     changes = runtime.db.waiting_changes()
     for change in changes:
         change["touches_today"] = runtime.db.change_writes_day(change["id"], today)

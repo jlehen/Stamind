@@ -11,18 +11,11 @@ from it and both live here rather than being restated at each site:
   how `constraint show` came to flag exactly the plan-shaping constraints the `status`
   line deliberately skips.
 """
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import Any, Iterable, List, Optional, Tuple
 
+from stamind.clock import day_str, parse_date
 from stamind.types import Constraint
-
-
-def _day(date_str: str):
-    return datetime.strptime(date_str, "%Y-%m-%d").date()
-
-
-def _iso(day) -> str:
-    return day.strftime("%Y-%m-%d")
 
 
 def constraint_window(
@@ -34,10 +27,10 @@ def constraint_window(
 
     None when the constraint ends today or earlier: only adapt's own day is left of it.
     """
-    tomorrow = _day(today) + timedelta(days=1)
-    if _day(end_date) < tomorrow:
+    tomorrow = parse_date(today) + timedelta(days=1)
+    if parse_date(end_date) < tomorrow:
         return None
-    return _iso(max(_day(start_date), tomorrow)), end_date
+    return day_str(max(parse_date(start_date), tomorrow)), end_date
 
 
 def needs_a_pass(db: Any, constraint: Constraint, today: str) -> bool:

@@ -4,6 +4,7 @@
 // word comes from the file. The pure functions come first, then the DOM, which only a page
 // calls, so `node --test` imports this file.
 import { isoDay, parseDay } from "./calendar_logic.js?v=dev";
+import { element } from "./dom.js?v=dev";
 import { shown } from "./logic.js?v=dev";
 
 export const GROUPINGS = ["movement", "muscle"];
@@ -167,15 +168,6 @@ export function dayWords(file, date) {
 // ---------------------------------------------------------------------------------------
 // The DOM: a lift's line and a day's block, the same on both pages (strength_lines.css).
 // ---------------------------------------------------------------------------------------
-
-function element(tag, className, text) {
-  const node = document.createElement(tag);
-  node.className = className;
-  if (text !== undefined) {
-    node.textContent = text;
-  }
-  return node;
-}
 
 export function liftElement(lift, marks = true) {
   const line = liftLine(lift, marks);

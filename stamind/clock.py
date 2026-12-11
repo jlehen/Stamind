@@ -204,6 +204,17 @@ def fmt_timestamp(iso: Optional[str]) -> str:
         return iso
 
 
+def age(iso: Optional[str]) -> Optional[timedelta]:
+    """How long ago a stored UTC ISO instant was, or None when there is none or it will not
+    parse."""
+    if not iso:
+        return None
+    try:
+        return datetime.now(timezone.utc) - datetime.fromisoformat(iso)
+    except (ValueError, TypeError):
+        return None
+
+
 def local_day(iso: str) -> str:
     """The athlete's local day a stored UTC ISO timestamp falls on, as YYYY-MM-DD."""
     return day_str(to_local(datetime.fromisoformat(iso)).date())

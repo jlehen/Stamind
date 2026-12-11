@@ -11,7 +11,6 @@ was already shown are `standing.py`. It is one mixin of :class:`CoachService` �
 coach/service/__init__.py.
 """
 from contextlib import nullcontext
-from datetime import date, datetime, timedelta
 from typing import List, Optional
 
 from stamind.config import config
@@ -27,7 +26,7 @@ from stamind.strength import planner as strength_planner
 from stamind.strength import planner_sessions
 from stamind.text import cmd, keep_whole
 from stamind.output import notice, step
-from stamind.clock import fmt_date, shift, today_str as _today_str
+from stamind.clock import days_between, fmt_date, shift, today_str as _today_str
 
 
 class WorkoutGenMixin:
@@ -60,12 +59,10 @@ class WorkoutGenMixin:
             )
 
         today_str = _today_str()
-        today_date_obj = datetime.strptime(today_str, "%Y-%m-%d").date()
 
         # Retrieve recent history context
         history_days = config.metrics_lookback_days
-        start_date_obj = today_date_obj - timedelta(days=history_days - 1)
-        start_date_str = start_date_obj.strftime("%Y-%m-%d")
+        start_date_str = shift(today_str, 1 - history_days)
 
         metrics = self._db.get_metrics_cache(
             start_date=start_date_str, end_date=today_str
@@ -86,20 +83,18 @@ class WorkoutGenMixin:
         if gen_start_str == today_str and self._today_workout_completed(
             today_str, completed_activities
         ):
-            gen_start_str = (today_date_obj + timedelta(days=1)).strftime("%Y-%m-%d")
+            gen_start_str = shift(today_str, 1)
             step(f"Today's session is already done, so it stays and the sessions are "
                  f"written from {gen_start_str}.")
-        gen_start_obj = datetime.strptime(gen_start_str, "%Y-%m-%d").date()
 
         if end_date is not None:
-            end_date_obj = datetime.strptime(end_date, "%Y-%m-%d").date()
             # Inclusive of end_date itself — a `-g` span reads as "through this goal's
             # target date", so the race day belongs in it (§8).
-            num_days = max(1, (end_date_obj - gen_start_obj).days + 1)
+            num_days = max(1, days_between(gen_start_str, end_date) + 1)
             gen_end_str = max(end_date, gen_start_str)
         else:
             num_days = config.workout_generation_span_days
-            gen_end_str = (gen_start_obj + timedelta(days=num_days - 1)).strftime("%Y-%m-%d")
+            gen_end_str = shift(gen_start_str, num_days - 1)
 
         # Back to the start of the mesocycle the athlete is in, not to the span: a constraint
         # that ended last week is why three sessions are missing from the mesocycle's record,
@@ -406,7 +401,7 @@ class WorkoutGenMixin:
         if start == today_str and self._today_workout_completed(
             today_str, done_today, sport=planner_sessions.STRENGTH
         ):
-            start = (date.fromisoformat(today_str) + timedelta(days=1)).isoformat()
+            start = shift(today_str, 1)
         span = self._db.get_workouts(start_date=start, end_date=end_date)
         strength = strength_planner.run(
             [], span, start, end_date, today_str, self._effective_profile(),

@@ -8,11 +8,11 @@ current again. The sessions under a plan are `generate.py`.
 
 It is one mixin of :class:`CoachService` — see coach/service/__init__.py.
 """
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import Any, Dict, List, Optional
 
 from stamind.types import Workout
-from stamind.clock import local_day, today_str as _today_str
+from stamind.clock import day_str, local_day, parse_date, today_str as _today_str
 from stamind.coach.proposals import PlanFingerprints, PlanProposal
 from stamind.db.periodization import repair_mesocycle_contiguity
 from stamind.text import cyan, default_wrap_width, wrap_text
@@ -86,7 +86,7 @@ class PlanningMixin:
 
         # Compute plan-window dates (constraints are fetched below with the hashes).
         today_str = _today_str()
-        today_date = datetime.strptime(today_str, "%Y-%m-%d").date()
+        today_date = parse_date(today_str)
 
         # Determine plan start date based on preceding goals with plans
         plan_start_date = today_date
@@ -102,7 +102,7 @@ class PlanningMixin:
             if po['id'] is not None:
                 po_macro = self._db.get_macrocycle_for_objective(po['id'])
                 if po_macro:
-                    po_target = datetime.strptime(po['target_date'], "%Y-%m-%d").date()
+                    po_target = parse_date(po['target_date'])
                     latest_preceding_target = po_target
                     preceding_macro = po_macro
                     break
@@ -116,15 +116,15 @@ class PlanningMixin:
         # derivation above (DESIGN_cli_selectors.md §9).
         if start_date is not None:
             plan_start_date = max(
-                datetime.strptime(start_date, "%Y-%m-%d").date(), today_date
+                parse_date(start_date), today_date
             )
 
         # The plan window. There is no lower or upper bound on how long it may be: how a
         # three-week run-in or a two-year horizon should be periodized is a question the
         # science guidelines answer, not one the app pre-empts with a threshold. The only
         # requirement is that the window exists.
-        plan_start_str = plan_start_date.strftime("%Y-%m-%d")
-        target_date = datetime.strptime(next_goal['target_date'], "%Y-%m-%d").date()
+        plan_start_str = day_str(plan_start_date)
+        target_date = parse_date(next_goal['target_date'])
         if target_date <= plan_start_date:
             raise ValueError(
                 f"Goal '{next_goal['title']}' is dated {next_goal['target_date']}, on or "

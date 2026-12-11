@@ -4,7 +4,7 @@
 // (DESIGN_strength_progress.md §8). The key and
 // what the files hold stay in memory: this code writes nothing to the browser's storage
 // (Telegram's script does, §5).
-import { VERSION, base64urlBytes, inflate } from "./calendar_logic.js?v=dev";
+import { VERSION, base64urlBytes, hashValue, inflate } from "./calendar_logic.js?v=dev";
 
 // Word for word the labels in `stamind/page_files/sync.py`; a Python test holds them together.
 export const INDEX = "calendar/index";
@@ -19,8 +19,8 @@ const FETCH_MS = 10000;
 const encoder = new TextEncoder();
 
 function param(hash, name) {
-  const match = new RegExp(`(?:^|[#&])${name}=([^&]+)`).exec(hash || "");
-  return match ? decodeURIComponent(match[1]) : null;
+  const value = hashValue(hash, name);
+  return value ? decodeURIComponent(value) : null;
 }
 
 export function storageFromHash(hash) {

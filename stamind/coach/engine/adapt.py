@@ -14,8 +14,8 @@ from stamind.coach.engine.notes import (
     signal_extraction_task, tweak_task,
 )
 from stamind.coach.engine.sessions import (
-    LOCKED_HISTORY_TASK, SPORT_TYPE_ENUM, STEPS_FIELD, ask_week_planner, athlete_words_task,
-    benchmark_task, endurance_task, move_task, neighbour_sessions_section,
+    LOCKED_HISTORY_TASK, SESSION_NAME_FIELDS, SPORT_TYPE_ENUM, STEPS_FIELD, ask_week_planner,
+    athlete_words_task, benchmark_task, endurance_task, move_task, neighbour_sessions_section,
     neighbour_sessions_task, replaces_field, strength_brief_task,
 )
 from stamind.coach.formatting import (
@@ -364,15 +364,7 @@ evidence-backed observations are authored only by the weekly history analysis
                 '      "date": "YYYY-MM-DD",\n'
                 + SPORT_TYPE_ENUM +
                 '      "title": "Adapted Workout Title",\n'
-                '      "short_name": "Hills", (At most 5 characters naming the kind of session,\n'
-                '        e.g. "Easy", "Long", "Hills", "Tempo", "Z2", "VO2", "Gym". null on a\n'
-                '        rest day)\n'
-                '      "summary": "Ride 66-74% FTP on a flat route.",\n'
-                '        (For the athlete: at most 2 short sentences, about 20 words, a hard\n'
-                '        limit. What to do, and the one or two targets to hold, by zone or as a\n'
-                '        share of the threshold, never watts, beats or a pace. Plain words,\n'
-                '        no name coined in the description. null on a strength session, whose\n'
-                '        line the strength planner writes, and on a rest day)\n'
+                + SESSION_NAME_FIELDS +
                 '      "change": "intervals now 106-112% FTP", (For the athlete: AT MOST 8\n'
                 '        words saying what changes in this session, with its number when it\n'
                 '        has one. No reason: that is \"change_reason\".)\n'

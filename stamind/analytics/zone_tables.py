@@ -34,11 +34,12 @@ NEVER_SUM_NOTE = (
 
 # ------------------------------------------------------------------ render
 
-def fmt_duration(seconds: float) -> str:
-    """'55m' under an hour, '3h39' above — the compact form the tables use."""
+def fmt_duration(seconds: float, minute_mark: str = "m") -> str:
+    """'55m' under an hour, '3h39' above — the compact form the tables use. `plan show`
+    marks the minutes 'min'."""
     minutes = int(round(seconds / 60.0))
     if abs(minutes) < 60:
-        return f"{minutes}m"
+        return f"{minutes}{minute_mark}"
     sign = "-" if minutes < 0 else ""
     minutes = abs(minutes)
     return f"{sign}{minutes // 60}h{minutes % 60:02d}"

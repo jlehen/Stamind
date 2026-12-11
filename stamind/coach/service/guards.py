@@ -10,11 +10,10 @@ sessions through these.
 
 It is one mixin of :class:`CoachService` — see coach/service/__init__.py.
 """
-from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
 from stamind.types import Constraint, Workout
-from stamind.clock import fmt_date
+from stamind.clock import date_range, fmt_date
 from stamind.sports import canonical_sport
 from stamind.output import notice, step
 from stamind.text import yellow
@@ -128,11 +127,8 @@ class GuardsMixin:
         span_end = gen_end
         forced: Dict[str, str] = {}          # date -> constraint title
         for (s, e, title) in full_rest:
-            day = datetime.strptime(max(s, gen_start), "%Y-%m-%d").date()
-            last = datetime.strptime(min(e, span_end), "%Y-%m-%d").date()
-            while day <= last:
-                forced.setdefault(day.strftime("%Y-%m-%d"), title)
-                day += timedelta(days=1)
+            for day in date_range(max(s, gen_start), min(e, span_end)):
+                forced.setdefault(day, title)
         if not forced:
             return workouts, {}
 
@@ -179,12 +175,8 @@ class GuardsMixin:
         if not workouts:
             return workouts
         covered = {w.get('date', '') for w in workouts}
-        day = datetime.strptime(gen_start, "%Y-%m-%d").date()
-        last = datetime.strptime(gen_end, "%Y-%m-%d").date()
         filled = list(workouts)
-        while day <= last:
-            date_str = day.strftime("%Y-%m-%d")
-            day += timedelta(days=1)
+        for date_str in date_range(gen_start, gen_end):
             if date_str in covered:
                 continue
             filled.append(cls._rest_workout(

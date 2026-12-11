@@ -11,7 +11,7 @@ each surface then does with the pairing — a table, JSON, a Calendar write — 
 from datetime import timedelta
 from typing import Any, Dict, List, NamedTuple, Optional
 
-from stamind.analytics.adherence import STATUS_LABELS, analyze_adherence, classify_adherence
+from stamind.analytics.adherence import STATUS_LABELS, analyze_adherence
 from stamind.analytics.load import activity_load, rpe_divergence
 from stamind.clock import parse_date
 from stamind.config import config
@@ -79,18 +79,14 @@ def adherence_verdicts(
     Each value is `classify_adherence`'s ``{"status", "reasons"}`` plus the athlete-facing
     `label` and the `completed` activity it graded against — so a caller can name the
     verdict and the effort without re-looking-up either."""
-    threshold = config.minor_activity_load_threshold
     verdicts: Dict[int, Dict[str, Any]] = {}
     for r in adherence_window(dbh, start_date, end_date, today).results:
         w = r['planned']
         if w.get('id') is None:
             continue
-        verdict = classify_adherence(
-            w, r['completed'], threshold, pending=r.get('pending', False)
-        )
         verdicts[w['id']] = {
-            **verdict,
-            "label": STATUS_LABELS.get(verdict["status"], verdict["status"]),
+            "status": r["status"], "reasons": r["reasons"],
+            "label": STATUS_LABELS.get(r["status"], r["status"]),
             "completed": r['completed'],
         }
     return verdicts

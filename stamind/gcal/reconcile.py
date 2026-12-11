@@ -19,7 +19,6 @@ from contextlib import contextmanager
 from typing import Any, Dict, Iterator, List, Optional, Sequence, Tuple
 
 from stamind import runtime
-from stamind.analytics.adherence import classify_adherence
 from stamind.analytics.compare import adherence_window, format_actual
 from stamind.workout_state import adherence_signature, calendar_status
 from stamind.clock import fmt_date, today_str as _today_str
@@ -194,7 +193,6 @@ def mark_adherence_from_results(
     Best-effort per event: a Calendar failure degrades to a warning. Returns the
     number of events actually (re)marked; the caller owns any summary line."""
     today_str = today_str or _today_str()
-    threshold = config.minor_activity_load_threshold
     marked = 0
     for r in matching_results:
         w = r['planned']
@@ -207,13 +205,8 @@ def mark_adherence_from_results(
             continue
         if r['date'] == today_str and not r['completed']:
             continue
-        verdict = classify_adherence(w, r['completed'], threshold)
         actual = format_actual(r['completed']) if r['completed'] else None
-        adherence = {
-            "status": verdict["status"],
-            "actual": actual,
-            "reasons": verdict["reasons"],
-        }
+        adherence = {"status": r['status'], "actual": actual, "reasons": r['reasons']}
         # Skip a no-op Calendar write: if the event already carries this exact
         # verdict over unchanged content, re-pushing would just re-issue an
         # identical update. Re-running compare over a settled past range is the

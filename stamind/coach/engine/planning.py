@@ -1,6 +1,6 @@
-from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 from stamind.types import Objective, Constraint
+from stamind.clock import days_between
 from stamind.coach.formatting import mesocycle_text
 from stamind.text import cyan, wrap_text
 from stamind.output import step
@@ -106,10 +106,7 @@ The last mesocycle must end on or around the goal date ({next_goal['target_date'
         # (DESIGN_mesocycle_progress.md §7).
         if current_mesocycle:
             meso = current_mesocycle
-            trained_days = (
-                datetime.strptime(today_str, "%Y-%m-%d").date()
-                - datetime.strptime(meso['start_date'], "%Y-%m-%d").date()
-            ).days
+            trained_days = days_between(meso['start_date'], today_str)
             if meso.get('deload_start'):
                 deload_line = f"Deload: from {meso['deload_start']}"
             else:

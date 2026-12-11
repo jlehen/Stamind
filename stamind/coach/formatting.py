@@ -1,6 +1,6 @@
 import json
 import os
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 from stamind.types import Workout, CompletedActivity
 from stamind.analytics.load import activity_load, rpe_divergence
 from stamind.analytics.pmc import PMC_TSB_LAG_NOTE, load_ratio
@@ -255,6 +255,22 @@ def _planned_summary(
     return line
 
 
+def _described(
+    workouts: List[Workout], eval_date: Optional[str], markers: Callable[[Workout], str],
+) -> str:
+    """Each session's summary with its tags from `markers`, then its full description."""
+    sections = []
+    for w in workouts:
+        header = _planned_summary(w, eval_date, markers(w))
+        desc = _for_the_week_planner(w)
+        if not desc:
+            sections.append(_with_notes(header, w))
+            continue
+        indented = "\n".join("    " + ln for ln in desc.splitlines())
+        sections.append(_with_notes(f"{header}\n  Full description:\n{indented}", w))
+    return "\n\n".join(sections)
+
+
 def _standing_markers(w: Workout) -> str:
     """The tags a standing session carries into the generate prompt (§4.6). Each says
     what kind of commitment the session is, so the model sees it once rather than in a
@@ -276,16 +292,7 @@ def format_standing_workouts(
 
     Each session also carries its full description, so a revision can be minimal rather
     than re-invented."""
-    sections = []
-    for w in standing:
-        header = _planned_summary(w, eval_date, _standing_markers(w))
-        desc = _for_the_week_planner(w)
-        if not desc:
-            sections.append(_with_notes(header, w))
-            continue
-        indented = "\n".join("    " + ln for ln in desc.splitlines())
-        sections.append(_with_notes(f"{header}\n  Full description:\n{indented}", w))
-    return "\n\n".join(sections)
+    return _described(standing, eval_date, _standing_markers)
 
 
 def format_neighbour_workouts(
@@ -317,6 +324,22 @@ def _performed_marker(p: Performed) -> str:
     )
 
 
+def _adapt_markers(w: Workout, performed: Dict[Tuple[str, str], Performed]) -> str:
+    """The tags a planned session carries into the adapt prompt."""
+    markers = ""
+    p = performed.get((w['date'], canonical_sport(w['sport_type'])))
+    if p is not None:
+        markers += _performed_marker(p)
+    # A benchmark (fitness test) must be rescheduled intact, never softened — see the
+    # adapt prompt's PROTECTING A BENCHMARK rule (DESIGN_benchmark_workouts.md §4.2).
+    if w.get('benchmark_type'):
+        markers += (
+            f" [BENCHMARK: {w['benchmark_type']} — if changed at all, move intact; "
+            "never dilute]"
+        )
+    return markers
+
+
 def format_planned_workouts_detailed(
     planned_workouts: List[Workout],
     performed: Optional[Dict[Tuple[str, str], Performed]] = None,
@@ -341,24 +364,7 @@ def format_planned_workouts_detailed(
     form is already the reduced plan.
     """
     performed = performed or {}
-    sections = []
-    for w in planned_workouts:
-        markers = ""
-        p = performed.get((w['date'], canonical_sport(w['sport_type'])))
-        if p is not None:
-            markers += _performed_marker(p)
-        # A benchmark (fitness test) must be rescheduled intact, never softened — see the
-        # adapt prompt's PROTECTING A BENCHMARK rule (DESIGN_benchmark_workouts.md §4.2).
-        if w.get('benchmark_type'):
-            markers += f" [BENCHMARK: {w['benchmark_type']} — if changed at all, move intact; never dilute]"
-        header = _planned_summary(w, eval_date, markers)
-        desc = _for_the_week_planner(w)
-        if desc:
-            indented = "\n".join("    " + ln for ln in desc.splitlines())
-            sections.append(_with_notes(f"{header}\n  Full description:\n{indented}", w))
-        else:
-            sections.append(_with_notes(header, w))
-    return "\n\n".join(sections)
+    return _described(planned_workouts, eval_date, lambda w: _adapt_markers(w, performed))
 
 
 def format_removed_workouts(removed_workouts: List[Workout]) -> str:

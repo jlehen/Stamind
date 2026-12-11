@@ -49,7 +49,7 @@ def _simple_was_clause(pw: dict, existing: Optional[dict], today: str) -> str:
         # The same session, on a new day. Said before anything else the clause could
         # say about it, because a session moved unchanged would otherwise read as
         # "new" on one day and vanish from the other.
-        day = "today" if existing['date'] == today else simple_date_word(existing['date'])
+        day = simple_day_word(existing['date'], today)
         return f"moved from {day}"
     if rewritten_text_only(pw, existing):
         return "same session, wording updated"

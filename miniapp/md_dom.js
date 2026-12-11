@@ -1,6 +1,7 @@
 // Shared browser Markdown DOM renderer (DESIGN_plan_markdown.md §4.2): builds DOM nodes
 // strictly with createElement, createTextNode, and textContent (never innerHTML), using the
 // pure parser in `science_logic.js`. "?v=dev" becomes the commit at deploy.
+import { element } from "./dom.js?v=dev";
 import { parseMarkdown } from "./science_logic.js?v=dev";
 
 function openExternal(url) {
@@ -12,17 +13,6 @@ function openExternal(url) {
     return true;
   }
   return false;
-}
-
-function element(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) {
-    node.className = className;
-  }
-  if (text !== undefined) {
-    node.textContent = text;
-  }
-  return node;
 }
 
 function appendInline(parent, tokens) {

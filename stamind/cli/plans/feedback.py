@@ -151,8 +151,8 @@ def run_plan_feedback(args: argparse.Namespace) -> None:
         return
     pending = len(runtime.db.list_plan_feedback(macro['id']))
     # A bare `plan generate` plans the soonest goal only; any other goal needs its -g.
-    upcoming = runtime.db.upcoming_objectives()
-    soonest = bool(upcoming) and upcoming[0]['id'] == goal['id']
+    next_goal = runtime.db.get_active_objective()
+    soonest = bool(next_goal) and next_goal['id'] == goal['id']
     generate = "plan generate" if soonest else f"plan generate -g {goal['id']}"
     on_plan = "" if soonest else f" on the plan for '{goal['title']}'"
     aside(

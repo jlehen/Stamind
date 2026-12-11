@@ -12,13 +12,12 @@ performed, so that a regeneration leaves it standing rather than overwriting his
 The pairing itself is `analytics/adherence.py`. It is one mixin of
 :class:`CoachService` — see coach/service/__init__.py.
 """
-from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 
 from stamind.config import config
 from stamind.analytics.adherence import analyze_adherence
 from stamind.sports import canonical_sport
-from stamind.clock import today_str as _today_str
+from stamind.clock import parse_date, shift, today_str as _today_str
 
 
 class MatchingMixin:
@@ -44,7 +43,7 @@ class MatchingMixin:
         ]
         if not planned:
             return False
-        today_date_obj = datetime.strptime(today_str, "%Y-%m-%d").date()
+        today_date_obj = parse_date(today_str)
         _, matching, _ = analyze_adherence(
             planned_workouts=planned,
             completed_activities=completed_activities or [],
@@ -60,13 +59,6 @@ class MatchingMixin:
             return True
         return False
 
-    def _rejected_matches(self) -> set:
-        """The `(activity_id, sport)` pairings the athlete has said are NOT that session."""
-        return {
-            key for key, accepted in self._db.get_match_decisions().items()
-            if not accepted
-        }
-
     def pending_match_questions(
         self, target_date_str: Optional[str] = None
     ) -> List[Dict[str, Any]]:
@@ -79,10 +71,9 @@ class MatchingMixin:
         """
         if not target_date_str:
             target_date_str = _today_str()
-        target_date_obj = datetime.strptime(target_date_str, "%Y-%m-%d").date()
         history_days = config.metrics_lookback_days
-        start_date_obj = target_date_obj - timedelta(days=history_days - 1)
-        start_date_str = start_date_obj.strftime("%Y-%m-%d")
+        start_date_str = shift(target_date_str, 1 - history_days)
+        start_date_obj = parse_date(start_date_str)
 
         active_meso = self._db.get_active_mesocycle(target_date_str)
         end_date_str = active_meso['end_date'] if active_meso else target_date_str

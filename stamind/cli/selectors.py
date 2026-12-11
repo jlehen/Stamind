@@ -8,10 +8,9 @@ into one (start_date, end_date) pair needs the database, so it is `cli/windows.p
 import argparse
 import re
 from dataclasses import dataclass
-from datetime import datetime, timedelta
 from typing import Optional
 
-from stamind.clock import fmt_span, today_date as _today_date, today_str as _today_str
+from stamind.clock import fmt_span, parse_date, shift, today_str as _today_str
 
 
 SEP = ".."
@@ -63,15 +62,13 @@ def _parse_date_atom(raw: str) -> str:
         return _today_str()
     if _ISO_RE.match(atom):
         try:
-            datetime.strptime(atom, "%Y-%m-%d")
+            parse_date(atom)
         except ValueError:
             raise SelectorError(f"'{raw}' is not a real date (YYYY-MM-DD).")
         return atom
     match = OFFSET_RE.match(atom)
     if match and match.group(1):
-        return (
-            _today_date() + timedelta(days=offset_days(*match.groups()))
-        ).strftime("%Y-%m-%d")
+        return shift(_today_str(), offset_days(*match.groups()))
     if match:
         raise SelectorError(
             f"'{raw}' needs a sign to be an endpoint: '-{atom}' for {atom} ago, "

@@ -19,7 +19,7 @@ from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 
 from stamind import freshness, runtime, signals
-from stamind.clock import fmt_date
+from stamind.clock import fmt_date, shift
 from stamind.config import config
 from stamind.gcal.event import WORKOUT_EVENT_TAG, event_body, event_day
 from stamind.output import Progress, aside, warn
@@ -285,9 +285,7 @@ class CalendarSyncer:
         if not self.calendar_id:
             return None
 
-        end_date_str = (
-            datetime.strptime(date, "%Y-%m-%d").date() + timedelta(days=1)
-        ).strftime("%Y-%m-%d")
+        end_date_str = shift(date, 1)
         private = {'source': config.calendar_signal_tag, 'metric': metric}
         if value is not None:
             private['value'] = str(value)

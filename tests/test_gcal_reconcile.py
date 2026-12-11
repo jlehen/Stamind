@@ -244,6 +244,7 @@ class TestMarkingAdherenceOnPastEvents(unittest.TestCase):
                     "activity_type": "running", "duration_sec": 1800,
                     "rpe": 6, "tss": 32.0,
                 },
+                "status": "done", "reasons": [],
             },
             {  # today -> skipped
                 "date": today,
@@ -294,6 +295,7 @@ class TestMarkingAdherenceOnPastEvents(unittest.TestCase):
                     "activity_type": "running", "duration_sec": 1800,
                     "rpe": 6, "tss": 32.0,
                 },
+                "status": "done", "reasons": [],
             }]
 
         # First pass: nothing recorded yet -> pushes the event with its verdict.

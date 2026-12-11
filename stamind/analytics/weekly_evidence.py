@@ -10,11 +10,11 @@ that consumes them lives (DESIGN_backward_evaluation.md, DESIGN_quantitative_sig
 None of them touches a database or a model — they are the arithmetic under the evidence,
 and they belong with the rest of the training maths.
 """
-from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
 from stamind.analytics.load import activity_load
 from stamind.analytics.pmc import pmc_ramp
+from stamind.clock import date_range, day_str, days_between, shift
 from stamind.signals import excluded_channels
 
 
@@ -36,7 +36,7 @@ def week_constraints(
     discounting context only — a constraint may explain an anomaly away but is never
     cited as supporting evidence (DESIGN_constraints.md §2, §6). Dates are ISO strings
     so lexicographic comparison is chronological."""
-    ws, we = week_start.strftime("%Y-%m-%d"), week_end.strftime("%Y-%m-%d")
+    ws, we = day_str(week_start), day_str(week_end)
     out: List[Dict[str, Any]] = []
     for c in constraints:
         start, end = c.get('start_date'), c.get('end_date')
@@ -175,10 +175,7 @@ def signal_days(
         episodes: List[List[str]] = []
         run = [signal_dates[0]]
         for prev, cur in zip(signal_dates, signal_dates[1:]):
-            gap_free = (
-                datetime.strptime(cur, "%Y-%m-%d").date()
-                - datetime.strptime(prev, "%Y-%m-%d").date()
-            ).days - 1
+            gap_free = days_between(prev, cur) - 1
             if gap_free < k:
                 run.append(cur)
             else:
@@ -188,8 +185,6 @@ def signal_days(
 
         rows: List[Dict[str, Any]] = []
         for ep in episodes:
-            first = datetime.strptime(ep[0], "%Y-%m-%d").date()
-            last = datetime.strptime(ep[-1], "%Y-%m-%d").date()
             days = [
                 {
                     "date": d,
@@ -199,11 +194,8 @@ def signal_days(
                 for d in ep
             ]
             mornings = []
-            cur = first - timedelta(days=k - 1)
-            end = last + timedelta(days=k)
-            while cur <= end:
-                m_str = cur.strftime("%Y-%m-%d")
-                prev_str = (cur - timedelta(days=1)).strftime("%Y-%m-%d")
+            for m_str in date_range(shift(ep[0], 1 - k), shift(ep[-1], k)):
+                prev_str = shift(m_str, -1)
                 zs = day_response_z(
                     metric_by_date.get(m_str, {}), baseline_for(m_str)
                 )
@@ -217,7 +209,6 @@ def signal_days(
                     "prev_day_load_tss": day_load(prev_str),
                     "vs_normal": vs_normal,
                 })
-                cur += timedelta(days=1)
             rows.append({"days": days, "surrounding_mornings": mornings})
 
         out[cat] = rows

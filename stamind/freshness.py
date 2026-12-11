@@ -4,9 +4,10 @@ The age of the last pull and the line that announces a cache hit, shared by `gar
 `gcal/`. What is deliberately *not* here is the decision each one makes from that age;
 ARCHITECTURE.md §15 says why it stayed with the callers, and why this module is flat.
 """
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 from typing import Any, Mapping, Optional
 
+from stamind import clock
 from stamind.output import step
 
 
@@ -16,13 +17,7 @@ def last_pull_age(state: Optional[Mapping[str, Any]]) -> Optional[timedelta]:
     None when it never has, or when the stored timestamp will not parse — both of which
     every caller reads as "not fresh", so a corrupt row costs a re-fetch and nothing more.
     """
-    stamp = (state or {}).get("last_pull_utc")
-    if not stamp:
-        return None
-    try:
-        return datetime.now(timezone.utc) - datetime.fromisoformat(stamp)
-    except (ValueError, TypeError):
-        return None
+    return clock.age((state or {}).get("last_pull_utc"))
 
 
 def age_minutes(age: timedelta) -> int:

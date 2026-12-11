@@ -13,11 +13,10 @@ that fire when the coach is working without something it should have.
 It is one mixin of :class:`CoachService` — see coach/service/__init__.py.
 """
 from dataclasses import dataclass
-from datetime import datetime
 from typing import Any, List, Optional, Tuple, Dict
 
 from stamind import learning_doubts, runtime
-from stamind.clock import local_day
+from stamind.clock import days_between, local_day
 from stamind.config import config
 from stamind.types import Objective
 from stamind.text import cmd
@@ -321,8 +320,7 @@ class AthleteContextMixin:
         if not ends:
             return
         window_end = max(ends)
-        lag = (datetime.strptime(today_str, "%Y-%m-%d").date()
-               - datetime.strptime(window_end, "%Y-%m-%d").date()).days
+        lag = days_between(window_end, today_str)
         if lag <= config.analysis_staleness_days:
             return
         notice(

@@ -10,7 +10,9 @@ from stamind.analytics.load import activity_load
 from stamind.analytics.pmc import load_ratio
 from stamind.text import cmd, cyan
 from stamind.output import notice, step
-from stamind.clock import local_day, today_date as _today_date
+from stamind.clock import (
+    local_day, parse_date, today_date as _today_date, week_start as _week_start,
+)
 
 # Fallback look-back for `reflect` when no watermark exists yet (bootstrap not run).
 DEFAULT_REFLECT_WEEKS = 4
@@ -80,7 +82,7 @@ class DataAnalysisMixin:
     def _resolve_until(self, until_date_str: Optional[str]):
         until_date = _today_date()
         if until_date_str:
-            until_date = datetime.strptime(until_date_str, "%Y-%m-%d").date()
+            until_date = parse_date(until_date_str)
         return until_date
 
     def _set_reflect_watermark(self, through_date: str) -> None:
@@ -137,7 +139,7 @@ class DataAnalysisMixin:
 
         from_date = None
         if from_date_str:
-            from_date = datetime.strptime(from_date_str, "%Y-%m-%d").date()
+            from_date = parse_date(from_date_str)
         else:
             # Auto-timeline detection based on active goals
             earliest_goal = self._db.get_active_objective()
@@ -145,10 +147,7 @@ class DataAnalysisMixin:
                 target_date_str = earliest_goal['target_date']
                 preceding = self._db.get_preceding_objectives(target_date_str)
                 if preceding:
-                    last_goal_date = datetime.strptime(
-                        preceding[0]['target_date'], "%Y-%m-%d"
-                    ).date()
-                    from_date = last_goal_date + timedelta(days=1)
+                    from_date = parse_date(preceding[0]['target_date']) + timedelta(days=1)
                 else:
                     # No preceding goal. Assume the athlete was training for it.
                     # Default to 12 weeks lookback from today/until_date, capped at today
@@ -235,12 +234,9 @@ class DataAnalysisMixin:
 
         watermark = self._db.get_sync_state("reflect")
         if from_date_str:
-            from_date = datetime.strptime(from_date_str, "%Y-%m-%d").date()
+            from_date = parse_date(from_date_str)
         elif watermark and watermark.get("through_date"):
-            from_date = (
-                datetime.strptime(watermark["through_date"], "%Y-%m-%d").date()
-                + timedelta(days=1)
-            )
+            from_date = parse_date(watermark["through_date"]) + timedelta(days=1)
         else:
             # No watermark yet (bootstrap not run). Reflect over a recent default window
             # rather than dead-ending, but nudge the user toward bootstrap.
@@ -341,8 +337,7 @@ class DataAnalysisMixin:
         weeks_data: Dict[str, Dict[str, Any]] = {}
         current_day = from_date
         while current_day <= until_date:
-            monday = current_day - timedelta(days=current_day.weekday())
-            monday_str = monday.strftime("%Y-%m-%d")
+            monday_str = _week_start(current_day.isoformat())
 
             if monday_str not in weeks_data:
                 weeks_data[monday_str] = {
@@ -356,23 +351,17 @@ class DataAnalysisMixin:
 
         # Distribute metrics and activities into the weeks
         for m in metrics:
-            m_date = datetime.strptime(m['date'], "%Y-%m-%d").date()
-            monday = m_date - timedelta(days=m_date.weekday())
-            monday_str = monday.strftime("%Y-%m-%d")
+            monday_str = _week_start(m['date'])
             if monday_str in weeks_data:
                 weeks_data[monday_str]["metrics"].append(m)
 
         for sig in daily_signals:
-            c_date = datetime.strptime(sig["date"], "%Y-%m-%d").date()
-            monday = c_date - timedelta(days=c_date.weekday())
-            monday_str = monday.strftime("%Y-%m-%d")
+            monday_str = _week_start(sig["date"])
             if monday_str in weeks_data:
                 weeks_data[monday_str]["daily_signals"].append(sig)
 
         for act in completed_activities:
-            act_date = datetime.strptime(act['date'], "%Y-%m-%d").date()
-            monday = act_date - timedelta(days=act_date.weekday())
-            monday_str = monday.strftime("%Y-%m-%d")
+            monday_str = _week_start(act['date'])
             if monday_str in weeks_data:
                 weeks_data[monday_str]["activities"].append(act)
 
@@ -536,7 +525,7 @@ class DataAnalysisMixin:
         all_objectives = self._db.get_objectives()
         objectives = [
             obj for obj in all_objectives
-            if datetime.strptime(obj['target_date'], "%Y-%m-%d").date() >= from_date
+            if parse_date(obj['target_date']) >= from_date
         ]
 
         guidelines = self._load_science_guidelines()

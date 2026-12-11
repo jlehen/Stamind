@@ -25,7 +25,7 @@ from stamind.analytics.load import (
     activity_load, counts_in_hours, load_method, planned_load,
 )
 from stamind.analytics.runway import plan_dates, plan_end
-from stamind.clock import day_str, parse_date
+from stamind.clock import day_str, parse_date, week_start
 
 
 DayPoint = Dict[str, Any]  # {date, load, source: 'actual'|'planned',
@@ -33,10 +33,6 @@ DayPoint = Dict[str, Any]  # {date, load, source: 'actual'|'planned',
 #   ctl/atl/tsb are None inside the warm-up window, on days with no stored
 #   metrics row, and everywhere when there is no anchor (§4).
 #   tsb is day-ENTERING form: CTL_{d-1} - ATL_{d-1}
-
-
-def _monday(d):
-    return d - timedelta(days=d.weekday())
 
 
 def _window_end(workouts: List[Dict[str, Any]], today: str) -> str:
@@ -246,7 +242,7 @@ def weekly_aggregates(
     if start is None:
         return []
     end = window_end if window_end is not None else _window_end(workouts, today)
-    week_start = _monday(parse_date(start))
+    w_start = parse_date(week_start(start))
     end_d = parse_date(end)
 
     # The span the plan speaks for. A week only partly inside it compares a partial
@@ -259,7 +255,6 @@ def weekly_aggregates(
     workouts_by_date = _group_by_date(non_removed_workouts)
 
     weeks: List[Dict[str, Any]] = []
-    w_start = week_start
     while w_start <= end_d:
         week_dates = [day_str(w_start + timedelta(days=i)) for i in range(7)]
         week_mon, week_sun = week_dates[0], week_dates[-1]

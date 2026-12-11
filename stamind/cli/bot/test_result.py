@@ -10,7 +10,7 @@ asks `benchmark record`'s own question on the spot. In the chat the `test_record
 it, and its "Yes" runs `benchmark record` with the answer given.
 """
 import argparse
-from datetime import date as _date, datetime, timedelta
+from datetime import date as _date, datetime
 from typing import Any, Dict, List, Optional
 
 from stamind import runtime
@@ -18,7 +18,7 @@ from stamind.benchmarks import ANCHOR_KINDS, LOGBOOK_KINDS, SPORT_ANCHORS, ancho
 from stamind.cli.bot.extraction import (
     CAPTURE_ROLE, NEVER_FILL_RULE, capture_call, dated_context, no_find, valid_date,
 )
-from stamind.clock import to_local, today_str as _today_str
+from stamind.clock import shift, to_local, today_str as _today_str
 from stamind.prompt import athlete_watching
 from stamind.queue_kind import (
     QUESTION, YES, YES_NO, Kind, NotApplied, PutOff, queue, queue_replacing,
@@ -94,8 +94,7 @@ def _mismatch_ask(kind: str, sport: str) -> str:
 
 def recent_tests(today: str) -> List[Dict[str, Any]]:
     """The planned tests of the last fourteen days, today included (§3)."""
-    start = (datetime.strptime(today, "%Y-%m-%d")
-             - timedelta(days=RECENT_TEST_DAYS - 1)).strftime("%Y-%m-%d")
+    start = shift(today, 1 - RECENT_TEST_DAYS)
     return [w for w in runtime.db.get_workouts(start_date=start, end_date=today)
             if w.get("benchmark_type")]
 

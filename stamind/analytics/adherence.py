@@ -290,9 +290,7 @@ class Performed:
 
 
 def performed_sessions(
-    matching_results: List[Dict[str, Any]],
-    eval_date: str,
-    minor_activity_load_threshold: float = 25.0,
+    matching_results: List[Dict[str, Any]], eval_date: str
 ) -> Dict[Tuple[str, str], Performed]:
     """`(date, canonical_sport) -> Performed` for every planned session that matched a
     completed activity. Unmatched sessions are absent (missed or pending — adapt's to
@@ -308,13 +306,10 @@ def performed_sessions(
         if act is None:
             continue
         w = m["planned"]
-        status = classify_adherence(
-            w, act, minor_activity_load_threshold, pending=m.get("pending", False)
-        )["status"]
-        if status not in ("done", PARTIAL):
+        if m["status"] not in ("done", PARTIAL):
             continue
         performed[(m["date"], canonical_sport(w["sport_type"]))] = Performed(
-            status=status,
+            status=m["status"],
             duration_min=act["duration_sec"] / 60.0,
             load=activity_load(act),
             locked=m["date"] < eval_date or not _duration_shortfall(w, act),
@@ -395,8 +390,9 @@ def analyze_adherence(
     Returns:
         A tuple containing:
             - List of text discrepancy messages (deviations from the plan).
-            - List of mapping results with date, planned workout, completed activity, and
-              the `pending` flag consumers must use rather than re-deriving the date rule.
+            - List of mapping results with date, planned workout, completed activity, the
+              `pending` flag and `classify_adherence`'s `status` and `reasons`, which
+              consumers read rather than re-deriving them.
             - List of completed activities that fall outside any planned mesocycle (informational).
     """
     matching_results = []
@@ -464,29 +460,28 @@ def analyze_adherence(
                         used_act_ids.add(act["activity_id"])
                         break
 
-                if not matched_act:
-                    # Still ahead of the athlete on an unfinished day, so not yet a miss.
-                    # Reporting it as one told the adapt prompt the session was lost and
-                    # invited it to reschedule work that was never skipped.
-                    pending = day_pending
-                    if not pending:
-                        discrepancies.append(
-                            Discrepancy(kind=MISSED, date=date_curr, planned=w)
-                        )
-                else:
-                    disc_reasons = _discrepancy_reasons(w, matched_act)
+                # Still ahead of the athlete on an unfinished day, so not yet a miss.
+                # Reporting it as one told the adapt prompt the session was lost and
+                # invited it to reschedule work that was never skipped.
+                pending = matched_act is None and day_pending
 
-                    if disc_reasons:
-                        discrepancies.append(Discrepancy(
-                            kind=PARTIAL, date=date_curr, planned=w,
-                            completed=matched_act, reasons=tuple(disc_reasons),
-                        ))
+            # The verdict is worked out here once; every reader takes it off the row.
+            verdict = classify_adherence(w, matched_act, minor_activity_load_threshold, pending)
+            if verdict["status"] == MISSED:
+                discrepancies.append(Discrepancy(kind=MISSED, date=date_curr, planned=w))
+            elif verdict["status"] == PARTIAL:
+                discrepancies.append(Discrepancy(
+                    kind=PARTIAL, date=date_curr, planned=w,
+                    completed=matched_act, reasons=tuple(verdict["reasons"]),
+                ))
 
             matching_results.append({
                 "date": date_curr,
                 "planned": w,
                 "completed": matched_act,
                 "pending": pending,
+                "status": verdict["status"],
+                "reasons": verdict["reasons"],
                 # A pairing the athlete should get the chance to reject before it reaches
                 # the week planner as fact. Rest days are excluded: a rest "match" is a violation,
                 # not a claim that the athlete performed the session.

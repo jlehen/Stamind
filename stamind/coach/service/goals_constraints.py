@@ -9,14 +9,13 @@ message becomes a row.
 
 It is one mixin of :class:`CoachService` — see coach/service/__init__.py.
 """
-from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
 from stamind.config import config
 from stamind.analytics.load import planned_load
 from stamind.sports import canonical_sport
 from stamind import cycle_records, signals
-from stamind.clock import today_str as _today_str
+from stamind.clock import days_between, shift, today_str as _today_str
 
 
 class GoalsConstraintsMixin:
@@ -134,14 +133,9 @@ class GoalsConstraintsMixin:
             return sum(planned_load(w) for w in sessions)
 
         displaced_load = _load(window_start, end)
-        days = (datetime.strptime(end, "%Y-%m-%d").date()
-                - datetime.strptime(start, "%Y-%m-%d").date()).days + 1
+        days = days_between(start, end) + 1
 
-        trailing_end_date = datetime.strptime(start, "%Y-%m-%d").date() - timedelta(days=1)
-        trailing_start_date = trailing_end_date - timedelta(days=6)
-        trailing_weekly_load = _load(
-            trailing_start_date.strftime("%Y-%m-%d"), trailing_end_date.strftime("%Y-%m-%d")
-        )
+        trailing_weekly_load = _load(shift(start, -7), shift(start, -1))
         displaced_pct = (
             (displaced_load / trailing_weekly_load * 100) if trailing_weekly_load > 0 else 0.0
         )

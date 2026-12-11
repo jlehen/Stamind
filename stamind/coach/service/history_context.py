@@ -11,7 +11,6 @@ The mesocycle currently under way is `mesocycle_context.py`. It is one mixin of
 :class:`CoachService` — see coach/service/__init__.py.
 """
 import textwrap
-from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
 from stamind.config import config
@@ -20,6 +19,7 @@ from stamind.analytics import zone_tables
 from stamind.analytics.mesocycle_report import mesocycle_report
 from stamind.analytics.pmc import PMC_TSB_LAG_NOTE, load_ratio, pmc_data_caveat, pmc_ramp
 from stamind.analytics.written_week import graded_workouts
+from stamind.clock import shift
 from stamind.db.objectives import ARCHIVED
 from stamind.db.retrospectives import MESOCYCLE, PLAN
 from stamind.plan_versions import plan_lineage
@@ -30,9 +30,7 @@ from stamind.text import wrap_text
 class HistoryContextMixin:
     def _get_recent_history_summary(self, today_str: str) -> str:
         """Retrieves and constructs a summary of the past 15 days of workouts/metrics."""
-        today_date = datetime.strptime(today_str, "%Y-%m-%d").date()
-        start_date_obj = today_date - timedelta(days=14)
-        start_date_str = start_date_obj.strftime("%Y-%m-%d")
+        start_date_str = shift(today_str, -14)
 
         metrics = self._db.get_metrics_cache(
             start_date=start_date_str, end_date=today_str

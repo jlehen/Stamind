@@ -12,7 +12,6 @@ terminal asks on the spot. In the chat each path saves its question, and this co
 the first one at its end (DESIGN_chat_questions.md §2).
 """
 import argparse
-from datetime import datetime, timedelta
 
 from stamind import runtime, signals
 from stamind.cli.bot import hand_off
@@ -29,7 +28,7 @@ from stamind.cli.queue import send_own_questions
 from stamind.cli.render.plan_lines import simple_preference_words
 from stamind.config import config
 from stamind.prompt import athlete_watching
-from stamind.clock import today_str as _today_str
+from stamind.clock import shift, today_str as _today_str
 import stamind.cli.bot.goal as _goal
 import stamind.cli.bot.setting as _setting
 
@@ -85,9 +84,7 @@ def run_bot_capture_note(text: str) -> None:
     question whether to pass the message to the coach (DESIGN_waiting_proposal.md §6.3,
     DESIGN_chat_questions.md §4)."""
     today = _today_str()
-    earliest = (datetime.strptime(today, "%Y-%m-%d")
-                - timedelta(days=max(config.metrics_lookback_days, 1) - 1)
-                ).strftime("%Y-%m-%d")
+    earliest = shift(today, 1 - max(config.metrics_lookback_days, 1))
     data = capture_call(
         _note_capture_prompt(today, earliest), text, "bot_capture_note"
     ) or {}

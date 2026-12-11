@@ -1,14 +1,15 @@
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 from stamind import clock
 from stamind.types import Macrocycle, PlanFeedback
+from stamind.clock import day_str, parse_date, shift, today_str
 from stamind.db.objectives import ARCHIVED
 
 
 def _is_day(value: Any) -> bool:
     """Whether `value` is a date written exactly as `YYYY-MM-DD`, so it compares as a string."""
     try:
-        return datetime.strptime(value, "%Y-%m-%d").strftime("%Y-%m-%d") == value
+        return day_str(parse_date(value)) == value
     except (TypeError, ValueError):
         return False
 
@@ -70,9 +71,7 @@ def repair_mesocycle_contiguity(
             repaired.append(_with_checked_deload(mesocycle, notes))
             continue
         prev = repaired[-1]
-        expected = (
-            datetime.strptime(prev['end_date'], "%Y-%m-%d") + timedelta(days=1)
-        ).strftime("%Y-%m-%d")
+        expected = shift(prev['end_date'], 1)
         if mesocycle['end_date'] < expected:
             notes.append(
                 f"dropped '{mesocycle['name']}' ({mesocycle['start_date']} to "
@@ -242,7 +241,7 @@ class PeriodizationMixin:
         meso labels must follow whichever plan the current workouts implement. Returns
         None when no goal has a macrocycle."""
         live = [o for o in self.get_objectives() if o.get('status') != ARCHIVED]
-        today = clock.today_date().strftime("%Y-%m-%d")
+        today = today_str()
         ahead = [o for o in live if str(o['target_date']) >= today]   # ORDER BY date ASC
         for obj in ahead:
             macro = self.get_macrocycle_for_objective(obj['id'])

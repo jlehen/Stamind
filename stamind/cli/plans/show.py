@@ -4,6 +4,7 @@ from typing import List
 
 from stamind import plan_versions, runtime
 from stamind.analytics.load import planned_load
+from stamind.analytics.zone_tables import fmt_duration
 from stamind.markdown_cli import render_markdown
 from stamind.text import (
     bold, cmd, cyan, default_wrap_width, format_labeled_paragraph, gray, green, magenta, red,
@@ -111,13 +112,6 @@ def _print_considered_inputs(macrocycle: dict) -> None:
     print()
 
 
-def _fmt_duration(minutes: float) -> str:
-    """'8h20' / '45min' for the total duration of a mesocycle's workouts."""
-    if minutes >= 60:
-        return f"{int(minutes // 60)}h{int(minutes % 60):02d}"
-    return f"{int(minutes)}min"
-
-
 def _plan_workouts(macrocycle: dict, mesocycles: List[dict]) -> List[dict]:
     """The sessions scheduled in the plan's dates, rest days aside, as they stood at this
     version's end: now while it is active, else when it was superseded
@@ -152,7 +146,7 @@ def _print_mesocycle_workouts(
     load = sum(planned_load(w) for w in inside)
     print(pad + gray(
         f"{len(inside)} workout{'s' if len(inside) != 1 else ''} · "
-        f"{_fmt_duration(minutes)} · load {load:.0f}"
+        f"{fmt_duration(int(minutes) * 60, 'min')} · load {load:.0f}"
     ))
     if not detail:
         return

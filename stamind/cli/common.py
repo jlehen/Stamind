@@ -6,7 +6,6 @@ companion lines stayed, because `bot strength_ingest` prints them and a command 
 imports `cli/render/`.
 """
 import textwrap
-from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 from stamind import cycle_records, runtime
 from stamind.config import config
@@ -16,7 +15,8 @@ from stamind.text import (
 )
 from stamind.output import notice
 from stamind.clock import (
-    days_between, fmt_date, fmt_day, local_day, today_date, today_str as _today_str,
+    days_between, fmt_date, fmt_day, local_day, parse_date, shift, today_date,
+    today_str as _today_str,
 )
 from stamind.strength import comparison, prescription, sets, vocabulary
 
@@ -139,9 +139,7 @@ def ensure_recent_data(
         return
     end_date = end_date or _today_str()
     history_days = config.metrics_lookback_days
-    start_date = (
-        datetime.strptime(end_date, "%Y-%m-%d").date() - timedelta(days=history_days - 1)
-    ).strftime("%Y-%m-%d")
+    start_date = shift(end_date, 1 - history_days)
     runtime.garmin.ensure_data(start_date, end_date, force=force_pull)
 
     today = _today_str()
@@ -362,8 +360,8 @@ def print_mesocycle_head(span: Dict[str, Any], id_label: str, width: int) -> str
     retrospective record: anything with a name and two dates. Shared by `plan show` and
     `plan retrospective`. Returns the indent the entry's other lines align to."""
     today = today_date()
-    start = datetime.strptime(span['start_date'], "%Y-%m-%d").date()
-    end = datetime.strptime(span['end_date'], "%Y-%m-%d").date()
+    start = parse_date(span['start_date'])
+    end = parse_date(span['end_date'])
     total_days = max(1, (end - start).days + 1)
 
     # The bar shares its line with the day counter, so it has to shrink on a

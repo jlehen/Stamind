@@ -1,6 +1,7 @@
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
+from stamind.clock import week_start
 from stamind.learning_confidence import (
     RETIRE_PROPOSAL, confidence_rank, derive_confidence,
     learning_is_dormant, normalize_sports, step_down,
@@ -15,10 +16,9 @@ ARCHIVED = "archived"
 def _monday_str(date_str: str) -> Optional[str]:
     """Returns the Monday (ISO week start) for a YYYY-MM-DD string, or None if unparseable."""
     try:
-        d = datetime.strptime(date_str[:10], "%Y-%m-%d").date()
+        return week_start(date_str[:10])
     except (ValueError, TypeError):
         return None
-    return (d - timedelta(days=d.weekday())).strftime("%Y-%m-%d")
 
 
 def _one_line(value: Any) -> Optional[str]:

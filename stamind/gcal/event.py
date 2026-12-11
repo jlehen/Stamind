@@ -9,13 +9,12 @@ date belongs to, `history.for_workout` reads the session's earlier revisions, an
 `_void_label` imports the athlete's void kinds from `db.workout_change`. Nothing here writes.
 """
 import base64
-from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 
 from stamind import runtime
 from stamind.analytics import intensity
 from stamind.analytics.adherence import STATUS_LABELS
-from stamind.clock import fmt_timestamp
+from stamind.clock import fmt_timestamp, shift
 from stamind.gcal import history
 from stamind.types import Workout
 
@@ -75,8 +74,7 @@ def event_body(workout: Workout, adherence: Optional[dict] = None) -> dict:
     mod_reason = workout.get('modification_reason')
 
     # Calculate end date (exclusive for all-day events: start_date + 1 day)
-    start_date = datetime.strptime(date_str, "%Y-%m-%d")
-    end_date_str = (start_date + timedelta(days=1)).strftime("%Y-%m-%d")
+    end_date_str = shift(date_str, 1)
 
     # Format Summary and Description. The body is the session's CURRENT form only;
     # every earlier form is rendered by the `History` section below

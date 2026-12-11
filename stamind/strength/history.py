@@ -7,10 +7,11 @@ and then as whole sessions. The progression in `progression.md` turns the first 
 next session's kilograms; the second is what the next session's content is written from.
 """
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from stamind import runtime, settings
+from stamind.clock import date_range, shift
 from stamind.coach.formatting import athlete_note_lines
 from stamind.config import config
 from stamind.db.strength import STRENGTH_TYPE
@@ -198,10 +199,7 @@ def _not_done_lines(
         return []
     unread = _days_with_unread_sets(since, today)
     lines: List[str] = []
-    day = date.fromisoformat(today) - timedelta(days=1)
-    oldest = date.fromisoformat(oldest_shown)
-    while day >= oldest:
-        this_day, day = day.isoformat(), day - timedelta(days=1)
+    for this_day in reversed(date_range(oldest_shown, shift(today, -1))):
         prescribed = prescriptions.get(this_day)
         if prescribed is None:
             continue

@@ -7,7 +7,6 @@ week column and band walk (`cli/progress_load.py`), within its own `TABLE_WIDTH`
 `analytics/intensity.py` the aggregation under both."""
 import argparse
 import textwrap
-from datetime import timedelta
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from stamind import runtime
@@ -23,7 +22,7 @@ from stamind.analytics.intensity import (
 )
 from stamind.sports import SPORT_MAPPING, canonical_sport
 from stamind.text import asides_enabled, bold, gray, pad_visible, yellow
-from stamind.clock import parse_date, today_str as _today_str
+from stamind.clock import shift, today_str as _today_str
 from stamind.cli.common import ensure_recent_data
 from stamind.cli.progress_load import (
     NO_BAND, WEEK_COL_WIDTH, band_header, short_date,
@@ -324,8 +323,7 @@ def _orphan_week_note(
     orphans = []
     for week in weeks:
         mon = week["week_commencing"]
-        sun = parse_date(mon) + timedelta(days=6)
-        sun_s = sun.strftime("%Y-%m-%d")
+        sun_s = shift(mon, 6)
         if not any(
             b["start_date"] <= sun_s and b["end_date"] >= mon for b in reported
         ):

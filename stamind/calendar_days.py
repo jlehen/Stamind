@@ -110,10 +110,10 @@ def _fill(
         return None if sport == "rest" else dict(row)
     if carries_gym_log(row["completed"]):
         return dict(row)
-    status = classify_adherence(
+    verdict = classify_adherence(
         written, row["completed"], threshold, pending=row.get("pending", False)
-    )["status"]
-    return {**row, "planned": written, "status": status}
+    )
+    return {**row, "planned": written, **verdict}
 
 
 def _dropped(session: WrittenSession, standing: Set[str]) -> bool:
@@ -175,9 +175,7 @@ def gather(dbh, start: str, end: str, today: str) -> Calendar:
         results, unplanned = by_date.get(day, ([], []))
         graded = []
         for r in results:
-            row = {**r, "status": classify_adherence(
-                r["planned"], r["completed"], threshold, pending=r.get("pending", False)
-            )["status"]}
+            row = dict(r)
             session = by_now.get(r["planned"]["revision_id"])
             if session is None:
                 changed_days.add(day)

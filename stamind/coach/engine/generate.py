@@ -8,8 +8,9 @@ calls share come from `sessions.py`.
 from typing import Any, Dict, List, Optional
 
 from stamind.coach.engine.sessions import (
-    SPORT_TYPE_ENUM, STEPS_FIELD, ask_week_planner, athlete_words_task, endurance_task,
-    neighbour_sessions_section, neighbour_sessions_task, replaces_field, strength_brief_task,
+    SESSION_NAME_FIELDS, SPORT_TYPE_ENUM, STEPS_FIELD, ask_week_planner, athlete_words_task,
+    endurance_task, neighbour_sessions_section, neighbour_sessions_task, replaces_field,
+    strength_brief_task,
 )
 from stamind.coach.formatting import (
     format_baseline, format_completed_activities, format_metrics_history,
@@ -330,15 +331,7 @@ class WorkoutGenerateMixin:
             '      "date": "YYYY-MM-DD",\n'
             + SPORT_TYPE_ENUM +
             '      "title": "Workout Title (e.g., Tempo Run, Long Ride, Rest Day)",\n'
-            '      "short_name": "Hills", (At most 5 characters naming the kind of session,\n'
-            '        e.g. "Easy", "Long", "Hills", "Tempo", "Z2", "VO2", "Gym". null on a\n'
-            '        rest day)\n'
-            '      "summary": "Ride 66-74% FTP on a flat route.",\n'
-            '        (For the athlete: at most 2 short sentences, about 20 words, a hard\n'
-            '        limit. What to do, and the one or two targets to hold, by zone or as a\n'
-            '        share of the threshold, never watts, beats or a pace. Plain words,\n'
-            '        no name coined in the description. null on a strength session, whose\n'
-            '        line the strength planner writes, and on a rest day)\n'
+            + SESSION_NAME_FIELDS +
             '      "description": "Start with the title on its own line in brackets followed by a\n'
             '        newline, e.g. \"[Tempo Run]\\n\", then a detailed description of intensity,\n'
             '        duration and goals. On a run, a ride or a swim, the prose only: see\n'

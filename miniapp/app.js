@@ -2,6 +2,7 @@
 // tap to `logic.js`, which owns the state and the two payloads.
 // "?v=dev" becomes the commit at deploy, like the addresses in index.html (§2).
 import * as logic from "./logic.js?v=dev";
+import { element as el } from "./dom.js?v=dev";
 import { toMarkdown } from "./markdown.js?v=dev";
 import { savedStrengthView, store } from "./device_storage.js?v=dev";
 import * as lines from "./strength_lines.js?v=dev";
@@ -212,17 +213,6 @@ function undo(result) {
 // ---------------------------------------------------------------------------------------
 // Small DOM builders.
 // ---------------------------------------------------------------------------------------
-
-function el(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) {
-    node.className = className;
-  }
-  if (text !== undefined) {
-    node.textContent = text;
-  }
-  return node;
-}
 
 function button(label, className, onClick) {
   const node = el("button", className, label);

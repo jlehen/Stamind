@@ -1,5 +1,4 @@
-from datetime import datetime, timezone
-from stamind import athlete_queue, runtime
+from stamind import athlete_queue, clock, runtime
 from stamind.analytics.mesocycle_report import mesocycle_report
 from stamind.analytics.pmc import (
     PMC_TSB_LAG_NOTE, color_load_ratio, color_ramp, load_ratio, pmc_cells,
@@ -14,7 +13,7 @@ from stamind.text import (
 )
 from stamind.output import aside, notice
 from stamind.clock import (
-    fmt_date, local_day, today_date as _today_date, today_str as _today_str,
+    fmt_date, local_day, parse_date, today_date as _today_date, today_str as _today_str,
 )
 from stamind.cli.common import (
     constraint_line, deload_progress, deload_span, ensure_recent_data,
@@ -28,9 +27,8 @@ from stamind.page_files import sync as page_files
 
 def _ago(iso_utc: str) -> str:
     """Return a compact 'Nm/Nh/Nd ago' for a UTC ISO timestamp, or '' if unparseable."""
-    try:
-        delta = datetime.now(timezone.utc) - datetime.fromisoformat(iso_utc)
-    except (ValueError, TypeError):
+    delta = clock.age(iso_utc)
+    if delta is None:
         return ""
     secs = int(delta.total_seconds())
     if secs < 0:
@@ -46,7 +44,7 @@ def _days_ago_str(date_str: str) -> str:
     """Compact ' (Nd ago)' for a plain YYYY-MM-DD calendar date, or '' if unparseable
     or in the future. Distinct from `_ago`, which takes a UTC ISO instant."""
     try:
-        d = datetime.strptime(date_str, "%Y-%m-%d").date()
+        d = parse_date(date_str)
     except (ValueError, TypeError):
         return ""
     days = (_today_date() - d).days
@@ -91,15 +89,13 @@ def run_status(args) -> None:
     print(bold(cyan("=== STAMIND ATHLETE STATUS ===")))
 
     # Active Goal & Periodization Strategy
-    objectives = runtime.db.upcoming_objectives()
-    if objectives:
-        objectives.sort(key=lambda x: str(x['target_date']))
-        next_goal = objectives[0]
+    next_goal = runtime.db.get_active_objective()
+    if next_goal:
         sport_str = next_goal['sport_type'].upper()
         
         # Calculate days remaining
         today = _today_date()
-        target_date = datetime.strptime(next_goal['target_date'], "%Y-%m-%d").date()
+        target_date = parse_date(next_goal['target_date'])
         days_rem = (target_date - today).days
         days_rem_str = f" ({days_rem} days remaining)" if days_rem >= 0 else ""
         
@@ -151,8 +147,8 @@ def run_status(args) -> None:
             mesos = runtime.db.get_mesocycles_for_macrocycle(macro['id'])
             active_meso = None
             for m in mesos:
-                start = datetime.strptime(m['start_date'], "%Y-%m-%d").date()
-                end = datetime.strptime(m['end_date'], "%Y-%m-%d").date()
+                start = parse_date(m['start_date'])
+                end = parse_date(m['end_date'])
                 if start <= today <= end:
                     active_meso = m
                     break
@@ -200,7 +196,7 @@ def run_status(args) -> None:
             f"\n{bold('Next Goal')}: None (Stamind needs at least one goal to start planning)"
         )
 
-    # Outside the `if objectives:` branch above, deliberately: the plan-cliff-with-no-goal
+    # Outside the `if next_goal:` branch above, deliberately: the plan-cliff-with-no-goal
     # wording exists precisely because nothing is on record, so it would never be reached
     # from inside it (DESIGN_runway_nudge.md §4).
     runtime.render.runway_hint(current_runway(), _today_str())

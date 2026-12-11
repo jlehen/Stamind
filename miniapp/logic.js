@@ -1,6 +1,6 @@
 // The gym logger's pure logic (DESIGN_gym_logger.md §3, §4): the two payloads, the state the
 // page keeps between taps, and the log it sends back. No DOM here, so `node --test` runs it.
-import { base64urlBytes, inflate } from "./calendar_logic.js?v=dev";
+import { base64urlBytes, hashValue, inflate } from "./calendar_logic.js?v=dev";
 
 export const MAX_LOG_BYTES = 4096;
 // Top-level key for Import from text messages (DESIGN_gym_import.md §4.1); pinned to
@@ -53,11 +53,11 @@ export function decodeSession(encoded) {
 
 export function sessionFromHash(hash) {
   // The hash is never sent to the host serving the page (§3), so it is where the session rides.
-  const match = /(?:^|[#&])s=([^&]+)/.exec(hash || "");
-  if (!match) {
+  const encoded = hashValue(hash, "s");
+  if (!encoded) {
     return null;
   }
-  return decodeSession(match[1]);
+  return decodeSession(encoded);
 }
 
 // Whether the address carries a session, read or not: only one with none draws the demo (§3).
@@ -68,9 +68,9 @@ export function carriesSession(hash) {
 // Reads either a zlib-compressed session (`#z=`, §3) or an uncompressed one (`#s=`, used by
 // past logs opened from the calendar and pre-deploy buttons).
 export async function readSession(hash) {
-  const match = /(?:^|[#&])z=([^&]+)/.exec(hash || "");
-  if (match) {
-    return JSON.parse(await inflate(base64urlBytes(match[1])));
+  const packed = hashValue(hash, "z");
+  if (packed) {
+    return JSON.parse(await inflate(base64urlBytes(packed)));
   }
   return sessionFromHash(hash);
 }
@@ -78,11 +78,11 @@ export async function readSession(hash) {
 // A past log rides after `l=`, encoded like the session, when the calendar opens the page on
 // a day already logged (§8).
 export function logFromHash(hash) {
-  const match = /(?:^|[#&])l=([^&]+)/.exec(hash || "");
-  if (!match) {
+  const encoded = hashValue(hash, "l");
+  if (!encoded) {
     return null;
   }
-  return decodeSession(match[1]);
+  return decodeSession(encoded);
 }
 
 // The address the calendar's day sheet opens: `gym` is the day's `{ s, l }`, the session and

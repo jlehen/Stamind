@@ -48,6 +48,15 @@ def _keyboard_or_none(rows: list):
     return telegram_api.inline_keyboard(rows)
 
 
+async def _set_buttons(query, keyboard, failed: str) -> None:
+    """Swaps the tapped message's buttons for `keyboard`, None dropping them; when Telegram
+    refuses, journals `failed` and goes on."""
+    try:
+        await query.edit_message_reply_markup(reply_markup=keyboard)
+    except Exception as exc:
+        journal.debug("bot.event", f"{failed}: {exc}")
+
+
 def tap_long_run(item_id: str, action: str) -> Optional[str]:
     """Which long run a tap on a queued item's answer starts, or None: the item's kind
     names the answer that starts one (DESIGN_long_runs_beside_chat.md §6)."""
@@ -95,10 +104,7 @@ class CallbacksMixin:
         # becomes of the offer (DESIGN_waiting_proposal.md §5).
         answers = answers_kept(_keyboard_rows(query.message))
         if decoded is None or current is None or decoded[0] != current[0]:
-            try:  # replaced by a newer row: drop the dead buttons
-                await query.edit_message_reply_markup(reply_markup=_keyboard_or_none(answers))
-            except Exception as exc:
-                journal.debug("bot.event", f"stale buttons not dropped: {exc}")
+            await _set_buttons(query, _keyboard_or_none(answers), "stale buttons not dropped")
             # One live row per chat, so any newer row — the morning push included —
             # retires this one. Saying so matters: the message behind a retired offer
             # was already consumed by the capture, so silence loses it twice (§12.3).
@@ -113,10 +119,7 @@ class CallbacksMixin:
             keyboard = telegram_api.inline_keyboard(
                 answers + ui_menu_rows(menu, token, path)
             )
-            try:
-                await query.edit_message_reply_markup(reply_markup=keyboard)
-            except Exception as exc:
-                journal.debug("bot.event", f"sub-menu not swapped in: {exc}")
+            await _set_buttons(query, keyboard, "sub-menu not swapped in")
             return
         utterance = action.get("send")
         if utterance and self.sessions.get(chat_id) is not None:
@@ -136,10 +139,7 @@ class CallbacksMixin:
         if held == COACH_ASKED:
             return
         self._log(chat_id, "  ", f"ui tap: {action.get('label')}")
-        try:  # a decided row is spent: drop the buttons
-            await query.edit_message_reply_markup(reply_markup=_keyboard_or_none(answers))
-        except Exception as exc:
-            journal.debug("bot.event", f"spent buttons not dropped: {exc}")
+        await _set_buttons(query, _keyboard_or_none(answers), "spent buttons not dropped")
         self.ui_actions.pop(chat_id, None)
         if not utterance:
             ack = action.get("ack")
@@ -168,10 +168,7 @@ class CallbacksMixin:
         item_id, action = decoded
         if action == QUEUE_NOT_NOW:
             keyboard = telegram_api.inline_keyboard(queue_later_rows(item_id))
-            try:
-                await query.edit_message_reply_markup(reply_markup=keyboard)
-            except Exception as exc:
-                journal.debug("bot.event", f"later choices not swapped in: {exc}")
+            await _set_buttons(query, keyboard, "later choices not swapped in")
             return
         rows = _keyboard_rows(query.message)
         await self._run_queue_answer(chat_id, item_id, action, AnsweredMessage(
@@ -259,10 +256,8 @@ class CallbacksMixin:
         fut = session.answer_future if session else None
         if (session is None or awaiting is None
                 or awaiting.get("id") != pid or fut is None or fut.done()):
-            try:  # stale tap (session replaced/expired): drop the dead buttons
-                await query.edit_message_reply_markup(reply_markup=None)
-            except Exception as exc:
-                journal.debug("bot.event", f"expired prompt buttons not dropped: {exc}")
+            # A stale tap: the session was replaced or expired.
+            await _set_buttons(query, None, "expired prompt buttons not dropped")
             return
 
         if awaiting.get("type") == "confirm":

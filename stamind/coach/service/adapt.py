@@ -10,7 +10,6 @@ Writing the proposal is `revision_apply.py`, and the rules its sessions pass on 
 out are `guards.py`. It is one mixin of :class:`CoachService` — see
 coach/service/__init__.py.
 """
-from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 from stamind.config import config
@@ -20,7 +19,7 @@ from stamind.analytics.adherence import (
 from stamind.sports import canonical_sport
 from stamind import signals
 from stamind.text import cmd
-from stamind.clock import fmt_date, shift, today_str as _today_str
+from stamind.clock import fmt_date, parse_date, shift, today_str as _today_str
 from stamind.coach.formatting import format_baseline
 from stamind.coach import honoring, picture
 from stamind.coach.proposals import RevisionProposal
@@ -144,12 +143,10 @@ class AdaptMixin:
         if not target_date_str:
             target_date_str = _today_str()
 
-        target_date_obj = datetime.strptime(target_date_str, "%Y-%m-%d").date()
-
         # Fetch metrics history window
         history_days = config.metrics_lookback_days
-        start_date_obj = target_date_obj - timedelta(days=history_days - 1)
-        start_date_str = start_date_obj.strftime("%Y-%m-%d")
+        start_date_str = shift(target_date_str, 1 - history_days)
+        start_date_obj = parse_date(start_date_str)
 
         metrics = self._db.get_metrics_cache(
             start_date=start_date_str, end_date=target_date_str
@@ -163,7 +160,7 @@ class AdaptMixin:
         # training fatigue and avoid cutting load on a non-training artifact. Recovery
         # lags the signal by a day, so reach one day before the metrics window to cover
         # the first morning's preceding-day signal.
-        signal_start_str = (start_date_obj - timedelta(days=1)).strftime("%Y-%m-%d")
+        signal_start_str = shift(start_date_str, -1)
         daily_signals = self._db.get_daily_signals(
             start_date=signal_start_str, end_date=target_date_str
         )
@@ -183,8 +180,7 @@ class AdaptMixin:
         # (DESIGN_workout_tweak.md §3.2).
         range_end = active_meso['end_date']
         if tweak:
-            week_ahead = target_date_obj + timedelta(days=TWEAK_REACH_DAYS)
-            range_end = max(range_end, week_ahead.strftime("%Y-%m-%d"))
+            range_end = max(range_end, shift(target_date_str, TWEAK_REACH_DAYS))
         outside = sorted(
             day for day in tweak_dates
             if not target_date_str <= day <= range_end
@@ -239,7 +235,7 @@ class AdaptMixin:
             minor_activity_load_threshold=config.minor_activity_load_threshold,
             covered_ranges=covered_ranges,
             pending_from=target_date_str,
-            rejected_matches=self._rejected_matches(),
+            rejected_matches=self._db.get_rejected_matches(),
         )
 
         # What each planned session actually got, and which of them are history the LLM
@@ -248,9 +244,7 @@ class AdaptMixin:
         # "adapts" a finished session (typically restating it to match the actual ride),
         # which is meaningless and, on apply, rewrites a past calendar event — and a
         # session abandoned after its warm-up is not finished (ARCHITECTURE.md §15).
-        performed = performed_sessions(
-            matching_results, target_date_str, config.minor_activity_load_threshold
-        )
+        performed = performed_sessions(matching_results, target_date_str)
         completed_keys = {key for key, p in performed.items() if p.locked}
 
         objectives = self._db.upcoming_objectives()
@@ -264,7 +258,6 @@ class AdaptMixin:
                     next_goal = obj
                     break
         if not next_goal and objectives:
-            objectives.sort(key=lambda x: str(x['target_date']))
             next_goal = objectives[0]
 
         # Active constraints overlapping the adaptation window (target date → mesocycle

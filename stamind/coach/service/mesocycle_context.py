@@ -10,7 +10,6 @@ each anchor stands (DESIGN_mesocycle_progress.md §3).
 The training further back than this mesocycle is `history_context.py`. It is one mixin of
 :class:`CoachService` — see coach/service/__init__.py.
 """
-from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
 from stamind.types import Workout
@@ -18,7 +17,7 @@ from stamind.analytics import intensity, progression, timeline
 from stamind.analytics.mesocycle_report import format_header, measured_window, mesocycle_report
 from stamind.analytics.written_week import graded_weeks, graded_workouts, week_grade_lines
 from stamind.benchmarks import format_value, label_for_kind
-from stamind.clock import days_between
+from stamind.clock import days_between, shift
 
 
 class MesocycleContextMixin:
@@ -61,9 +60,7 @@ class MesocycleContextMixin:
         meso = self._db.get_covering_mesocycle(as_of)
         if not meso:
             return None, False
-        elapsed_end = (
-            datetime.strptime(gen_start, "%Y-%m-%d").date() - timedelta(days=1)
-        ).strftime("%Y-%m-%d")
+        elapsed_end = shift(gen_start, -1)
         if elapsed_end < meso['start_date']:
             return None, False
 
@@ -249,9 +246,7 @@ class MesocycleContextMixin:
                 line += f"; athlete's note: \"{r['note']}\""
             lines.append(line)
         # Tests on the calendar in the typical-cadence horizon (benchmarks.md §1).
-        lookback = (
-            datetime.strptime(gen_start, "%Y-%m-%d").date() - timedelta(days=90)
-        ).strftime("%Y-%m-%d")
+        lookback = shift(gen_start, -90)
         for w in self._db.get_workouts(start_date=lookback, end_date=gen_start):
             if w.get('benchmark_type') and w['date'] < gen_start:
                 lines.append(
@@ -273,10 +268,7 @@ class MesocycleContextMixin:
         currency from fresh coverage. Self-healing, on the same rolling horizon that
         regenerates everything else.
         """
-        start = (
-            datetime.strptime(as_of, "%Y-%m-%d").date()
-            - timedelta(days=7 * intensity.PLANNING_COVERAGE_WEEKS)
-        ).strftime("%Y-%m-%d")
+        start = shift(as_of, -7 * intensity.PLANNING_COVERAGE_WEEKS)
         currencies = intensity.currency_by_sport(
             self._db.get_completed_activities(start_date=start, end_date=as_of)
         )

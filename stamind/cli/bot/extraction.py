@@ -8,10 +8,10 @@ It is a module of its own rather than the top of `capture.py` because `capture.p
 dispatches the five intents and so imports `edit.py`, which needs these same names; a
 shared module is what keeps that from being an import cycle (AGENTS.md, Code style).
 """
-from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 
 from stamind import runtime, settings
+from stamind.clock import day_str, parse_date, shift
 from stamind.cli.bot import hand_off
 from stamind.db.objectives import GOAL_UPCOMING, goal_state
 from stamind.prompt import athlete_watching
@@ -34,8 +34,7 @@ CAPTURE_NO_FIND_LINE = (
 
 def dated_context(today: str) -> str:
     """Today, with its weekday, so "next Friday" resolves (§12.2)."""
-    moment = datetime.strptime(today, "%Y-%m-%d")
-    return f"Today is {moment.strftime('%A')} {today}."
+    return f"Today is {parse_date(today):%A} {today}."
 
 
 # Said in every extraction prompt, because it is the rule that keeps a confirm-tap from
@@ -90,7 +89,7 @@ def valid_date(raw: Any) -> Optional[str]:
     absolute date, so a wrong year lands in front of her eyes — but a date that is not a
     date at all never gets that far (§12.2)."""
     try:
-        return datetime.strptime(str(raw).strip(), "%Y-%m-%d").strftime("%Y-%m-%d")
+        return day_str(parse_date(str(raw).strip()))
     except (ValueError, TypeError):
         return None
 
@@ -105,6 +104,5 @@ def nominate_rows(domain: str, today: str) -> List[Dict[str, Any]]:
 
 
 def upcoming_sessions(today: str) -> List[Dict[str, Any]]:
-    end = (datetime.strptime(today, "%Y-%m-%d")
-           + timedelta(days=NOMINATE_SESSION_DAYS)).strftime("%Y-%m-%d")
+    end = shift(today, NOMINATE_SESSION_DAYS)
     return list(runtime.db.get_workouts(start_date=today, end_date=end))

@@ -1,15 +1,14 @@
 """How the week planner writes one session entry.
 
-The prompt sections about a single session rather than about the span: the sport enum
-both schemas list, a run, a ride or a swim written as steps, the `replaces` field, the
-strength brief, what the athlete said about a session, the sessions just outside the days
-being written, what may not be rewritten, how a move is written, and what a benchmark entry
-must keep; and `ask_week_planner`, the call both send, which checks the steps (§4 of
-DESIGN_endurance_steps.md). The first seven sections are sent by `workout generate` and
-`workout adapt` both,
-and a second copy of one would slowly stop meaning the same thing in the two prompts
-(DESIGN_adapt_task_prompt.md §1). The last three only adapt sends today; they live here
-because they are about the entry, not about adapting.
+The prompt sections about a single session rather than about the span: the sport enum and
+the two names for the athlete both schemas list, a run, a ride or a swim written as steps,
+the `replaces` field, the strength brief, what the athlete said about a session, the
+sessions just outside the days being written, what may not be rewritten, how a move is
+written, and what a benchmark entry must keep; and `ask_week_planner`, the call both send,
+which checks the steps (§4 of DESIGN_endurance_steps.md). The first seven sections are sent
+by `workout generate` and `workout adapt` both, and a second copy of one would slowly stop
+meaning the same thing in the two prompts (DESIGN_adapt_task_prompt.md §1). The last three
+only adapt sends today; they live here because they are about the entry, not about adapting.
 """
 import json
 from typing import Any, Callable, Dict, List, Optional, Sequence
@@ -103,6 +102,20 @@ A 75-minute ride:
   {{"phase": "cool-down", "seconds": 600, "zone": 1, "effort": "easy"}}
 ]
 """
+
+
+# The two names an entry gives the athlete, the same in both schemas.
+SESSION_NAME_FIELDS = (
+    '      "short_name": "Hills", (At most 5 characters naming the kind of session,\n'
+    '        e.g. "Easy", "Long", "Hills", "Tempo", "Z2", "VO2", "Gym". null on a\n'
+    '        rest day)\n'
+    '      "summary": "Ride 66-74% FTP on a flat route.",\n'
+    '        (For the athlete: at most 2 short sentences, about 20 words, a hard\n'
+    '        limit. What to do, and the one or two targets to hold, by zone or as a\n'
+    '        share of the threshold, never watts, beats or a pace. Plain words,\n'
+    '        no name coined in the description. null on a strength session, whose\n'
+    '        line the strength planner writes, and on a rest day)\n'
+)
 
 
 STEPS_FIELD = (
