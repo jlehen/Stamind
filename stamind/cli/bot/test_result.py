@@ -204,21 +204,10 @@ def _record_args(result: Dict[str, Any], yes: bool = False) -> argparse.Namespac
 TELL_ME = {"label": "tell me the number", "ask": "What number did the test give you?"}
 
 
-def _day(payload: Dict[str, Any]) -> _date:
-    return _date.fromisoformat(payload["date"])
-
-
 def _wording(item: Dict[str, Any]) -> str:
-    payload = item["payload"]
-    day = _day(payload)
-    return (f"What did the test on {day:%a %b} {day.day} give? “{payload['title']}” "
-            f"(session #{payload['workout_id']}) is done, with no result in the logbook.")
-
-
-def _companion_wording(item: Dict[str, Any]) -> str:
     """'Saturday's' within the week the question was queued in, 'the Sep 1' after it."""
     payload = item["payload"]
-    day = _day(payload)
+    day = _date.fromisoformat(payload["date"])
     queued = to_local(datetime.fromisoformat(item["queued_at"])).date()
     when = f"{day:%A}'s" if 0 <= (queued - day).days < 7 else f"the {day:%b} {day.day}"
     return (f"How did {when} “{payload['title']}” go? Tell me the number it gave you and "
@@ -259,7 +248,7 @@ def _apply(item: Dict[str, Any], index: int, text: Optional[str]) -> None:
 
 TEST_RESULT_KIND = Kind(
     name=KIND, shape=QUESTION,
-    wording=_wording, companion_wording=_companion_wording,
+    wording=_wording, companion_wording=_wording,
     is_stale=_is_stale, apply=_apply, drop_label="nothing to record",
 )
 

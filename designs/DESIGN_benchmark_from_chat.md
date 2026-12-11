@@ -111,6 +111,8 @@ morning-after question finds the result the next morning and closes without a wo
 typed answer the capture cannot use still raises `NotApplied`, and the morning-after question
 is asked again at once. On the terminal nothing changes.
 
+Amended 2026-12-11: the question has one wording, §1's, in `sm queue answer` too.
+
 ## 5. Guardrails
 
 The model names an intent, fills typed fields, and may name a listed session; the CLI parses the

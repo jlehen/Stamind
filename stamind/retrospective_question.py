@@ -5,7 +5,6 @@ The date check queues it, in `stamind/cycle_records.py`. The retrospective write
 once with the answer in hand, the answer is stored as typed once it returns, and the
 writer's sentence is the reply.
 """
-from datetime import date
 from typing import Any, Dict, Optional
 
 from stamind import clock, runtime
@@ -25,22 +24,7 @@ WAIT_NOTICE = "Writing down how it went"
 _COUNTS = ("two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
 
 
-def _day(iso: str) -> str:
-    """'Oct 5'."""
-    day = date.fromisoformat(iso)
-    return f"{day:%b} {day.day}"
-
-
 def _wording(item: Dict[str, Any]) -> str:
-    payload = item["payload"]
-    if payload["level"] == PLAN:
-        return (f"Your plan toward “{payload['name']}” ended on "
-                f"{_day(payload['end_date'])}. How did it go?")
-    return (f"How did “{payload['name']}” ({_day(payload['start_date'])} to "
-            f"{_day(payload['end_date'])}) go for you?")
-
-
-def _companion_wording(item: Dict[str, Any]) -> str:
     payload = item["payload"]
     if payload["level"] == PLAN:
         return f"Your plan toward “{payload['name']}” is finished. How did it go for you?"
@@ -79,7 +63,7 @@ def _apply(item: Dict[str, Any], index: int, text: Optional[str]) -> str:
 
 RETROSPECTIVE_KIND = Kind(
     name=KIND, shape=QUESTION,
-    wording=_wording, companion_wording=_companion_wording,
+    wording=_wording, companion_wording=_wording,
     is_stale=_is_stale, apply=_apply, drop_label="nothing to say", asked_once=True,
 )
 
