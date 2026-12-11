@@ -122,7 +122,8 @@ style of the line the grid already prints under a week a mesocycle starts in (ch
   asked: each event is the coach's current session, and a moved session has one event, on its
   new day (D7).
 - "✅ Done lately" in the chat stays the days against what the coach asked
-  (DESIGN_progress_page.md D4).
+  (DESIGN_progress_page.md D4). Amended 2026-12-11: the button left the chat; the calendar's
+  week sheet shows the days against what the coach asked (DESIGN_calendar_week_sheet.md §3).
 - The Progress page.
 
 ## 6. Code

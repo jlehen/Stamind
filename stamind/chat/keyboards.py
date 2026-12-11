@@ -35,8 +35,6 @@ PROGRESS_LABEL = "📈 Progress"
 # with the calendar cell in the second place and the "Goals & plan" cell in the fourth.
 SIMPLE_KEYBOARD = [
     ("📅 Today", TODAY_ARGV),
-    # A look back is a read: --no-mark keeps the Calendar stamping out of a tap (§5.1).
-    ("✅ Done lately", ["workout", "compare", "-d", "7d", "--no-mark"]),
     (PROGRESS_LABEL, ["progress", "--chart"]),
     ("💬 Talk to me", None),
 ]
@@ -64,7 +62,7 @@ def simple_keyboard_rows(
     `gym` is the gym button `gym_button` found — a label, or the (label, url) pair that
     opens the Mini App. It takes the first row on its own (DESIGN_gym_logger.md §6).
     `calendar` is the calendar's (label, url) cell, placed after "📅 Today", and `plan` the
-    "Goals & plan" page's, after "✅ Done lately" (DESIGN_calendar_miniapp.md §6, §3.7).
+    "Goals & plan" page's, after "📈 Progress" (DESIGN_calendar_miniapp.md §6, §3.7).
     `progress` is the Progress page's (label, url) cell, in place of its command
     (DESIGN_progress_page.md §5)."""
     cells: List[Any] = [label for label, _ in SIMPLE_KEYBOARD]
@@ -145,10 +143,9 @@ SIMPLE_WELCOME = (
     "Hi! I'm your training coach 🏃\n\n"
     "Use the buttons below:\n"
     "📅 Today — today's session\n"
-    "🗓 Calendar — your weeks at a glance\n"
-    "✅ Done lately — how the last days went\n"
-    "🎯 Goals & plan — what you're training for, and the road there\n"
+    "🗓 Calendar — your weeks at a glance, and how each one went\n"
     "📈 Progress — how your weeks and mesocycles went\n"
+    "🎯 Goals & plan — what you're training for, and the road there\n"
     "💬 Talk to me — anything I should know (tired, busy, sore…)\n\n"
     "Or just write to me in your own words."
 )

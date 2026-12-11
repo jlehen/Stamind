@@ -699,14 +699,13 @@ class ShownTest(_StrengthCase):
         self.assertEqual(sets.activity_lines(self.row("sun"))[-1],
                          "discarded: counts as training, not for planning weights")
 
-    def test_workout_compare_and_done_lately_show_the_sets(self):
+    def test_workout_compare_and_the_day_sheet_show_the_sets(self):
         activity = self.activity("tue", payload=garmin_sets(lift("SQUAT", "LEG_PRESS", 10, 140)))
         self.read()
         os.environ.pop("STAMIND_RENDER", None)
         _, out, _ = run_cli(["workout", "compare", "-d", TUESDAY, "--no-pull", "--no-mark"])
         self.assertIn("squat: leg press 1×10 @ 140", out)
-        lines = simple_compare_lines([(TUESDAY, [], [self.row("tue")])], TUESDAY, TUESDAY,
-                                     "2026-09-16")
+        lines = simple_compare_lines([], [self.row("tue")])
         self.assertIn("      squat: leg press 1×10 @ 140", lines)
         self.assertTrue(activity)
 

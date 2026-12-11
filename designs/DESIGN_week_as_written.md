@@ -208,7 +208,8 @@ column.
 Since DESIGN_progress_page.md, the weeks are shown by `sm progress weeks` and by the Progress
 page's Weeks tab, and no longer under `workout compare` or "✅ Done lately" (its §5, §6). The
 terminal's lines below are the ones `sm progress weeks DATE` prints, and the chat's week line
-is gone. The prompts are unchanged.
+is gone. Since DESIGN_calendar_week_sheet.md §4 the chat has no "✅ Done lately" at all. The
+prompts are unchanged.
 
 ### `workout compare`
 
@@ -234,6 +235,9 @@ Every graded sport gets its line. With `--sport`, only that sport is graded, tak
 `canonical_sport`. Nothing is red.
 
 ### "✅ Done lately" in the chat
+
+Gone: the week line with DESIGN_progress_page.md, the button with DESIGN_calendar_week_sheet.md
+§4. Kept as it was built:
 
 The day lines and the closing count are unchanged. A week line follows only when a sport is
 short. Its head sentence is the chat's own, in the tone rule of DESIGN_bot_simple_frontend.md

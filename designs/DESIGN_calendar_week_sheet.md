@@ -1,6 +1,6 @@
 # Design: the week's sheet on the calendar
 
-**Written by Claude (Fable 5.2) · 2026-12-11 · Second version, after Gemini's review · Not built**
+**Written by Claude (Fable 5.2) · 2026-12-11 · Second version, after Gemini's review · Built 2026-12-11**
 
 This version merges two files, both left as they are: `DESIGN_calendar_week_sheet_claude.md`
 (the first version) and `DESIGN_calendar_week_sheet_claude_reviewed_by_gemini.md` (Gemini's

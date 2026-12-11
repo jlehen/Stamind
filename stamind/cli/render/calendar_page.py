@@ -215,16 +215,9 @@ def week_numbers(cal: Calendar, first: str, last: str) -> Dict[str, List[List[An
 
 
 def _done_lines(day: Day, today: str) -> List[str]:
-    """That day's lines from "✅ Done lately", without its heading, its tally and the day
-    word each line opens with (§5). A session still ahead has none."""
+    """That day's lines (§5). A session still ahead has none."""
     behind = [r for r in day.results if glyph(r, day.date, today) != AHEAD]
-    extra = day.worth_showing()
-    if not behind and not extra:
-        return []
-    lines = simple_compare_lines([(day.date, behind, extra)], day.date, day.date, today)
-    lead = datetime.strptime(day.date, "%Y-%m-%d").strftime("%a %d") + " · "
-    return [line[len(lead):] if line.startswith(lead) else line
-            for line in lines[1:] if not line.startswith("\n")]
+    return simple_compare_lines(behind, day.worth_showing())
 
 
 def _constraint_lines(day: Day) -> List[str]:

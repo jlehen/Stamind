@@ -77,7 +77,7 @@ def _done(entry: logger.Entry) -> str:
 def _summary(
     log: logger.Log, text: str, workout: Optional[Workout], replaced: bool
 ) -> None:
-    """What was done, against what was written: the comparison "Done lately" shows
+    """What was done, against what was written: the comparison the day's sheet shows
     (DESIGN_strength_planned_vs_done.md §7). Without the revision or its planned lines there
     is nothing to compare against, so the lines say only what was done. A log sent again
     for a day says so, since the athlete otherwise reads two logs (DESIGN_gym_logger.md

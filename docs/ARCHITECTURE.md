@@ -2097,15 +2097,18 @@ Four layout decisions with no design doc and no other home in this document.
 In the companion chat, `"🗓 Calendar"` and `"🎯 Goals & plan"` are the only read-only
 views of the multi-day schedule, the goals, and the plan, and where the pages are
 published `"📈 Progress"` is the one view of the weeks and the mesocycles
-(DESIGN_progress_page.md §5). Keeping the older text views
+(DESIGN_progress_page.md §5). The chat has no look back at the last days: the calendar's week
+sheet is it, and `/workout compare` typed in the chat prints the terminal's report
+(DESIGN_calendar_week_sheet.md §4). Keeping the older text views
 beside them (`workout list` over several days, `goal list`, `plan show`, and `bot
 mesocycle`) left unused paths that disagreed with the rest of the chat. Typing `"my
 goals"` ran `goal list` without the `"🗑 Call one off"` button that `bot goals` draws.
 Tapping `"💬 Why, in chat"` (`plan_why`) on `"Goals & plan"` ran `plan show`, which
 reprinted the mesocycle list instead of the tapped mesocycle's full focus.
 
-`show_week`, `show_goals`, and `show_plan` stay in `chat/routing.py::ROUTER_INTENTS` so
-`"what's my week?"` does not misroute to `show_today` or `unclear`. `messages._simple_route`
+`show_week`, `show_done`, `show_goals`, and `show_plan` stay in
+`chat/routing.py::ROUTER_INTENTS` so `"what's my week?"` does not misroute to `show_today` or
+`unclear`. `messages._simple_route`
 answers them from `ROUTER_PAGE_REPLIES` with one line naming the keyboard button below
 and spawns no CLI subprocess; `show_progress` gets its line from `PUBLISHED_PAGE_REPLIES`
 where the pages are published, and runs `progress --chart` where they are not.

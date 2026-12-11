@@ -7,7 +7,6 @@ to the expert form. Each override is the *when* — which line builder in
 from typing import Any, Dict, List, Optional, Tuple
 
 from stamind import runtime, signals
-from stamind.analytics.adherence import MINOR, unplanned_kind
 from stamind.coach.proposals import RevisionProposal
 from stamind.config import config
 from stamind.constraint_ending import ending_words
@@ -25,7 +24,7 @@ from stamind.cli.render.plan_lines import (
 )
 from stamind.cli.render.proposal_lines import simple_revision_lines, strength_update_text
 from stamind.cli.render.session_lines import (
-    SIMPLE_SESSION_RULE, simple_benchmark_question, simple_compare_lines, simple_day_lines,
+    SIMPLE_SESSION_RULE, simple_benchmark_question, simple_day_lines,
     simple_date_word, simple_day_word, simple_span_words, simple_week_lines,
 )
 
@@ -260,32 +259,6 @@ class CompanionRenderer(ExpertRenderer):
         print_strength_notes(proposal)
         print()
         return True
-
-    def workout_compare(
-        self, days: list, *, start_date: str, end_date: str, sport_filter: Optional[str],
-        informational: list, covered_ranges: list,
-    ) -> None:
-        # The discrepancy lines, the load-from-RPE note and the in-mesocycle/off-plan
-        # distinction are expert detail: the glyph on each line is the whole verdict here,
-        # and an effort under the minor-load bar is not mentioned at all
-        # (DESIGN_bot_simple_frontend.md §6). It asks the same question the expert view
-        # asks; it just keeps two of the three answers apart only on screen.
-        kept = []
-        for date_str, results, unplanned in days:
-            worth_a_line = [
-                a for a in unplanned
-                if unplanned_kind(
-                    a, date_str, covered_ranges, config.minor_activity_load_threshold
-                ) != MINOR
-            ]
-            if results or worth_a_line:
-                kept.append((date_str, results, worth_a_line))
-        for line in simple_compare_lines(kept, start_date, end_date, _today_str()):
-            print(line)
-
-    def calendar_marked(self, marked: int) -> None:
-        # Bookkeeping on the operator's Calendar; chat is not the audit surface (§6).
-        return
 
     def revision_preview(self, proposal: RevisionProposal, heading: str) -> None:
         print(f"\n{heading}")

@@ -55,8 +55,9 @@ writes in the chat:
   workout text is under the line; on a day that is over it is the session's short line, or
   nothing for a session written before short lines existed (amended 2026-10-21,
   DESIGN_short_messages.md §4, D6 and A22).
-- **Done:** that day's lines from "✅ Done lately": "✅ 🏃 Easy run — 50 min (you did 32
-  min)", with the lifted sets under a gym session.
+- **Done:** that day's lines: "✅ 🏃 Easy run — 50 min (you did 32 min)", with the lifted
+  sets under a gym session. They were the lines of the chat's "✅ Done lately", which left the
+  chat on 2026-12-11 (DESIGN_calendar_week_sheet.md §4).
 - **Signals and constraints:** each one on its own line.
 
 She swipes left and sees October, then early November. The page goes as far as the
@@ -147,8 +148,8 @@ session down to ±15% for a hard one), so a 45-minute run for a planned 50 stays
 
 **The words.** The sheet's Done line says which way it was off, next to what was done:
 "✅ 🏃 Intervals — 60 min (you did 100 min, longer but easier than planned)". The words
-come from the same measures as the colour (`off_plan_gaps` in `analytics/adherence.py`), and
-"✅ Done lately" in the chat writes the same line. Two measures off the same way are joined
+come from the same measures as the colour (`off_plan_gaps` in `analytics/adherence.py`). Two
+measures off the same way are joined
 with "and", opposite ways with "but". The ✅ stays: the chat's tone rule leads with what was
 done.
 
@@ -162,8 +163,8 @@ keeps its marks ✓ ½ ✗ (§7).
 
 `unplanned_kind` in `analytics/adherence.py` sorts an activity that matched no session into
 three kinds: minor, unplanned or off-plan. An unplanned or off-plan activity shows as its
-sport icon, faded, next to whatever the day planned. In the sheet it is the "➕" line
-"✅ Done lately" writes. A minor one appears nowhere on the page.
+sport icon, faded, next to whatever the day planned. In the sheet it is a "➕" line. A minor
+one appears nowhere on the page.
 
 ### 3.4 The plan view
 
@@ -408,8 +409,8 @@ A copy from earlier the same day gets no note.
 The calendar takes the place of "🗓 My week" in the companion keyboard, as "🗓 Calendar".
 Both answer "what does my week look like"; keeping both would give the athlete two buttons
 whose difference takes more than one sentence to explain. The other buttons stay as they
-are. "📅 Today" and "✅ Done lately" answer in the chat, which works when the page cannot
-load.
+are. "📅 Today" answers in the chat, which works when the page cannot load. "✅ Done lately"
+did too, until it left for the calendar's week sheet (DESIGN_calendar_week_sheet.md §4).
 
 "🗓 My week" also carried the offer to plan the next weeks when the schedule runs out
 (DESIGN_runway_nudge.md §6). After the swap, that offer comes from the morning push, which
@@ -420,7 +421,7 @@ The button is a `(label, url)` cell, built in `simple_keyboard_rows` the way the
 and turned into a `KeyboardButton` with a `WebAppInfo` by `reply_keyboard` in
 `chat/telegram_api.py`. The "🗓 My week" entry leaves `SIMPLE_KEYBOARD`, and the calendar
 cell takes its place in the layout. "🎯 Goals" and "🧭 My plan" leave it too, and the
-"🎯 Goals & plan" cell (§3.7) takes their place after "✅ Done lately". `_page_buttons`
+"🎯 Goals & plan" cell (§3.7) takes their place after "📈 Progress". `_page_buttons`
 builds both page cells from one list of days. `SIMPLE_KEYBOARD` keeps its shape of label
 and command. The companion card, which teaches the keyboard label by label, gets the new
 labels.

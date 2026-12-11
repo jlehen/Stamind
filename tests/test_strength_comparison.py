@@ -284,14 +284,12 @@ class RenderTest(unittest.TestCase):
             strength_table(thursday_session(prescribed_sets=[]), thursday_activity()), []
         )
 
-    def test_done_lately_lists_what_differed(self):
+    def test_the_day_sheet_lists_what_differed(self):
         result = {"date": GYM_DAY, "planned": thursday_session(),
-                  "completed": thursday_activity(), "pending": False}
-        lines = session_lines.simple_compare_lines(
-            [(GYM_DAY, [result], [])], GYM_DAY, GYM_DAY, "2026-09-26",
-        )
-        self.assertEqual(lines[1:7], [
-            "Thu 24 · ✅ 🏋️ Strength — Light, Legs Fresh — 50 min (you did 38 min)",
+                  "completed": thursday_activity()}
+        lines = session_lines.simple_compare_lines([result], [])
+        self.assertEqual(lines[:6], [
+            "✅ 🏋️ Strength — Light, Legs Fresh — 50 min (you did 38 min)",
             "      15 of 17 planned sets · 6 of 7 exercises",
             # The words hold a colon, so the exercises done as planned are joined with
             # semicolons (DESIGN_exercise_table.md §4).

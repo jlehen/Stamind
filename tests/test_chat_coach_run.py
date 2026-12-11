@@ -229,14 +229,12 @@ class MorningRunTest(unittest.IsolatedAsyncioTestCase):
         return replied
 
     async def test_a_keyboard_button_is_answered_at_once(self):
-        """08:01 "✅ Done lately": the last days, at once."""
+        """08:01 "📈 Progress": the chart, at once."""
         chat_bot = build_chat_bot(self)
         started = record_commands(self, chat_bot)
         self.morning(chat_bot)
-        await self.say(chat_bot, "✅ Done lately")
-        self.assertEqual(
-            started, [(42, ["workout", "compare", "-d", "7d", "--no-mark"], False, "bot")]
-        )
+        await self.say(chat_bot, "📈 Progress")
+        self.assertEqual(started, [(42, ["progress", "--chart"], False, "bot")])
 
     async def test_kept_messages_get_its_line_and_start_in_order_when_it_ends(self):
         """08:01 "I'm tired", 08:01:30 "and my knee hurts". At 08:02 the morning message is
