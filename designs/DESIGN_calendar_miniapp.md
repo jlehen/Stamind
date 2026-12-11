@@ -454,6 +454,12 @@ once that month's file has arrived. It opens the gym logger on that log, locked,
 same window. The calendar itself still changes nothing: an edit is made and sent from the
 gym logger (DESIGN_gym_logger.md §8).
 
+**Exporting a scheduled gym session.** Under a day from today onward that has a scheduled
+strength session with prescribed exercises, once that month's file has arrived (`day.llm`),
+the sheet offers "📋 Export gym for LLM" (inside Telegram and in a plain browser). It opens an
+in-place view with a selectable read-only text box and a "Copy all" button holding the prompt
+to paste into an external LLM (DESIGN_gym_llm_export.md).
+
 The page lives beside the gym logger: `miniapp/calendar.html`, `miniapp/calendar.js` and
 `miniapp/calendar.css`. The Pages deploy already copies `miniapp/` and stamps every
 `miniapp/*.html` and `miniapp/*.js` with the commit, so it needs no change for files at

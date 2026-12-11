@@ -1,6 +1,6 @@
 # Design: Export Scheduled Gym Session for LLM Brainstorming
 
-**Status:** Draft · **Date:** 2026-12-11 · **Branch:** `gym-llm-export`
+**Status:** Implemented · **Date:** 2026-12-11 · **Branch:** `gym-llm-export`
 
 An export view in both the Gym Logger and Calendar Telegram Mini Apps that formats a scheduled
 strength session — together with its brief, training context, injuries, and preferences — as a
@@ -228,7 +228,7 @@ keyed by `(date, sport_canonical)`, so a day holds at most one live `strength_tr
 (the same reason `day["gym"]` is a single object). `day["llm"]` is therefore a single object,
 not a list.
 
-In `stamind/cli/render/calendar_page.py::month_files(cal, profile=None)`:
+In `stamind/cli/render/calendar_files.py::month_files(cal, profile=None)`:
 - Add optional `profile: Optional[Dict[str, Any]] = None` (matching `plan_page.plan_file`'s
   `docs=None` pattern so unit tests calling `month_files(cal)` never read the operator's live
   `config.yaml`).
@@ -246,7 +246,7 @@ In `stamind/cli/render/calendar_page.py::month_files(cal, profile=None)`:
   the lineage `workout["id"]`).
 - When non-`None`, store `entry["llm"] = exported` on that day in the month file.
 - `stamind/page_files/sync.py::build()` passes `config.user_profile` to
-  `calendar_page.month_files(months_cal, config.user_profile)`.
+  `calendar_files.month_files(months_cal, config.user_profile)`.
 
 Because each month file is zlib-compressed (level 9) before AES-GCM encryption, repeating the
 framing sentence and profile lines across ~8 gym days in one month adds negligible size.
@@ -273,11 +273,9 @@ initialSession.r` with non-empty `text`, it stores `monthExport = llm.text` and 
   `calendar_days`).
 - `stamind/strength/logger.py` — `_notes(workout)` delegates to
   `prescription.notes_of(workout)[:NOTES_LIMIT]`.
-- `stamind/cli/render/calendar_page.py` — currently 492 lines; add `profile=None` on
-  `month_files()` and attach `entry["llm"]` for `day.date >= cal.today` in at most 7 lines
-  (staying at or under 499 lines; if it ever crosses 500, split inbound message parsing
-  `requested_day`/`signal_action` out).
-- `stamind/page_files/sync.py` — pass `config.user_profile` into `calendar_page.month_files`.
+- `stamind/cli/render/calendar_files.py` — add `profile=None` on `month_files()` and attach
+  `entry["llm"]` for `day.date >= cal.today`.
+- `stamind/page_files/sync.py` — pass `config.user_profile` into `calendar_files.month_files`.
 - `miniapp/index.html` — `#export-llm` button (`hidden` initially) under `#export-md` in
   `.foot`.
 - `miniapp/app.js` — `loadMonthExport(initialSession)`, `exportForLlm()`, `{ prose, copyLabel }`
