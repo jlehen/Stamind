@@ -282,6 +282,13 @@ Amended 2026-11-01 (ARCHITECTURE.md §15): `"💬 Why, in chat"` (`plan_why`) an
 mesocycle's `"p"` key were removed with the chat plan view. Typed `"my goals"` and `"my
 plan"` messages now point to `"🎯 Goals & plan"`.
 
+Amended 2026-12-12 (DESIGN_keep_past_plans.md §4.1–§4.2): the `plan` bucket file now carries
+the full kept mesocycle timeline (`db.get_mesocycle_timeline()`, no `"mo"`), while button
+snapshots carry the window slice plus `"mo"` so rail colours match across both draws.
+Called-off goals with at least one kept mesocycle appear on "Goals & plan" (and nowhere else)
+at their last kept mesocycle's `end_date` with `c: 1`, faded on their rail, with `🚫` and
+sheet title `"🚫 Goal called off"`.
+
 ## 4. One list of days
 
 A new module, `stamind/calendar_days.py`, gathers the facts for a range of dates. It reads

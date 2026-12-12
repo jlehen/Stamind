@@ -147,6 +147,11 @@ plus the current week (§9.3); it never needs a preceding mesocycle.
   current plan (rollback history) whose mesocycles overlap the live ones in date and describe
   training that never happened. Navigating by macrocycle id fixes the lineage before any
   dates are compared, so neither trap can fire.
+  *(Amended 2026-12-12, DESIGN_keep_past_plans.md §4.3: a superseded version may have been
+  trained up to the day before it was replaced. `reported_mesocycles` now returns
+  `db.get_mesocycle_timeline()`, which builds a single non-overlapping timeline across goals,
+  called-off goals, and replaced versions clipped at replacement/call-off, while
+  `delta_baseline` still breaks whenever `macrocycle_id` changes.)*
 - A mesocycle whose sport mix differs materially from its predecessor gets the delta suppressed
   per-sport rather than globally: a sport absent from one side is reported as absent, never as
   a -100% swing.

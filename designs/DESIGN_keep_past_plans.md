@@ -1,6 +1,6 @@
 # Design: Keep past goals and mesocycles
 
-**Status:** Draft · **Date:** 2026-12-12 · **Branch:** `keep-past-plans`
+**Status:** Implemented · **Date:** 2026-12-12 · **Branch:** `keep-past-plans`
 
 When an athlete calls a goal off (`goal rm`) or replaces a plan mid-way (`plan generate`), keep
 the past mesocycles that governed the weeks already trained, and show called-off goals on the

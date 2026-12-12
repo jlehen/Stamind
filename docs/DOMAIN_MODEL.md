@@ -132,6 +132,7 @@ everything else is generated from it.
 | `date_type` | `event` (default) or `horizon` — see below. |
 | `sport_type` | One sport, or a comma-separated list (`running,cycling`). |
 | `status` | `active` or `archived` — **only those two**. |
+| `archived_on` | Athlete-local `YYYY-MM-DD` date the goal was called off; `NULL` while active or completed (`DESIGN_keep_past_plans.md §3`). |
 | `description` | Free text, read by the LLM. |
 
 **`date_type` is the field that says what the date *means*.** An `event` is a day
@@ -426,7 +427,7 @@ These are easy to confuse, so they are named apart. The second and the third are
 | Reader | Answers |
 |---|---|
 | `get_macrocycle_for_objective(goal)` | This goal's **active** version. |
-| `get_previous_macrocycle_version(goal)` | An older **version** of this same goal's plan — superseded, never trained, sitting on the same dates. What `plan rollback` walks. |
+| `get_previous_macrocycle_version(goal)` | An older **version** of this same goal's plan — superseded, overlapping the active version's dates (may have been trained up to the day before replacement, `DESIGN_keep_past_plans.md §2.1`). What `plan rollback` walks. |
 | `get_preceding_macrocycle(goal)` | The active plan of the goal whose date comes **before** this one — the plan that governed the calendar *before* this plan did. What a retrospective view wants. |
 | `get_governing_macrocycle()` | "The plan the current workouts implement": the earliest goal still ahead that has a plan, falling back to the most recent *completed* goal's plan when nothing ahead has one. The day after a race, the months of training behind the athlete still belong to that plan, and dropping its labels then would blank the progress timeline exactly when it is being looked at. |
 
@@ -501,11 +502,15 @@ today's date, not of anything stored. A bare `-m` on any selector-taking command
 
 1. A mesocycle belongs to exactly one macrocycle, and dies with it.
 2. Mesocycles are always read in `start_date` order.
-3. Mesocycles are only reachable through an **active** macrocycle. Most readers additionally
-   require the owning goal to be non-archived. The one deliberate exception is
-   `get_mesocycle_ranges`, which ignores goal status — a since-completed goal still
-   planned its dates — while still excluding superseded *versions*, so an old version's
-   dates cannot double-count the active one's.
+3. Forward-planning readers only see mesocycles through an **active** macrocycle of a
+   non-archived goal. Historical views (Calendar, "Goals & plan", Progress, adherence
+   coverage `get_mesocycle_ranges`, and `get_periodization_ids_for_date`) instead read
+   `get_mesocycle_timeline(start_date=None, end_date=None)`, which builds one
+   non-overlapping chronological list across active plans, called-off goals (clipped at
+   `archived_on - 1`), and superseded versions (clipped at `local_day(superseded_at) - 1`),
+   with active versions winning over superseded ones and newest `macrocycle_id` winning
+   within each group (`DESIGN_keep_past_plans.md §2.2`). Archived goals with
+   `archived_on IS NULL` are left out.
 4. Within one plan, mesocycles are contiguous: no gap and no overlap between one mesocycle's
    `end_date` and the next's `start_date`. The model is asked for this, and
    `save_macrocycle` repairs what comes back rather than trusting it
@@ -595,7 +600,7 @@ recently created plan wins — so no two commands name different mesocycles for 
 |---|---|
 | `get_covering_mesocycle(date)` | **Strict.** The active mesocycle containing that date, or `None`. |
 | `get_active_mesocycle(date)` | **Lenient.** Covering mesocycle → first mesocycle ending in the future → the absolute first mesocycle. |
-| `get_periodization_ids_for_date(date)` | `(objective_id, macrocycle_id, mesocycle_id)`, for stamping a session with its provenance. |
+| `get_periodization_ids_for_date(date)` | `(objective_id, macrocycle_id, mesocycle_id)` from `get_mesocycle_timeline`, for stamping a session or calendar event with the plan version that governed that date (`DESIGN_keep_past_plans.md §4.4`). |
 
 ### The mesocycle boundary is a firewall
 
