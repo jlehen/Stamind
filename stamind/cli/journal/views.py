@@ -1,8 +1,5 @@
-"""What `journal` prints: the listing, one run in full, the cost rollup and the tail.
-
-The runs themselves come from `runs.py`, already read and already filtered; everything
-here turns them into columns, glosses and footers that fit the screen
-(DESIGN_logging.md §7.2). The `journal` handlers are at the bottom, one per sub-command.
+"""What `journal` prints: the listing, one run in full, the cost rollup and the tail, from the
+runs `runs.py` read and filtered (DESIGN_logging.md §7.2). The handlers are at the bottom.
 """
 import argparse
 import os

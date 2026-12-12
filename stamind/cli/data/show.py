@@ -1,8 +1,6 @@
-"""`data show-metrics` and `data show-activities`: the cached rows, as tables or as CSV.
-
-Both read what `data pull` stored and print it; neither calls the model and neither
-writes. The zone columns and the load tag are the widest part of either table, so the
-narrow-client and `--zones` variants live beside the table they vary.
+"""`data show-metrics` and `data show-activities`: the rows `data pull` stored, as tables or CSV;
+neither calls the model or writes. The narrow-client and `--zones` variants sit beside the
+table they vary.
 """
 import argparse
 import csv as csv_mod
@@ -161,14 +159,8 @@ LOAD_TAGS = {
 
 
 def _load_cell(act: dict) -> str:
-    """`188 (pwr)` — the load and where it came from, about six characters.
-
-    The figure is `activity_load()`, NOT the stored `tss`. `measured_tss` defines that
-    column as a pure measurement — no coverage gate, never RPE — while `progress`, the
-    PMC and every coaching path use `activity_load()`, so the two commands already
-    disagreed about an activity's load, silently. A tag on the measurement would name a
-    provenance that is not the provenance of the number shown.
-    """
+    """`188.0 (pwr)`: `activity_load()`, never the stored `tss`, and where it came from
+    (DESIGN_intensity_distribution.md §9.7)."""
     return f"{activity_load(act):.1f} ({LOAD_TAGS.get(load_method(act), '?')})"
 
 
@@ -181,14 +173,8 @@ def _zone_coverage(act: dict, prefix: str, n: int) -> float:
 
 
 def _show_activities_zones(activities: list) -> None:
-    """`--zones`: one row per activity x currency, both currencies, nothing aggregated.
-
-    It SWAPS columns rather than widening — Distance, Elev, Avg HR, Max HR and Avg Watts
-    are not what the flag was reached for, and five HR zones plus seven power zones
-    cannot join twelve existing columns. A ride with both a meter and a strap renders two
-    rows, which keeps §6's one prohibition structural: the two views of the same time are
-    separate rows, never adjacent columns inviting addition (§9.7).
-    """
+    """`--zones`: one row per activity and currency, zone columns in place of the usual ones,
+    nothing added up (DESIGN_intensity_distribution.md §9.7)."""
     headers = ["Date", "Type", "Duration", "Cur"] + [
         f"Z{i}" for i in range(1, 8)
     ] + ["Cov", "TSS"]
@@ -354,14 +340,8 @@ _CSV_ZONE_COLUMNS = (
 
 
 def _show_activities_csv(activities: list) -> None:
-    """Output activities as CSV — everything, with no flag gating it.
-
-    No width constraint here and its consumers want completeness, so all twelve zone
-    columns, both coverage fractions and the load provenance go in unconditionally
-    (§9.7). `tss` stays the stored measurement; `load` and `load_method` carry the
-    number every coaching path actually uses, so a script can see both and know which
-    is which.
-    """
+    """Print activities as CSV, every column with no flag: `tss` is the stored measurement,
+    `load` and `load_method` what the coach uses (DESIGN_intensity_distribution.md §9.7)."""
     writer = csv_mod.writer(sys.stdout)
     writer.writerow([
         "date", "start_time", "activity_type", "activity_name",

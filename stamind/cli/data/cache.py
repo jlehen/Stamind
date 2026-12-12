@@ -1,8 +1,5 @@
-"""`data pull` and `data backfill-tss`: the local Garmin cache itself.
-
-Every other command freshens the cache on its own through `ensure_recent_data`; these
-two are the ones the athlete runs when they want to say exactly which days to fetch or
-recompute.
+"""`data pull` and `data backfill-tss`: the local Garmin cache, for naming exactly which days
+to fetch or recompute; every other command freshens it through `ensure_recent_data`.
 """
 import argparse
 from stamind import runtime
@@ -13,12 +10,8 @@ from stamind.cli.windows import resolve_window
 
 
 def run_data_pull(args: argparse.Namespace) -> None:
-    """Pulls athlete metrics and activities directly from Garmin Connect.
-
-    Explicit/manual pull: does exactly the range asked for (mirrors GarminScraper's
-    options) and advances the watermark. The watermark/auto-ensure logic lives in
-    runtime.garmin.ensure_data, which commands call when reading.
-    """
+    """Pull metrics and activities from Garmin Connect over exactly the range asked for, and
+    advance the watermark; the automatic pull is `runtime.garmin.ensure_data`."""
     start_date, end_date = resolve_window(args)
 
     pulled = False

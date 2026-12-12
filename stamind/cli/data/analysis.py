@@ -1,9 +1,6 @@
-"""`data bootstrap`, `data reflect` and `data show-analysis`: what the model made of the
-past training.
-
-Bootstrap reads the whole backlog once, reflect reads what has happened since the last
-watermark, and show-analysis prints the reconstruction either of them stored, without
-calling the model again (DESIGN_backward_evaluation.md).
+"""`data bootstrap` (the whole backlog once), `data reflect` (since the last watermark) and
+`data show-analysis` (what either stored, without the model): what the model made of past
+training (DESIGN_backward_evaluation.md).
 """
 import argparse
 from stamind import athlete_queue, runtime

@@ -47,14 +47,9 @@ def _goals_in_range(rng) -> Optional[list]:
 
 
 def _plan_targets(args: argparse.Namespace) -> Optional[list]:
-    """The goals `plan generate` plans for, chronologically, each paired with the day its
-    own plan window opens.
-
-    `-g` reads as the shared range grammar does (DESIGN_cli_selectors.md §9): one goal
-    named plans that goal alone, a range plans every goal it covers — `-g ..2` is
-    "everything through goal 2", which is one strategy call per goal falling in it. The
-    no-flag default is `(None, None)`: the service picks the next goal itself. None when
-    the selection resolves to nothing, with the reason already printed."""
+    """The goals `plan generate` plans for, in date order, each with the day its plan window
+    opens; one goal or every goal of a `-g` range (DESIGN_cli_selectors.md §9). Without `-g`,
+    `[(None, None)]`: the service picks the next goal. None, the reason printed, for no goal."""
     rng = getattr(args, "goal_range", None)
     if rng is None:
         return [(None, None)]
@@ -126,11 +121,8 @@ def _plan_banner(title: str, width: int) -> Tuple[str, str]:
 
 
 def print_prior_training_review(text: str, width: int) -> None:
-    """Shows the planned-vs-actual review that goes to the model as prompt context.
-
-    Printed verbatim: the review now carries column-aligned zone tables already wrapped
-    to their own width, and re-wrapping would shred the alignment
-    (DESIGN_intensity_distribution.md §6)."""
+    """Show the planned-vs-actual review the model reads, verbatim: its zone tables are
+    already wrapped, and wrapping again would break the columns."""
     head, rule = _plan_banner("PRIOR TRAINING REVIEW (planned vs actual)", width)
     print(cyan(bold(f"\n{head}")))
     print(text)

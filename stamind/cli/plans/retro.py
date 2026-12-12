@@ -1,9 +1,6 @@
-"""The two commands on the retrospective records (DESIGN_cycle_retrospective.md §8, §9).
-
-`plan retrospective` shows the records of a goal, laid out like `plan show`. `plan retro
-redo` has one record written again: the way out for a record that is wrong, a writer
-prompt that was improved, or words that were corrected. It never deletes the record, and
-the athlete is not asked again."""
+"""`plan retrospective`, a goal's records laid out like `plan show`, and `plan retro redo`,
+which writes one record again, never deleting it or asking the athlete
+(DESIGN_cycle_retrospective.md §8, §9)."""
 import argparse
 import sys
 
