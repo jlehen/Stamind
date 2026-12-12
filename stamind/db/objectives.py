@@ -1,6 +1,6 @@
 from typing import Any, List, Optional
+from stamind import clock
 from stamind.config import config
-from stamind.clock import today_date
 from stamind.types import Objective
 
 
@@ -17,7 +17,7 @@ def goal_state(objective: Objective, as_of: Optional[str] = None) -> str:
     surface asks, so no two of them can disagree about what a goal's state is."""
     if objective.get('status') == ARCHIVED:
         return GOAL_ARCHIVED
-    today = as_of or today_date().strftime("%Y-%m-%d")
+    today = as_of or clock.today_date().strftime("%Y-%m-%d")
     return GOAL_COMPLETED if str(objective['target_date']) < today else GOAL_UPCOMING
 
 
@@ -61,7 +61,7 @@ class ObjectivesMixin:
             cursor.execute(
                 "SELECT * FROM objectives WHERE status != ? AND target_date >= ? "
                 "ORDER BY target_date ASC",
-                (ARCHIVED, today_date().strftime("%Y-%m-%d")),
+                (ARCHIVED, clock.today_date().strftime("%Y-%m-%d")),
             )
             return [dict(row) for row in cursor.fetchall()]  # type: ignore
 
@@ -86,7 +86,7 @@ class ObjectivesMixin:
                 cursor.execute(
                     "SELECT * FROM objectives WHERE status != ? AND target_date >= ? "
                     "ORDER BY target_date ASC LIMIT 1",
-                    (ARCHIVED, today_date().strftime("%Y-%m-%d")),
+                    (ARCHIVED, clock.today_date().strftime("%Y-%m-%d")),
                 )
             row = cursor.fetchone()
             return dict(row) if row else None  # type: ignore
@@ -106,7 +106,7 @@ class ObjectivesMixin:
         # Calculate the lower bound date
         from datetime import datetime, timedelta
         target_date_obj = datetime.strptime(target_date, "%Y-%m-%d").date()
-        today = today_date()
+        today = clock.today_date()
         reference_date = min(today, target_date_obj)
         lower_bound_obj = reference_date - timedelta(days=history_days)
         lower_bound_str = lower_bound_obj.strftime("%Y-%m-%d")
@@ -130,13 +130,28 @@ class ObjectivesMixin:
             return dict(row) if row else None  # type: ignore
 
     def update_objective(self, obj_id: int, **kwargs: Any) -> None:
-        """Updates objective properties in the database."""
+        """Updates objective properties in the database.
+
+        Maintains `archived_on` automatically on status transitions unless the caller passed
+        `archived_on` explicitly (DESIGN_keep_past_plans.md §3)."""
         if not kwargs:
             return
-        fields = ", ".join([f"{k} = ?" for k in kwargs.keys()])
-        values = list(kwargs.values()) + [obj_id]
+        updates = dict(kwargs)
         with self._get_connection() as conn:
-            conn.cursor().execute(f"UPDATE objectives SET {fields} WHERE id = ?", values)
+            cursor = conn.cursor()
+            if 'status' in updates and 'archived_on' not in updates:
+                if updates['status'] == ARCHIVED:
+                    row = cursor.execute(
+                        "SELECT status, archived_on FROM objectives WHERE id = ?", (obj_id,)
+                    ).fetchone()
+                    if (row is not None and row['status'] != ARCHIVED
+                            and row['archived_on'] is None):
+                        updates['archived_on'] = clock.today_str()
+                elif updates['status'] == 'active':
+                    updates['archived_on'] = None
+            fields = ", ".join([f"{k} = ?" for k in updates.keys()])
+            values = list(updates.values()) + [obj_id]
+            cursor.execute(f"UPDATE objectives SET {fields} WHERE id = ?", values)
             conn.commit()
 
     def delete_objective(self, obj_id: int) -> None:

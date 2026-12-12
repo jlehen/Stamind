@@ -30,9 +30,12 @@ def print_goal_row(g: dict) -> None:
         date_disp = f"by ~{cyan(fmt_date(g['target_date']))} (horizon)"
     else:
         date_disp = f"on {cyan(fmt_date(g['target_date']))}"
+    called_off = ""
+    if state == GOAL_ARCHIVED and g.get('archived_on'):
+        called_off = f" · called off {fmt_date(g['archived_on'])}"
     print(
         f"{status_disp} ID: {g['id']} | {title_disp} "
-        f"({sport_str}) {date_disp}"
+        f"({sport_str}) {date_disp}{called_off}"
     )
     if g.get('description'):
         print(format_labeled_paragraph("  Description:", g['description']))

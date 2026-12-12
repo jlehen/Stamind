@@ -19,17 +19,15 @@ def _days_out(n: int) -> str:
 
 from stamind.db import Database
 from stamind.db.periodization import repair_mesocycle_contiguity
-from stamind.plan_versions import reported_mesocycles
 
 test_db = Database(db_path=TEST_DB_PATH)
 rebind_test_db(test_db)
 
 
 class TestPlanLineage(unittest.TestCase):
-    """The retrospective mesocycle walk takes the previous *goal's* plan and never an earlier
-    *version* of this goal's own (DESIGN_plan_rollback.md §6.1). `reported_mesocycles` used
-    to call the version accessor, so `sm progress --mesocycles` reported every mesocycle twice
-    after any regeneration — the two plans cover the same dates."""
+    """The retrospective mesocycle walk takes the previous *goal's* plan and never duplicates
+    overlapping dates from an earlier *version* of this goal's own (DESIGN_plan_rollback.md
+    §6.1, DESIGN_keep_past_plans.md §4.3)."""
 
     TODAY = "2026-08-05"
 
@@ -74,7 +72,7 @@ class TestPlanLineage(unittest.TestCase):
         v2 = self._plan(obj, "v2", [("V2 Base", "2026-06-01", "2026-06-28"),
                                     ("V2 Build", "2026-06-29", "2026-07-26")])
 
-        mesocycles = reported_mesocycles(test_db)
+        mesocycles = test_db.get_mesocycle_timeline()
         self.assertEqual([b["name"] for b in mesocycles], ["V2 Base", "V2 Build"])
         self.assertEqual({b["macrocycle_id"] for b in mesocycles}, {v2})
 
@@ -86,7 +84,7 @@ class TestPlanLineage(unittest.TestCase):
         autumn = self._goal("Autumn Marathon", "2026-09-20")
         self._plan(autumn, "autumn", [("Autumn Base", "2026-06-01", "2026-06-28")])
 
-        mesocycles = reported_mesocycles(test_db)
+        mesocycles = test_db.get_mesocycle_timeline()
         self.assertEqual([b["name"] for b in mesocycles], ["Spring Base", "Autumn Base"])
 
     def test_preceding_macrocycle_skips_superseded_versions(self):

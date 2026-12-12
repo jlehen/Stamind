@@ -11,9 +11,10 @@ for (§3.7). `workouts.summary` is a session's short line (DESIGN_short_messages
 last weighed under (DESIGN_strength_tracking.md §9). `prescribed_sets.unit` (`'s'` or `'m'`,
 NULL for reps), `prescribed_sets.cue` (effort target and execution cue) and
 `prescribed_sets.optional` (1 when optional) are richer strength prescriptions
-(DESIGN_strength_tracking.md §9).
+(DESIGN_strength_tracking.md §9). `objectives.archived_on` is the local date a goal was called
+off, backfilled from `called_off` retrospectives (DESIGN_keep_past_plans.md §5.1).
 `_init_db` only creates tables and never adds a column to one that exists, so a database made
-before the SCHEMA_VERSION that brought a column (22, 29, 30, 31, 32, 33, 34) needs this
+before the SCHEMA_VERSION that brought a column (22, 29, 30, 31, 32, 33, 34, 35) needs this
 script.
 
 It adds each column whenever it is missing, whatever version the database is stamped with,
@@ -31,12 +32,13 @@ new code is live without a restart.
 import os
 import sqlite3
 import sys
-from typing import List
+from typing import List, Tuple
 
 # Run as `venv/bin/python scripts/<this>` from the repo root: sys.path[0] is scripts/,
 # so the package root has to be put on the path explicitly.
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from stamind import clock
 from stamind.config import CONFIG_PATH, config
 
 COLUMNS = (
@@ -50,6 +52,7 @@ COLUMNS = (
     ("prescribed_sets", "unit"),
     ("prescribed_sets", "cue"),
     ("prescribed_sets", "optional", "INTEGER NOT NULL DEFAULT 0"),
+    ("objectives", "archived_on"),
 )
 
 
@@ -72,6 +75,34 @@ def add_columns(db_path: str) -> List[str]:
         conn.close()
 
 
+def backfill_archived_on(db_path: str) -> List[Tuple[int, str]]:
+    """Stamps `objectives.archived_on` on archived goals lacking it from the latest
+    `called_off` retrospective (`end_date + 1 day`, DESIGN_keep_past_plans.md §5.1).
+    Returns `[(objective_id, archived_on), ...]` for the rows stamped. Idempotent."""
+    conn = sqlite3.connect(db_path)
+    try:
+        rows = conn.execute(
+            "SELECT o.id, MAX(r.end_date) "
+            "FROM objectives o "
+            "JOIN retrospectives r "
+            "  ON r.objective_id = o.id AND r.ended_by = 'called_off' "
+            "WHERE o.status = 'archived' AND o.archived_on IS NULL "
+            "GROUP BY o.id ORDER BY o.id ASC"
+        ).fetchall()
+        stamped: List[Tuple[int, str]] = []
+        for obj_id, max_end in rows:
+            archived_on = clock.shift(max_end, 1)
+            conn.execute(
+                "UPDATE objectives SET archived_on = ? WHERE id = ?",
+                (archived_on, obj_id),
+            )
+            stamped.append((int(obj_id), archived_on))
+        conn.commit()
+        return stamped
+    finally:
+        conn.close()
+
+
 def main() -> int:
     print(f"Instance: {CONFIG_PATH}")
     db_path = config.db_path
@@ -79,10 +110,14 @@ def main() -> int:
         print(f"No database at {db_path}. Nothing to migrate.")
         return 0
     added = add_columns(db_path)
+    stamped = backfill_archived_on(db_path)
     if added:
         print(f"Added {', '.join(added)} to {db_path}.")
-        return 0
-    print(f"{db_path} already has every column. Nothing to do.")
+    if stamped:
+        details = ", ".join(f"goal {gid} -> {day}" for gid, day in stamped)
+        print(f"Backfilled objectives.archived_on in {db_path}: {details}.")
+    if not added and not stamped:
+        print(f"{db_path} already has every column. Nothing to do.")
     return 0
 
 

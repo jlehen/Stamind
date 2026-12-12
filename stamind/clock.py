@@ -14,7 +14,7 @@ time — importing this module must never open the database.
 import calendar
 import sqlite3
 from datetime import date, datetime, timedelta, timezone
-from typing import List, Optional
+from typing import List, Optional, Sequence, Tuple
 from zoneinfo import ZoneInfo, available_timezones
 
 from stamind import runtime
@@ -230,6 +230,26 @@ def date_range(start: str, end: str) -> List[str]:
 def shift(date_str: str, days: int) -> str:
     """`date_str` moved `days` forward (backward when negative), as an ISO date."""
     return (parse_date(date_str) + timedelta(days=days)).isoformat()
+
+
+def subtract_spans(
+    span: Tuple[str, str], cutters: Sequence[Tuple[str, str]]
+) -> List[Tuple[str, str]]:
+    """Inclusive YYYY-MM-DD date-interval subtraction: removes each cutter from `span`,
+    returning the remaining sub-intervals (0, 1, or more) (DESIGN_keep_past_plans.md §3)."""
+    pieces = [span]
+    for cs, ce in cutters:
+        next_pieces: List[Tuple[str, str]] = []
+        for s, e in pieces:
+            if ce < s or cs > e:  # no overlap
+                next_pieces.append((s, e))
+                continue
+            if s < cs:  # left remainder, up to the day before the cutter
+                next_pieces.append((s, shift(cs, -1)))
+            if ce < e:  # right remainder, from the day after the cutter
+                next_pieces.append((shift(ce, 1), e))
+        pieces = next_pieces
+    return pieces
 
 
 def week_start(date_str: str) -> str:

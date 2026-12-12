@@ -133,11 +133,14 @@ These were updated to ignore superseded versions:
 
 - `get_macrocycle_for_objective` — active only.
 - `get_active_mesocycle` — added `mac.status='active'` to all three fallback queries.
-- `get_periodization_ids_for_date` — active macros only (event traceability stamping).
-- `get_mesocycle_ranges` — joins macrocycles and filters active versions, so an old
-  version's ranges don't double-count the same dates as the active one. (Objective
-  *status* is still intentionally unfiltered — a since-completed objective still
-  planned its dates.)
+- `get_periodization_ids_for_date` — active macros only originally; amended 2026-12-12 to
+  read the kept mesocycle timeline (`DESIGN_keep_past_plans.md §4.4`), so past days under
+  replaced versions resolve to the version that governed them and days from a goal's
+  call-off onward no longer resolve to the called-off plan.
+- `get_mesocycle_ranges` — originally filtered active versions regardless of objective
+  status; amended 2026-12-12 to read the kept mesocycle timeline (`DESIGN_keep_past_plans.md
+  §4.4`), clipping called-off goals at `archived_on - 1` and keeping past days under replaced
+  versions without double-counting.
 
 ### 6.1 Walking mesocycles: by macrocycle id, never by date
 
@@ -169,6 +172,12 @@ and a mesocycle that was trained under a version replaced since still has its re
 review still uses `plan_lineage()` for the mesocycle under way. `sm progress --mesocycles`
 is unchanged.
 
+Amended 2026-12-12 (DESIGN_keep_past_plans.md §2.1, §4.3): a replaced version may have been
+trained up to the day before it was replaced (`local_day(superseded_at) - 1`). `sm progress
+intensity --mesocycles` and the Progress page now read `db.get_mesocycle_timeline()` directly,
+which keeps past mesocycles from replaced versions and called-off goals without overlapping the
+active plan. `plan_versions.delta_baseline()` still breaks on `macrocycle_id` change.
+
 **`sm progress --mesocycles` stops the delta at the plan boundary; the strategy prompt does
 not.** Each mesocycle reports its change against the mesocycle before it, which within one plan is
 the periodization signal proper (DESIGN_intensity_distribution.md §4.1). Across a boundary
@@ -194,7 +203,7 @@ of them and they mean opposite things:
 
 | Accessor | Returns | For |
 |---|---|---|
-| `get_previous_macrocycle_version(objective_id)` | an earlier **version** of *this* goal's plan — superseded, never trained, overlapping dates | `plan rollback`, `plan diff` |
+| `get_previous_macrocycle_version(objective_id)` | an earlier **version** of *this* goal's plan — superseded, overlapping dates (may have been trained up to the day before replacement) | `plan rollback`, `plan diff` |
 | `get_preceding_macrocycle(objective_id)` | the **active** plan of the *previous goal* — what actually governed the earlier dates | retrospective views |
 
 `_mesocycles_in_window` originally called the first while its own docstring warned against

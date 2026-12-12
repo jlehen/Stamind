@@ -96,12 +96,9 @@ function overlaps(start, end, span) {
 // ---------------------------------------------------------------------------------------
 
 export function governingPlan(file) {
-  // The plan that governs today: its mesocycles are the bands that are not inferred.
-  const bands = (file.mesocycles || []).filter((band) => band.source === "plan");
-  if (!bands.length) {
-    return null;
-  }
-  return { from: bands[0].start_date, to: bands[bands.length - 1].end_date };
+  // The governing goal's span across its kept timeline mesocycles, or null
+  // (DESIGN_keep_past_plans.md §4.3).
+  return file.plan || null;
 }
 
 export function spansOffered(file) {

@@ -213,7 +213,7 @@ One line per module; the rule each keeps is the part worth knowing before openin
 | `sentinels.py` | — | The CLI↔bot line protocol, both ends in one file (above). Standard library only |
 | `output.py` | — | Which tier a message belongs to, and so who sees it: `print`, `aside` (terminal only), `step` (prints and journals), `warn`/`fail` (always print, journal), `notice` (the athlete's own data, never journalled), `Progress` and `Spinner`; `route_library_logs` (called by `stamind_cli.py`) turns a library's log records into asides and journal notes, since stderr reaches the chat (DESIGN_output_verbosity.md, DESIGN_logging.md §5) |
 | `text.py` | — | How a line looks: colours, `cmd`, `wrap_text`, `render_table`, the width budgets. Decides nothing about whether a line prints |
-| `clock.py` | — | The athlete's time: `now`, `to_local`, `today_date`/`today_str` (no other module calls `date.today()`), the one date renderer `fmt_date`/`fmt_span`/`fmt_timestamp`, and the ISO arithmetic (DESIGN_user_timezone.md) |
+| `clock.py` | — | The athlete's time: `now`, `to_local`, `local_day`, `today_date`/`today_str` (no other module calls `date.today()`), the one date renderer `fmt_date`/`fmt_span`/`fmt_timestamp`, and the ISO arithmetic (`shift`, `subtract_spans`, DESIGN_user_timezone.md, DESIGN_keep_past_plans.md §3) |
 | `journal.py` | — | The run journal, `logs/runs/YYYY-MM-DD.jsonl`: the writer, the run stack, the reader, retention, `llm_durations`. Imports only `config`; file names and `ts` are UTC because asking `clock` would open the database (DESIGN_logging.md §4) |
 | `settings.py` | — | The preference registry: one `Setting` per runtime knob with its validator, and the one resolver over the stored row, `config.yaml` and the default; the single writer of `settings` rows (DESIGN_settings.md) |
 | `morning_message.py` | — | When the morning message goes out: the `push_morning_last` marker (`sent_on`, `sent_at`, `mark_sent`), the two-hour mark `night_deadline`, and the scheduler's `window`, which opens at `earliest-morning` when the message waits (DESIGN_morning_waits_for_night.md) |
@@ -221,7 +221,7 @@ One line per module; the rule each keeps is the part worth knowing before openin
 | `openrouter.py` | `openrouter_client` | The OpenRouter client: `json_object` replies, the last of two objects wins; prints the wait notice and the flush before every call; `complete(reasoning_effort=)` sends a `reasoning.effort`, which only `bot route` asks for ("low", DESIGN_bot_simple_frontend.md §5.3) |
 | `sports.py` | — | The canonical sport vocabulary (`SPORT_MAPPING`, `canonical_sport`, `STRENGTH_SPORTS`); dependency-free so `db` and adherence share it |
 | `plan_inputs.py` | — | What shapes a plan and how it is fingerprinted and diffed (`plan_profile`, `plan_config_hash`, the goal and constraint cleaners). Flat and pure so the dashboard hashes the config without the coach; the judgment is `coach/service/staleness.py` (DESIGN_plan_staleness.md) |
-| `plan_versions.py` | — | A plan's versions and what changed between two: `plan_lineage` (by macrocycle id, never a date query, DESIGN_plan_rollback.md §6.1) and `reported_mesocycles` (the governing plan's and the previous goal's, which intensity per mesocycle reports), `resolve_versions`, `diff_plans`, `input_snapshots`. Format-free; `plan diff` and `/api/plan/diff` both render it |
+| `plan_versions.py` | — | A plan's versions and what changed between two: `plan_lineage` (by macrocycle id, never a date query, DESIGN_plan_rollback.md §6.1), `delta_baseline`, `resolve_versions`, `diff_plans`, `input_snapshots`. Format-free; `plan diff` and `/api/plan/diff` both render it |
 | `workout_state.py` | — | Two of a session's three axes ([§5](#workout-state--three-orthogonal-axes-not-one-enum)): `modification_markers` and `calendar_status`; derived from a row, no database, so the web app can import it |
 | `learning_confidence.py` | — | What a learning's confidence means: the levels, `derive_confidence`, `step_down`, dormancy. Pure rules (DESIGN_evidence_based_confidence.md §3) |
 | `learning_doubts.py` | — | The `learning` queue kind and `settle_doubts`, which every reflect and bootstrap calls (DESIGN_learning_doubt_nudge.md) |
@@ -233,7 +233,7 @@ One line per module; the rule each keeps is the part worth knowing before openin
 | `rpe_reminder.py` | — | The `rpe_reminder` queue kind: enter an RPE in Garmin ([§15](#15-design-rationale--history)) |
 | `retrospective_question.py` | — | The `retrospective` queue kind (DESIGN_cycle_retrospective.md §4) |
 | `constraint_ending.py` | — | The `constraint_ending` queue kind, "is that end date still right?", and its `date_check`, which the morning message and `workout adapt` run on today's date: a constraint of `coach.long_constraint_days` or more, ending within 3 days, is asked about once per end date; an extension writes `end_date` and clears `honored_at` (DESIGN_constraint_ending.md §3) |
-| `calendar_days.py` | — | The one list of days the calendar page and `sm calendar` draw: `gather` → a `Calendar` of `Day`s (`signal_metrics` included, DESIGN_calendar_signals.md §4.1; per-day RHR/HRV `recovery` graded via `analytics/baselines.py`), facts only, reads and never pulls (DESIGN_calendar_miniapp.md §4); each day also held against what `workout generate` wrote: a session's `fill`, the written sessions `dropped`, `changes`, `changed`, and the ended weeks' grades (DESIGN_calendar_as_written.md §6) |
+| `calendar_days.py` | — | The one list of days the calendar page and `sm calendar` draw: `gather` → a `Calendar` of `Day`s (`signal_metrics` included, DESIGN_calendar_signals.md §4.1; per-day RHR/HRV `recovery` graded via `analytics/baselines.py`), `mesocycles` (full `get_mesocycle_timeline()`, window-sliced by `calendar_page.window_mesocycles` for button snapshots), non-archived `goals`, and `called_off_goals` for "Goals & plan" (DESIGN_keep_past_plans.md §4.1–§4.2); facts only, reads and never pulls (DESIGN_calendar_miniapp.md §4); each day also held against what `workout generate` wrote: a session's `fill`, the written sessions `dropped`, `changes`, `changed`, and the ended weeks' grades (DESIGN_calendar_as_written.md §6) |
 | `timeline_rows.py` | — | The one row fetch behind `sm progress` and `/api/timeline.png`; outside `analytics/` because it reads the database |
 | `benchmarks.py` | — | The fitness-test anchor kinds per sport (`SPORT_ANCHORS`, `anchors_for_sport`) ([§5](#benchmark_results)) |
 | `signals.py` | — | The daily-signal vocabulary and its emojis (`SIGNAL_EMOJI`), and `write_signal_days` ([§13](#13-daily-signals-calendar-ingest)) |
@@ -269,7 +269,7 @@ flow for each lives in [§10](#10-key-data-flows).
 | Backward analysis (bootstrap/reflect) | `coach/service/analysis.py:_run_workout_analysis`, `coach/engine/analysis.py:_data_analyze_logic` ([§10](#data-analysis-data-bootstrap--data-reflect)) |
 | Garmin pull / metrics / load model | `garmin/sync.py` (`pull`, `ensure_data`), `garmin/derived.py`, `analytics/load.py`, `analytics/pmc.py` ([§12](#12-sports-science--coaching-mathematics)) |
 | Progress timeline / PMC projection | `analytics/progression.py`, `analytics/timeline.py`, `stamind/timeline_rows.py`, `analytics/chart.py`, `cli/progress.py` + `cli/progress_load.py`, `/api/timeline.png`. DESIGN_progress_timeline.md; the five views of `sm progress`, DESIGN_progress_page.md §6 |
-| Intensity distribution / time in zone | `analytics/intensity.py` (which sports qualify and in which currency; `judgeable`, `COVERAGE_MIN_BY_SPORT`, keys canonical; `zone_weeks`, the weeks `/api/zones` and the Progress page share), `analytics/zone_tables.py`, `analytics/mesocycle_report.py`, `coach/service/mesocycle_context.py` (`_intensity_mesocycle_context` for adapt, `_mesocycle_progress_context` for `workout generate`, `_planning_zone_currencies`), `coach/service/history_context.py`, `cli/status.py`, `cli/progress_zones.py`, `plan_versions.py:reported_mesocycles`, `cli/render/progress_page.py` (the rates per mesocycle), `progression.weekly_aggregates`, `cli/data/show.py` (`--zones`), `/api/zones` + `static/progress.js`. DESIGN_intensity_distribution.md |
+| Intensity distribution / time in zone | `analytics/intensity.py` (which sports qualify and in which currency; `judgeable`, `COVERAGE_MIN_BY_SPORT`, keys canonical; `zone_weeks`, the weeks `/api/zones` and the Progress page share), `analytics/zone_tables.py`, `analytics/mesocycle_report.py`, `coach/service/mesocycle_context.py` (`_intensity_mesocycle_context` for adapt, `_mesocycle_progress_context` for `workout generate`, `_planning_zone_currencies`), `coach/service/history_context.py`, `cli/status.py`, `cli/progress_zones.py`, `db/mesocycles.py:get_mesocycle_timeline`, `cli/render/progress_page.py` (the rates per mesocycle), `progression.weekly_aggregates`, `cli/data/show.py` (`--zones`), `/api/zones` + `static/progress.js`. DESIGN_intensity_distribution.md |
 | Planned time in zone (a session's intensity target) | `db/schema.py` (`planned_zone_currency`, `planned_zone1..7_sec`), `db/workout_change.py:WorkoutChange.append`, `coach/steps.py:zone_seconds` (the only source: worked out from the steps), `intensity.parse_planned_zones`/`format_planned_zones`, `gcal/event.py`, `coach/formatting.py`, `cli/workouts/session_line.py::prescription_lines`. DESIGN_intensity_distribution.md §9.8, DESIGN_endurance_steps.md §5 |
 | A run, a ride or a swim as steps | `coach/steps.py` (`fault`, `finish`, `describe`, `reprint`), `coach/engine/sessions.py` (`endurance_task`, `STEPS_FIELD`, `ask_week_planner`), the `steps` column (`db/workout_change.py:append`), `coach/revisions.py` (the row shape), `coach/formatting.py:_for_the_week_planner`, `cli/benchmarks.py:reprint_sessions`. DESIGN_endurance_steps.md |
 | Calendar push / daily-signal ingest and authoring | `stamind/gcal/`, `stamind/signals.py`, `cli/signals.py`, `cli/render/calendar_page.py:signal_action` ([§13](#13-daily-signals-calendar-ingest), [§17](#17-calendar-telegram-mini-app-and-sm-calendar)) |
@@ -569,13 +569,18 @@ signatures are read off the mixin in `stamind/db/`. Only what the convention doe
 - **Analysis Cache** (`analysis.py`): one row per `horizon`, keyed by an evidence
   fingerprint; `wipe_analysis_cache()` is the single wipe path
   (DESIGN_backward_evaluation.md §5.1).
-- **Macrocycles/Mesocycles** (`periodization.py`): versioned. `save_macrocycle`
+- **Macrocycles/Mesocycles** (`periodization.py`, `mesocycles.py`): versioned. `save_macrocycle`
   supersedes the goal's active version (kept) and inserts the new one, running the
   mesocycles through `repair_mesocycle_contiguity` (DOMAIN_MODEL.md §4);
   `set_active_macrocycle(id)` promotes a version; `get_macrocycle_for_objective` returns
   the active one, `get_macrocycle_versions` any; `get_preceding_macrocycle` is the
-  previous goal's (DESIGN_plan_rollback.md §6.1). The plan's feedback log is here too
-  (`add_/list_/get_/rm_plan_feedback`, DESIGN_plan_feedback.md §6).
+  previous goal's (DESIGN_plan_rollback.md §6.1). `get_mesocycle_timeline` builds the one
+  non-overlapping timeline across active plans, called-off goals and superseded versions
+  for historical views, `get_mesocycle_ranges` and `get_periodization_ids_for_date`, while
+  forward-planning readers (`get_governing_mesocycles`, `get_covering_mesocycle`,
+  `get_active_mesocycle`) stay strictly active-only (DESIGN_keep_past_plans.md §2, §4.4).
+  The plan's feedback log is here too (`add_/list_/get_/rm_plan_feedback`,
+  DESIGN_plan_feedback.md §6).
 - **Retrospectives** (`retrospectives.py`): `add_retrospective` is `INSERT OR IGNORE` on
   the goal, level and start date, so the date check creates nothing twice
   (DESIGN_cycle_retrospective.md §11).
@@ -607,6 +612,7 @@ back on an exception; methods called inside it join it.
 | `status`      | TEXT       | `active` or `archived` **only** — see below           |
 | `description` | TEXT       |                                                      |
 | `date_type`   | TEXT       | `event` (default) or `horizon` — see below            |
+| `archived_on` | TEXT       | Athlete-local YYYY-MM-DD when called off; NULL while active or completed. Auto-maintained by `update_objective` (DESIGN_keep_past_plans.md §3) |
 
 `date_type` says what `target_date` means, an **event** to peak for or a **horizon** to
 train toward; the planning prompt branches on it (`engine/planning.py`) and

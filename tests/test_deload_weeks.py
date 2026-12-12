@@ -254,6 +254,17 @@ class CalendarTest(unittest.TestCase):
         self.assertEqual(_marked_days(calendar_grid.month_lines(cal, 2026, 11)), {30})
         self.assertEqual(_marked_days(calendar_grid.month_lines(cal, 2026, 12)), set(range(1, 7)))
 
+    def test_sm_calendar_omits_previous_month_deload_that_ended_before_month_start(self):
+        # September 28–30 falls in October's first calendar week, with zero days in October.
+        clear_all_tables(test_db)
+        _save(_goal("2026-09-30"),
+              _meso("Climb", "2026-09-01", "2026-09-30", deload="2026-09-28"))
+        cal = calendar_days.gather(test_db, "2026-10-01", "2026-10-31", "2026-10-15")
+        self.assertEqual(
+            [line for line in calendar_grid.month_lines(cal, 2026, 10) if "Deload" in line],
+            [],
+        )
+
     def test_the_snapshot_carries_d_only_for_a_mesocycle_with_a_deload(self):
         meso = calendar_page.header(self.cal, datetime(2026, 10, 26, 7, 0))["meso"]
         self.assertEqual(meso[0]["d"], "2026-11-02")

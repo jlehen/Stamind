@@ -89,7 +89,8 @@ class ProgressFileTest(FilesTestCase):
     def test_the_keys_of_the_file(self):
         file = self.progress()
         self.assertEqual(set(file), {"v", "at", "today", "days", "weeks", "records", "goals",
-                                     "mesocycles", "zones"})
+                                     "mesocycles", "plan", "zones"})
+        self.assertEqual(file["plan"], {"from": "2026-08-01", "to": "2026-10-18"})
         # No sport of the profile has zone data: the Intensity tab's empty state.
         self.assertEqual(file["zones"], [])
         self.assertEqual((file["v"], file["today"]), (1, TODAY))

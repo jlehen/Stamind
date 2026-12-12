@@ -5,6 +5,7 @@
 import { deloadDates, deloadOn, shortDay } from "./calendar_logic.js?v=dev";
 
 export function planRows(snapshot) {
+  const offset = snapshot.mo || 0;
   const rows = [];
   (snapshot.meso || []).forEach((meso, index) => {
     rows.push({ kind: "meso", date: meso.s, index, name: meso.n,
@@ -18,8 +19,9 @@ export function planRows(snapshot) {
     }
   });
   (snapshot.goals || []).forEach((goal) => {
+    const calledOff = Boolean(goal.c);
     rows.push({ kind: "goal", date: goal.d, text: goal.t, description: goal.x || "",
-                done: Boolean(goal.k) });
+                done: Boolean(goal.k) || calledOff, calledOff });
   });
   rows.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   // Today goes after every row that starts on or before it.
@@ -40,7 +42,7 @@ export function planRows(snapshot) {
     if (index === -1) {
       continue;
     }
-    row.rail = { index, done: mesos[index].e < snapshot.today,
+    row.rail = { index: offset + index, done: mesos[index].e < snapshot.today,
                  deload: Boolean(deloadOn(snapshot, row.date)) };
   }
   return rows;
@@ -48,10 +50,15 @@ export function planRows(snapshot) {
 
 export function rowSheet(row) {
   // What a tapped row opens: a mesocycle's dates, summary and long text (storage §7.2); a
-  // goal's line and description (§3.7).
+  // goal's line and description (§3.7, DESIGN_keep_past_plans.md §4.2).
   if (row.kind === "meso") {
     return { title: row.name, lines: [row.span, row.summary, row.long].filter(Boolean) };
   }
-  return { title: row.done ? "✅ Goal reached" : "🎯 Goal",
-           lines: [row.text, row.description].filter(Boolean) };
+  let title = "🎯 Goal";
+  if (row.calledOff) {
+    title = "🚫 Goal called off";
+  } else if (row.done) {
+    title = "✅ Goal reached";
+  }
+  return { title, lines: [row.text, row.description].filter(Boolean) };
 }

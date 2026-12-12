@@ -13,6 +13,8 @@ class Objective(TypedDict):
     # Whether target_date is a scheduled event or just how far the athlete wants to
     # train toward the goal (ARCHITECTURE.md §15 "Goal dates").
     date_type: str  # 'event' | 'horizon'
+    # Local YYYY-MM-DD when called off; None while active (DESIGN_keep_past_plans.md §3).
+    archived_on: Optional[str]
 
 class Constraint(TypedDict):
     """A single constraint — anything the athlete asks the coach to work around, at

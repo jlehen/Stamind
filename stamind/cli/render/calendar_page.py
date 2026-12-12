@@ -23,7 +23,7 @@ from stamind.analytics.adherence import (
 from stamind.analytics.baselines import NORMAL, UNKNOWN
 from stamind.analytics.written_week import SESSIONS, SportGrade, changed_words, percent
 from stamind.calendar_days import Calendar, Day, next_goal
-from stamind.clock import day_str, parse_date, shift
+from stamind.clock import day_str, month_end, month_start, parse_date, shift
 from stamind.sports import canonical_sport
 from stamind.cli.render.plan_lines import simple_goal_line
 from stamind.cli.render.session_lines import (
@@ -297,9 +297,29 @@ def meso_entry(mesocycle: Dict[str, Any]) -> Dict[str, Any]:
     return entry
 
 
-def header(cal: Calendar, at: datetime) -> Dict[str, Any]:
-    """Everything the payload holds but its days (§5)."""
+def window_mesocycles(cal: Calendar) -> Tuple[List[Dict[str, Any]], int]:
+    """Window-sliced mesocycles and colour-slot offset for button URL snapshots
+    (DESIGN_keep_past_plans.md §4.1)."""
+    meso_from = month_start(cal.start)
+    last_goal = max((str(g["target_date"]) for g in cal.goals), default=cal.end)
+    meso_to = max(month_end(cal.end), last_goal)
+    sliced = [
+        m for m in cal.mesocycles
+        if str(m["end_date"]) >= meso_from and str(m["start_date"]) <= meso_to
+    ]
+    offset = sum(1 for m in cal.mesocycles if str(m["end_date"]) < meso_from)
+    return sliced, offset
+
+
+def header(cal: Calendar, at: datetime, all_mesocycles: bool = False) -> Dict[str, Any]:
+    """Everything the payload holds but its days (§5). `all_mesocycles=True` emits the full
+    mesocycle timeline without `mo`, for the bucket's index file (DESIGN_keep_past_plans.md
+    §4.1)."""
     goal = next_goal(cal.goals, cal.today)
+    if all_mesocycles:
+        mesos, offset = cal.mesocycles, 0
+    else:
+        mesos, offset = window_mesocycles(cal)
     payload: Dict[str, Any] = {
         "v": VERSION,
         "at": at.strftime("%Y-%m-%dT%H:%M"),
@@ -309,9 +329,11 @@ def header(cal: Calendar, at: datetime) -> Dict[str, Any]:
         "goal": simple_goal_line(goal, cal.today) if goal else None,
         "goals": [{"t": simple_goal_line(g, cal.today), "d": str(g["target_date"])}
                   for g in cal.goals],
-        "meso": [meso_entry(m) for m in cal.mesocycles],
+        "meso": [meso_entry(m) for m in mesos],
         "sig": list(cal.signal_metrics),
     }
+    if offset > 0:
+        payload["mo"] = offset
     if cal.schedule_end and cal.schedule_end <= cal.end:
         payload["end"] = cal.schedule_end
     return payload

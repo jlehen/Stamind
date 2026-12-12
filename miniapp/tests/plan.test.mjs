@@ -108,3 +108,38 @@ test("a mesocycle carries what the plan wants of strength", () => {
   assert.equal(rows[0].aim, "hold");
   assert.equal(rows[2].aim, "");
 });
+
+test("mo offsets every rail colour slot so window and plan-file rails match", () => {
+  const rows = logic.planRows({ ...SNAPSHOT, mo: 3 });
+  assert.equal(rows[0].rail.index, 3);
+  assert.equal(rows[1].rail.index, 3);
+  assert.equal(rows[2].rail.index, 4);
+  assert.equal(rows[3].rail.index, 4);
+});
+
+test("a called-off goal sits faded on its last mesocycle's rail with its own sheet title", () => {
+  const snap = {
+    v: 1, at: "2026-12-12T07:00", today: "2026-12-12",
+    meso: [
+      { n: "Peak", s: "2026-11-30", e: "2026-12-08" },
+      { n: "Ski Base", s: "2026-12-09", e: "2027-01-10" },
+    ],
+    goals: [
+      { t: "🚴 Alpe du Zwift — Tue Dec 8 (called off)", d: "2026-12-08", c: 1,
+        x: "Sub 60 min." },
+      { t: "🎿 Final ski — on Fri Apr 9 (in 17 weeks)", d: "2027-04-09" },
+    ],
+  };
+  const rows = logic.planRows(snap);
+  assert.deepEqual(rows.map((row) => row.kind), ["meso", "goal", "meso", "today", "goal"]);
+  const calledOff = rows[1];
+  assert.equal(calledOff.calledOff, true);
+  assert.equal(calledOff.done, true);
+  assert.deepEqual(calledOff.rail, { index: 0, done: true, deload: false });
+  assert.deepEqual(logic.rowSheet(calledOff), {
+    title: "🚫 Goal called off",
+    lines: ["🚴 Alpe du Zwift — Tue Dec 8 (called off)", "Sub 60 min."],
+  });
+  // Upcoming goal is not called off.
+  assert.equal(rows[4].calledOff, false);
+});

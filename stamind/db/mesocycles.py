@@ -1,5 +1,39 @@
 from typing import Dict, List, Optional, Tuple
+
+from stamind import clock
+from stamind.db.objectives import ARCHIVED
 from stamind.types import Mesocycle
+
+
+def _version_cutoff(
+    macro_status: str, superseded_at: Optional[str],
+    objective_status: str, archived_on: Optional[str],
+) -> Tuple[bool, Optional[str]]:
+    """`(keep, cutoff)` for one plan version (DESIGN_keep_past_plans.md §2.1)."""
+    cutoffs: List[str] = []
+    if objective_status == ARCHIVED:
+        if not archived_on:
+            return False, None
+        cutoffs.append(clock.shift(archived_on, -1))
+    if macro_status != 'active':
+        if not superseded_at:
+            return False, None
+        cutoffs.append(clock.shift(clock.local_day(superseded_at), -1))
+    if not cutoffs:
+        return True, None
+    return True, min(cutoffs)
+
+
+def _clipped_deload(
+    deload_start: Optional[str], piece_start: str, piece_end: str
+) -> Optional[str]:
+    """Adjusts a mesocycle's `deload_start` to a surviving `[piece_start, piece_end]` piece
+    (DESIGN_keep_past_plans.md §2.2)."""
+    if deload_start is None or deload_start > piece_end:
+        return None
+    if deload_start < piece_start:
+        return piece_start
+    return deload_start
 
 
 class MesocyclesMixin:
@@ -33,8 +67,8 @@ class MesocyclesMixin:
 
         Sequential plans both survive — a long span legitimately crosses from one goal's
         last mesocycle into the next goal's first — but two plans covering the *same* dates
-        cannot both be followed, so the most recently created wins, the same tiebreak
-        get_periodization_ids_for_date makes per day. `prefer_macro_id` settles that
+        cannot both be followed, so the most recently created wins — the same tiebreak
+        get_periodization_ids_for_date makes on active plans. `prefer_macro_id` settles that
         contest by hand instead.
 
         `end_date=None` means no upper bound — "every mesocycle from here to the plan's end",
@@ -99,60 +133,90 @@ class MesocyclesMixin:
         nearest = self.get_active_mesocycle(start_date)
         return ([nearest] if nearest else []), []
 
-    def get_mesocycle_ranges(self, start_date: str, end_date: str) -> List[Tuple[str, str]]:
-        """Returns the (start_date, end_date) spans of all mesocycles overlapping the
-        given window, across every objective regardless of status.
-
-        Used to decide whether a date fell inside *any* planned mesocycle: an activity on a
-        covered date with no matching workout is a genuine deviation, whereas one outside
-        all coverage is just history the plan never governed (e.g. before tool adoption,
-        or an unplanned off-season stretch). Objective status is intentionally not
-        filtered — a since-completed objective still planned its dates — but superseded
-        plan *versions* are excluded so an old version's ranges don't double-count the
-        same dates as the active one (see DESIGN_plan_rollback.md)."""
+    def _mesocycle_timeline_entries(
+        self, start_date: Optional[str] = None, end_date: Optional[str] = None
+    ) -> List[Tuple[int, Mesocycle]]:
+        """Non-overlapping `(objective_id, Mesocycle)` timeline across goals and kept plan
+        versions, built in one query (DESIGN_keep_past_plans.md §2.2)."""
         with self._get_connection() as conn:
-            cursor = conn.cursor()
-            cursor.execute("""
-                SELECT m.start_date, m.end_date FROM mesocycles m
+            rows = conn.execute("""
+                SELECT m.*,
+                       mac.objective_id AS _objective_id,
+                       COALESCE(mac.status, 'active') AS _macro_status,
+                       mac.superseded_at AS _superseded_at,
+                       o.status AS _objective_status,
+                       o.archived_on AS _archived_on
+                FROM mesocycles m
                 JOIN macrocycles mac ON m.macrocycle_id = mac.id
-                WHERE COALESCE(mac.status, 'active') = 'active'
-                  AND m.start_date <= ? AND m.end_date >= ?
-                ORDER BY m.start_date ASC
-            """, (end_date, start_date))
-            return [(row['start_date'], row['end_date']) for row in cursor.fetchall()]
+                JOIN objectives o ON mac.objective_id = o.id
+                ORDER BY CASE WHEN COALESCE(mac.status, 'active') = 'active'
+                              THEN 0 ELSE 1 END ASC,
+                         mac.id DESC,
+                         m.start_date ASC,
+                         m.id ASC
+            """).fetchall()
+
+        claimed: List[Tuple[str, str]] = []
+        emitted: List[Tuple[int, Mesocycle]] = []
+        for row in rows:
+            keep, cutoff = _version_cutoff(
+                row['_macro_status'], row['_superseded_at'],
+                row['_objective_status'], row['_archived_on'],
+            )
+            if not keep:
+                continue
+            start = str(row['start_date'])
+            end = str(row['end_date'])
+            if cutoff is not None:
+                end = min(end, cutoff)
+            if start > end:
+                continue
+            base = {k: row[k] for k in row.keys() if not k.startswith('_')}
+            for piece_start, piece_end in clock.subtract_spans((start, end), claimed):
+                meso = {
+                    **base,
+                    'start_date': piece_start,
+                    'end_date': piece_end,
+                    'deload_start': _clipped_deload(
+                        row['deload_start'], piece_start, piece_end
+                    ),
+                }
+                emitted.append((int(row['_objective_id']), meso))  # type: ignore
+                claimed.append((piece_start, piece_end))
+
+        emitted.sort(key=lambda pair: pair[1]['start_date'])
+        if start_date is not None:
+            emitted = [pair for pair in emitted if pair[1]['end_date'] >= start_date]
+        if end_date is not None:
+            emitted = [pair for pair in emitted if pair[1]['start_date'] <= end_date]
+        return emitted
+
+    def get_mesocycle_timeline(
+        self, start_date: Optional[str] = None, end_date: Optional[str] = None
+    ) -> List[Mesocycle]:
+        """The non-overlapping chronological list of kept mesocycles across goals and plan
+        versions, optionally filtered to those overlapping `[start_date, end_date]`
+        (DESIGN_keep_past_plans.md §2.2)."""
+        return [meso for _obj_id, meso in self._mesocycle_timeline_entries(start_date, end_date)]
+
+    def get_mesocycle_ranges(self, start_date: str, end_date: str) -> List[Tuple[str, str]]:
+        """Returns the non-overlapping `(start_date, end_date)` spans of all kept mesocycles
+        overlapping the given window (DESIGN_keep_past_plans.md §4.4)."""
+        return [
+            (meso['start_date'], meso['end_date'])
+            for meso in self.get_mesocycle_timeline(start_date, end_date)
+        ]
 
     def get_periodization_ids_for_date(
         self, date: str
     ) -> Optional[Tuple[int, int, int]]:
-        """Resolves the (objective_id, macrocycle_id, mesocycle_id) covering a date.
-
-        Returns the mesocycle whose span contains the given date, along with its
-        parent macrocycle and objective ids. When overlapping mesocycles exist across
-        objectives, the most recently created macrocycle wins. Returns None if no
-        mesocycle covers the date. Used to stamp calendar events with traceability
-        back to the plan that produced them.
-        """
-        with self._get_connection() as conn:
-            cursor = conn.cursor()
-            cursor.execute("""
-                SELECT mac.objective_id AS objective_id,
-                       m.macrocycle_id AS macrocycle_id,
-                       m.id AS mesocycle_id
-                FROM mesocycles m
-                JOIN macrocycles mac ON m.macrocycle_id = mac.id
-                WHERE COALESCE(mac.status, 'active') = 'active'
-                  AND m.start_date <= ? AND m.end_date >= ?
-                ORDER BY mac.id DESC, m.start_date ASC
-                LIMIT 1
-            """, (date, date))
-            row = cursor.fetchone()
-            if not row:
-                return None
-            return (
-                row['objective_id'],
-                row['macrocycle_id'],
-                row['mesocycle_id'],
-            )
+        """Resolves the `(objective_id, macrocycle_id, mesocycle_id)` covering a date from
+        the kept mesocycle timeline, or None when uncovered (DESIGN_keep_past_plans.md §4.4)."""
+        entries = self._mesocycle_timeline_entries(date, date)
+        if not entries:
+            return None
+        objective_id, meso = entries[0]
+        return (objective_id, meso['macrocycle_id'], meso['id'])
 
     def get_mesocycle(self, mesocycle_id: int) -> Optional[Mesocycle]:
         """Fetches a specific mesocycle by its unique ID."""
@@ -167,8 +231,9 @@ class MesocyclesMixin:
         reader: what every caller wants that goes on to read the answer's dates as
         covering the target. Only considers active objectives. When overlapping plans
         both contain the date, the most recently created wins — the same tiebreak
-        get_periodization_ids_for_date makes, so no two readers name different mesocycles
-        for one day."""
+        get_periodization_ids_for_date makes on active plans (for historical dates,
+        get_periodization_ids_for_date reads get_mesocycle_timeline,
+        DESIGN_keep_past_plans.md §4.4)."""
         with self._get_connection() as conn:
             cursor = conn.cursor()
             cursor.execute("""

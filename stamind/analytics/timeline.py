@@ -9,6 +9,7 @@ fetch that feeds it is `stamind/timeline_rows.py`, which is outside
 from datetime import timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
+from stamind import clock
 from stamind.analytics import pmc as pmc_math
 from stamind.analytics.load import planned_load
 from stamind.analytics.progression import (
@@ -55,27 +56,6 @@ def _valid_span(start: Any, end: Any) -> bool:
         return False
 
 
-def _subtract_spans(
-    span: Tuple[str, str], cutters: List[Tuple[str, str]]
-) -> List[Tuple[str, str]]:
-    """Date-interval subtraction (inclusive): removes each cutter from `span`,
-    returning the remaining sub-intervals (0, 1, or more). Used to trim inferred
-    bands where plan bands cover part of them (§6.1 band trimming)."""
-    pieces = [span]
-    for cs, ce in cutters:
-        next_pieces: List[Tuple[str, str]] = []
-        for s, e in pieces:
-            if ce < s or cs > e:  # no overlap
-                next_pieces.append((s, e))
-                continue
-            if s < cs:  # left remainder, up to the day before the cutter
-                next_pieces.append((s, day_str(parse_date(cs) - timedelta(days=1))))
-            if ce < e:  # right remainder, from the day after the cutter
-                next_pieces.append((day_str(parse_date(ce) + timedelta(days=1)), e))
-        pieces = next_pieces
-    return pieces
-
-
 def meso_bands(
     mesocycles: List[Dict[str, Any]],
     inferred_mesocycles: List[Dict[str, Any]],
@@ -83,8 +63,8 @@ def meso_bands(
     """The layered mesocycle band list (§6.1), most authoritative first, with no
     overlaps in the output:
 
-    - **Plan bands** — the governing objective's mesocycles (the caller resolves
-      which plan governs via `db.get_governing_macrocycle`), labelled by name.
+    - **Plan bands** — the non-overlapping kept mesocycle timeline
+      (`db.get_mesocycle_timeline`, DESIGN_keep_past_plans.md §4.3), labelled by name.
     - **Inferred bands** — the bootstrap reconstruction's mesocycles, `~`-prefixed and
       `source='inferred'`. Mesocycles with unparseable dates are skipped; the survivors
       are trimmed to the parts no plan band covers, and dropped where fully covered
@@ -102,7 +82,7 @@ def meso_bands(
         (m for m in inferred_mesocycles if _valid_span(m.get("start_date"), m.get("end_date"))),
         key=lambda m: m["start_date"],
     ):
-        for s, e in _subtract_spans((m["start_date"], m["end_date"]), plan_spans):
+        for s, e in clock.subtract_spans((m["start_date"], m["end_date"]), plan_spans):
             inferred_bands.append({
                 "label": f"~{m['name']}", "source": "inferred",
                 "start_date": s, "end_date": e,

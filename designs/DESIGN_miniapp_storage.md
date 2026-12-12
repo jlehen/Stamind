@@ -92,10 +92,10 @@ uploaded, and the buttons' addresses are the ones of today.
 | File | Label | What it holds | Built |
 |---|---|---|---|
 | A month file | `calendar/2026-09` | The days of that month: each day's cell, its sheet, workout text included, its gym log when it has one, and `llm` (`{"r", "text"}`) on scheduled gym days from today onward (added 2026-12-11, DESIGN_gym_llm_export.md §5.1). Then the numbers and the sheet of every begun week that touches the month, so a week across two months is in both files (amended 2026-12-11, DESIGN_calendar_week_sheet.md §6). On a day that is over, a session's text is its short line, or nothing when it has none (amended 2026-10-21, DESIGN_short_messages.md §4, D6). | After every command, for the months the window touches. Older months by `sm data publish` only (§9). |
-| The index file | `calendar/index` | Today's date, the stamp, the goals, the mesocycles, the last day of the schedule, and the first and last month that have a file. | After every command. |
-| The plan file | `plan` | What the "Goals & plan" button carries, plus each mesocycle's whole long text, and the athlete's `science/` documents as `docs` when present (amended 2026-12-10, DESIGN_science_page.md §4.2). | After every command. |
+| The index file | `calendar/index` | Today's date, the stamp, the goals, the full kept mesocycle timeline (no `mo`), the last day of the schedule, and the first and last month that have a file (amended 2026-12-12, DESIGN_keep_past_plans.md §4.1). | After every command. |
+| The plan file | `plan` | What the "Goals & plan" button carries, upgraded to the full kept mesocycle timeline (no `mo`), each mesocycle's whole long text, called-off goals with kept mesocycles, and the athlete's `science/` documents as `docs` when present (amended 2026-12-10, DESIGN_science_page.md §4.2; amended 2026-12-12, DESIGN_keep_past_plans.md §4.1–§4.2). | After every command. |
 | The proposal file | `proposal` | The newest proposal saved, whatever its answer, with its number: what the details page shows (added 2026-10-21, DESIGN_short_messages.md §6.2). | After every command, and before a "Tell me more" button is sent. |
-| The progress file | `progress` | The days, the weeks with each ended week's grade, the records, the chart's goals and bands, and each sport's time in zone by week and by mesocycle: what the Progress page shows. No snapshot in its button (added 2026-11-12, DESIGN_progress_page.md §4). | After every command, uploaded after the plan file. |
+| The progress file | `progress` | The days, the weeks with each ended week's grade, the records, the chart's goals and bands, the governing goal's span (`plan`), and each sport's time in zone by week and by mesocycle: what the Progress page shows. No snapshot in its button (added 2026-11-12, DESIGN_progress_page.md §4; amended 2026-12-12, DESIGN_keep_past_plans.md §4.3). | After every command, uploaded after the plan file. |
 | The lifts file | `strength` | Every lift on record with its groups, its sets, its marks and its card note, the strength days, and the groups of both groupings: what the Strength tab, a gym card's 🕘 and Replace's Done before show (added 2026-12-09, DESIGN_strength_progress.md §8). Read by the Progress page and the gym page. | After every command, uploaded last. |
 
 A file's name in the bucket never changes (D9). Writing a file again replaces its content
@@ -124,12 +124,14 @@ bot runs its commands with a width of 900, and its scheduler with the default of
 file's content depended on who built it, every file would be uploaded again at each change
 of hands, and the text would break in the middle of sentences.
 
-**The mesocycles stay one list**, in the index file and in the button. Both build it from
-the first day of the month that holds the window's first day, to the last goal. It is Sunday
-27 September. The window starts on 30 August, so the list starts on 1 August, and a
-mesocycle that ended on 20 August is in it. Both lists start on the same day, so no colour
-shifts between the first draw and the second. The legend lists the mesocycles that touch the
-month shown. A month before that list has grey strips and an empty legend (§16).
+**The mesocycles stay aligned across button and bucket files** (amended 2026-12-12,
+DESIGN_keep_past_plans.md §4.1). The index file and the plan file carry the full kept
+mesocycle timeline (`db.get_mesocycle_timeline()`) with no `"mo"` key, so swiping back to any
+past month keeps its strips and legend. Button snapshots keep the window slice from the first
+day of the month holding the window's start to the later of the window's month end and the
+last goal, plus `"mo"` (the count of earlier mesocycles before that cut) when non-zero. Both
+pages compute colour slot `((mo || 0) + index) % 6`, and `withIndex` clears `mo` to `0` when
+the index file arrives, so no colour shifts between the first draw and the second.
 
 ## 5. The key, the names and the encryption
 
@@ -594,7 +596,6 @@ browser runs the recipe of §5, which is a web standard and was not tried inside
 - **Rebuilding the older months without the operator.** Stamind cannot see that an old
   month is out of date without building it. If the command is forgotten twice, the next
   step is to let the bot's scheduler run it once a night.
-- **A month before the list of mesocycles** has grey strips and an empty legend (§4).
 - **A leaked button address.** Its holder reads both pages, every month, as they change,
   until the bot token is revoked. The page key lives as long as the token.
 - **The site that serves the pages.** Whoever can publish to it can read the page key of
@@ -607,9 +608,6 @@ browser runs the recipe of §5, which is a web standard and was not tried inside
   does so today.
 - **Two commands in the same second.** Google allows one write per second to one name. The
   second upload fails, and the next command uploads again.
-- **Two plans that overlap before the window.** Which one counts on a day depends on the
-  range built, so the step after `sm data publish` itself can upload a window month a
-  second time, with different rest-day lines. It happens once per publish.
 - **The 3 seconds running out between a month and the index file.** The month went up and
   the index file did not, with no error written. The stamp then reads older than the data
   until the index file next changes, at midnight at the latest.

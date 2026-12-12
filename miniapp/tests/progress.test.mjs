@@ -52,6 +52,7 @@ const FILE = {
     { name: "Base", start: "2026-10-05", end: "2026-10-24", ended: "finished" },
   ],
   goals: [{ title: "Sylvesterlauf", date: "2026-12-20" }],
+  plan: { from: "2026-11-04", to: "2026-12-20" },
   mesocycles: [
     { label: "~Base", source: "inferred", start_date: "2026-09-01", end_date: "2026-11-03" },
     { label: "Build", source: "plan", start_date: "2026-11-04", end_date: "2026-11-29" },
@@ -67,8 +68,22 @@ test("the page opens on Fitness and 3 months, and offers four spans with a plan"
 });
 
 test("with no plan, This plan is not offered", () => {
-  const file = { ...FILE, mesocycles: FILE.mesocycles.slice(0, 1) };
+  const file = { ...FILE, plan: null, mesocycles: FILE.mesocycles.slice(0, 1) };
+  assert.equal(logic.governingPlan(file), null);
   assert.deepEqual(logic.spansOffered(file).map((span) => span.key), ["4w", "3m", "all"]);
+});
+
+test("governingPlan reads file.plan even when earlier historical plan bands exist", () => {
+  const file = {
+    ...FILE,
+    plan: { from: "2026-11-04", to: "2026-12-20" },
+    mesocycles: [
+      { label: "Old Peak", source: "plan", start_date: "2026-09-01", end_date: "2026-11-03" },
+      ...FILE.mesocycles.slice(1),
+    ],
+  };
+  assert.deepEqual(logic.governingPlan(file), { from: "2026-11-04", to: "2026-12-20" });
+  assert.deepEqual(logic.spanDates(file, "plan"), { from: "2026-11-04", to: "2026-11-22" });
 });
 
 test("4 weeks and 3 months end with next week; the plan and everything at the last day "
@@ -87,6 +102,7 @@ test("4 weeks and 3 months end with next week; the plan and everything at the la
 test("a plan that starts after the last day written spans its first day, not backwards", () => {
   // Thursday: `plan generate` wrote a plan from next Monday; no session is written yet.
   const file = { ...FILE, days: FILE.days.filter((day) => day.date <= "2026-11-12"),
+                 plan: { from: "2026-11-16", to: "2026-12-13" },
                  mesocycles: [{ label: "Next", source: "plan", start_date: "2026-11-16",
                                 end_date: "2026-12-13" }] };
   assert.deepEqual(logic.spanDates(file, "plan"), { from: "2026-11-16", to: "2026-11-16" });

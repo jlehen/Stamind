@@ -50,6 +50,13 @@ def simple_goal_line(goal: Dict[str, Any], today: str) -> str:
     return f"{emoji} {goal['title']} — {date_part}"
 
 
+def simple_called_off_goal_line(goal: Dict[str, Any], ended_date: str) -> str:
+    """One called-off goal on "Goals & plan": sport emoji(s), title, last trained day,
+    and '(called off)' (DESIGN_keep_past_plans.md §4.2)."""
+    emoji = " ".join(sport_emoji(s) for s in str(goal["sport_type"]).split(","))
+    return f"{emoji} {goal['title']} — {simple_date_word(ended_date)} (called off)"
+
+
 def simple_goal_lines(goals: List[Dict[str, Any]], today: str) -> List[str]:
     """Simple rendering of the goals view: each goal still ahead with a day word and a
     countdown, then the completed ones as one celebration line. No IDs or state tags

@@ -115,6 +115,7 @@ def month_lines(cal: calendar_days.Calendar, year: int, month: int) -> List[str]
             if not meso.get("deload_start"):
                 continue
             # A week that crosses two months prints it in both (DESIGN_deload_weeks.md §11.1).
-            if parse_date(meso["deload_start"]) in week:
+            if (parse_date(meso["deload_start"]) in week
+                    and any(d.month == month and in_deload(meso, day_str(d)) for d in week)):
                 lines.append(cyan(f"── {deload_span(meso)}"))
     return lines

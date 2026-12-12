@@ -7,7 +7,7 @@ The words are the terminal's, built by the functions it prints them with and nev
 `progress_file`, as `cli/progress.py` does, so no command loads the Garmin package at start.
 """
 from datetime import datetime
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from stamind.analytics.intensity import (
     PLANNING_COVERAGE_WEEKS, window_sport_stats, zone_rows, zone_weeks,
@@ -19,7 +19,6 @@ from stamind.analytics.written_week import (
     SESSIONS, SportGrade, changed_line, graded_weeks, percent, sport_line,
 )
 from stamind.config import config
-from stamind.plan_versions import reported_mesocycles
 from stamind.cycle_records import (
     ENDED_LABELS, record_lines, record_name, records_newest_first,
 )
@@ -89,9 +88,11 @@ def _zone_sports(weeks: List[Dict[str, Any]]) -> List[str]:
     return sports
 
 
-def _zones(dbh, weeks: List[Dict[str, Any]], today: str) -> List[Dict[str, Any]]:
+def _zones(
+    dbh, weeks: List[Dict[str, Any]], today: str, mesocycles: List[Dict[str, Any]],
+) -> List[Dict[str, Any]]:
     """Each sport's weeks as `/api/zones` gives them, over every week, its zones chosen over
-    the 8 weeks either side of today (§3.4); then each reported mesocycle's average week in
+    the 8 weeks either side of today (§3.4); then each timeline mesocycle's average week in
     each zone over its completed weeks, as `sm progress intensity --mesocycles` reports it,
     from one read of the activities (§10)."""
     past, future, _hidden = select_weeks(weeks, PLANNING_COVERAGE_WEEKS, today)
@@ -101,7 +102,7 @@ def _zones(dbh, weeks: List[Dict[str, Any]], today: str) -> List[Dict[str, Any]]
     activities = dbh.get_completed_activities()
     for zone in zones:
         zone["mesocycles"] = []
-    for meso in reported_mesocycles(dbh):
+    for meso in mesocycles:
         if counted_days(meso["start_date"], meso["end_date"], today) <= 0:
             continue
         start, end, count = measured_window(meso["start_date"], meso["end_date"], today)
@@ -120,11 +121,25 @@ def _zones(dbh, weeks: List[Dict[str, Any]], today: str) -> List[Dict[str, Any]]
     return zones
 
 
+def _governing_plan(dbh, mesocycles: List[Dict[str, Any]]) -> Optional[Dict[str, str]]:
+    """The governing goal's span across all of its kept timeline mesocycles, or None when no
+    governing plan exists (DESIGN_keep_past_plans.md §4.3)."""
+    governing = dbh.get_governing_macrocycle()
+    if not governing:
+        return None
+    version_ids = {v["id"] for v in dbh.get_macrocycle_versions(governing["objective_id"])}
+    kept = [m for m in mesocycles if m["macrocycle_id"] in version_ids]
+    if not kept:
+        return None
+    return {"from": str(kept[0]["start_date"]), "to": str(kept[-1]["end_date"])}
+
+
 def progress_file(dbh, today: str, at: datetime) -> Dict[str, Any]:
     """The file's content (§4.1): exact numbers, the terminal's words."""
     from stamind import timeline_rows
     payload = timeline_rows.build_timeline_payload(dbh)
     weeks = payload["weeks"]
+    mesocycles = dbh.get_mesocycle_timeline()
     grades: Dict[str, List[SportGrade]] = {}
     if weeks:
         grades = dict(graded_weeks(dbh, weeks[0]["week_commencing"], today, today))
@@ -136,5 +151,6 @@ def progress_file(dbh, today: str, at: datetime) -> Dict[str, Any]:
         "goals": [{"title": o["title"], "date": str(o["target_date"])}
                   for o in payload["objectives"]],
         "mesocycles": payload["meso_bands"],
-        "zones": _zones(dbh, weeks, today),
+        "plan": _governing_plan(dbh, mesocycles),
+        "zones": _zones(dbh, weeks, today, mesocycles),
     }

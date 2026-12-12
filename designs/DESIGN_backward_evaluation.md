@@ -941,10 +941,15 @@ it.
 ### 14.1 Archiving hid the goal but left the calendar alone
 
 Setting `status = 'archived'` hides the goal, its macrocycle and its mesocycles
-from every planning reader — the objective filter in `get_governing_macrocycle`
-and the `o.status = 'active'` join in the four date-keyed mesocycle lookups. The plan
-rows themselves survive untouched, which is the point: `--status active`
-reinstates the goal and everything about it comes back.
+from every forward-planning reader — the objective filter in `get_governing_macrocycle`
+and the `o.status = 'active'` join in the four active date-keyed mesocycle lookups.
+Amended 2026-12-12 (`DESIGN_keep_past_plans.md` §3, §4): `update_objective` also stamps
+`objectives.archived_on` with the athlete's local date (and clears it on reinstatement),
+so historical views (`get_mesocycle_timeline`: Calendar, "Goals & plan", Progress,
+adherence coverage) keep the goal's past mesocycles through `archived_on - 1`, and
+"Goals & plan" marks the goal as called off on its last kept mesocycle's end date. The
+plan rows themselves survive untouched, which is the point: `--status active` reinstates
+the goal and everything about it comes back.
 
 The sessions did not follow. `workouts` carries a `macrocycle_id` tag but no
 foreign key to it, so archiving a goal left its remaining workouts live, dated,

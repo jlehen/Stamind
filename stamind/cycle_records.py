@@ -201,11 +201,6 @@ def _record_plan(
     )
 
 
-def _replaced_on(version: Dict[str, Any]) -> str:
-    """The day a plan version was replaced, on the athlete's clock."""
-    return clock.day_str(clock.to_local(datetime.fromisoformat(version['superseded_at'])))
-
-
 def _record_replaced(dbh, goal_id: int, mesocycles: List[Dict[str, Any]]) -> None:
     """Records as cut short each mesocycle that a replaced plan version had under way on
     the day it was replaced, and that the current plan does not hold.
@@ -218,7 +213,7 @@ def _record_replaced(dbh, goal_id: int, mesocycles: List[Dict[str, Any]]) -> Non
     )
     last: Dict[str, Tuple[str, Dict[str, Any]]] = {}
     for version in replaced:
-        day = _replaced_on(version)
+        day = clock.local_day(version['superseded_at'])
         for m in dbh.get_mesocycles_for_macrocycle(version['id']):
             if m['start_date'] < day:
                 last[m['start_date']] = (day, m)

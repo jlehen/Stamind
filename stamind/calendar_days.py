@@ -18,7 +18,7 @@ from stamind.analytics.written_week import (
     UNGRADED, Changed, SportGrade, WrittenSession, calendar_change, departed, graded_weeks,
     written_week,
 )
-from stamind.clock import date_range, month_end, month_start, parse_date, shift, week_start
+from stamind.clock import date_range, parse_date, shift, week_start
 from stamind.config import config
 from stamind.db.objectives import ARCHIVED
 from stamind.sports import canonical_sport
@@ -62,20 +62,22 @@ class Day(NamedTuple):
 class Calendar(NamedTuple):
     """The days of `[start, end]`, and what surrounds them.
 
-    `mesocycles` are the plans' mesocycles from the first day of `start`'s month to the
-    last day of `end`'s month or the last goal, whichever is later, in date order, so the
-    plan view can run to the last goal (§5).
-    `goals` are every goal not archived, in date order. `schedule_end` is the last day
-    the written schedule covers, the date `workout list` marks as its end. `weeks` are
-    `graded_weeks`' for the range: each ended week's Monday and its grade per sport
-    (DESIGN_calendar_as_written.md §2). `signal_metrics` is the athlete's known signal
-    categories in vocabulary order (DESIGN_calendar_signals.md §4.1)."""
+    `mesocycles` is the full non-overlapping mesocycle timeline from
+    `get_mesocycle_timeline()` (DESIGN_keep_past_plans.md §4.1); button snapshots slice it
+    with `calendar_page.window_mesocycles`. `goals` are every goal not archived, in date
+    order. `called_off_goals` pairs each called-off goal that has at least one kept mesocycle
+    with the `end_date` of its last kept mesocycle, for "Goals & plan" only (§4.2).
+    `schedule_end` is the last day the written schedule covers, the date `workout list` marks
+    as its end. `weeks` are `graded_weeks`' for the range: each ended week's Monday and its
+    grade per sport (DESIGN_calendar_as_written.md §2). `signal_metrics` is the athlete's
+    known signal categories in vocabulary order (DESIGN_calendar_signals.md §4.1)."""
     start: str
     end: str
     today: str
     days: List[Day]
     mesocycles: List[Dict[str, Any]]
     goals: List[Dict[str, Any]]
+    called_off_goals: List[Tuple[Dict[str, Any], str]]
     schedule_end: Optional[str]
     weeks: List[Tuple[str, List[SportGrade]]]
     signal_metrics: List[str]
@@ -192,17 +194,24 @@ def gather(dbh, start: str, end: str, today: str) -> Calendar:
             recovery=_recovery(metrics_by_date.get(day), active_baseline),
         ))
 
-    goals = [g for g in dbh.get_objectives() if g.get("status") != ARCHIVED]
-    last_goal = max([str(g["target_date"]) for g in goals], default=end)
-    # Whole months, so the button's list and the files' list are one list
-    # (DESIGN_miniapp_storage.md §4).
-    mesocycles, _dropped_mesocycles = dbh.get_governing_mesocycles(
-        month_start(start), max(month_end(end), last_goal)
-    )
+    all_goals = dbh.get_objectives()
+    goals = [g for g in all_goals if g.get("status") != ARCHIVED]
+    mesocycles = dbh.get_mesocycle_timeline()
+    called_off_goals: List[Tuple[Dict[str, Any], str]] = []
+    for g in all_goals:
+        if g.get("status") != ARCHIVED or not g.get("archived_on"):
+            continue
+        version_ids = {v["id"] for v in dbh.get_macrocycle_versions(g["id"])}
+        kept = [m for m in mesocycles if m["macrocycle_id"] in version_ids]
+        if not kept:
+            continue
+        called_off_goals.append((g, max(str(m["end_date"]) for m in kept)))
+    called_off_goals.sort(key=lambda pair: pair[1])
     return Calendar(
         start=start, end=end, today=today, days=days,
-        mesocycles=sorted(mesocycles, key=lambda m: str(m["start_date"])),
+        mesocycles=mesocycles,
         goals=sorted(goals, key=lambda g: str(g["target_date"])),
+        called_off_goals=called_off_goals,
         schedule_end=plan_end(dbh.get_workouts()),
         weeks=graded_weeks(dbh, start, end, today),
         signal_metrics=signals.known_metrics(

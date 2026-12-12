@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
+from stamind import clock
 from stamind.types import Macrocycle, PlanFeedback
-from stamind.clock import today_date
 from stamind.db.objectives import ARCHIVED
 
 
@@ -144,10 +144,11 @@ class PeriodizationMixin:
         Used by `plan rollback` to walk backwards through plan history one step at a
         time (see DESIGN_plan_rollback.md). Returns None when there is no earlier version.
 
-        Named for the *version* axis on purpose: what comes back is superseded, and its
-        mesocycles sit on the same calendar dates as the active version's while describing
-        training that never happened. A retrospective view wants `get_preceding_macrocycle`
-        (DESIGN_plan_rollback.md §6.1)."""
+        Named for the *version* axis on purpose: what comes back is a superseded version of
+        this same goal's plan (which may still have been trained up to the day before it was
+        replaced, DESIGN_keep_past_plans.md §2.1). For the previous goal's plan use
+        `get_preceding_macrocycle`, and for the non-overlapping mesocycle history use
+        `get_mesocycle_timeline` (DESIGN_plan_rollback.md §6.1)."""
         if before_id is None:
             active = self.get_macrocycle_for_objective(objective_id)
             if not active:
@@ -166,7 +167,7 @@ class PeriodizationMixin:
     def set_active_macrocycle(self, macrocycle_id: int) -> None:
         """Makes `macrocycle_id` the active version for its objective, superseding any
         other active version (see DESIGN_plan_rollback.md). Idempotent."""
-        now = datetime.now(timezone.utc).isoformat()
+        now = clock.now().astimezone(timezone.utc).isoformat()
         with self._get_connection() as conn:
             cursor = conn.cursor()
             cursor.execute(
@@ -208,10 +209,11 @@ class PeriodizationMixin:
         nothing else supplies those mesocycles.
 
         Deliberately distinct from `get_previous_macrocycle_version`, which returns an
-        earlier *version* of this same goal's plan — superseded, never trained, and
-        overlapping the active one's dates (DESIGN_plan_rollback.md §6.1). Only active
-        versions are considered here, for the same reason. Returns None when no earlier
-        goal has a plan."""
+        earlier *version* of this same goal's plan — superseded, and overlapping the active
+        one's dates though it may have been trained up to the day before it was replaced
+        (DESIGN_plan_rollback.md §6.1, DESIGN_keep_past_plans.md §2.1). Only active versions
+        are considered here; for the non-overlapping mesocycle history across goals and
+        versions use `get_mesocycle_timeline`. Returns None when no earlier goal has a plan."""
         with self._get_connection() as conn:
             cursor = conn.cursor()
             cursor.execute("""
@@ -240,7 +242,7 @@ class PeriodizationMixin:
         meso labels must follow whichever plan the current workouts implement. Returns
         None when no goal has a macrocycle."""
         live = [o for o in self.get_objectives() if o.get('status') != ARCHIVED]
-        today = today_date().strftime("%Y-%m-%d")
+        today = clock.today_date().strftime("%Y-%m-%d")
         ahead = [o for o in live if str(o['target_date']) >= today]   # ORDER BY date ASC
         for obj in ahead:
             macro = self.get_macrocycle_for_objective(obj['id'])
@@ -330,7 +332,7 @@ class PeriodizationMixin:
         gaps and overlaps never reach the table (DOMAIN_MODEL.md §4).
         """
         mesocycles, _ = repair_mesocycle_contiguity(mesocycles)
-        created_at = datetime.now(timezone.utc).isoformat()
+        created_at = clock.now().astimezone(timezone.utc).isoformat()
         with self._get_connection() as conn:
             cursor = conn.cursor()
             # Retire any currently-active version for this objective (kept for rollback).

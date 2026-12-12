@@ -93,7 +93,13 @@ function renderPlan(snapshot) {
       button.append(name);
       button.append(element("span", "plan-when", row.span));
     } else {
-      button.append(element("span", "node", row.done ? "✅" : "🎯"));
+      let nodeIcon = "🎯";
+      if (row.calledOff) {
+        nodeIcon = "🚫";
+      } else if (row.done) {
+        nodeIcon = "✅";
+      }
+      button.append(element("span", "node", nodeIcon));
       button.append(element("span", "plan-name goal-name", row.text));
     }
     button.addEventListener("click", () => openSheet(row));
