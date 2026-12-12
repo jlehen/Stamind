@@ -8,8 +8,8 @@ This report names two companions: `ledger.md` and the files under `raw/`. Both l
 `~/stamind_review/`, outside the repository.
 
 **Status on 12 December.** Everything below is done, ruled or moved, on the branch of the
-worktree `code-review-2026-10`. Nothing is on `main` yet, and the branch is based on `main` at
-`b4c2377`, so it needs a rebase before it lands.
+worktree `code-review-2026-10`. Nothing is on `main` yet. The branch was rebased onto `main` at
+`1a24627` on 12 December.
 
 - **Section 6:** every bug is fixed or gone. Fixing them turned up bugs 13 to 17, which are
   fixed too.
@@ -25,9 +25,9 @@ worktree `code-review-2026-10`. Nothing is on `main` yet, and the branch is base
 After landing, five steps are left by hand:
 
 1. Run `scripts/migrate_stand_down_stamp.py` once on the `main` instance (bug 17).
-2. Schema 35 applies itself when each instance next opens its database. It deletes the queued
-   questions of the two removed kinds.
-3. Once both databases are stamped 35, delete the `DELETE` in `_init_db` that schema 35 added.
+2. Schema 36 applies itself when each instance next opens its database. It deletes the queued
+   questions of the two removed kinds. (Schema 35 is `main`'s, for past plans.)
+3. Once both databases are stamped 36, delete the `DELETE` in `_init_db` that schema 36 added.
 4. Delete `telegram.ui` and `telegram.miniapp_url` from the live `config.yaml` files. Nothing
    reads them.
 5. On each live database, take a backup, then run
@@ -367,8 +367,9 @@ every site and I did not repeat it.
 12. **A fragile spot.** `calendar_page._done_lines` removes a day prefix by rebuilding the same
     date format that `simple_compare_lines` writes. A format change in one breaks the other
     silently. Reviewer's finding.
-    **Fixed on 10 December.** The page asks for one day's lines without the day word, so
-    nothing is stripped. Every line reads as before.
+    **Gone on `main`.** On 11 December `main` took "✅ Done lately" out of the chat
+    (`baffd03`). `simple_compare_lines` now writes the calendar's day lines, with no day word,
+    so nothing is stripped. This branch's own fix was dropped in the rebase.
 13. **`workout adapt` can also lose a fitness test to an ordinary session.** Found on
     3 November while fixing bug 7. It is Wednesday. `workout adapt` returns Saturday's FTP test
     first, then an easy ride, both cycling. `workout adapt` does not share the pass that fixes
@@ -408,7 +409,7 @@ every site and I did not repeat it.
     keeps its old tag. Calling a goal off took the sessions by that tag. So a goal's session
     kept from an older plan version stayed on the calendar after the goal was called off, and
     reinstating the goal could bring back sessions another goal had removed.
-    **Fixed on 11 December** (`42439eb`). Calling a goal off now takes the sessions on the
+    **Fixed on 11 December** (`4b6ecad`). Calling a goal off now takes the sessions on the
     dates its plans cover. A session on a day past every plan still follows its tag. Each
     removal records the plan version that was active when the goal was called off, and
     reinstating brings back only those removals. A one-off script records it on the removals

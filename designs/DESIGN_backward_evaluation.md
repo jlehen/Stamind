@@ -1009,7 +1009,8 @@ marathon training. The 10k called off on Thursday 17 December took the marathon'
 two and a half weeks with it. Under the rule above the marathon owns 21 December on,
 whichever `workout generate` wrote it.
 
-A called-off goal's plan claims no day. Say the marathon, planned from 1 December to April,
+A called-off goal's plan claims no day from the day it was called off
+(DESIGN_keep_past_plans.md §2.1). Say the marathon, planned from 1 December to April,
 is called off on 5 December instead. The 10k is added, and `workout generate` writes to 2
 January. On 15 December the 10k is called off. The sessions from 21 December go with it:
 the marathon's plan still covers those days, but the marathon is already off.
