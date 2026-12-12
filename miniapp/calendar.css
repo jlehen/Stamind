@@ -1342,7 +1342,7 @@ button.week-cell {
 
 .list-day-label {
   font-weight: 650;
-  color: var(--hint);
+  color: var(--text);
 }
 
 .list-today {
