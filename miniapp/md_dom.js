@@ -3,7 +3,8 @@
 // pure parser in `science_logic.js`. "?v=dev" becomes the commit at deploy.
 import { parseMarkdown } from "./science_logic.js?v=dev";
 
-const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+const tg = typeof window !== "undefined" && window.Telegram && window.Telegram.WebApp
+  ? window.Telegram.WebApp : null;
 // `telegram-web-app.js` loads in a plain browser too, and there it reports platform "unknown".
 const openExternal = (
   tg && tg.platform && tg.platform !== "unknown" && typeof tg.openLink === "function"

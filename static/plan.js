@@ -195,7 +195,8 @@ async function loadPlanVersions() {
                 ? new Date(v.created_at).toLocaleDateString("en-US",
                     { weekday: "short", month: "short", day: "numeric", year: "numeric" })
                 : "?";
-            let excerpt = (v.summary || v.strategy || "").replace(/\s+/g, " ").trim();
+            const rawExcerpt = (v.summary || "").trim() || v.strategy || "";
+            let excerpt = rawExcerpt.replace(/\s+/g, " ").trim();
             if (excerpt.length > 90) excerpt = excerpt.slice(0, 89) + "…";
             const badge = active
                 ? `<span class="badge badge-success">ACTIVE</span>`

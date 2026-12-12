@@ -937,7 +937,7 @@ class TestPlanMarkdown(unittest.TestCase):
                  "focus": "Base"}]
         test_db.save_macrocycle(
             objective_id=oid, strategy="### Old Heading\n\nOld markdown body.",
-            summary="", goals_hash="g", constraints_hash="c", mesocycles=meso,
+            summary="   ", goals_hash="g", constraints_hash="c", mesocycles=meso,
         )
         test_db.save_macrocycle(
             objective_id=oid, strategy="### New Heading\n\nNew markdown body.",

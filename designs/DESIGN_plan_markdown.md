@@ -208,9 +208,8 @@ forward verbatim are both valid Markdown. No prompt section heading is added or 
 
 ### 6.1 `stamind/markdown_cli.py` (new)
 
-Single-pass, line-by-line renderer (~110–140 lines) using only the Python standard library plus
-`stamind.text` (zero new dependencies, no database or network imports). Exports one public
-function:
+Single-pass, line-by-line renderer using only the Python standard library plus `stamind.text`
+(zero new dependencies, no database or network imports). Exports one public function:
 
 - **`render_markdown(text: str, width: Optional[int] = None, indent: str = "") -> str`:**
   `width=None` defaults to `default_wrap_width()` (matching `wrap_text`). Returns a string with no
