@@ -1,14 +1,8 @@
-"""`bot capture test_result`, the question the morning after a test, and the question that
-confirms a result before it is written down (DESIGN_benchmark_from_chat.md,
-DESIGN_chat_questions.md §6).
-
-Two doors lead to the same capture: the typed one when the router names `record_test`, and
-the `test_result` queue kind, whose "Tell me the number" answer hands the typed text to the
-capture with the session pinned (§2). The model reads the message; the app parses the
-value, picks the sport, date and source, and assembles the argv (§3, §5). A terminal then
-asks `benchmark record`'s own question on the spot. In the chat the `test_record` kind asks
-it, and its "Yes" runs `benchmark record` with the answer given.
-"""
+"""`bot capture test_result`, the question the morning after a test, and the `test_record`
+question that confirms a result before `benchmark record` writes it
+(DESIGN_benchmark_from_chat.md, DESIGN_chat_questions.md §6). The router's `record_test` and the
+`test_result` kind's "Tell me the number" both reach the capture (§2). The model reads the
+message; the app parses the value and builds the argv (§3, §5)."""
 import argparse
 from datetime import date as _date, datetime
 from typing import Any, Dict, List, Optional

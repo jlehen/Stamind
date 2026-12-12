@@ -1,12 +1,7 @@
-"""What every `bot capture` extraction shares (DESIGN_bot_simple_frontend.md §12.2).
-
-One capture is one domain-focused model call. This module holds the role that call opens
-with, the rows the athlete could be talking about, the call itself, and what a capture says
-when it read nothing it could store (§12.3).
-
-It is a module of its own rather than the top of `capture.py` because `capture.py`
-dispatches the five intents and so imports `edit.py`, which needs these same names; a
-shared module is what keeps that from being an import cycle (AGENTS.md, Code style).
+"""What every `bot capture` extraction shares, one domain-focused model call each
+(DESIGN_bot_simple_frontend.md §12.2): the role the call opens with, the rows the athlete could
+mean, the call, and the reply when it read nothing it could store (§12.3). A module of its own:
+`capture.py` imports `edit.py`, which needs these names.
 """
 from typing import Any, Dict, List, Optional
 

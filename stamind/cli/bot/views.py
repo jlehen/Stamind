@@ -1,13 +1,8 @@
-"""The `bot` views, the Garmin check, and the changes to the athlete's week.
-
-`bot constraints` and `bot goals` render a companion list from stored rows and offer its
-picker (DESIGN_bot_simple_frontend.md §5.5, §12.6). They run fixed argv and write nothing:
-the only mutation they reach is what a tapped picker leaf later runs as a command of its own
-(§12.1). `bot garmin-check` pulls a new activity and queues its questions (ARCHITECTURE.md
-§15), and `bot changes` sends the changes to the athlete's week they have not been told about
-yet, marking each told as it prints it (DESIGN_change_heads_up.md §4). The morning message is
-`morning.py`.
-"""
+"""The `bot` views, the Garmin check and `bot changes`. `bot constraints` and `bot goals` show
+stored rows with their picker and write nothing (DESIGN_bot_simple_frontend.md §5.5, §12.1,
+§12.6). `bot garmin-check` pulls a new activity and queues its questions (ARCHITECTURE.md §15);
+`bot changes` sends the changes to the week the athlete has not been told of, marking each told
+(DESIGN_change_heads_up.md §4)."""
 import argparse
 from typing import Any, Dict, List, Sequence
 

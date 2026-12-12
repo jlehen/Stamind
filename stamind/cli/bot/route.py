@@ -1,10 +1,7 @@
-"""`bot route`: one free-text chat message, one intent, and the question it answers if any.
-
-The classifier call (DESIGN_bot_simple_frontend.md §5.3). It picks a name out of
-`stamind.chat.routing.ROUTER_INTENTS` and a button out of the live questions it is shown
-(DESIGN_athlete_queue.md §14.2), and prints them as one JSON line; the bot maps those onto
-argv, so nothing the model writes ever becomes a command line. It only reads: a question
-whose check fails is left out and closed by the next send or tap.
+"""`bot route`: one free-text chat message, one intent, and the question it answers if any
+(DESIGN_bot_simple_frontend.md §5.3, DESIGN_athlete_queue.md §14.2). Prints them as one JSON
+line; the bot maps them onto argv, so nothing the model writes becomes a command line. Only
+reads: a question whose check fails is left out, for the next send or tap to close.
 """
 import argparse
 import json

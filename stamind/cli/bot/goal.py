@@ -1,8 +1,6 @@
 """`bot capture add_goal`, "I want to run a half marathon on May 10"
-(DESIGN_bot_simple_frontend.md §12.5), and the `new_goal` kind of the athlete queue: the
-question that confirms it before anything is stored (DESIGN_chat_questions.md §4).
-
-A terminal asks on the spot. In the chat the question is saved, and `bot capture` sends it.
+(DESIGN_bot_simple_frontend.md §12.5), and the `new_goal` queue kind that confirms it before
+anything is stored (DESIGN_chat_questions.md §4). A terminal asks on the spot.
 """
 import argparse
 from typing import Any, Dict, List, Optional

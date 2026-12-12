@@ -1,20 +1,8 @@
-"""`bot capture edit_goal` and `bot capture edit_constraint` (§12.4), and the two queue
-kinds they ask through: `edit`, "Shall I change this constraint?", and `pick`, "Which
-constraint did you mean?" (DESIGN_chat_questions.md §4, §5).
-
-The two intents that change a row the athlete already has. They are the only captures
-where the model nominates WHICH row is meant, so everything here exists to keep that
-nomination honest: it may only name a row this command showed it, the question is drawn
-from the stored row rather than from what the model believes the row says, and two or
-more plausible rows become a picker whose answers re-enter this same flow with the row
-pinned.
-
-A nomination that lands on a session instead is not an edit at all: the ask was coach
-territory, so it saves the question whether to hand the athlete's own words to `workout
-adapt -m` (§12.3, DESIGN_long_runs_beside_chat.md §5).
-
-A terminal asks on the spot. In the chat each question is saved, and the command sends it.
-"""
+"""`bot capture edit_goal` and `edit_constraint`, the two intents that change a row the athlete
+has, and their queue kinds `edit` ("Shall I change this constraint?") and `pick` ("Which
+constraint did you mean?") (DESIGN_bot_simple_frontend.md §12.4, DESIGN_chat_questions.md §4,
+§5). The model only nominates a row it was shown, the question is drawn from the stored row,
+and a session nominated instead queues `pass_to_coach` (DESIGN_long_runs_beside_chat.md §5)."""
 import argparse
 from typing import Any, Dict, List, Optional, Sequence
 

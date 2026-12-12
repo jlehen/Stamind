@@ -1,16 +1,8 @@
-"""`bot capture <intent>`: the write path behind the free-text router (§12.2).
-
-The intents this command answers, and the dispatch between them. `note` is the inbox for
-a constraint or a signal the athlete states (§12.3). `add_goal` lives in `goal.py` (§12.5),
-`change_setting` in `setting.py` (§12.7), the two edit intents in `edit.py` (§12.4), and
-`test_result` in `test_result.py` (DESIGN_benchmark_from_chat.md), each with the queue kind
-of the question it asks.
-
-Every path previews what was read from real rows and asks before anything is stored, and
-the command it then runs is argv the app assembled — never argv the model wrote (§12.9). A
-terminal asks on the spot. In the chat each path saves its question, and this command sends
-the first one at its end (DESIGN_chat_questions.md §2).
-"""
+"""`bot capture <intent>`: the write path behind the free-text router and the dispatch between
+its intents (DESIGN_bot_simple_frontend.md §12.2); `note` is here (§12.3), the others in the
+files `cli/bot/__init__.py` names. Every path shows what it read from real rows and asks before
+storing; the command it then runs is argv the app built, never the model (§12.9). In the chat
+each path queues its question and this command sends the first (DESIGN_chat_questions.md §2)."""
 import argparse
 
 from stamind import runtime, signals
@@ -72,17 +64,10 @@ def _note_capture_prompt(today: str, earliest: str) -> str:
 
 
 def run_bot_capture_note(text: str) -> None:
-    """The note inbox (§12.3): one extraction, then the shared questions.
-
-    Recording becomes instant and cheap and the coach becomes a question — she is heard
-    immediately, and invoking the coach is her call, not a toll. The trust boundary does
-    not move: the candidates are the same shapes `workout adapt -m` yields and they are
-    persisted through the same confirmed-candidate service paths.
-
-    Started from the chat, the questions are queued and the first one is the reply. A
-    "Yes" brings the question whether to adjust the week, and a preference alone the
-    question whether to pass the message to the coach (DESIGN_waiting_proposal.md §6.3,
-    DESIGN_chat_questions.md §4)."""
+    """The note inbox (§12.3): one extraction, then the questions `workout adapt -m` asks,
+    stored through the same service paths. From the chat they are queued; a "Yes" brings
+    "Shall I adjust your week?", a preference alone "Shall I pass it to your coach?"
+    (DESIGN_chat_questions.md §4)."""
     today = _today_str()
     earliest = shift(today, 1 - max(config.metrics_lookback_days, 1))
     data = capture_call(
