@@ -1,6 +1,6 @@
 # Design: Clickable Mesocycles on the Calendar
 
-**Status:** Draft · **Date:** 2026-12-12 · **Branch:** `calendar-clickable-meso`
+**Status:** Implemented · **Date:** 2026-12-12 · **Branch:** `calendar-clickable-meso`
 
 Make each mesocycle row in the Calendar Mini App's legend clickable so tapping it opens the
 existing **🎯 Goals & plan** Mini App (`miniapp/plan.html`) directly on that mesocycle's detail

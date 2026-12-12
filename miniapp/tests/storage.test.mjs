@@ -26,6 +26,7 @@ test("the key, the bucket and the folder are read next to Telegram's own paramet
   assert.equal(found.bucket, "stamind-pages");
   assert.equal(found.folder, "123456789");
   assert.equal(found.key.length, 32);
+  assert.equal(found.query, `k=${KEY}&b=stamind-pages&f=123456789`);
   assert.equal(storage.storageFromHash("#c=abc"), null);
 });
 

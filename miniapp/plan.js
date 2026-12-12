@@ -12,6 +12,7 @@ const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : 
 const inTelegram = Boolean(tg && tg.platform && tg.platform !== "unknown");
 
 const ui = {
+  back: document.getElementById("back"),
   tabs: document.getElementById("tabs"),
   stamp: document.getElementById("stamp"),
   tocBtn: document.getElementById("toc-btn"),
@@ -61,8 +62,9 @@ function rail(row) {
   return element("span", `rail meso-${row.rail.index % STRIPS}${done}${deload}`);
 }
 
-function renderPlan(snapshot) {
+function renderPlan(snapshot, target = null) {
   ui.plan.replaceChildren();
+  let match = null;
   for (const row of logic.planRows(snapshot)) {
     if (row.kind === "today") {
       const today = element("li", "plan-today", `Today, ${calendar.shortDay(row.date)}`);
@@ -105,7 +107,11 @@ function renderPlan(snapshot) {
     button.addEventListener("click", () => openSheet(row));
     item.append(button);
     ui.plan.append(item);
+    if (!match && target && row.kind === "meso" && row.date === target) {
+      match = { row, button };
+    }
   }
+  return match;
 }
 
 // ---------------------------------------------------------------------------------------
@@ -311,6 +317,7 @@ function selectTab(tab) {
 }
 
 function wire() {
+  ui.back.addEventListener("click", () => window.history.back());
   ui.tocBtn.addEventListener("click", openTocSheet);
   ui.sheetClose.addEventListener("click", () => { ui.sheet.hidden = true; });
   ui.sheet.addEventListener("click", (event) => {
@@ -333,21 +340,30 @@ async function start() {
     tg.expand();
   }
   wire();
+  const hash = window.location.hash;
+  const target = logic.wantedMeso(hash);
+  const files = storage.storageFromHash(hash);
+  ui.back.hidden = !target;
   let snapshot;
   try {
-    snapshot = await calendar.snapshotFromHash(window.location.hash);
+    snapshot = await calendar.snapshotFromHash(hash);
   } catch (problem) {
     console.warn("the plan could not be read", problem);
     fail("This page could not be read. Send any message to the bot for a fresh button.");
     return;
   }
-  if (!snapshot) {
+  if (!snapshot && !files) {
     fail("Open this page from the bot's 🎯 Goals & plan button.");
     return;
   }
-  ui.stamp.textContent = calendar.stamp(snapshot.at);
-  renderPlan(snapshot);
-  const files = storage.storageFromHash(window.location.hash);
+  if (snapshot) {
+    ui.stamp.textContent = calendar.stamp(snapshot.at);
+    renderPlan(snapshot);
+  } else {
+    ui.planView.hidden = true;
+    ui.problem.textContent = "Loading…";
+    ui.problem.hidden = false;
+  }
   if (!files) {
     return;
   }
@@ -356,15 +372,24 @@ async function start() {
     file = await storage.fetchFile(files, storage.PLAN);
   } catch (problem) {
     console.warn("the plan file could not be had", problem);
+    if (!snapshot) {
+      fail("The plan could not be loaded. Go back and tap again in a moment.");
+    }
     return;
   }
-  const at = calendar.later(snapshot.at, file.at);
+  const at = snapshot ? calendar.later(snapshot.at, file.at) : file.at;
   ui.stamp.textContent = calendar.stamp(at);
-  renderPlan({ ...file, at });
+  ui.planView.hidden = false;
+  ui.problem.hidden = true;
   if (Array.isArray(file.docs) && file.docs.length > 0) {
     state.docs = file.docs;
     ui.tabs.hidden = false;
     renderTabs();
+  }
+  const match = renderPlan({ ...file, at }, target);
+  if (match) {
+    match.button.scrollIntoView({ block: "center" });
+    openSheet(match.row);
   }
 }
 

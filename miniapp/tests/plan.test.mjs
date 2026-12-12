@@ -143,3 +143,16 @@ test("a called-off goal sits faded on its last mesocycle's rail with its own she
   // Upcoming goal is not called off.
   assert.equal(rows[4].calledOff, false);
 });
+
+test("wantedMeso reads a valid m=YYYY-MM-DD and rejects missing or malformed values", () => {
+  assert.equal(logic.wantedMeso("#m=2026-12-09&k=abc&b=bucket&f=123"), "2026-12-09");
+  assert.equal(
+    logic.wantedMeso("#tgWebAppData=foo&m=2026-12-09&k=abc&tgWebAppVersion=8.0"),
+    "2026-12-09",
+  );
+  assert.equal(logic.wantedMeso("#c=abc&k=abc&b=bucket&f=123"), null);
+  assert.equal(logic.wantedMeso(""), null);
+  assert.equal(logic.wantedMeso(null), null);
+  assert.equal(logic.wantedMeso("#m=2026-12-9"), null);
+  assert.equal(logic.wantedMeso("#m=not-a-date"), null);
+});

@@ -121,6 +121,23 @@ h1 {
   opacity: 0.3;
 }
 
+/* Return to Calendar from Goals & plan (DESIGN_calendar_clickable_meso.md §3.2). */
+.back-btn {
+  flex: none;
+  min-height: var(--tap);
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--card);
+  font-size: 15px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+
+.back-btn:not([hidden]) + h1 {
+  text-align: left;
+}
+
 .head-sub {
   display: flex;
   align-items: center;
@@ -373,6 +390,29 @@ h1 {
   align-items: center;
   gap: 8px;
   padding: 4px 0;
+}
+
+/* Clickable mesocycle legend row on a published Calendar
+   (DESIGN_calendar_clickable_meso.md §3.1). */
+.legend li:has(.legend-meso) {
+  padding: 0;
+}
+
+.legend-meso {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: var(--tap);
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+
+.legend-meso-label {
+  flex: 1;
+  min-width: 0;
 }
 
 .swatch {

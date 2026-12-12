@@ -232,9 +232,23 @@ function renderLegend(month) {
   ui.legend.replaceChildren();
   for (const { meso, index } of logic.legendFor(snapshot, month)) {
     const row = element("li");
-    row.append(element("span", `swatch meso-${index % STRIPS}`));
-    row.append(element("span", "", `${meso.n} · ${logic.shortDay(meso.s)} – `
-      + logic.shortDay(meso.e)));
+    const swatch = element("span", `swatch meso-${index % STRIPS}`);
+    const label = `${meso.n} · ${logic.shortDay(meso.s)} – ${logic.shortDay(meso.e)}`;
+    if (files) {
+      // Published Calendar: tapping a mesocycle opens it in Goals & plan
+      // (DESIGN_calendar_clickable_meso.md §3.1).
+      const btn = element("button", "legend-meso");
+      btn.type = "button";
+      const chev = element("span", "list-chev", "›");
+      chev.setAttribute("aria-hidden", "true");
+      btn.append(swatch, element("span", "legend-meso-label", label), chev);
+      btn.addEventListener("click", () => {
+        window.location.href = `./plan.html#m=${meso.s}&${files.query}`;
+      });
+      row.append(btn);
+    } else {
+      row.append(swatch, element("span", "", label));
+    }
     ui.legend.append(row);
     if (!logic.deloadTouches(meso, month)) {
       continue;

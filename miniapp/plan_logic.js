@@ -4,6 +4,16 @@
 // (DESIGN_miniapp_storage.md §7.2). No DOM here, so `node --test` runs it.
 import { deloadDates, deloadOn, shortDay } from "./calendar_logic.js?v=dev";
 
+export function wantedMeso(hash) {
+  // Mesocycle start date carried after `#m=`, as YYYY-MM-DD; null when absent or malformed
+  // (DESIGN_calendar_clickable_meso.md §4.2).
+  const meso = new URLSearchParams((hash || "").replace(/^#/, "")).get("m");
+  if (!meso || !/^\d{4}-\d{2}-\d{2}$/.test(meso)) {
+    return null;
+  }
+  return meso;
+}
+
 export function planRows(snapshot) {
   const offset = snapshot.mo || 0;
   const rows = [];

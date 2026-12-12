@@ -337,6 +337,8 @@ test("the plan page's deload row cannot be tapped, and its rail is dashed", asyn
                             { n: "Peak", s: "2026-11-09", e: "2026-11-29" }] };
   await onPhone(t, async (page, site) => {
     await page.goto(`${site}/plan.html#c=${await packed(snapshot)}`, { waitUntil: "networkidle" });
+    assert.equal(await page.locator("#back").isVisible(), false);
+    assert.equal(await page.locator("#row-sheet").isVisible(), false);
     const row = page.locator(".plan-deload");
     assert.equal(await row.textContent(), "🔋 Deload · 2 Nov – 8 Nov");
     assert.equal(await row.locator("button").count(), 0);
@@ -1599,5 +1601,164 @@ test("calendar List tab: no-files fallback, Done/Planned cards, chips, sets, and
     assert.equal(await page.locator("#list-subs").isVisible(), false);
     assert.equal(await page.locator("#grid-view").isVisible(), false);
     assert.equal(await page.locator("#list-view").isVisible(), false);
+  });
+});
+
+// ---------------------------------------------------------------------------------------
+// Clickable mesocycle legend on the Calendar (DESIGN_calendar_clickable_meso.md §7).
+// ---------------------------------------------------------------------------------------
+
+test("calendar mesocycle legend: plain unpublished, published opens Goals & plan and Back",
+     async (t) => {
+  await onPhone(t, async (page, site) => {
+    const meso = {
+      n: "Ski Base", s: "2026-12-09", e: "2027-01-03", d: "2026-12-28",
+      m: "Build ski-specific aerobic base.",
+      f: "Long aerobic volume with strength hold.",
+      a: "hold",
+    };
+    const cal = {
+      v: 1, at: "2026-12-12T08:00", today: "2026-12-12",
+      from: "2026-12-01", to: "2027-01-10", goal: null, goals: [],
+      meso: [{ n: meso.n, s: meso.s, e: meso.e, d: meso.d }],
+      fit: ["2026-12-01", "2027-01-10"], days: {},
+    };
+
+    // 1. Unpublished Calendar (no storage params): legend rows stay plain non-clickable text.
+    const cParam = await packed(cal);
+    await page.goto(`${site}/calendar.html#c=${cParam}`, { waitUntil: "networkidle" });
+    assert.equal(await page.locator("#legend li").count(), 2);
+    assert.equal(await page.locator("#legend button").count(), 0);
+
+    // 2. Published Calendar: mesocycle row is a button with ›; deload row stays plain text.
+    const keyParam = "IiDj40QCoCdJWU3MtQSdXiIUxAfdHa2tsSjfchSeSAg";
+    const files = storage.storageFromHash(`#k=${keyParam}&b=test-b&f=123`);
+    const indexUrl = storage.fileUrl(files, await storage.fileName(files.key, storage.INDEX));
+    const decUrl = storage.fileUrl(files, await storage.fileName(files.key, "calendar/2026-12"));
+    const planUrl = storage.fileUrl(files, await storage.fileName(files.key, storage.PLAN));
+
+    const indexBody = await sealFile(files.key, {
+      v: 1, at: "2026-12-12T08:15", today: "2026-12-12",
+      from: "2026-12-01", to: "2027-01-10", first: "2026-12", last: "2027-01",
+      goal: null, goals: [], meso: [{ n: meso.n, s: meso.s, e: meso.e, d: meso.d }],
+    });
+    const decBody = await sealFile(files.key, { v: 1, days: {} });
+    const planBody = await sealFile(files.key, {
+      v: 1, at: "2026-12-12T08:15", today: "2026-12-12",
+      meso: [
+        { n: "Peak", s: "2026-11-16", e: "2026-12-08" },
+        meso,
+      ],
+      goals: [{ t: "🎿 Final ski — on Fri Apr 9 (in 17 weeks)", d: "2027-04-09" }],
+      docs: [{ name: "guide.md", body: "# Guide\n\nBody." }],
+    });
+
+    await page.route("https://storage.googleapis.com/**", async (route) => {
+      const url = route.request().url();
+      if (url === indexUrl) {
+        await route.fulfill({ status: 200, body: indexBody });
+        return;
+      }
+      if (url === decUrl) {
+        await route.fulfill({ status: 200, body: decBody });
+        return;
+      }
+      if (url === planUrl) {
+        await route.fulfill({ status: 200, body: planBody });
+        return;
+      }
+      await route.fulfill({ status: 404 });
+    });
+
+    await page.goto(`${site}/calendar.html#c=${cParam}&${files.query}`,
+                    { waitUntil: "networkidle" });
+    await page.reload({ waitUntil: "networkidle" });
+    assert.equal(await page.locator("#legend li").count(), 2);
+    const mesoBtn = page.locator("#legend button.legend-meso");
+    assert.equal(await mesoBtn.count(), 1);
+    assert.equal(await mesoBtn.locator(".list-chev").textContent(), "›");
+    assert.equal(await page.locator("#legend li").nth(1).locator("button").count(), 0);
+    assert.match(await page.locator("#legend li").nth(1).textContent(), /Deload/);
+
+    // Tapping the mesocycle opens plan.html on that mesocycle's sheet with ‹ Calendar.
+    await mesoBtn.click();
+    await page.waitForURL(new RegExp(`plan\\.html#m=${meso.s}&`));
+    await page.waitForSelector("#row-sheet:not([hidden])");
+    assert.equal(await page.locator("#back").isVisible(), true);
+    assert.equal(await page.locator("#back").textContent(), "‹ Calendar");
+    assert.equal(await page.locator("#plan-view").isVisible(), true);
+    assert.equal(await page.locator("#problem").isVisible(), false);
+    assert.equal(await page.locator("#stamp").textContent(), "as of Sat 08:15");
+    assert.equal(await page.locator("#tabs").isVisible(), true);
+    assert.equal(await page.locator("#sheet-title").textContent(), "Ski Base");
+    assert.deepEqual(await page.locator("#sheet-body .line").allTextContents(), [
+      "9 Dec – 3 Jan",
+      "Build ski-specific aerobic base.",
+      "Long aerobic volume with strength hold.",
+    ]);
+
+    // Closing the sheet leaves the full timeline visible; ‹ Calendar returns to calendar.html.
+    await page.locator("#sheet-close").click();
+    assert.equal(await page.locator("#row-sheet").isVisible(), false);
+    assert.equal(await page.locator("#plan .plan-row").count(), 3);
+    assert.match(await page.locator("#plan").textContent(), /strength holds/);
+    await page.locator("#back").click();
+    await page.waitForURL(/calendar\.html/);
+  });
+});
+
+test("calendar mesocycle link shows load error and keeps Back working when plan fetch fails",
+     async (t) => {
+  await onPhone(t, async (page, site) => {
+    const cal = {
+      v: 1, at: "2026-12-12T08:00", today: "2026-12-12",
+      from: "2026-12-01", to: "2027-01-10", goal: null, goals: [],
+      meso: [{ n: "Ski Base", s: "2026-12-09", e: "2027-01-03" }],
+      fit: ["2026-12-01", "2027-01-10"], days: {},
+    };
+    const keyParam = "IiDj40QCoCdJWU3MtQSdXiIUxAfdHa2tsSjfchSeSAg";
+    const files = storage.storageFromHash(`#k=${keyParam}&b=test-b&f=123`);
+    const indexUrl = storage.fileUrl(files, await storage.fileName(files.key, storage.INDEX));
+    const decUrl = storage.fileUrl(files, await storage.fileName(files.key, "calendar/2026-12"));
+    const planUrl = storage.fileUrl(files, await storage.fileName(files.key, storage.PLAN));
+    const indexBody = await sealFile(files.key, {
+      v: 1, at: "2026-12-12T08:15", today: "2026-12-12",
+      from: "2026-12-01", to: "2027-01-10", first: "2026-12", last: "2027-01",
+      goal: null, goals: [], meso: cal.meso,
+    });
+    const decBody = await sealFile(files.key, { v: 1, days: {} });
+
+    await page.route("https://storage.googleapis.com/**", async (route) => {
+      const url = route.request().url();
+      if (url === indexUrl) {
+        await route.fulfill({ status: 200, body: indexBody });
+        return;
+      }
+      if (url === decUrl) {
+        await route.fulfill({ status: 200, body: decBody });
+        return;
+      }
+      if (url === planUrl) {
+        await route.fulfill({ status: 500 });
+        return;
+      }
+      await route.fulfill({ status: 404 });
+    });
+
+    await page.goto(`${site}/calendar.html#c=${await packed(cal)}&${files.query}`,
+                    { waitUntil: "networkidle" });
+    await page.locator("#legend button.legend-meso").click();
+    await page.waitForURL(/plan\.html#m=2026-12-09&/);
+    await page.waitForFunction(
+      () => document.getElementById("problem").textContent.includes("could not be loaded"),
+    );
+    assert.equal(await page.locator("#problem").textContent(),
+                 "The plan could not be loaded. Go back and tap again in a moment.");
+    assert.equal(await page.locator("#plan-view").isVisible(), false);
+    assert.equal(await page.locator("#row-sheet").isVisible(), false);
+    assert.equal(await page.locator("#back").isVisible(), true);
+
+    await page.locator("#back").click();
+    await page.waitForURL(/calendar\.html/);
   });
 });
