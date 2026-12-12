@@ -109,12 +109,9 @@ class PromptBuildMixin:
 
     @staticmethod
     def _render_constraints(constraints: List[Constraint]) -> str:
-        """Renders active constraints for the prompt, one per line (DESIGN_constraints.md
-        §6): `title | dates | [enforcement] | description`. A `rest` constraint is already
-        enforced deterministically before the LLM runs (the rest pre-pass forces those
-        dates to rest), so it appears here only as context; every other constraint is
-        advisory prose the coach honors via judgement — the title says what to work
-        around, and the LLM is trusted to honor it and choose any substitute itself."""
+        """The constraints as prompt lines, `title | dates | [enforcement] | description`
+        (DESIGN_constraints.md §6). A `rest` one is already forced by the rest pass and shows as
+        context; the others are advisory."""
         lines = ""
         for c in constraints:
             desc = c.get('description') or ''

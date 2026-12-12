@@ -1,9 +1,8 @@
 """The `workout adapt` and `workout tweak` prompt: the week planner revises a span.
 
-Holds the TASK sections only these two calls have — the standing rules, how to read a
-depressed morning, and the mesocycle's terminal window — and the builder that assembles
-them. The sections both calls share come from `sessions.py`, and the ones about the
-athlete's words from `notes.py`.
+The TASK sections only these two calls have (the standing rules, a depressed morning, the
+mesocycle's terminal window) and their builder. Shared sections are `sessions.py`; the
+athlete's words are `notes.py`.
 """
 from typing import Any, Dict, List, Optional, Sequence
 
@@ -162,20 +161,14 @@ class WorkoutAdaptMixin:
         open_proposal: Optional[str] = None,
         neighbour_workouts: Optional[List[Workout]] = None,
     ) -> Dict[str, Any]:
-        """Queries LLM to evaluate metrics/activities and adapt workouts if needed.
+        """Asks the week planner to revise the span and returns its reply.
 
-        `athlete_message` is an optional free-text note for THIS adaptation only; when
-        present it is surfaced as a clearly-bounded section of the user content and the
-        model is told to weigh it as today's intent without treating it as a durable
-        signal about the mesocycle.
-
-        `tweak` makes this the `workout tweak` call: the message is a request to change the
-        days it is about, `tweak_dates` when the caller already knows them, and the TASK
-        asks for that and nothing else (DESIGN_workout_tweak.md §3.2). `removed_workouts`
-        is then every cancelled session in the range, not only the athlete's (§3.1).
-        `open_proposal` is the proposal the athlete has not answered, which this answer replaces
-        (DESIGN_waiting_proposal.md §6.2). `neighbour_workouts` are the sessions planned in
-        the week after the range, shown and never written (DESIGN_mesocycle_boundary.md §7).
+        `athlete_message` is today's note, a bounded section weighed as today's intent, not a
+        lasting signal. `tweak` makes it the `workout tweak` call, and `removed_workouts` then
+        every cancelled session in the range (DESIGN_workout_tweak.md §3.1, §3.2).
+        `open_proposal` is the unanswered proposal the answer replaces
+        (DESIGN_waiting_proposal.md §6.2); `neighbour_workouts` the week after the range, shown
+        and never written (DESIGN_mesocycle_boundary.md §7).
         """
         # has_message gates EIGHT regions that sit hundreds of lines apart: the clause
         # spliced into the change_reason wording, the note-handling instructions, the

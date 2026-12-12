@@ -75,13 +75,9 @@ class AnalysisLogicMixin:
         label: str = "workout_analysis",
         horizon: str = "long"
     ) -> Dict[str, Any]:
-        """Queries the LLM to read a window of completed training.
-
-        `horizon` selects the question, not just the window: `long` reverse-engineers the
-        periodization structure, `short` reads the recent response only — a periodization
-        structure cannot be inferred from a few weeks
-        (DESIGN_backward_evaluation.md §3, §10.3).
-        """
+        """Asks the model to read a window of completed training. `horizon` picks the question:
+        `long` infers the plan behind it, `short` reads the recent response only
+        (DESIGN_backward_evaluation.md §3, §10.3)."""
         cycles = horizon == "long"
         custom_task = (
             "## TASK\n"

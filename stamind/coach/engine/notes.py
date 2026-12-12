@@ -1,13 +1,10 @@
 """What is done with the athlete's words.
 
-The sections that turn free text into something the app acts on or records: the head of
-the `workout tweak` TASK, how to weigh a note attached to one adaptation, and the two
-extraction passes that read a note into candidate constraints and candidate signals with
-the schemas they answer in. `workout adapt -m` and `bot capture note` both ask for the
-extractions, so the rules and the schemas are one text on both paths
-(DESIGN_bot_simple_frontend.md §12.10). One section asks which session the note is about
-(DESIGN_session_notes.md §3), and one is about the coach's own words: how to read a
-proposal the athlete has not answered yet.
+The `workout tweak` TASK head, how to weigh a note on one adaptation, which session a note
+is about (DESIGN_session_notes.md §3), the two extractions of a note into constraint and
+signal candidates, and how to read a proposal the athlete has not answered. The
+extractions are one text for `workout adapt -m` and `bot capture note`
+(DESIGN_bot_simple_frontend.md §12.10).
 """
 from typing import Optional, Sequence
 
@@ -17,14 +14,10 @@ from stamind.coach.proposals import NOTE_SESSION_UNCLEAR
 def tweak_task(
     target_date_str: str, range_end_str: str, tweak_dates: Sequence[str], watching: bool
 ) -> str:
-    """The head of the `workout tweak` TASK: the days the request is about, changed as
-    asked (DESIGN_workout_tweak.md §3.2).
-
-    `tweak_dates` are the days the caller already knows, from `-d`; empty, the week planner
-    reads them off the request. `watching` is false when the athlete's human coach typed
-    the request from outside their chat, so the reason is written to the athlete and never
-    as a reply (DESIGN_change_heads_up.md §3).
-    """
+    """The head of the `workout tweak` TASK (DESIGN_workout_tweak.md §3.2). `tweak_dates` are the
+    `-d` days; empty, the week planner reads them off the request. `watching` is false when
+    the athlete's human coach typed it outside their chat, so the reason is written to the
+    athlete (DESIGN_change_heads_up.md §3)."""
     if tweak_dates:
         days_line = f"The days are: {', '.join(sorted(tweak_dates))}."
     else:
@@ -82,13 +75,9 @@ that.
 
 
 def note_for_today_task(watching: bool) -> str:
-    """The ATHLETE'S NOTE FOR TODAY section: how to weigh the note attached to this run.
-
-    `watching` is false when the athlete's human coach typed the note from outside their
-    chat, so the section says the athlete has not seen it and asks for the reason to be
-    written to them rather than as a reply (DESIGN_change_heads_up.md §3). Only that
-    paragraph differs; the title is the same either way.
-    """
+    """The ATHLETE'S NOTE FOR TODAY section. `watching` is false when the athlete's human coach
+    typed the note outside their chat: one paragraph then says the athlete has not seen it
+    (DESIGN_change_heads_up.md §3)."""
     if watching:
         return """
 ### ATHLETE'S NOTE FOR TODAY
@@ -144,13 +133,9 @@ no change at all, that proposal stays open as it is.
 
 
 def constraint_extraction_task(lead: str) -> str:
-    """The prompt section that turns a note into `new_constraints` candidates.
-
-    `lead` is the one clause that differs between the two passes that ask for these
-    candidates — `workout adapt -m` extracts alongside adapting, `bot capture note`
-    extracts as its whole job — so the rules themselves stay one text on both paths
-    (DESIGN_bot_simple_frontend.md §12.10).
-    """
+    """The section that turns a note into `new_constraints` candidates. `lead` is the clause
+    that differs between `workout adapt -m` and `bot capture note`; the rules are one text
+    (DESIGN_bot_simple_frontend.md §12.10)."""
     return f"""
 ### EXTRACTING A DURABLE CONSTRAINT FROM THE NOTE
 {lead}
@@ -184,13 +169,9 @@ athlete.
 
 
 def signal_extraction_task(vocabulary: Optional[str], earliest_date: str) -> str:
-    """The prompt section that turns a note into `new_signals` candidates.
-
-    Shows the category vocabulary so one string is reused per category instead of a new one
-    coined per occasion, and forbids inventing a `value` the note never stated
-    (DESIGN_signal_extraction.md §2, §5). Shared with `bot capture note` for the same
-    reason its constraint sibling is (DESIGN_bot_simple_frontend.md §12.10).
-    """
+    """The section that turns a note into `new_signals` candidates: it shows the category
+    vocabulary and forbids a `value` the note never stated (DESIGN_signal_extraction.md §2,
+    §5). Shared with `bot capture note` (DESIGN_bot_simple_frontend.md §12.10)."""
     catalogue = vocabulary or "(no categories configured yet — propose one, kept short.)"
     return f"""
 ### RECORDING A DAILY SIGNAL FROM THE NOTE
