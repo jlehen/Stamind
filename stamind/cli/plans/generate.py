@@ -145,7 +145,7 @@ def print_new_strategy(
     print()
     print(bold("Mesocycles:"))
     # Repaired as `plan_apply` will repair them, so a deload that does not fit reads as none
-    # here (DESIGN_deload_weeks.md §5.2) and an aim that is not one of the three as not stated
+    # here (DESIGN_deload_weeks.md §5.2) and an aim that is not one of the four as not stated
     # (DESIGN_strength_season.md §3). `plan_apply` prints the notes.
     for idx, m in enumerate(repair_mesocycle_contiguity(mesocycles)[0]):
         if idx:
@@ -154,7 +154,7 @@ def print_new_strategy(
             f"- {m['name']} ({m['start_date']} to {m['end_date']})", width
         )
         deload = deload_line(m) if m.get('deload_start') else "Deload: none"
-        strength = strength_line(m) if m.get('strength_aim') else "Strength: not stated"
+        strength = strength_line(m) or "Strength: not stated"
         print(f"{bold(mesocycle_head)}\n  {deload}\n  {strength}")
         rendered_focus = render_markdown(m.get('focus') or "", width=width, indent="  ")
         if rendered_focus:

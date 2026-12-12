@@ -133,11 +133,24 @@ test("a deload on its mesocycle's first day still comes after the mesocycle", ()
   assert.deepEqual(rows.map((row) => row.kind), ["today", "meso", "deload", "goal"]);
 });
 
-test("a mesocycle carries what the plan wants of strength", () => {
-  const rows = logic.planRows({ ...SNAPSHOT, meso: [{ ...SNAPSHOT.meso[0], a: "hold" },
-                                                    SNAPSHOT.meso[1]] });
-  assert.equal(rows[0].aim, "hold");
-  assert.equal(rows[2].aim, "");
+test("a mesocycle maps its strength aim to words and omits unknown ones", () => {
+  const aims = [
+    ["build", "builds"],
+    ["hold", "holds"],
+    ["hold_legs", "holds in the legs, builds elsewhere"],
+    ["taper", "tapers"],
+    [undefined, ""],
+    ["maintain", ""],
+    ["toString", ""],
+  ];
+  for (const [stored, words] of aims) {
+    const meso = { ...SNAPSHOT.meso[0] };
+    if (stored !== undefined) {
+      meso.a = stored;
+    }
+    const rows = logic.planRows({ ...SNAPSHOT, meso: [meso] });
+    assert.equal(rows[0].aim, words, `stored=${String(stored)}`);
+  }
 });
 
 test("mo offsets every rail colour slot so window and plan-file rails match", () => {

@@ -9,6 +9,7 @@ from stamind.analytics.adherence import Performed
 from stamind.clock import days_between, fmt_timestamp, local_day
 from stamind.analytics import intensity
 from stamind.plan_inputs import science_documents
+from stamind.db.periodization import STRENGTH_AIMS
 from stamind.strength.prescription import body_of, brief_of, title_line
 
 
@@ -22,8 +23,9 @@ def mesocycle_text(mesocycle: Dict[str, Any]) -> str:
     )
     if mesocycle.get('deload_start'):
         line += f" Deload {mesocycle['deload_start']} to {mesocycle['end_date']}."
-    if mesocycle.get('strength_aim'):
-        line += f" Strength {mesocycle['strength_aim']}s."
+    words = STRENGTH_AIMS.get(mesocycle.get('strength_aim'))
+    if words:
+        line += f" Strength {words}."
     return line
 
 

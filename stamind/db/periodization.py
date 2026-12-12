@@ -32,19 +32,28 @@ def _with_checked_deload(mesocycle: Dict[str, Any], notes: List[str]) -> Dict[st
     return dict(mesocycle, deload_start=None)
 
 
-STRENGTH_AIMS = ('build', 'hold', 'taper')
+# Stored aim -> display words (DESIGN_strength_season.md §4).
+STRENGTH_AIMS = {
+    'build': 'builds',
+    'hold': 'holds',
+    'hold_legs': 'holds in the legs, builds elsewhere',
+    'taper': 'tapers',
+}
 
 
 def _with_checked_aim(mesocycle: Dict[str, Any], notes: List[str]) -> Dict[str, Any]:
     """A copy of the mesocycle with its strength aim lower-cased, or None and a note when it is
-    not one of the three (DESIGN_strength_season.md §3)."""
+    not one of the four (DESIGN_strength_season.md §3)."""
     said = mesocycle.get('strength_aim')
     if said is None:
         return dict(mesocycle)
     aim = str(said).strip().lower() or None
     if aim is not None and aim not in STRENGTH_AIMS:
-        notes.append(f"{mesocycle['name']}: strength aim '{said}' is not build, hold or taper; "
-                     "left unstated")
+        keys = list(STRENGTH_AIMS)
+        allowed = ", ".join(keys[:-1]) + f" or {keys[-1]}"
+        notes.append(
+            f"{mesocycle['name']}: strength aim '{said}' is not {allowed}; left unstated"
+        )
         aim = None
     return dict(mesocycle, strength_aim=aim)
 

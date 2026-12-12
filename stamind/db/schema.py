@@ -382,8 +382,8 @@ class SchemaMixin:
                     -- the first day of the deload, which runs to end_date; NULL when it has
                     -- none (DESIGN_deload_weeks.md §4.1)
                     deload_start TEXT,
-                    -- build, hold or taper: what its strength sessions are for; NULL reads
-                    -- as build (DESIGN_strength_season.md §4)
+                    -- build, hold, hold_legs or taper: what its strength sessions are for;
+                    -- NULL reads as build (DESIGN_strength_season.md §4)
                     strength_aim TEXT,
                     FOREIGN KEY (macrocycle_id) REFERENCES macrocycles(id) ON DELETE CASCADE
                 )

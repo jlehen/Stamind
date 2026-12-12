@@ -84,10 +84,12 @@ shorten the mesocycle so that it ends with the deload.
 For each mesocycle, say what its strength sessions are for, as strength_aim: "build" when
 the loads should climb as the athlete's lifts allow, "hold" (also commonly called
 maintenance) when the lifting should keep the strength already built rather than add to it,
-and "taper" when the loads should stay and the volume come down, to bring the athlete fresh
-to an event. Decide from the athlete's own guidelines, the science guidelines and the goal.
-Where the guidelines are silent: build far from the goal, hold while the endurance work is
-hardest, taper only in a mesocycle that ends with an event.
+"hold_legs" when only the legs should keep what was built while the upper body and the core
+go on climbing, and "taper" when the loads should stay and the volume come down, to bring the
+athlete fresh to an event. Decide from the athlete's own guidelines, the science guidelines
+and the goal. Give "hold_legs" only where the athlete's guidelines or feedback keep the legs
+and let the rest progress. Where the guidelines are silent: build far from the goal, hold
+while the endurance work is hardest, taper only in a mesocycle that ends with an event.
 Make sure there are no gaps between the end date of one mesocycle and the start date of the next.
 The last mesocycle must end on or around the goal date ({next_goal['target_date']}).
 """
@@ -210,7 +212,7 @@ You MUST respond with a JSON object containing:
         aerobic base and start sprint intervals, ending with an FTP test.)",
       "deload_start": "YYYY-MM-DD, the first day of the deload that closes this mesocycle
         (it runs to end_date), or null when this mesocycle has none",
-      "strength_aim": "build", "hold" or "taper", as the TASK says
+      "strength_aim": "build", "hold", "hold_legs" or "taper", as the TASK says
     }}
   ]
 }}
@@ -325,7 +327,8 @@ been in force at generation time, you would have built a structurally different 
 
 "Structurally different" means one of exactly four things: a different mesocycle structure
 (number, type or length of mesocycles), a different phase order, a different volume ramp, or a
-different strength aim for a mesocycle (build, hold/maintenance or taper).
+different strength aim for a mesocycle (build, hold/maintenance, hold in the legs while the
+rest builds, or taper).
 Nothing else counts. Changes to wording, tone, motivation, how sessions should be described,
 what to listen to, or which days sessions land on are absorbed by the next workout
 generation and do NOT reshape the plan.

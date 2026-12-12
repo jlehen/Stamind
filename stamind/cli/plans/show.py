@@ -265,8 +265,9 @@ def print_plan(next_goal: dict, macrocycle: dict, args: argparse.Namespace) -> N
         pad = print_mesocycle_head(m, f"[Mesocycle ID: {m['id']}]", width)
         if m.get('deload_start'):
             print(pad + deload_line(m))
-        if m.get('strength_aim'):
-            print(pad + strength_line(m))
+        strength = strength_line(m)
+        if strength:
+            print(pad + strength)
         _print_mesocycle_workouts(m, workouts, pad, width, show_workouts)
         if verbose:
             rendered = render_markdown(m['focus'] or "", width=width, indent=pad)

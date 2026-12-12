@@ -6,10 +6,11 @@
 > The author ruled choices 1–5, 9, 10 and 14 (§9); the others are Claude's or a reviewer's, made
 > without asking, and are his to rule.
 
-**Status:** Built, revision 3 · **Date:** 2026-12-06 · **Lives in:** `designs/`, imported from
+**Status:** Built, revision 4 · **Date:** 2026-12-06 · **Lives in:** `designs/`, imported from
 `~/Stamind_scratchpad/DESIGN_strength_season_claude.md`
 
-**Amended 2026-12-09:** §14 adds a fourth aim, the legs hold and the rest builds. Not built.
+**Amended 2026-12-09 (built 2026-12-12):** §14 adds a fourth aim, the legs hold and the rest
+builds; folded into §2–§6.
 
 The **strength planner** is the model call that writes a strength session's exercises, sets,
 reps and kilograms, under the brief the week planner wrote for the day
@@ -18,8 +19,9 @@ day: what the session is for, with no exercise, set, rep or load. A **light** se
 the strength planner wrote as a light week's: its rows carry the `light` mark, and the next
 session never steps up from it (`stamind/strength/history.py`).
 
-This design makes the plan say, for each mesocycle, whether strength **builds**, **holds** or
-**tapers**. The strength planner reads it as a fact and moves the kilograms accordingly.
+This design makes the plan say, for each mesocycle, whether strength **builds**, **holds**,
+**holds in the legs and builds elsewhere**, or **tapers**. The strength planner reads it as a
+fact and moves the kilograms accordingly.
 
 ## 1. The problem
 
@@ -63,18 +65,22 @@ the day back into a heavy session: the athlete had been ill, and the loading wee
 deload never happened. The character of a day must stay the brief's. The plan's new fact
 decides whether a load may step up, and in a taper it marks every session light.
 
-The three aims:
+The four aims:
 
 - **Build.** The kilograms climb as the lifts allow. This is today's rule, unchanged.
 - **Hold** (also commonly called **maintenance**). The kilograms stay at what the athlete
   lifted, even after every working set reached the top of the range. The lifting keeps what
   was built.
+- **Hold in the legs, build elsewhere** (`hold_legs`). A lower-body exercise follows Hold.
+  Every other exercise (upper body and core) follows Build. The aim changes nothing else: not
+  the rep ranges, not the number of sessions, not the sets.
 - **Taper.** The sessions get shorter. The kilograms stay at what the athlete lifted, unless
   the brief calls the day light. Every session is marked light, so nothing steps up from it
   after the event.
 
-In one sentence for the athlete: in a taper, your sessions get shorter, your kilograms stay,
-and nothing steps up until after the event.
+In one sentence for the athlete: in a hold-legs mesocycle, your leg loads stay where they are
+and everything else still goes up when you earn it; in a taper, your sessions get shorter,
+your kilograms stay, and nothing steps up until after the event.
 
 ## 3. How `plan generate` sets the aim
 
@@ -85,10 +91,12 @@ paragraph:
 For each mesocycle, say what its strength sessions are for, as strength_aim: "build" when
 the loads should climb as the athlete's lifts allow, "hold" (also commonly called
 maintenance) when the lifting should keep the strength already built rather than add to it,
-and "taper" when the loads should stay and the volume come down, to bring the athlete fresh
-to an event. Decide from the athlete's own guidelines, the science guidelines and the goal.
-Where the guidelines are silent: build far from the goal, hold while the endurance work is
-hardest, taper only in a mesocycle that ends with an event.
+"hold_legs" when only the legs should keep what was built while the upper body and the core
+go on climbing, and "taper" when the loads should stay and the volume come down, to bring the
+athlete fresh to an event. Decide from the athlete's own guidelines, the science guidelines
+and the goal. Give "hold_legs" only where the athlete's guidelines or feedback keep the legs
+and let the rest progress. Where the guidelines are silent: build far from the goal, hold
+while the endurance work is hardest, taper only in a mesocycle that ends with an event.
 ```
 
 The last sentence is choice 21: §1's general rule reaches no model otherwise, since no
@@ -97,7 +105,7 @@ shipped science file says anything on strength across a season.
 **The response.** Each mesocycle gains one field, beside `deload_start`:
 
 ```
-"strength_aim": "build", "hold" or "taper", as the TASK says
+"strength_aim": "build", "hold", "hold_legs" or "taper", as the TASK says
 ```
 
 **A goal whose date is a training horizon.** The TASK already says, for such a goal, "Do NOT
@@ -120,27 +128,29 @@ athlete has already done.
 **The check, where the plan is saved.** `db/periodization.py::repair_mesocycle_contiguity`
 already checks each mesocycle's deload (`_with_checked_deload`) and returns a note for each
 drop, which `plan_apply` prints. A second check beside it strips and lower-cases the aim, and
-keeps it when it is one of the three. Any other value is stored as NULL, with a note:
-"Threshold / Alpe-Specific Durability: strength aim 'maintain' is not build, hold or taper;
-left unstated." NULL reads as build,
+keeps it when it is one of the four. Any other value is stored as NULL, with a note naming the
+keys of `STRENGTH_AIMS`:
+"Threshold / Alpe-Specific Durability: strength aim 'maintain' is not build, hold, hold_legs
+or taper; left unstated". NULL reads as build,
 which is today's behaviour. `plan_apply` prints every note after "Note: mesocycle dates
 repaired —" (`coach/service/planning.py:326`), which would misname a note about an aim. The
 prefix becomes "Note: plan repaired —".
 
 **The preview.** `cli/plans/generate.py` prints each mesocycle's deload line under its head
-before the athlete accepts the plan. It prints `Strength: holds` beside it, so a wrong aim
-can be refused before it is saved. A mesocycle the plan gave no aim, or one the check will
-drop, prints `Strength: not stated`, the way a mesocycle with no deload prints
-`Deload: none`. The note itself only prints once the plan is accepted, so this line is the
-athlete's one sight of it beforehand.
+before the athlete accepts the plan. It prints `strength_line(m) or "Strength: not stated"`
+beside it (`Strength: holds`, `Strength: holds in the legs, builds elsewhere`, …), so a wrong
+aim can be refused before it is saved. A mesocycle the plan gave no aim, or one the check will
+drop, prints `Strength: not stated`, the way a mesocycle with no deload prints `Deload: none`.
+The note itself only prints once the plan is accepted, so this line is the athlete's one sight
+of it beforehand.
 
 **The staleness verdict.** When one of the plan's inputs changes, the athlete's science
 documents among them, a small model call decides whether the plan would come out different
 (`coach/engine/planning.py::_plan_reshape_verdict`). It counts "exactly three things": the
 mesocycle structure, the phase order and the volume ramp. So an edit to a science file that
 says "keep strength through the race season" gets "keep the plan", and the aims never change.
-The list gains a fourth: a different strength aim for a mesocycle (build, hold/maintenance
-or taper).
+The list gains a fourth: a different strength aim for a mesocycle (build, hold/maintenance,
+hold in the legs while the rest builds, or taper).
 
 ## 4. Where the aim lives and who reads it
 
@@ -148,17 +158,32 @@ or taper).
 
 | Column | Type | Notes |
 |---|---|---|
-| `strength_aim` | TEXT | `build`, `hold` or `taper`: what the mesocycle's strength sessions are for. NULL when the plan did not say, read as `build`. Only `plan generate` writes it |
+| `strength_aim` | TEXT | `build`, `hold`, `hold_legs` or `taper`: what the mesocycle's strength sessions are for. NULL when the plan did not say, read as `build`. Only `plan generate` writes it |
 
 `types.py::Mesocycle` gains the field, and the INSERT of `db/periodization.py`, the only
 writer of mesocycle rows, gains the column. `scripts/migrate_calendar_columns.py` adds a missing
 column and skips one already there, so `("mesocycles", "strength_aim")` joins its `COLUMNS`
 list and the script runs once on each of the two instances.
 
+**The words.** `db/periodization.py::STRENGTH_AIMS` maps each stored aim to its display words:
+
+| Aim | Words |
+|---|---|
+| `build` | builds |
+| `hold` | holds |
+| `hold_legs` | holds in the legs, builds elsewhere |
+| `taper` | tapers |
+
+The three Python readers (`coach/formatting.py::mesocycle_text`, `cli/common.py::strength_line`
+and `strength/planner_prompt.py::_mesocycle_for`) look up `STRENGTH_AIMS.get(aim)` and treat a
+missing or unknown value as unstated.
+
 **Every prompt that lists the plan.** They all write a mesocycle through
-`coach/formatting.py::mesocycle_text`. The line ends with `Strength holds.` (or `builds.` or
-`tapers.`) after the deload sentence, and with nothing when the aim is NULL. So the week
-planner sees it beside the focus, and the next `plan generate` sees it in the previous plan.
+`coach/formatting.py::mesocycle_text`. The line ends with `Strength <words>.` (`Strength
+builds.`, `Strength holds.`, `Strength holds in the legs, builds elsewhere.` or `Strength
+tapers.`) after the deload sentence, and with nothing when the aim is NULL or unknown. So the
+week planner sees it beside the focus, and the next `plan generate` sees it in the previous
+plan.
 
 **The week planner.** Its instruction for a strength day (`coach/engine/sessions.py::
 _STRENGTH_BRIEF_TASK`) already says "When the week is a light one, say so in the brief". Read
@@ -166,8 +191,9 @@ beside "Strength holds.", that invites it to call every week of a hold light, wh
 a tenth off every week. It gains two sentences:
 
 ```
-A mesocycle whose strength holds is not a light one ("hold" is also commonly called strength
-maintenance): write its strength days as usual, its deload apart.
+A mesocycle whose strength holds, in the whole body or in the legs only, is not a light one
+("hold" is also commonly called strength maintenance): write its strength days as usual, its
+deload apart.
 In a mesocycle whose strength tapers, write the strength days shorter than the athlete's
 usual ones.
 ```
@@ -189,9 +215,11 @@ already made from the athlete's guidelines: a guideline about progressing in gen
 undo it." Without the last sentence, a guideline such as "add load when every set reaches the
 top", which today outranks HOW TO PROGRESS, would beat a hold.
 
-THE NOTES gains, for choice 10: "In a mesocycle whose strength holds, say so in one sentence:
-'The plan holds your loads in this mesocycle.' In one whose strength tapers: 'The plan tapers
-your strength before the event: a shorter session.'"
+THE NOTES gains, for choice 10 and §14: "In a mesocycle whose strength holds in the whole body,
+say so in one sentence: 'The plan holds your loads in this mesocycle.' In one whose strength
+holds in the legs only: 'The plan holds your leg loads in this mesocycle while the rest still
+climbs.' In one whose strength tapers: 'The plan tapers your strength before the event: a
+shorter session.'"
 
 `strength/planner_prompt.py` stands at 498 lines, and these lines take it past 500. Its
 second half, the checks a returned exercise passes, moves to `strength/planner_checks.py` at
@@ -207,7 +235,7 @@ while `planner.py::run` already looks each date's mesocycle up. So the marking i
 in `planner_checks.py`, and `run` calls it once on the answers, with the mesocycles it holds.
 
 **`plan diff`.** `plan_versions.py` compares `phase` and `deload_start` per mesocycle. It
-compares `strength_aim` too, so a new plan that turns a mesocycle from build to hold says so.
+compares `strength_aim` too, printing the stored value (`strength_aim: build => hold_legs`).
 
 ## 5. What the strength planner does with it
 
@@ -217,8 +245,8 @@ compares `strength_aim` too, so a new plan that turns a mesocycle from build to 
 ## Build, hold or taper
 
 The plan says what each mesocycle's strength sessions are for. The "Mesocycle:" line of each
-session ends with it: strength builds, holds or tapers. A line that says nothing, or no line,
-builds.
+session ends with it: `strength builds`, `holds`, `holds in the legs, builds elsewhere` or
+`tapers`. A line that says nothing, or no line, builds.
 
 **Strength builds.** Everything above applies as written.
 
@@ -227,6 +255,11 @@ built kept, not added to. The load holds at what the athlete lifted, even when e
 set reached the top of the range. Only the step is switched off. Every rule above that holds
 or lowers a load applies as written. Where a rule adds a step, it adds none. A load the
 athlete chose in the gym is still the new basis.
+
+**Strength holds in the legs, builds elsewhere.** A lower-body exercise — movement pattern
+squat, hinge or single_leg, or a lower-body accessory — follows Strength holds. Every other
+exercise (upper body and core) follows Strength builds. A chain with a lower-body movement in
+it holds.
 
 **Strength tapers.** The plan is bringing the athlete fresh to an event, and the week planner
 writes the sessions shorter. Size each session to its duration as always, and leave the
@@ -277,21 +310,23 @@ rep range does not change with the aim (§9, ruling 4).
 
 ## 6. What the athlete sees
 
-- **The `plan generate` preview** prints `Strength: holds` beside each mesocycle's deload
-  line (§3).
-- **`plan show`** prints the same line under each mesocycle that has an aim.
+- **The `plan generate` preview** prints `strength_line(m) or "Strength: not stated"`
+  (`Strength: holds`, `Strength: holds in the legs, builds elsewhere`, …) beside each
+  mesocycle's deload line (§3).
+- **`plan show`** prints `strength_line(m)` under each mesocycle when non-empty.
 - **The "Goals & plan" page.** `cli/render/plan_page.py::snapshot` adds the key `a` to each
-  mesocycle it sends: its aim, or `build` when it has none (choice 6).
-  `miniapp/plan_logic.js::planRows` carries it into the mesocycle's row, and
-  `miniapp/plan.js` writes "🏋️ strength builds", "🏋️ strength holds" or "🏋️ strength
-  tapers" under the mesocycle's name, for every mesocycle. 🏋️ already means strength in the
-  app (the calendar's "🏋️ Open the gym log"); 💪 is taken by upper-body exercises
+  mesocycle it sends: its stored aim, or `build` when it has none (choice 6).
+  `miniapp/plan_logic.js::planRows` maps `a` through a four-entry lookup table to the display
+  words of §4 (omitting unknown or missing values), and `miniapp/plan.js` writes `"🏋️ strength "`
+  plus those words under the mesocycle's name, for every mesocycle. 🏋️ already means strength
+  in the app (the calendar's "🏋️ Open the gym log"); 💪 is taken by upper-body exercises
   (`strength/vocabulary.py::REGION_MARKS`). The key goes in the plan page's snapshot only:
   `meso_entry` also feeds the calendar page, which has no use for it.
 - **The notes of a new session.** A session the strength planner writes in a mesocycle that
-  holds or tapers says so in its notes, in one sentence: "The plan holds your loads in this
-  mesocycle.", or in a taper "The plan tapers your strength before the event: a shorter
-  session." THE NOTES asks for it (§4).
+  holds, holds in the legs only, or tapers says so in its notes, in one sentence: "The plan
+  holds your loads in this mesocycle.", "The plan holds your leg loads in this mesocycle while
+  the rest still climbs.", or in a taper "The plan tapers your strength before the event: a
+  shorter session." THE NOTES asks for it (§4).
 
 ## 7. The same weeks, after the change
 
@@ -484,139 +519,10 @@ lifted, not a step above it.
 ## 14. Amendment: the legs hold, the rest builds
 
 > **Written by Claude (Fable 5.2) on 2026-12-09**, from the author's ruling in a Claude Code
-> session. **Not built.** Only the rule of §14.2 is the author's; every other choice is listed
-> in §14.7 and is his to rule. Until this is built, §2 to §13 describe the code as it runs.
+> session. **Built on 2026-12-12** and folded into §2–§6. Only choice 1 is the author's; the
+> rest are Claude's or a reviewer's.
 
-### 14.1 The problem
-
-An aim covers the whole body. Many endurance athletes want something else in season: the legs
-keep the strength they built, because the legs carry the sport and must stay fresh for it. The
-upper body costs the sport nothing, so it goes on climbing. A cyclist, a runner or a ski
-tourer in season all fit this.
-
-The athlete's guidelines can say it. The plan cannot. A real week, in a mesocycle of summer
-road riding:
-
-- With the aim **hold**: on Monday 14 June 2027 the athlete bench-presses 8, 8 and 8 at 60 kg,
-  the top of the 6–8 range. The next Monday is written at 60 kg again, and every Monday until
-  the mesocycle ends. The upper body stands still for a season.
-- With the aim **build**: the bench press goes to 62.5 kg, as wanted. But on Wednesday 16 June
-  the athlete belt-squats 6, 6 and 6 at 140 kg, and the next Wednesday is written at 145 kg.
-  The legs climb in the weeks the hardest rides need them fresh.
-
-A sentence in the athlete's guidelines does not mend either case. The strength planner's TASK
-says the aim "is the plan's decision" and that "a guideline about progressing in general does
-not undo it" (§4). Under hold it is told to ignore "the upper body still progresses". Under
-build it gets "the legs hold" from the guidelines and "strength builds" from the plan.
-
-### 14.2 The rule
-
-**A fourth aim: the legs hold, the rest builds.** It is stored as `hold_legs`. A lower-body
-exercise follows "Strength holds" of §5. Every other exercise follows "Strength builds". The
-aim changes nothing else: not the rep ranges, not the number of sessions, not the sets.
-
-In one sentence for the athlete: your leg loads stay where they are in this mesocycle, and
-everything else still goes up when you earn it.
-
-### 14.3 The words
-
-Four places print an aim by adding an "s" to the stored value: `coach/formatting.py::
-mesocycle_text`, `cli/common.py::strength_line`, `strength/planner_prompt.py::_mesocycle_for`
-and `miniapp/plan.js`. `hold_legs` cannot be printed that way.
-`db/periodization.py::STRENGTH_AIMS` becomes a mapping from each aim to its words:
-
-| Aim | Words |
-|---|---|
-| `build` | builds |
-| `hold` | holds |
-| `hold_legs` | holds in the legs, builds elsewhere |
-| `taper` | tapers |
-
-The three Python readers (`mesocycle_text`, `_mesocycle_for` and `strength_line`) look up
-`STRENGTH_AIMS.get(aim)` and treat a missing or unknown value as unstated: `strength_line`
-returns `""`, `cli/plans/generate.py` prints `strength_line(m) or "Strength: not stated"`,
-and `cli/plans/show.py` prints the line only when `strength_line(m)` is non-empty.
-
-So the week planner reads "Strength holds in the legs, builds elsewhere.", the preview and
-`plan show` print "Strength: holds in the legs, builds elsewhere", and the strength planner's
-mesocycle line ends with "strength holds in the legs, builds elsewhere".
-
-### 14.4 What changes, reader by reader
-
-**`plan generate`.** The paragraph of §3 becomes:
-
-```
-For each mesocycle, say what its strength sessions are for, as strength_aim: "build" when
-the loads should climb as the athlete's lifts allow, "hold" (also commonly called
-maintenance) when the lifting should keep the strength already built rather than add to it,
-"hold_legs" when only the legs should keep what was built while the upper body and the core
-go on climbing, and "taper" when the loads should stay and the volume come down, to bring the
-athlete fresh to an event. Decide from the athlete's own guidelines, the science guidelines
-and the goal. Give "hold_legs" only where the athlete's guidelines or feedback keep the legs
-and let the rest progress. Where the guidelines are silent: build far from the goal, hold
-while the endurance work is hardest, taper only in a mesocycle that ends with an event.
-```
-
-The response format lists the four values. The staleness verdict's fourth item becomes "a
-different strength aim for a mesocycle (build, hold/maintenance, hold in the legs while the
-rest builds, or taper)".
-
-**The check.** `repair_mesocycle_contiguity` keeps `hold_legs`. The note for any other value
-names the four, written from the mapping.
-
-**The week planner.** Its sentence of §4 becomes: "A mesocycle whose strength holds, in the
-whole body or in the legs only, is not a light one ("hold" is also commonly called strength
-maintenance): write its strength days as usual, its deload apart."
-
-**The strength planner.** In `progression.md`, the opening of "Build, hold or taper" lists all
-four endings (`strength builds`, `holds`, `holds in the legs, builds elsewhere` or `tapers`),
-and a paragraph joins after "Strength holds.":
-
-```
-**Strength holds in the legs, builds elsewhere.** A lower-body exercise — movement pattern
-squat, hinge or single_leg, or a lower-body accessory — follows Strength holds. Every other
-exercise (upper body and core) follows Strength builds. A chain with a lower-body movement in
-it holds.
-```
-
-THE NOTES becomes: "In a mesocycle whose strength holds in the whole body, say so in one
-sentence: 'The plan holds your loads in this mesocycle.' In one whose strength holds in the
-legs only: 'The plan holds your leg loads in this mesocycle while the rest still climbs.' In
-one whose strength tapers: 'The plan tapers your strength before the event: a shorter
-session.'"
-
-**The plan page.** `cli/render/plan_page.py::snapshot` stays unchanged: its key `a` keeps
-carrying the stored aim (`build`, `hold`, `hold_legs` or `taper`). `miniapp/plan_logic.js`
-maps `a` to the words of §14.3 through a four-entry lookup table (omitting unknown or missing
-values), and `miniapp/plan.js` prints `"🏋️ strength "` plus those words without adding `"s"`.
-
-**No schema change.** The column is TEXT and holds the new value as it is. No migration.
-
-### 14.5 The same week, after the change
-
-`plan generate` reads, in the athlete's guidelines, "In a Maintenance phase, lower-body loads
-hold. Upper-body loads keep following double progression." It gives the summer mesocycle the
-aim `hold_legs`. The preview prints "Strength: holds in the legs, builds elsewhere", and the
-athlete accepts it.
-
-Monday 14 June: bench press 8, 8 and 8 at 60 kg. Monday 21 June is written at 62.5 kg.
-Wednesday 16 June: belt squat 6, 6 and 6 at 140 kg. Wednesday 23 June is written at 140 kg.
-Its notes say "The plan holds your leg loads in this mesocycle while the rest still climbs."
-On 23 June the athlete feels strong and takes 145 kg anyway. The next Wednesday starts from
-145 kg, as under any hold.
-
-The second athlete's plan is untouched: her guidelines do not keep the legs apart, so
-`plan generate` never gives her this aim.
-
-### 14.6 Not handled
-
-- The mirror, where the upper body holds and the legs build. No athlete here asks for it.
-- A taper for part of the body. A taper covers the whole session.
-- How many leg sessions or leg sets a week such a mesocycle has. The athlete's guidelines say
-  it and the week planner writes it into the brief, as today.
-- `plan diff` prints the stored value: "strength_aim: build => hold_legs".
-
-### 14.7 Choices
+### 14.1 Choices
 
 Ruled by the author on 2026-12-09:
 
@@ -650,7 +556,7 @@ Made by Claude without asking:
     Duplicating four short strings avoids breaking existing plans on deploy or forcing a
     refresh.
 
-### 14.8 Alternative not taken
+### 14.2 Alternative not taken
 
 No new aim: let the athlete's guidelines narrow a hold, by a TASK sentence such as "the
 athlete's guidelines may say a hold covers part of the body". It needs no new value. It is not
@@ -659,28 +565,9 @@ holds" over a mesocycle whose bench press climbs. And each strength planner call
 the guidelines again to decide what the hold covers, which is the guessing that ruling 1 of §9
 refused.
 
-### 14.9 Build order and tests
+### 14.3 Not handled
 
-One commit, since nothing here can land in halves:
-
-1. The mapping of §14.3, its three Python readers, and the two `strength_line` callers
-   (`cli/plans/generate.py`, `cli/plans/show.py`).
-2. The `plan generate` paragraph, the response format, the staleness verdict and the check.
-3. The week planner's sentence.
-4. `progression.md`'s opening and paragraph, and the NOTES sentences.
-5. `miniapp/plan_logic.js` and `miniapp/plan.js`.
-6. §2 to §6 of this document, both mentions in `docs/ARCHITECTURE.md` (the Change Recipes
-   table and the `mesocycles.strength_aim` row), and the comments that still say three aims.
-   This section then shrinks to its choices.
-
-Tests:
-
-- In `tests/test_strength_aim.py`: `hold_legs` survives the check, the updated repair-note
-  test checks that another value names the four, and `mesocycle_text`, `strength_line` and the
-  strength planner's mesocycle line print the words of §14.3 for each of the four.
-- In `tests/test_prompt_gates.py`: update `STRENGTH_HOLD_IS_NOT_LIGHT` for the week planner's
-  sentence.
-- In `miniapp/tests/plan.test.mjs`: all four aims map to the words of §14.3.
-
-Live, the operator's call: push, pull on `vm` and restart both bots, then — once GitHub Pages
-has deployed — run `plan generate` where the guidelines ask for the new aim.
+- The mirror, where the upper body holds and the legs build. No athlete here asks for it.
+- A taper for part of the body. A taper covers the whole session.
+- How many leg sessions or leg sets a week such a mesocycle has. The athlete's guidelines say
+  it and the week planner writes it into the brief, as today.

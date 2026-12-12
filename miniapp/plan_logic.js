@@ -14,13 +14,22 @@ export function wantedMeso(hash) {
   return meso;
 }
 
+// Stored aim -> display words (DESIGN_strength_season.md §6).
+const AIM_WORDS = new Map([
+  ["build", "builds"],
+  ["hold", "holds"],
+  ["hold_legs", "holds in the legs, builds elsewhere"],
+  ["taper", "tapers"],
+]);
+
 export function planRows(snapshot) {
   const offset = snapshot.mo || 0;
   const rows = [];
   (snapshot.meso || []).forEach((meso, index) => {
     rows.push({ kind: "meso", date: meso.s, index, name: meso.n,
                 span: `${shortDay(meso.s)} – ${shortDay(meso.e)}`, summary: meso.m || "",
-                long: meso.f || "", aim: meso.a || "", done: meso.e < snapshot.today });
+                long: meso.f || "", aim: AIM_WORDS.get(meso.a) || "",
+                done: meso.e < snapshot.today });
     // Pushed right after its mesocycle, so the stable sort below keeps it there when the
     // deload starts on the mesocycle's first day (DESIGN_deload_weeks.md §11.1).
     if (meso.d) {

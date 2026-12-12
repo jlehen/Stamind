@@ -108,8 +108,8 @@ on their own is not a light day — it is a day under its range, and the load ho
 ## Build, hold or taper
 
 The plan says what each mesocycle's strength sessions are for. The "Mesocycle:" line of each
-session ends with it: strength builds, holds or tapers. A line that says nothing, or no line,
-builds.
+session ends with it: `strength builds`, `holds`, `holds in the legs, builds elsewhere` or
+`tapers`. A line that says nothing, or no line, builds.
 
 **Strength builds.** Everything above applies as written.
 
@@ -118,6 +118,11 @@ built kept, not added to. The load holds at what the athlete lifted, even when e
 set reached the top of the range. Only the step is switched off. Every rule above that holds
 or lowers a load applies as written. Where a rule adds a step, it adds none. A load the
 athlete chose in the gym is still the new basis.
+
+**Strength holds in the legs, builds elsewhere.** A lower-body exercise — movement pattern
+squat, hinge or single_leg, or a lower-body accessory — follows Strength holds. Every other
+exercise (upper body and core) follows Strength builds. A chain with a lower-body movement in
+it holds.
 
 **Strength tapers.** The plan is bringing the athlete fresh to an event, and the week planner
 writes the sessions shorter. Size each session to its duration as always, and leave the

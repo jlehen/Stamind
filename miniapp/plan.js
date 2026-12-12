@@ -88,7 +88,7 @@ function renderPlan(snapshot, target = null) {
       const name = element("span", "plan-name", row.name);
       // What the plan wants of strength in it (DESIGN_strength_season.md §6).
       if (row.aim) {
-        name.append(element("span", "plan-aim", `🏋️ strength ${row.aim}s`));
+        name.append(element("span", "plan-aim", `🏋️ strength ${row.aim}`));
       }
       button.append(name);
       button.append(element("span", "plan-when", row.span));

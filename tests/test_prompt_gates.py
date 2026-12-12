@@ -64,7 +64,9 @@ SPOKEN_DATA = "## RECENT SESSIONS THE ATHLETE SPOKE ABOUT"
 STRENGTH_BRIEF_INSTRUCTIONS = "### WRITING A STRENGTH DAY"
 STRENGTH_KEEP_THE_REQUEST = "A brief names an exercise in one case only"
 STRENGTH_HIIT_IS_NOT_A_BRIEF = 'is\nsport "hiit", not a strength session'
-STRENGTH_HOLD_IS_NOT_LIGHT = "A mesocycle whose strength holds is not a light one"
+STRENGTH_HOLD_IS_NOT_LIGHT = (
+    "A mesocycle whose strength holds, in the whole body or in the legs only, is not a light one"
+)
 STRENGTH_TAPER_IS_SHORTER = "In a mesocycle whose strength tapers, write the strength days shorter"
 
 STRENGTH_REQUEST_INSTRUCTIONS = "asks for something INSIDE a strength session"

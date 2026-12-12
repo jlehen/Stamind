@@ -14,6 +14,7 @@ from stamind.clock import (
     days_between, fmt_date, fmt_day, local_day, parse_date, shift, today_date,
     today_str as _today_str,
 )
+from stamind.db.periodization import STRENGTH_AIMS
 from stamind.strength import comparison, prescription, sets, vocabulary
 
 
@@ -298,8 +299,11 @@ def deload_line(mesocycle: Dict[str, Any]) -> str:
 
 
 def strength_line(mesocycle: Dict[str, Any]) -> str:
-    """'Strength: holds' (DESIGN_strength_season.md §6)."""
-    return f"Strength: {mesocycle['strength_aim']}s"
+    """'Strength: holds' (DESIGN_strength_season.md §6), or '' when unstated or unknown."""
+    words = STRENGTH_AIMS.get(mesocycle.get('strength_aim'))
+    if not words:
+        return ""
+    return f"Strength: {words}"
 
 
 def in_deload(mesocycle: Dict[str, Any], day: str) -> bool:
