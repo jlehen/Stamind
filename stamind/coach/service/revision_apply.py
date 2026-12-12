@@ -1,21 +1,11 @@
-"""How a revision lands, and how it is taken back.
+"""How a `RevisionProposal` lands, from `workout adapt`, `workout tweak` or the strength pass,
+and how it is taken back. `workout generate` writes its own, in `generate.py`.
 
-The write path for a `RevisionProposal` — what `workout adapt`, `workout tweak` and the
-strength pass produce. `workout generate` has its own, in `generate.py`, because a
-proposal for a whole span is a different shape.
-
-A move arrives as two halves — the session at its new date, and the slot it left — and
-both are resolved before anything is written, so the write sees one uniform list.
-Nothing is deleted: a session a pass ends becomes a void revision, and a moved one
-becomes a void at the source plus a revision at the destination carrying the same lineage
-(DESIGN_workout_revisions.md §4, §11). A date the proposal mentions is read as holding
-only the sessions named for it, so a pass that rewrites one session of a day has to say
-which of its neighbours to keep; `_hold_around` works that out for the two passes that
-need it, `workout_adapt` in `adapt.py` and `workout_generate_strength` in `generate.py`.
-`workout_rollback` is the other direction — the sessions as they stood the moment before
-a change ran.
-
-It is one mixin of :class:`CoachService` — see coach/service/__init__.py.
+Nothing is deleted: an ended session becomes a void revision, a moved one a void at the
+source plus a revision at the destination on the same lineage, the moves resolved before
+anything is written (DESIGN_workout_revisions.md §4, §11). A date the proposal names
+holds only the sessions named for it; `_hold_around` lists the neighbours to keep.
+`workout_rollback` puts the sessions back as they stood before a change.
 """
 from contextlib import nullcontext
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
@@ -39,18 +29,11 @@ class RevisionApplyMixin:
         entry: Dict[str, Any], by_slot: Dict[Tuple[str, str], Workout],
         completed_keys: set, claimed: set,
     ) -> Optional[Workout]:
-        """The session an entry's `replaces` takes out of another slot, or None.
-
-        Three answers are refused, because honouring half of one loses a session: a source
-        no session stands in, a source the athlete has already trained, and a second entry
-        claiming a source the first one took. A refused entry is still written where it
-        stands — only its claim on the other day is dropped. Each refusal is a line for the
-        terminal and the journal, never for the chat (DESIGN_output_verbosity.md §3).
-
-        A destination that already holds a same-sport session is not refused: the moved
-        session takes the slot, and apply ends the one standing there
-        (DESIGN_workout_revisions.md §4).
-        """
+        """The session an entry's `replaces` takes from another slot, or None. A source with no
+        session, one already trained, or one an earlier entry took is refused, since half a move
+        loses a session: the entry still lands where it stands, and the refusal is a terminal
+        and journal line (DESIGN_output_verbosity.md §3). A same-sport session at the destination
+        is ended by apply (DESIGN_workout_revisions.md §4)."""
         source = replaces_source(entry)
         if source is None:
             return None
@@ -80,14 +63,9 @@ class RevisionApplyMixin:
         self, adapted: List[Dict[str, Any]], window_workouts: List[Workout],
         completed_keys: set, trained_days: Set[str],
     ) -> List[Dict[str, Any]]:
-        """Turns each accepted `replaces` into the slot the session leaves and the
-        lineage it carries there, and fills the day it left
-        (DESIGN_workout_revisions.md §11).
-
-        A date a move empties gets a rest day, unless another entry already covers it,
-        another session still stands there, or an activity is already recorded on it
-        (`trained_days`).
-        """
+        """Turns each accepted `replaces` into the slot the session leaves and the lineage it
+        carries (DESIGN_workout_revisions.md §11). A date a move empties gets a rest day, unless
+        another entry, a standing session or a recorded activity (`trained_days`) covers it."""
         by_slot = {
             (w['date'], canonical_sport(w['sport_type'])): w for w in window_workouts
         }
@@ -136,15 +114,11 @@ class RevisionApplyMixin:
         days: List[str], window_workouts: List[Dict[str, Any]],
         written: Sequence[Dict[str, Any]] = (),
     ) -> List[Tuple[str, str]]:
-        """The other sessions of a date the strength planner named on its own.
-
-        Apply reads a date the proposal mentions as holding only the sessions named for it
-        and voids the rest (DESIGN_workout_revisions.md §9.1). The week planner knows that
-        and names what it keeps; a kilogram change arrives after it has spoken, on a day it
-        may never have mentioned, so Thursday's intervals would be removed because the belt
-        squat went up 5 kg (DESIGN_strength_tracking.md §9). A date one of the week
-        planner's `written` rows names is left out: its answer already says what it keeps.
-        """
+        """The non-strength sessions of `days` to keep when the strength planner names a date on
+        its own. Apply voids every session of a named date it is not told to keep
+        (DESIGN_workout_revisions.md §9.1), and a changed kilogram must not remove Thursday's
+        intervals. A date the week planner's `written` rows name is left out: its answer says
+        what it keeps."""
         strength = canonical_sport('strength_training')
         written_dates = {w['date'] for w in written}
         return [
@@ -157,18 +131,10 @@ class RevisionApplyMixin:
     def workout_revision_apply(
         self, proposal: RevisionProposal
     ) -> None:
-        """Appends a revision's sessions under one change, and lets Calendar follow.
-
-        Takes the whole proposal so the range and the displacement decisions are the ones
-        the week planner actually made, not a reconstruction.
-
-        A session the pass drops becomes a void revision rather than a `DELETE`, and one it
-        moves to another day or substitutes cross-sport becomes a void at the source plus a
-        revision at the destination carrying the same lineage — the swap shape, which is
-        what keeps the adaptation tally following the session
-        (DESIGN_workout_revisions.md §4/§11). The voids go first, so a moved session's
-        newest revision is always the copy (§8).
-        """
+        """Writes a `RevisionProposal` as one change; Calendar follows from the reconcile. A dropped
+        session becomes a void, a moved or cross-sport one a void at the source plus a revision
+        on the same lineage, the voids first (DESIGN_workout_revisions.md §4, §8, §11). Also
+        stamps the covered constraints, records the strength checks and keeps the picture."""
         proposed_workouts = proposal.workouts
         start_date, end_date = proposal.range_start, proposal.range_end
         # Read before the change opens, so every decision below is made against the plan
@@ -287,19 +253,9 @@ class RevisionApplyMixin:
         picture.remember(self._db, proposal)
 
     def workout_revision_record_no_change(self, proposal: RevisionProposal) -> None:
-        """Records a pass that proposed nothing. Every revision command's no-change branch
-        calls this, and it is the only write on that path.
-
-        Two writes, neither of them a workout. The change row is written even though it
-        appends nothing: an adapt that looked at the metrics and held is a real event, and
-        `workout batches` reads it back as `(held)` — a run of them then says what it is
-        rather than saying nothing (DESIGN_workout_revisions.md §3).
-
-        And the pass still had the constraints in scope with authority over them, which is
-        all `honored_at` claims — requiring a *change* would leave "no adaptation needed"
-        flagged forever (§8). Separate from `workout_revision_apply` because there is
-        nothing to apply, and outside the propose call because a propose writes nothing.
-        """
+        """Records a pass that proposed nothing, and writes no session: an empty change row, read
+        back as `(held)` (DESIGN_workout_revisions.md §3), the `honored_at` stamp
+        (DESIGN_constraint_honoring.md §2), the strength checks and the run's picture."""
         with self._db.workout_change(kind=proposal.kind, summary=proposal.reason):
             pass
         honoring.stamp(self._db, proposal.covered_constraint_ids)
@@ -311,17 +267,12 @@ class RevisionApplyMixin:
     def workout_rollback(
         self, change_id: Optional[int] = None, verbose: bool = False
     ) -> Dict[str, Any]:
-        """Undoes a workout change — and every change made after it (§10).
+        """Undoes a workout change and every change after it, leaving the plan version alone; with
+        no `change_id`, the newest change (DESIGN_plan_rollback.md §9,
+        DESIGN_workout_revisions.md §10).
 
-        The sibling of `plan_rollback` on the workout axis: it puts the sessions back the
-        way they were the moment before `change_id` ran, without touching the active plan
-        version, so it also undoes a regeneration that never changed the strategy. With no
-        target it undoes the newest change, which is what makes an adapt undoable on its
-        own — point-in-time reverts what came AFTER the target, never what came before
-        (DESIGN_plan_rollback.md §9, DESIGN_workout_revisions.md §10).
-
-        Returns {change, restored_workouts, first_date, last_date, unhonored}.
-        Raises ValueError when there is nothing to undo.
+        Returns {change, restored_workouts, first_date, last_date, unhonored}; raises ValueError
+        when there is nothing to undo.
         """
         today_str = _today_str()
         changes = self._db.get_workout_changes(from_date=today_str)

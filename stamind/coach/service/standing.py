@@ -1,15 +1,8 @@
-"""The sessions the athlete has already been told about.
-
-It is Wednesday, and the commitment window runs to Friday. Thursday's ride is on the
-athlete's calendar and in their week. A `workout generate` over the coming fortnight must
-answer for Thursday rather than quietly rewrite it, so the week planner is shown the
-sessions standing inside that window and answers `keep`, a rewrite, a `drop` or a move for
-each. This file turns those answers into the list every later pass sees, into the slots
-the run ends, and into the lines the preview shows
-(DESIGN_plan_change_continuity.md §4.5, §5.5, §7).
-
-It is one mixin of :class:`CoachService` — see coach/service/__init__.py.
-"""
+"""The sessions the athlete has already been told about: those inside the commitment window,
+which `workout generate` shows the week planner to answer for (`keep`, a rewrite, `drop`
+or a move) rather than rewrite unseen. Turns the answers into the list every later pass
+sees, the slots the run ends and the preview's lines (DESIGN_plan_change_continuity.md
+§4.5, §5.5, §7)."""
 from typing import Any, Dict, List, Optional, Tuple
 
 from stamind.types import Workout
@@ -34,12 +27,8 @@ class StandingMixin:
     def _standing_sessions(
         span_sessions: List[Workout], window_end: Optional[str]
     ) -> List[Workout]:
-        """The sessions the week planner must answer for (§4.2): the ones inside the
-        commitment window.
-
-        They are already bounded by the span, because `span_sessions` is read from it — which
-        is the second bound the intersection needs, or a forward-selected run would ask
-        the week planner about days it cannot write and the preview would lie."""
+        """The sessions of `span_sessions` inside the commitment window, which the week planner
+        must answer for (DESIGN_plan_change_continuity.md §4.2)."""
         if window_end is None:
             return []
         chosen = [w for w in span_sessions if w['date'] <= window_end]
@@ -64,20 +53,10 @@ class StandingMixin:
         cls, workouts: List[Dict[str, Any]], standing_sessions: List[Workout],
         gen_start: str, gen_end: str
     ) -> Tuple[List[Dict[str, Any]], Dict[Tuple[str, str], str]]:
-        """Maps the week planner's answers onto the standing sessions, so every pass after this one
-        sees a uniform list of full sessions
-        (DESIGN_plan_change_continuity.md §4.5, §7).
-
-        `keep` becomes the session it names, `drop` becomes a rest day replacing it, and a
-        full entry on a date whose only standing session is a rest day replaces that rest
-        day whether the week planner said so or not. What an entry takes the place of travels on
-        it as `replaces_slot`/`replaces_lineage`, which apply turns into a void plus an
-        append on the same lineage. A standing session no answer names is kept.
-
-        Returns the sessions and `{slot: reason}` for the standing sessions an answer ends
-        without leaving a session in their place — the coach's own sentence, so the void
-        the athlete meets says what the coach said (§5.5).
-        """
+        """Maps the week planner's answers onto the standing sessions, so every later pass sees a
+        list of full sessions (DESIGN_plan_change_continuity.md §4.5, §7). Returns the sessions,
+        and `{slot: reason}` for the standing sessions an answer ends with nothing in their
+        place, the reason being the coach's own sentence (§5.5 there)."""
         rest_sport = canonical_sport('rest')
         by_slot = {(w['date'], canonical_sport(w['sport_type'])): w for w in standing_sessions}
         per_date: Dict[str, List[Workout]] = {}

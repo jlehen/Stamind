@@ -1,14 +1,8 @@
 """`workout adapt` and `workout tweak`: what today changes about the days ahead.
 
-It is Wednesday morning. HRV is down and yesterday's ride never happened. `workout adapt`
-reads the metrics and the activities over a rolling window, shows the week planner the
-sessions it may rewrite, and comes back with a proposal that has written nothing.
-`workout tweak` is the same call driven by a sentence the athlete typed, narrowed to the
-days that sentence names.
-
-Writing the proposal is `revision_apply.py`, and the rules its sessions pass on the way
-out are `guards.py`. It is one mixin of :class:`CoachService` — see
-coach/service/__init__.py.
+Both return a proposal that has written nothing; `workout tweak` narrows the job to the
+days the athlete's sentence names (DESIGN_workout_tweak.md). Writing the proposal is
+`revision_apply.py`, and the rules its sessions pass on the way out are `guards.py`.
 """
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
@@ -49,23 +43,14 @@ def _outside_tweak_reach(days: Sequence[str], range_end: str) -> str:
 class AdaptMixin:
     @staticmethod
     def _is_keep_marker(proposal: Dict[str, Any]) -> bool:
-        """True for `{"date", "sport_type", "keep": true}` — hold this session, don't
-        rewrite it. Carries no prescription, so it cannot drift into a spurious
-        adaptation the way a verbatim re-list does (DESIGN_workout_revisions.md §9.1)."""
+        """True for a `{"date", "sport_type", "keep": true}` entry: hold this session as it
+        stands (DESIGN_workout_revisions.md §9.1)."""
         return bool(proposal.get('keep'))
 
     def _revision_is_change(self, proposal: Dict[str, Any]) -> bool:
-        """True unless `proposal` prescribes exactly what the live session already does.
-
-        Backstops the adaptation prompt's "return only changed sessions" rule: a verbatim
-        (or cosmetic-only) re-list of an unchanged session is treated as a no-op so it is
-        not re-stamped as adapted or re-synced. A proposal on a date with no current
-        session is always a real change.
-
-        Asks `prescription_matches`, the §9 no-op rule the preview already uses. Its own
-        copy compared five fields and so could not see a change to the intensity target or
-        the benchmark flag, which the write path and the preview both count.
-        """
+        """True unless `proposal` prescribes what the live session already does
+        (`prescription_matches`, DESIGN_workout_revisions.md §9); a date with no live session is
+        always a change."""
         live = self._db.get_workout(proposal['date'], proposal['sport_type'])
         if not live:
             return True
@@ -111,24 +96,17 @@ class AdaptMixin:
         open_proposal: Optional[str] = None, open_dates: Sequence[str] = (),
         skip_week_planner: bool = False,
     ) -> RevisionProposal:
-        """Evaluates metrics/activities over a rolling window and adapts mesocycle if needed.
+        """Asks the week planner what the metrics and activities up to `target_date_str` change in
+        the days ahead, and returns a `RevisionProposal`. Writes nothing; raises when no
+        mesocycle covers the date.
 
-        `message` is an optional free-text note from the athlete, passed to the SAME LLM
-        call as advisory intent for today (DESIGN_constraints.md §8 — no separate
-        classification pass). That one call may also extract constraint candidates
-        from the note; they come back as the third element, raw and UNCONFIRMED — the
-        caller must confirm each with the athlete (echo + y/N) before persisting it via
-        `capture_message_constraint`, per the two-confirmation flow. Nothing here creates
-        a constraint row or triggers a plan regen on its own.
-
-        `tweak` makes it `workout tweak`: `message` is the request, and the job narrows to
-        the days it is about, `tweak_dates`, or the ones the week planner reads off the
-        message when that is empty (DESIGN_workout_tweak.md §3.2).
-
-        `open_proposal` is the proposal the athlete has not answered, as the week planner is
-        shown it, and `open_dates` the days it changes: the answer replaces it
-        (DESIGN_waiting_proposal.md §6.2). `skip_week_planner` takes "no change" unasked, on
-        the morning whose only news is the strength planner's work (DESIGN_quiet_morning.md §2).
+        `message` is the athlete's note, read by the same call, which may return constraint and
+        signal candidates: unconfirmed, so the caller asks before saving any
+        (DESIGN_constraints.md §8). `tweak` makes it `workout tweak`, narrowed to `tweak_dates` or
+        the days the week planner reads off the message (DESIGN_workout_tweak.md §3.2).
+        `open_proposal` is the unanswered proposal as the week planner is shown it, `open_dates`
+        the days it changes, which the answer replaces (DESIGN_waiting_proposal.md §6.2).
+        `skip_week_planner` takes "no change" unasked (DESIGN_quiet_morning.md §2).
         """
         if not target_date_str:
             target_date_str = _today_str()

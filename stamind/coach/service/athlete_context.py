@@ -1,16 +1,9 @@
 """What the coach knows before it is asked anything in particular.
 
-The athlete themselves, as every prompt builder is given them: the threshold anchors in
-force right now, the profile those anchors overlay, the science documents, the strategy
-and mesocycle text of the plan they are in, and the learnings the coach has accumulated
-about them. `_coach_context` gathers the seven into one :class:`CoachContext` so a new
-shared input is added in one place rather than in `plan generate`, `workout generate` and
-`workout adapt` each.
-
-It also holds what happens to a learning after a call proposes one, and the three nudges
-that fire when the coach is working without something it should have.
-
-It is one mixin of :class:`CoachService` — see coach/service/__init__.py.
+The threshold anchors in force, the profile they overlay, the science documents, the
+plan's strategy and mesocycle text and the learnings, which `_coach_context` gathers into
+one `CoachContext`. Also what happens to a learning a call proposes, and the three nudges
+that fire when the coach works without something it should have.
 """
 from dataclasses import dataclass
 from typing import Any, List, Optional, Tuple, Dict
@@ -27,12 +20,8 @@ from stamind.coach.formatting import mesocycle_text
 
 @dataclass(frozen=True)
 class CoachContext:
-    """The seven shared inputs, threaded as one value so no call site can omit one.
-
-    Everything here is shared. Per-command inputs — the target date, the athlete's note,
-    the window being planned — stay as arguments, because they are what distinguishes one
-    command from another.
-    """
+    """The seven shared inputs, as one value so no call site can omit one. Per-command inputs
+    (the target date, the note, the window) stay arguments."""
     objectives: List[Dict[str, Any]]
     constraints: List[Dict[str, Any]]
     guidelines: str
@@ -53,15 +42,9 @@ NO_MESOCYCLES = "  - Not established yet."
 
 class AthleteContextMixin:
     def effective_thresholds(self) -> Dict[str, float]:
-        """The athlete's current threshold anchors — the single set both the coaching
-        prompt and the plan-staleness check read through (DESIGN_benchmark_workouts.md
-        §3.3, the linchpin accessor).
-
-        Trainable anchors (ftp, lthr, threshold_pace, css, e1rm, mas) come from the latest
-        logbook row per kind (§3.2); quasi-fixed physiology (max_hr) stays in config (§3.4).
-        No kind is privileged — logbook kinds and max_hr flow through identically (§3.5).
-        A logbook value overrides a same-named config value should one linger.
-        """
+        """The athlete's threshold anchors now: `max_hr` from config, overlaid with the latest
+        logbook row per kind; every prompt and the staleness check read them
+        (DESIGN_benchmark_workouts.md §3.3)."""
         thresholds: Dict[str, float] = {}
         max_hr = config.user_profile.get('max_hr')
         if max_hr is not None:
@@ -70,13 +53,8 @@ class AthleteContextMixin:
         return thresholds
 
     def _effective_profile(self) -> Dict[str, Any]:
-        """`config.user_profile` with the effective threshold anchors overlaid, so every
-        engine prompt call prescribes zones/targets from the live logbook values (§3.3).
-
-        The profile dict is passed through as-is; the logbook thresholds simply overlay it.
-        The code makes no assumption about which threshold keys the profile does or does not
-        carry — a logbook value overrides a same-named profile key, and any other key rides
-        through untouched."""
+        """`config.user_profile` with `effective_thresholds()` overlaid
+        (DESIGN_benchmark_workouts.md §3.3)."""
         return {**config.user_profile, **self.effective_thresholds()}
 
     def _load_science_guidelines(self) -> str:
@@ -91,17 +69,11 @@ class AthleteContextMixin:
         objective_id: Optional[int] = None,
         mesocycles: Optional[List[Dict[str, Any]]] = None,
     ) -> CoachContext:
-        """Assembles the shared context every prompt builder needs.
+        """The shared inputs every prompt builder needs, as one `CoachContext`.
 
-        Planning, generation and adaptation each built this by hand from the same four
-        calls. `constraints` stays a parameter because the window each command reads
-        differs — adaptation asks for the adaptation range, generation for the
-        generation window — and that difference is deliberate.
-
-        `mesocycles` is the date-keyed path (DESIGN_cli_selectors.md §8): a caller that has
-        already resolved which mesocycles govern its window takes its strategy text from
-        those, rather than from whichever macrocycle a goal points at. Generation uses it;
-        planning and adaptation still name a goal.
+        `constraints` is the caller's, since each command reads its own window. `mesocycles`,
+        when given, supplies the strategy text from the mesocycles governing the window rather
+        than from a goal's plan (DESIGN_cli_selectors.md §8).
         """
         if objectives is None:
             objectives = self._db.upcoming_objectives()
@@ -144,13 +116,9 @@ class AthleteContextMixin:
         return strategy, meso_text
 
     def strategy_text_for_mesocycles(self, mesocycles: List[Dict[str, Any]]) -> Tuple[str, str]:
-        """Renders (strategy, meso_text) for a window's governing mesocycles.
-
-        Each governing plan's mesocycles are listed in full, not just the ones the window
-        touches: how a mesocycle is written depends on what follows it, so the week planner still
-        needs to see the ones past the horizon. The covered ones are marked so it no
-        longer has to infer which mesocycles the span falls in from the dates alone.
-        """
+        """`(strategy, meso_text)` for a window's governing mesocycles. Each plan's mesocycles are
+        listed in full, the covered ones marked: how a mesocycle is written depends on what
+        follows it."""
         macro_ids: List[int] = []
         for b in mesocycles:
             if b['macrocycle_id'] not in macro_ids:
@@ -208,17 +176,10 @@ class AthleteContextMixin:
     def _apply_learning_updates(
         self, data: Dict[str, Any], available_weeks: List[str], source: str
     ) -> Dict[str, int]:
-        """Applies evidence-cited learning deltas returned by the LLM, if any.
-
-        `available_weeks` is the set of week_commencing (Monday) dates under analysis; cited
-        weeks outside it are dropped. `source` tags the evidence rows ('bootstrap'/'reflect').
-        Confidence is derived by the app from the accumulated basis — re-citing counted weeks
-        cannot inflate it (see db.apply_learning_deltas and
-        DESIGN_evidence_based_confidence.md §6).
-
-        Deltas the app cannot act on are skipped, but the skip is reported: silently dropping
-        every delta reads to the user as "the model had nothing to say"
-        (DESIGN_backward_evaluation.md §13)."""
+        """Applies the reply's evidence-cited learning deltas and returns the tally
+        (DESIGN_evidence_based_confidence.md §6). `available_weeks` are the Mondays analysed, a
+        week cited outside them dropped; `source` tags the evidence rows. Prints a notice when
+        deltas were skipped (DESIGN_backward_evaluation.md §13)."""
         tally = self._db.apply_learning_deltas(
             data.get("learning_updates") or [],
             available_weeks=available_weeks,
@@ -235,10 +196,9 @@ class AthleteContextMixin:
         return tally
 
     def _review_learning_proposals(self) -> None:
-        """The end of every reflect and bootstrap run (DESIGN_learning_doubt_nudge.md §3.2):
-        the staleness steps apply, then each pending proposal goes to the athlete queue as a
-        question, or is applied when the questions are switched off. Nothing is asked on
-        the spot."""
+        """Ends every reflect and bootstrap: the staleness steps apply, then each pending
+        demotion becomes a queued question, or is applied when the questions are switched off
+        (DESIGN_learning_doubt_nudge.md §3.2, §3.4)."""
         self._db.apply_staleness_steps()
         learning_doubts.settle_doubts(self.learning_question)
 
@@ -262,13 +222,8 @@ class AthleteContextMixin:
         return statement.strip(), saw.strip()
 
     def _maybe_nudge_no_threshold(self) -> None:
-        """Cold-start hint when no trainable threshold is on record (§3.4).
-
-        A fresh install has no FTP/LTHR/etc — the coach still plans, prescribing by RPE/HR
-        feel (the prompt formatter and drift code both degrade gracefully on absent keys),
-        and the very first plan schedules a benchmark to close the gap. So this nudges,
-        never refuses. `max_hr` alone (config physiology) does not count as a threshold on
-        record — the athlete still has no measured anchor."""
+        """Prints a hint when no trainable threshold is on record (`max_hr` alone does not count).
+        It nudges, never refuses (DESIGN_benchmark_workouts.md §3.4)."""
         recorded = {k for k in self.effective_thresholds() if k != 'max_hr'}
         if recorded:
             return
@@ -279,12 +234,8 @@ class AthleteContextMixin:
         )
 
     def _maybe_nudge_bootstrap(self) -> None:
-        """Prints a cold-start hint to run `data bootstrap` when there are no active coach
-        learnings yet — durable observations are authored only by the history analysis.
-
-        A bootstrap that already ran and seeded nothing gets the other half of the message:
-        pointing at a command the user just ran reads as the app not having noticed
-        (DESIGN_backward_evaluation.md §13)."""
+        """Prints a hint to run `data bootstrap` when no learning is active, or says the bootstrap
+        that ran seeded none (DESIGN_backward_evaluation.md §13)."""
         if any(not l.get("dormant") and not l.get("archived") for l in self._db.get_learnings()):
             return
         # Only when the table is genuinely empty: learnings that exist but have all gone
@@ -305,15 +256,9 @@ class AthleteContextMixin:
         )
 
     def _maybe_warn_stale_analysis(self, today_str: str) -> None:
-        """Warns when the cached analyses fed to the strategy prompt have fallen behind
-        today. `plan generate` reads them as-is and never recomputes, so without this the
-        plan is shaped by an old picture of the athlete's training in silence
-        (DESIGN_backward_evaluation.md §5).
-
-        Judged over `_cached_reconstructions()` — the same rows the prompt reads — so the
-        `data reflect` this points at is a command that can actually clear it (§10.2). The
-        wording names the *history read*, not a reconstruction: past §10.3 only bootstrap's
-        row carries cycles, and bootstrap being old is by design rather than news."""
+        """Prints a warning when the cached analyses `plan generate` reads end more than
+        `analysis_staleness_days` before today (DESIGN_backward_evaluation.md §5). It judges the
+        rows the prompt reads, so the `data reflect` it points at clears it (§10.2 there)."""
         ends = [
             c["window_end"] for c in self._cached_reconstructions() if c.get("window_end")
         ]

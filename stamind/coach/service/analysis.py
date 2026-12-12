@@ -30,13 +30,8 @@ def _nonblank(value: Any) -> bool:
 
 
 def _reconstruction_content(decision: Dict[str, Any], cycles: bool) -> Dict[str, bool]:
-    """Which parts of an analysis response came back readable.
-
-    A response can parse as JSON and still be empty of everything the app reads: a model
-    that mangles nested keys (prefixing each one, say) yields well-formed objects whose
-    every `.get()` misses. Judged per part so the caller can tell "the model said little"
-    from "nothing survived" (DESIGN_backward_evaluation.md §13).
-    """
+    """Which parts of an analysis reply came back readable, judged per part so the caller can
+    tell "the model said little" from "nothing survived" (DESIGN_backward_evaluation.md §13)."""
     macro = decision.get("inferred_macrocycle")
     mesos = decision.get("inferred_mesocycles")
     insights = decision.get("physiological_insights")
@@ -57,13 +52,8 @@ def _reconstruction_content(decision: Dict[str, Any], cycles: bool) -> Dict[str,
 
 
 def _unreadable_parts(decision: Dict[str, Any], cycles: bool) -> List[str]:
-    """Parts the model DID answer but the app could not read, as display names.
-
-    Presence is the discriminator: an omitted key is the model declining to answer, while
-    a populated one whose fields all miss is a shape mismatch worth reporting (§13). Only
-    the structured parts can mismatch — a summary is a plain string, so it is either
-    answered or not.
-    """
+    """The parts the model answered but the app could not read, as display names: a key
+    present whose fields all miss (DESIGN_backward_evaluation.md §13)."""
     content = _reconstruction_content(decision, cycles)
     parts = []
     if decision.get("physiological_insights") and not content["insights"]:
@@ -120,20 +110,13 @@ class DataAnalysisMixin:
         context: Optional[str] = None, force: bool = False, inspect_only: bool = False,
         no_pull: bool = False, force_pull: bool = False, auto: bool = False
     ) -> Dict[str, Any]:
-        """Cold-start backward reconstruction over the full training backlog.
+        """`data bootstrap`: reconstructs the plan behind the whole training backlog and seeds the
+        learnings, under horizon `long` (DESIGN_backward_evaluation.md §4).
 
-        Reverse-engineers the macro/mesocycle structure and seeds initial coach
-        learnings from history. Run once when onboarding (or after a long gap); `reflect`
-        then handles the incremental stream. With no date filter, the window is
-        auto-detected from the active goal (since the previous goal, else 12 weeks back).
-
-        Establishes the reflect watermark at the window end, so subsequent `reflect` runs
-        only ingest evidence newer than this — preventing the same backlog from being
-        re-counted (and confidence ratcheted to 'established') on every run.
-
-        Because this is a once-per-onboarding operation, a repeat invocation is detected
-        (via the 'bootstrap' `sync_state` key) and confirmed before re-running: `--force`
-        proceeds, `--auto` skips, and `--inspect-only` is read-only so it's never gated.
+        With no dates, the window runs from the previous goal, else 12 weeks back. Sets the
+        reflect watermark at the window end, so `data reflect` never counts the same weeks again
+        (§10 there). A repeat run, known by the `bootstrap` key of `sync_state`, is confirmed
+        first: `force` proceeds, `auto` skips, `inspect_only` is never asked.
         """
         until_date = self._resolve_until(until_date_str)
 
@@ -212,21 +195,11 @@ class DataAnalysisMixin:
         context: Optional[str] = None, force: bool = False, inspect_only: bool = False,
         no_pull: bool = False, force_pull: bool = False
     ) -> Dict[str, Any]:
-        """Incremental reflection over evidence accrued since the last reflect.
+        """`data reflect`: the analysis over the weeks since the reflect watermark, under horizon
+        `short`; advances the watermark on success.
 
-        Unlike `bootstrap`, the window starts at the reflect watermark (the day after the
-        last reflected-through date) unless an explicit date filter is given, so
-        overlapping history is never re-counted — the root cause of confidence converging
-        to 'established' when the command was run day after day over a sliding window.
-        Advances the watermark on success.
-
-        The window also ENDS on a completed week unless an explicit end date is given: the
-        evidence basis counts whole weeks, so a window ending mid-week lets a part-week be
-        cited as one (DESIGN_evidence_based_confidence.md §4, §10.4 here). A run with no
-        completed week since the watermark therefore reports nothing new and makes no LLM
-        call, which is what makes a daily invocation harmless.
-
-        Reuse / integrity invariants are inherited from `_run_workout_analysis`.
+        Without an end date the window ends on the last completed week, so a run with no new
+        week makes no model call (DESIGN_backward_evaluation.md §10.4).
         """
         until_date = self._resolve_until(until_date_str)
         if not until_date_str:
@@ -279,19 +252,12 @@ class DataAnalysisMixin:
         no_pull: bool = False, force_pull: bool = False,
         horizon: str = "long", label: str = "workout_analysis"
     ) -> Dict[str, Any]:
-        """Shared core for bootstrap/reflect: builds weekly summaries over
-        [from_date, until_date], runs the LLM reconstruction, applies learning deltas,
-        and caches the reconstruction under `horizon`.
+        """The core `data bootstrap` and `data reflect` share: builds the weekly summaries over
+        `from_date`..`until_date`, asks the model, applies the learning deltas and caches the
+        reconstruction under `horizon` (DESIGN_backward_evaluation.md §5, §8, §9).
 
-        Backward-evaluation reuse (DESIGN_backward_evaluation.md §5, §8, §9):
-        - The reconstruction is cached per `horizon`, keyed by an evidence fingerprint. If
-          the evidence is unchanged since the last run and `force` is False, the cached
-          reconstruction is returned without an LLM call.
-        - `force` bypasses *reuse* only (recompute even if unchanged); integrity is owned by
-          the per-learning evidence basis, which dedupes re-cited weeks
-          (DESIGN_evidence_based_confidence.md §8).
-        - `inspect_only` is read-only: it renders the reconstruction but writes neither coach
-          learnings nor the cache.
+        Unchanged evidence returns the cached reconstruction without a call unless `force`.
+        `inspect_only` writes neither the learnings nor the cache.
         """
         from_str = from_date.strftime("%Y-%m-%d")
         until_str = until_date.strftime("%Y-%m-%d")
@@ -625,22 +591,13 @@ class DataAnalysisMixin:
         signal_days: Optional[Dict[str, Any]] = None,
         episodes_on_record: Optional[Dict[str, int]] = None
     ) -> str:
-        """Fingerprints the *evidence* a backward evaluation reconstructs from — the
-        completed activities + daily metrics (+ overlapping constraints) within a window —
-        so a re-run over unchanged data can be detected (see DESIGN_backward_evaluation.md
-        §5, §8). `signal_days` and `episodes_on_record` are the signal section as the model
-        is shown it, hashed as sent because it reaches outside the window
-        (DESIGN_quantitative_signal_impact.md §8).
+        """Hashes the evidence an analysis reads: the window's activities, metrics and constraints,
+        and the signal section as sent (DESIGN_backward_evaluation.md §5,
+        DESIGN_quantitative_signal_impact.md §8).
 
-        We hash the load-bearing fields (not just activity ids) so that a re-pull which
-        *corrects* a value also shifts the fingerprint. Hashing the concrete activity-id
-        set rather than only the date range narrows the overlapping/shrinking-window edge
-        (§7). Constraints and `stress` are hashed because they now feed the analysis input
-        as discounting context (DESIGN_richer_analysis_evidence.md §5, DESIGN_constraints.md §6).
-
-        DELIBERATE OMISSIONS (§11 / richer-evidence §5): the prompt text, the science/*.md
-        files and bare baseline recomputation are NOT hashed, so editing one reuses a stale
-        reconstruction until the underlying data changes. `--force` is the escape hatch.
+        It hashes the load-bearing fields, not just the ids, so a re-pull that corrects a value
+        shifts it. The prompt, the science files and a bare baseline recompute are not hashed;
+        `--force` reruns (DESIGN_backward_evaluation.md §11).
         """
         act_digest = sorted(
             {

@@ -11,9 +11,6 @@ planner wrote), `revision_apply.py` (how a revision lands, and the undo) and
 `athlete_context.py`, `history_context.py` and `mesocycle_context.py`. And
 `analysis.py`, for `data bootstrap` and `data reflect`, and `retrospective.py`, which
 writes the record of a finished mesocycle.
-
-Callers reach every one of them through `coach_service`, so a method moving between
-these files is invisible outside the package.
 """
 from typing import Optional
 from stamind import runtime
@@ -60,12 +57,7 @@ class CoachService(HistoryContextMixin, MesocycleContextMixin, AthleteContextMix
 
     @property
     def _prompt(self):
-        """The question channel, injected so the service never imports the CLI.
-
-        It used to reach up with `import stamind_cli as cli` mid-method, which meant
-        any non-terminal frontend calling these methods got a terminal conversation.
-        Whoever constructs the service now supplies the transport.
-        """
+        """The question channel, injected so the service never imports the CLI."""
         return self._prompt_instance or runtime.prompt
 
 

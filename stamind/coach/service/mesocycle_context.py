@@ -1,14 +1,9 @@
 """The mesocycle under way, as `workout generate` and `workout adapt` are shown it.
 
-It is the third week of a four-week base mesocycle, and the week planner is about to
-write the days that are left. First it is shown what the two weeks behind it actually
-held: the measured intensity distribution beside what the plan prescribed and beside the
-mesocycle before it (DESIGN_intensity_distribution.md §9.2a), each trained week's planned
-load beside the load produced, the fitness tests the mesocycle has already run, and where
-each anchor stands (DESIGN_mesocycle_progress.md §3).
-
-The training further back than this mesocycle is `history_context.py`. It is one mixin of
-:class:`CoachService` — see coach/service/__init__.py.
+What its elapsed weeks held: time in zone beside the plan and the mesocycle before
+(DESIGN_intensity_distribution.md §9.2a), each week's planned load beside the load
+produced, the fitness tests already run, and where each anchor stands
+(DESIGN_mesocycle_progress.md §3). Training further back is `history_context.py`.
 """
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -22,15 +17,9 @@ from stamind.clock import days_between, shift
 
 class MesocycleContextMixin:
     def _intensity_mesocycle_context(self, as_of: str) -> Optional[str]:
-        """The active mesocycle's measured intensity distribution for `adapt`
-        (DESIGN_intensity_distribution.md §9.3): the mesocycle to date as a per-week rate
-        beside its stated focus, plus the current week's raw minutes.
-
-        No preceding mesocycle and no delta — mesocycle-over-mesocycle creep is a periodization
-        question, and §9.2 gives those to `generate`. Returns None when today falls
-        outside every mesocycle — the next FUTURE mesocycle would render an empty table for
-        training that has not happened (§8).
-        """
+        """`workout adapt`'s view of the mesocycle covering `as_of`: its time in zone per week
+        beside its focus, and this week's minutes; None outside every mesocycle
+        (DESIGN_intensity_distribution.md §9.3)."""
         meso = self._db.get_covering_mesocycle(as_of)
         if not meso:
             return None
@@ -43,20 +32,10 @@ class MesocycleContextMixin:
     def _mesocycle_progress_context(
         self, as_of: str, gen_start: str
     ) -> Tuple[Optional[str], bool]:
-        """The elapsed part of the mesocycle `generate` is about to re-plan the remainder of
-        (DESIGN_mesocycle_progress.md §3): its measured intensity distribution beside what the
-        plan prescribed and beside the preceding mesocycle, each already-trained week's
-        planned-vs-actual load, and the fitness tests the mesocycle has already run.
-
-        Returns `(text, has_intensity)`, a pair like `_pmc_prompt_context`'s: the
-        composition TASK section quotes the zone tables, so it must be gated on those
-        tables actually having rows rather than on the section merely existing (§5.1).
-
-        `text` is None when there is no fulfilled part to report — `as_of` outside every
-        mesocycle (a future or first mesocycle would describe training that has not happened),
-        or `gen_start` on/before the mesocycle's first day, where generate IS writing the
-        whole mesocycle and has nothing to continue.
-        """
+        """The elapsed part of the mesocycle whose rest `workout generate` writes, as
+        `(text, has_intensity)` (DESIGN_mesocycle_progress.md §3). `has_intensity` gates the
+        composition section, which quotes the zone tables (§5.1 there). `text` is None outside
+        every mesocycle, or when `gen_start` opens the mesocycle."""
         meso = self._db.get_covering_mesocycle(as_of)
         if not meso:
             return None, False
@@ -118,12 +97,8 @@ class MesocycleContextMixin:
     def _preceding_mesocycle(
         self, meso: Dict[str, Any]
     ) -> Optional[Dict[str, Any]]:
-        """The mesocycle immediately before `meso` in its own macrocycle, for the
-        mesocycle-over-mesocycle delta — the periodization signal proper (§5).
-
-        Navigated by macrocycle id rather than by a date-ordered mesocycle query
-        (DESIGN_plan_rollback.md §6.1).
-        """
+        """The mesocycle before `meso` in its own macrocycle, found by macrocycle id, never by
+        date (DESIGN_plan_rollback.md §6.1)."""
         mesocycles = self._db.get_mesocycles_for_macrocycle(meso['macrocycle_id'])
         earlier = [b for b in mesocycles if b['start_date'] < meso['start_date']]
         return max(earlier, key=lambda b: b['start_date']) if earlier else None
@@ -132,18 +107,11 @@ class MesocycleContextMixin:
         self, meso: Dict[str, Any], as_of: str, elapsed_end: str,
         workouts: List[Workout], indent: str = "    ",
     ) -> List[str]:
-        """One planned-vs-actual line per Monday-week of the mesocycle's elapsed part, and
-        under an ended week its grade per sport (DESIGN_week_as_written.md §5).
-
-        Reuses `progression.weekly_aggregates`, the same planned-vs-actual weekly maths
-        `sm progress` renders, so the week planner and the athlete never read different numbers
-        for the same week (§3.1). The in-progress week states raw load beside the elapsed
-        day count and is never extrapolated, following
-        DESIGN_intensity_distribution.md §9.3.
-
-        `indent` only differs because the two prompts nest their reports differently: the
-        strategy prompt sits each report one level in, since it sends several.
-        """
+        """One planned-versus-actual line per week of the mesocycle's elapsed part, with an ended
+        week's grade per sport (DESIGN_week_as_written.md §5). The numbers are
+        `progression.weekly_aggregates`, the ones `sm progress` shows; the week under way is
+        never extrapolated (DESIGN_mesocycle_progress.md §3.1). The strategy prompt nests its
+        reports one `indent` deeper."""
         activities = self._db.get_completed_activities(
             start_date=meso['start_date'], end_date=elapsed_end
         )
@@ -182,16 +150,9 @@ class MesocycleContextMixin:
     def _mesocycle_benchmark_lines(
         self, meso: Dict[str, Any], elapsed_end: str, workouts: List[Workout],
     ) -> List[str]:
-        """The fitness tests the mesocycle's elapsed part already ran — what makes the
-        generate prompt's BENCHMARK PLACEMENT conditional rather than unconditional
-        (DESIGN_benchmark_workouts.md §4).
-
-        Keyed on the planned benchmark sessions, not the logbook: a test the athlete
-        performed but never recorded still must not be scheduled twice. A logbook row is
-        matched to its session by `workout_id`, falling back to a same-date reading for a
-        result recorded without the link; unmatched in-mesocycle rows are reported as ad-hoc
-        tests.
-        """
+        """The fitness tests the mesocycle's elapsed part ran, keyed on the planned test sessions
+        so one done but never recorded still counts; an unmatched logbook row is an ad-hoc test
+        (DESIGN_benchmark_workouts.md §4, DESIGN_mesocycle_progress.md §4.1)."""
         start = meso['start_date']
         planned = [w for w in workouts if w.get('benchmark_type')]
         results = self._db.get_benchmark_results()
@@ -221,12 +182,10 @@ class MesocycleContextMixin:
         return out
 
     def _anchor_history_text(self, gen_start: str) -> str:
-        """ANCHORS ON RECORD: each anchor's latest value with its date, source and the
-        athlete's note (which names the protocol) — the dates BENCHMARK PLACEMENT's
-        interval floor is judged against (DESIGN_benchmark_workouts.md §4.1). Planned test
-        sessions count too, like §4.1's de-dup: a test performed but never recorded must
-        still hold the interval. Bounded below `gen_start` — the displaced plan's future
-        rows are live here and must not answer for days this run is rewriting."""
+        """ANCHORS ON RECORD: each anchor's latest value, date, source and note, planned test
+        sessions included, which BENCHMARK PLACEMENT's interval is judged against
+        (DESIGN_benchmark_workouts.md §4.1). A planned test session counts only before
+        `gen_start`."""
         lines: List[str] = []
         latest: Dict[str, Dict[str, Any]] = {}
         tested: Dict[str, str] = {}
@@ -256,18 +215,8 @@ class MesocycleContextMixin:
         return "\n".join(lines)
 
     def _planning_zone_currencies(self, as_of: str) -> Dict[str, str]:
-        """`{sport: 'power'|'hr'}` for the sports the week planner may prescribe zone targets in
-        (DESIGN_intensity_distribution.md §9.8).
-
-        §9.6's currency rule needs a window and authoring has none — at generation time
-        there is only forward plan — so it borrows the display default of 8 trailing
-        weeks, and the ordinary case agrees by construction. The transient worth naming
-        is the athlete who has just bought a power meter: trailing coverage still says HR
-        while the display flips to power as the meter's weeks accumulate, so the future
-        half of the table goes dark until the next `workout generate` re-picks the
-        currency from fresh coverage. Self-healing, on the same rolling horizon that
-        regenerates everything else.
-        """
+        """`{sport: 'power'|'hr'}` for the sports the week planner may set zone targets in, from
+        the last `PLANNING_COVERAGE_WEEKS` of activities (DESIGN_intensity_distribution.md §9.8)."""
         start = shift(as_of, -7 * intensity.PLANNING_COVERAGE_WEEKS)
         currencies = intensity.currency_by_sport(
             self._db.get_completed_activities(start_date=start, end_date=as_of)

@@ -1,12 +1,9 @@
 """Has the plan been overtaken by its own inputs, and does that matter?
 
-`plan_inputs.py` says what the inputs *are* and hashes them. This is the judgment on top:
-which differences are worth telling the athlete about, how to show them the edit, what
-the coach thinks it would have changed, and how to stop asking once they have answered.
-
-It is one mixin of :class:`CoachService` — see coach/service/__init__.py. The wording the
-athlete reads is `cli/staleness.py`; nothing here prints except the one aside for a
-verdict call that could not be made.
+`plan_inputs.py` hashes the inputs; this is the judgment on top: which differences to tell
+the athlete, the diffs, the coach's verdict and the `plan keep` stamp
+(DESIGN_plan_staleness.md). The wording is `cli/staleness.py`; nothing here prints but the
+aside for a verdict call that could not be made.
 """
 import hashlib
 import json
@@ -27,20 +24,17 @@ from stamind.clock import today_str as _today_str
 
 class StalenessMixin:
     def _get_config_snapshot(self) -> str:
-        """JSON of the current effective threshold anchors, persisted on the macrocycle
-        so config_changed() can judge later drift against real values."""
+        """JSON of the threshold anchors now, kept on the macrocycle for `config_changed`."""
         return json.dumps(self.effective_thresholds(), sort_keys=True)
 
     def _get_profile_snapshot(self) -> str:
-        """JSON of the current plan-shaping profile fields, persisted on the macrocycle so
-        config_changed() can name which field moved (DESIGN_plan_staleness.md §5)."""
+        """JSON of the plan-shaping profile fields, kept on the macrocycle
+        (DESIGN_plan_staleness.md §5)."""
         return json.dumps(plan_profile(), sort_keys=True)
 
     def _get_science_snapshot(self) -> str:
-        """JSON of the athlete's science documents, {filename: text}, persisted on the
-        macrocycle so config_changed() can name the file that moved and show the edit
-        (DESIGN_plan_staleness.md §11). The text itself, not a hash: the verdict call
-        reads the diff, and the prompt already carries these files on every call."""
+        """JSON `{filename: text}` of the athlete's science documents, kept on the macrocycle; the
+        text, since the verdict call reads the diff (DESIGN_plan_staleness.md §11)."""
         return json.dumps(athlete_science_documents(), sort_keys=True)
 
     def _science_reasons(self, macro: Dict[str, Any]) -> List[str]:
@@ -55,16 +49,10 @@ class StalenessMixin:
         return [f"{_SCIENCE_CHANGED}: {', '.join(changed)}"]
 
     def _threshold_reasons(self, macro: Dict[str, Any]) -> List[str]:
-        """Every threshold anchor that has drifted past `coach.threshold_replan_pct`
-        since `macro` was generated — a small FTP/LTHR retest correction feeds the next
-        workout generation without invalidating the periodization strategy (§3.3).
-
-        Every anchor kind on record joins the snapshot uniformly (§3.5). A kind absent
-        from the OLD snapshot is a *newly recorded* one, so it is skipped rather than read
-        as instant drift; a kind that *disappears* is real drift. `e1rm` is the one
-        exclusion: it collides across lifts, so a squat PR would invalidate a whole
-        periodization (DESIGN_intensity_distribution.md §10). It still feeds the prompt,
-        never a replan."""
+        """Each threshold anchor that moved past `coach.threshold_replan_pct` since `macro` was
+        generated (DESIGN_benchmark_workouts.md §3.3, §3.5). A kind new since the snapshot is
+        skipped, a vanished one counts, and `e1rm` never does (DESIGN_intensity_distribution.md
+        §10)."""
         snapshot_raw = macro.get('config_snapshot')
         if not snapshot_raw:
             return []
@@ -91,20 +79,11 @@ class StalenessMixin:
         return reasons
 
     def config_changed(self, macro: Dict[str, Any]) -> Optional[str]:
-        """Whether a plan-shaping input has drifted since `macro` was generated.
-
-        Returns a human-readable reason, or None when the plan is still current. Five
-        axes: the fingerprint over plan-shaping profile fields (see `plan_inputs.plan_profile`),
-        the effective threshold anchors, the goals, the `replan = 1` constraints, and the
-        athlete's science documents (DESIGN_plan_staleness.md §11). A
-        moved race date is the largest reshaper there is, and both it and the constraints
-        were fingerprinted for `plan generate`'s strategy-reuse check alone
-        (DESIGN_plan_change_continuity.md §6.5).
-
-        EVERY reason is collected, not the first one found. Returning early let a profile
-        edit swallow a concurrent threshold move: `plan show` named one of them, the
-        verdict call never learned about the other, and `plan keep` stamped both away.
-        """
+        """A readable reason when a plan-shaping input moved since `macro` was generated, else None.
+        Five axes: the plan-shaping profile fields, the threshold anchors, the goals, the
+        `replan = 1` constraints and the athlete's science documents (DESIGN_plan_staleness.md
+        §11). Every reason is collected, not the first alone (DESIGN_plan_change_continuity.md
+        §6.5)."""
         reasons: List[str] = []
         if macro.get('config_hash') != plan_inputs.plan_config_hash():
             reasons.append(_profile_change_reason(macro.get('profile_snapshot')))
@@ -114,13 +93,8 @@ class StalenessMixin:
         return "; ".join(reasons) if reasons else None
 
     def _plan_input_reasons(self, macro: Dict[str, Any]) -> List[str]:
-        """Whether the goals or the plan-shaping constraints have moved since `macro` was
-        generated (DESIGN_plan_change_continuity.md §6.5).
-
-        `all_constraints_snapshot` is deliberately not read here: it holds every active
-        constraint, tactical ones included, and exists so `plan show` can list what the
-        coach saw. Flagging on it would make the companion athlete's "not Wednesday next
-        week" restage the operator's plan."""
+        """Whether the goals or the plan-shaping constraints moved since `macro` was generated
+        (DESIGN_plan_change_continuity.md §6.5). `all_constraints_snapshot` is display only."""
         reasons: List[str] = []
         objectives = self._db.upcoming_objectives()
         # A hash the plan does not carry cannot be held to: there is nothing to compare
@@ -167,13 +141,9 @@ class StalenessMixin:
         return profile_diff_text(old_profile) if old_profile is not None else ""
 
     def staleness_diff(self, macro: Dict[str, Any]) -> str:
-        """Every edit the staleness reason names, as diffs the athlete can judge: the
-        profile fields, the goals, the plan-shaping constraints
-        (DESIGN_plan_change_continuity.md §6.5) and the athlete's science documents
-        (DESIGN_plan_staleness.md §11).
-
-        A snapshot the plan does not carry contributes nothing — it cannot be attributed
-        honestly — and the threshold reasons already carry their own numbers."""
+        """Every edit the staleness reason names, as diffs: the profile fields, the goals, the
+        plan-shaping constraints (DESIGN_plan_change_continuity.md §6.5) and the science
+        documents (DESIGN_plan_staleness.md §11). A snapshot the plan lacks adds nothing."""
         chunks = [self.profile_diff(macro)]
 
         old_goals = self._goals_still_ahead(macro)
@@ -241,18 +211,10 @@ class StalenessMixin:
     def plan_fingerprints(
         self, objectives: List[Dict[str, Any]], constraints: List[Dict[str, Any]]
     ) -> PlanFingerprints:
-        """The inputs a strategy is being generated against, hashed and snapshotted.
-
-        The one builder. `plan generate` stamps these onto the proposal and `plan apply`
-        persists them verbatim; re-deriving them at accept time is what let an edit
-        between the two be recorded as if the strategy had seen it (coach/proposals.py).
-        `plan keep` builds the same set to say "the plan has seen this now".
-
-        `constraints` is every active constraint. Only the plan-shaping (`replan = 1`)
-        ones are fingerprinted and snapshotted, so a tactical "no run Thursday" never
-        trips the reuse-vs-regenerate decision (DESIGN_constraints.md §7); the full list
-        is snapshotted separately, for display only.
-        """
+        """The hashes and snapshots of the inputs a strategy is generated against: the one builder,
+        for `plan generate`'s proposal and the `plan keep` stamp. Only the `replan = 1`
+        constraints are hashed; the full list is a display-only snapshot (DESIGN_constraints.md
+        §7)."""
         replan = [c for c in constraints if c.get('replan')]
         return PlanFingerprints(
             goals_hash=plan_inputs.goals_hash(objectives),
@@ -269,16 +231,10 @@ class StalenessMixin:
         )
 
     def stamp(self, macro: dict) -> None:
-        """Records the current inputs against `macro`, so the change stops being flagged.
-
-        Every axis `config_changed` reads, or a plan kept today flags again tomorrow
-        (DESIGN_plan_change_continuity.md §6.5). It builds the same fingerprint set
-        `plan generate` does, rather than a second hand-written copy of it.
-
-        All but one field is written. `all_constraints_snapshot` is the list of
-        constraints the strategy was shown, and keeping a plan does not rewrite its
-        strategy — so refreshing that list would have `plan show` claim the coach
-        considered a constraint added after it wrote the words."""
+        """Records the current inputs against `macro` on every axis `config_changed` reads, so the
+        change stops being flagged (DESIGN_plan_change_continuity.md §6.5). It leaves
+        `all_constraints_snapshot`: keeping a plan does not rewrite the strategy that list says
+        the coach was shown."""
         constraints = self._db.get_constraints(_today_str())
         prints = self.plan_fingerprints(self._db.upcoming_objectives(), constraints)
         self._db.update_macrocycle_config_hash(

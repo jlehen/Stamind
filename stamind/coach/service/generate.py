@@ -1,14 +1,9 @@
 """`workout generate`: the sessions for a span, proposed and then written.
 
-Three entry points, in the order a run meets them. `workout_generate` reads the plan
-governing the span, asks the week planner, runs the answer through the guards and hands
-back a proposal that has written nothing. `workout_generate_apply` writes that proposal
-once the athlete has said yes. `workout_generate_strength` is `--strength-only`: the
-strength pass over sessions that already stand.
-
-The rules a proposal passes on the way out are `guards.py`, and the sessions the athlete
-was already shown are `standing.py`. It is one mixin of :class:`CoachService` — see
-coach/service/__init__.py.
+`workout_generate` asks the week planner and returns a proposal that has written nothing,
+`workout_generate_apply` writes it once the athlete says yes, and
+`workout_generate_strength` is `--strength-only`. The rules a proposal passes are
+`guards.py`; the sessions the athlete was already shown are `standing.py`.
 """
 from contextlib import nullcontext
 from typing import List, Optional
@@ -34,25 +29,14 @@ class WorkoutGenMixin:
         self, start_date: Optional[str] = None, end_date: Optional[str] = None,
         prefer_macro_id: Optional[int] = None, fresh: bool = False
     ) -> GenerateProposal:
-        """Proposes workouts (microcycles) from the plan mesocycles governing the span.
+        """Proposes the sessions of the span from the mesocycles governing its dates, not from a
+        goal (DESIGN_cli_selectors.md §8), and returns a `GenerateProposal`. Writes nothing:
+        `workout_generate_apply` does, once the athlete says yes.
 
-        Writes nothing: the caller previews the sessions and passes the proposal back to
-        `workout_generate_apply` on a `y`, so a regeneration cannot archive the live plan
-        for a proposal the athlete never saw.
-
-        `start_date` opens the span and never reaches into the past — the caller's
-        selectors pick which days are rebuilt, and the rest of the plan is left alone
-        (DESIGN_cli_selectors.md §8).
-
-        `fresh` (CLI `--fresh`) empties the commitment window for this run, so the week
-        planner writes every day of the span the way it writes a day past the window
-        (DESIGN_plan_change_continuity.md §4.4). It also has the strength planner write
-        every strength session of the span again (DESIGN_strength_tracking.md §9).
-
-        Which plan applies is read off the dates being generated, not off a goal the
-        caller names: the goal was only ever an indirection to the macrocycle, and the
-        mesocycles a span falls in are what actually shape the sessions
-        (DESIGN_cli_selectors.md §8)."""
+        `fresh` empties the commitment window for this run (DESIGN_plan_change_continuity.md
+        §4.4) and has the strength planner write every strength session again
+        (DESIGN_strength_tracking.md §9).
+        """
         if not self._db.get_active_objective():
             return GenerateProposal(
                 reasoning="No active goals found. Stamind needs at least one objective."
@@ -293,27 +277,13 @@ class WorkoutGenMixin:
     def workout_generate_apply(
         self, proposal: GenerateProposal, verbose: bool = False
     ) -> List[Workout]:
-        """Commits an accepted `workout generate` proposal: one change, then one reconcile.
+        """Writes an accepted `workout generate` proposal as one `generate` change and returns the
+        sessions now in its slots.
 
-        Every day the new sessions do not fill, *inside the generated span*, gets a void
-        revision; every day it does fill gets a revision — unless the prescription is
-        identical to what is already live, in which case §9 suppresses it and the day is
-        left alone. A day the plan KEEPS is claimed but not written: it is spared the void
-        and appends nothing, so the session and its Calendar event carry on untouched
-        (§7.1). The voids go first, so a session the plan drops is ended before
-        anything else can take its slot (§8). Calendar follows from the change handle's
-        reconcile pass, so nothing here pushes.
-
-        Which slots are voided and why was decided at proposal time, so the report the
-        operator accepted and the write are the same set
-        (DESIGN_plan_change_continuity.md §5.5). A session that takes another's place —
-        a move, a sport change, a drop — carries that session's lineage, so the day keeps
-        one Calendar event rather than losing one and gaining another (§4.5).
-
-        The span is `gen_start`..`gen_end`, so sessions outside it survive a bounded
-        regeneration untouched (DESIGN_cli_selectors.md §8).
-
-        Returns the sessions the plan now holds in the slots it proposed.
+        Inside the span, the voids the proposal listed go first, then one revision per day
+        filled unless identical to the live one; a day the proposal keeps is left alone
+        (DESIGN_workout_revisions.md §7.1, §8, §9; DESIGN_plan_change_continuity.md §5.5).
+        Calendar follows from the change handle's reconcile, so nothing here pushes.
         """
         summary = proposal.reasoning
         with (
@@ -387,13 +357,10 @@ class WorkoutGenMixin:
                 if slot in by_slot]
 
     def workout_generate_strength(self, start_date: str, end_date: str) -> RevisionProposal:
-        """`workout generate --strength-only`: the strength planner writes every strength
-        session of the span again, and no other session changes. The week planner is not
-        called (DESIGN_strength_tracking.md §9).
-
-        Writes nothing: the proposal holds only the sessions whose sets changed, and
-        `workout_revision_apply` writes them under a `generate` change, holding the other
-        sessions of their dates."""
+        """`workout generate --strength-only`: the strength planner writes every strength session
+        of the span again, without the week planner (DESIGN_strength_tracking.md §9). Writes
+        nothing: the proposal holds the sessions whose sets changed, for
+        `workout_revision_apply`."""
         today_str = _today_str()
         start = max(start_date, today_str)
         # Today's gym already done is history; the day's other sessions do not count (§9).

@@ -1,12 +1,8 @@
 """`plan generate`, `plan apply`, `plan rollback`: the periodization itself.
 
-The macrocycle and its mesocycles — what the months ahead are for, not what any day
-holds. `plan_generate` reads the goals, the constraints and the training behind the
-athlete, asks the model for a strategy, and hands back a proposal that has written
-nothing. `plan_apply` writes it as a new version. `plan_rollback` makes an older version
-current again. The sessions under a plan are `generate.py`.
-
-It is one mixin of :class:`CoachService` — see coach/service/__init__.py.
+`plan_generate` asks the model for a strategy and returns a proposal that has written
+nothing, `plan_apply` writes it as a new version, and `plan_rollback` makes an older
+version current again. The sessions under a plan are `generate.py`.
 """
 from datetime import timedelta
 from typing import Any, Dict, List, Optional
@@ -45,24 +41,14 @@ class PlanningMixin:
         auto_apply: bool = True, fresh: bool = False, start_date: Optional[str] = None,
         show_context: bool = False
     ) -> PlanProposal:
-        """Determines the macrocycle strategy and mesocycles.
+        """Asks the model for the macrocycle strategy and mesocycles and returns a `PlanProposal`,
+        saved before returning under `auto_apply`, else by `plan_apply` once accepted.
 
-        With `auto_apply` the proposal is saved before returning; otherwise the caller
-        hands it back to :meth:`plan_apply` once the athlete accepts it.
-
-        `start_date` is the caller's own bound on where the plan window opens, which is
-        how `plan generate -g N` plans N's OWN span rather than everything from today
-        (DESIGN_cli_selectors.md §9). Never earlier than today.
-
-        `fresh` withholds the plan in place from the prompt, so the new strategy is not
-        asked to continue it — a clean slate, not a revision. It implies `force`: there is
-        nothing to reuse when the point is to depart. What the athlete *did* still feeds in
-        (the planned-vs-actual review, the history summary, the learnings, their feedback);
-        only the old plan's stated intent is withheld.
-
-        `show_context` echoes the prompt's planned-vs-actual review to the screen. Off by
-        default: it is the longest thing this command prints and it pushes the strategy
-        the athlete asked for below the fold (DESIGN_output_verbosity.md §7)."""
+        `start_date` bounds where the plan opens, never before today (DESIGN_cli_selectors.md
+        §9). `fresh` withholds the plan in place from the prompt, not what the athlete did, and
+        implies `force` (DESIGN_backward_evaluation.md §6.1). `show_context` prints the
+        planned-versus-actual review (DESIGN_output_verbosity.md §7).
+        """
         force = force or fresh
         # Identify the target goal
         if objective_id is not None:
@@ -295,15 +281,9 @@ class PlanningMixin:
         self, objective_id: Optional[int], strategy: str, mesocycles: List[Dict[str, Any]],
         fingerprints: Optional[PlanFingerprints] = None, summary: str = ""
     ) -> Optional[int]:
-        """Saves a generated periodization plan to the database, and returns the id of the
-        goal it was saved under.
-
-        `fingerprints` are the ones computed when the strategy was generated. Pass them:
-        recomputing here reads whatever the database holds at accept time, so a goal
-        edited between generating and accepting is fingerprinted as though the strategy
-        had been built from it. They are optional only for callers that apply a plan
-        they did not just generate.
-        """
+        """Saves a generated plan as the goal's new version and returns the goal's id. Pass the
+        `fingerprints` taken at generation time: recomputing them here would record an edit made
+        in between as seen by the strategy."""
         if objective_id is None:
             return None
 
@@ -339,16 +319,12 @@ class PlanningMixin:
     def plan_rollback(
         self, objective_id: Optional[int] = None, target_macrocycle_id: Optional[int] = None
     ) -> Dict[str, Any]:
-        """Restores an earlier periodization plan version and its workouts.
+        """Makes a superseded plan version active again (the previous one, or
+        `target_macrocycle_id`) and undoes every workout change since its successor first wrote
+        sessions (DESIGN_plan_rollback.md §4, DESIGN_workout_revisions.md §10).
 
-        Swaps the active macrocycle for `objective_id` (defaults to the next active goal)
-        back to a superseded version — the chronologically previous one by default, or
-        `target_macrocycle_id` when given — then undoes every workout change written since
-        the plan that replaced it first wrote sessions, Calendar included (see
-        DESIGN_plan_rollback.md §4, DESIGN_workout_revisions.md §10).
-
-        Returns a summary dict: {objective, from, to, restored_workouts, unhonored}.
-        Raises ValueError when there is nothing to roll back to.
+        Returns {objective, from, to, restored_workouts, unhonored}; raises ValueError when
+        there is nothing to roll back to.
         """
         if objective_id is not None:
             objective = self._db.get_objective(objective_id)

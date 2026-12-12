@@ -1,14 +1,11 @@
-"""The rules the app enforces whatever the week planner wrote.
+"""The rules the app enforces whatever the week planner wrote, on `workout generate` and
+`workout adapt` alike.
 
-A `rest` constraint is the one edge that never reaches the model, so its days are forced
-to rest here (DESIGN_constraints.md §5, §6). Every date of a generated span must carry a
-row, so an empty one is backfilled (DESIGN_runway_nudge.md §2.1). `workout adapt` keeps
-one entry per date and sport, a fitness test winning (DESIGN_benchmark_workouts.md §4.1). An
-entry dated outside the days a run writes is dropped with a notice
-(DESIGN_mesocycle_boundary.md §7). `workout generate` and `workout adapt` both pass their
-sessions through these.
-
-It is one mixin of :class:`CoachService` — see coach/service/__init__.py.
+A `rest` constraint's days are forced to rest (DESIGN_constraints.md §5, §6). Every date
+of a generated span gets a row (DESIGN_runway_nudge.md §2.1). `workout adapt` keeps one
+entry per date and sport, a fitness test winning (DESIGN_benchmark_workouts.md §4.1). An
+entry outside the days a run writes is dropped with a notice
+(DESIGN_mesocycle_boundary.md §7).
 """
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -39,12 +36,9 @@ class GuardsMixin:
         return [w for w in workouts if first <= w.get('date', '') <= last]
 
     def _one_per_slot(self, workouts: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-        """One entry per date and sport, in the week planner's order. `workout adapt`
-        writes every entry, so a second one would stand over the first; the first wins, a
-        fitness test ahead of the rest and a keep marker behind
-        (DESIGN_benchmark_workouts.md §4.1). `workout generate` makes its own cut inside
-        `_resolve_standing`. A dropped entry that only kept its session as planned is not
-        reported (DESIGN_workout_revisions.md §9.1)."""
+        """One entry per date and sport, the first in the week planner's order winning, a fitness
+        test ahead and a keep marker behind (DESIGN_benchmark_workouts.md §4.1). A dropped keep
+        marker is not reported (DESIGN_workout_revisions.md §9.1)."""
         winners: Dict[Tuple[str, str], Dict[str, Any]] = {}
         for w in sorted(tests_first(workouts), key=self._is_keep_marker):
             winners.setdefault((w.get('date'), canonical_sport(w.get('sport_type', ''))), w)
@@ -66,15 +60,9 @@ class GuardsMixin:
     def _rest_workout(
         date: str, cause: str, title: str = 'Rest (forced constraint)'
     ) -> Dict[str, Any]:
-        """A deterministic rest session the rest-window pre-pass places on a date the
-        athlete has barred from training (DESIGN_constraints.md §6). The title/description
-        are tagged "(forced constraint)" so it reads unmistakably as a code-enforced
-        override rather than an ordinary planned/adapted rest day. The change_reason names
-        the constraint so a later adaptation, which won't see the live constraint list in
-        the same run, reads the cause back with the plan.
-
-        `title` names which pass placed the row: the coverage backstop
-        (DESIGN_runway_nudge.md §2.1) fills an ordinary "Rest Day", not a forced one."""
+        """A rest session on `date` whose change reason names `cause`, so a later adaptation reads
+        the cause back. `title` names the pass: a forced constraint (DESIGN_constraints.md §6), or
+        the coverage backstop's ordinary "Rest Day" (DESIGN_runway_nudge.md §2.1)."""
         return {
             'date': date,
             'sport_type': 'rest',
@@ -105,21 +93,10 @@ class GuardsMixin:
         cls, workouts: List[Dict[str, Any]], constraints: List[Constraint], gen_start: str,
         gen_end: str, span_sessions: Optional[List[Workout]] = None
     ) -> Tuple[List[Dict[str, Any]], Dict[Tuple[str, str], str]]:
-        """Forces `rest` constraints onto a freshly generated workout list (§6): every rest
-        date inside the generated span becomes a single rest, deterministically, bypassing
-        the LLM for that date entirely. Every other constraint is advisory only — left to
-        the model via the prompt section, not enforced here (§5).
-
-        Dates the model simply left out are filled too, not only the ones it scheduled: an
-        absent row and an explicit rest day mean different things to adherence (§6). The
-        span is the *requested* `gen_start`..`gen_end`, not what the model happened to
-        return — a rest window at the tail of the range is exactly the case the model
-        answers with silence, so bounding by its last date would reopen the gap (§6).
-
-        The rest row continues the first session already on the date, so that day keeps
-        one event and the constraint's own title is the reason on it; any further
-        session there is voided under the same reason, which is what the returned
-        `{slot: reason}` map carries (DESIGN_plan_change_continuity.md §5.5)."""
+        """Makes every `rest` constraint date of the requested span one rest row, whether or not the
+        week planner wrote that date (DESIGN_constraints.md §6). The rest row continues the
+        date's first session and the others are voided; the returned `{slot: reason}` map carries
+        the constraint's title (DESIGN_plan_change_continuity.md §5.5)."""
         full_rest = cls._hard_rest_windows(constraints)
         if not full_rest:
             return workouts, {}
@@ -165,13 +142,9 @@ class GuardsMixin:
     def _fill_coverage_gaps(
         cls, workouts: List[Dict[str, Any]], gen_start: str, gen_end: str
     ) -> List[Dict[str, Any]]:
-        """Writes an explicit rest row on every date of the span the proposal left empty,
-        so generation covers its whole span by construction (DESIGN_runway_nudge.md §2.1).
-
-        That coverage is what lets the end of the schedule be read straight off the rows:
-        a hole then means the schedule stopped, never a rest day the model didn't bother
-        to name. A proposal with no sessions at all is left alone — an empty answer is a
-        failed generation, and a span of rest is not the way to salvage it."""
+        """Writes an explicit rest row on every empty date of the span, so generation covers its
+        span by construction (DESIGN_runway_nudge.md §2.1). A proposal with no sessions at all
+        is a failed generation and is left alone."""
         if not workouts:
             return workouts
         covered = {w.get('date', '') for w in workouts}
