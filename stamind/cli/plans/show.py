@@ -4,6 +4,7 @@ from typing import List
 
 from stamind import plan_versions, runtime
 from stamind.analytics.load import planned_load
+from stamind.markdown_cli import render_markdown
 from stamind.text import (
     bold, cmd, cyan, default_wrap_width, format_labeled_paragraph, gray, green, magenta, red,
     wrap_text, yellow,
@@ -261,9 +262,12 @@ def print_plan(next_goal: dict, macrocycle: dict, args: argparse.Namespace) -> N
     width = default_wrap_width()
     print_plan_goal(next_goal, width)
     # A plan older than the summary columns has none; -v still shows its strategy and focus.
-    strategy = macrocycle['strategy'] if verbose else macrocycle.get('summary')
-    if strategy:
-        print(format_labeled_paragraph(f"{bold('Macrocycle Strategy')}:", strategy))
+    if verbose:
+        rendered = render_markdown(macrocycle['strategy'] or "", width=width, indent="  ")
+        if rendered:
+            print(f"{bold('Macrocycle Strategy')}:\n{rendered}")
+    elif macrocycle.get('summary'):
+        print(format_labeled_paragraph(f"{bold('Macrocycle Strategy')}:", macrocycle['summary']))
     for record in retrospectives:
         if record['level'] != PLAN:
             continue
@@ -290,9 +294,12 @@ def print_plan(next_goal: dict, macrocycle: dict, args: argparse.Namespace) -> N
         if m.get('strength_aim'):
             print(pad + strength_line(m))
         _print_mesocycle_workouts(m, workouts, pad, width, show_workouts)
-        detail = m['focus'] if verbose else m.get('summary')
-        if detail:
-            print_indented(detail, pad, width)
+        if verbose:
+            rendered = render_markdown(m['focus'] or "", width=width, indent=pad)
+            if rendered:
+                print(rendered)
+        elif m.get('summary'):
+            print_indented(m['summary'], pad, width)
         if m['start_date'] in recorded:
             print()
             print_retrospective("Retrospective", recorded[m['start_date']], pad, width)

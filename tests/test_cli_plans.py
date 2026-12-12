@@ -846,3 +846,147 @@ class TestCliPlanRetrospectives(unittest.TestCase):
         code, _, _ = run_cli(["plan", "wipe", "-y"])
         self.assertEqual(code, 0)
         self.assertEqual(test_db.get_retrospectives(), [])
+
+
+class TestPlanMarkdown(unittest.TestCase):
+    """Plan Markdown CLI rendering, summary excerpts, and line-aware diff
+    (DESIGN_plan_markdown.md §9)."""
+
+    @classmethod
+    def setUpClass(cls):
+        global test_db
+        test_db = Database(db_path=TEST_DB_PATH)
+        rebind_test_db(test_db)
+
+    def setUp(self):
+        clear_all_tables(test_db)
+        pin_clock(self, "2026-09-01")
+
+    def test_plan_show_verbose_renders_markdown_and_preserves_newlines(self):
+        oid = test_db.add_objective(
+            title="Winter Tour", target_date="2027-04-01", sport_type="ski_touring",
+        )
+        test_db.save_macrocycle(
+            objective_id=oid,
+            strategy="### Season Arc\n\nBuild **aerobic** depth.\n\n- Keep Z2 easy\n- Lift twice",
+            summary="Build aerobic depth through winter.",
+            goals_hash="g", constraints_hash="c",
+            mesocycles=[{
+                "name": "Base", "start_date": "2026-09-01", "end_date": "2026-10-01",
+                "focus": "### Key Targets\n\n- 8h/week\n- Two strength days",
+                "summary": "Aerobic base and strength.",
+            }],
+        )
+        code, out, _ = run_cli(["plan", "show", "-v"])
+        self.assertEqual(code, 0)
+        self.assertIn("  Season Arc\n\n  Build aerobic depth.\n\n  • Keep Z2 easy\n  • Lift twice",
+                      out)
+        # Mesocycle focus keeps headings and bullets on separate lines (no collapsed paragraph).
+        self.assertIn("Key Targets\n\n", out)
+        self.assertIn("• 8h/week\n", out)
+        self.assertIn("• Two strength days", out)
+        self.assertNotIn("### Key Targets", out)
+
+    @patch("stamind.runtime.garmin")
+    @patch("stamind.runtime.coach_service")
+    def test_plan_generate_preview_renders_markdown_with_blank_line_between_mesos(
+        self, mock_coach, _garmin
+    ):
+        mock_coach.plan_generate.return_value = {
+            "strategy": "### Philosophy\n\nStay **consistent**.",
+            "mesocycles": [
+                {"name": "Base", "start_date": "2026-09-01", "end_date": "2026-09-28",
+                 "focus": "### Focus\n\n- Easy volume"},
+                {"name": "Build", "start_date": "2026-09-29", "end_date": "2026-10-26",
+                 "focus": "### Focus\n\n- Tempo climbs"},
+            ],
+            "reused": False, "goal": None,
+        }
+        code, out, _ = run_cli(["plan", "generate"])
+        self.assertEqual(code, 0)
+        self.assertIn("  Philosophy\n\n  Stay consistent.", out)
+        self.assertIn("  • Easy volume\n\n- Build (2026-09-29 to 2026-10-26)", out)
+
+    def test_plan_versions_prefers_plain_summary_over_markdown_strategy(self):
+        oid = test_db.add_objective(
+            title="Spring Trail", target_date="2027-04-01", sport_type="running",
+        )
+        meso = [{"name": "Base", "start_date": "2026-09-01", "end_date": "2026-10-01",
+                 "focus": "Base"}]
+        test_db.save_macrocycle(
+            objective_id=oid, strategy="### Old Heading\n\nOld markdown body.",
+            summary="   ", goals_hash="g", constraints_hash="c", mesocycles=meso,
+        )
+        test_db.save_macrocycle(
+            objective_id=oid, strategy="### New Heading\n\nNew markdown body.",
+            summary="Clean two-sentence plain summary.",
+            goals_hash="g", constraints_hash="c", mesocycles=meso,
+        )
+        code, out, _ = run_cli(["plan", "versions"])
+        self.assertEqual(code, 0)
+        self.assertIn("Clean two-sentence plain summary.", out)
+        self.assertNotIn("New Heading", out)
+        self.assertIn("### Old Heading Old markdown body.", out)
+
+    def test_plan_diff_splits_markdown_headings_bullets_and_tables_by_line(self):
+        from stamind.plan_versions import diff_prose, split_sentences
+
+        self.assertEqual(
+            split_sentences("Build base. Then sharpen."),
+            ["Build base.", "Then sharpen."],
+        )
+        old_md = (
+            "### Weekly Template\n\n"
+            "Keep easy days easy. Stay patient.\n\n"
+            "- Mon: Rest\n"
+            "- Tue: Tempo\n\n"
+            "| Day | Load |\n"
+            "| --- | --- |\n"
+            "| Mon | 0 |"
+        )
+        new_md = old_md.replace("- Tue: Tempo", "- Tue: Threshold")
+        self.assertEqual(
+            split_sentences(old_md),
+            [
+                "### Weekly Template",
+                "Keep easy days easy.",
+                "Stay patient.",
+                "- Mon: Rest",
+                "- Tue: Tempo",
+                "| Day | Load |",
+                "| --- | --- |",
+                "| Mon | 0 |",
+            ],
+        )
+        diff = diff_prose(old_md, new_md)
+        self.assertTrue(diff["changed"])
+        self.assertFalse(diff["rewritten"])
+        self.assertEqual(diff["groups"], [{"removed": ["- Tue: Tempo"],
+                                           "added": ["- Tue: Threshold"]}])
+
+    @patch("stamind.cli.status.ensure_recent_data")
+    def test_status_renders_markdown_cycle_focus_and_omits_blank_focus(self, _ens):
+        oid = test_db.add_objective(
+            title="Winter Tour", target_date="2027-04-01", sport_type="ski_touring",
+        )
+        test_db.save_macrocycle(
+            objective_id=oid, strategy="Strategy", goals_hash="g", constraints_hash="c",
+            mesocycles=[{
+                "name": "Base", "start_date": "2026-08-25", "end_date": "2026-09-25",
+                "focus": "### Focus\n\n- Keep **easy** days easy",
+            }],
+        )
+        code, out, _ = run_cli(["status"])
+        self.assertEqual(code, 0)
+        self.assertIn("Cycle Focus:\n  Focus\n\n  • Keep easy days easy", out)
+
+        test_db.save_macrocycle(
+            objective_id=oid, strategy="Strategy", goals_hash="g", constraints_hash="c",
+            mesocycles=[{
+                "name": "Base", "start_date": "2026-08-25", "end_date": "2026-09-25",
+                "focus": "   \n  ",
+            }],
+        )
+        code, out, _ = run_cli(["status"])
+        self.assertEqual(code, 0)
+        self.assertNotIn("Cycle Focus:", out)

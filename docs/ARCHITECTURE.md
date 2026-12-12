@@ -213,6 +213,7 @@ One line per module; the rule each keeps is the part worth knowing before openin
 | `sentinels.py` | — | The CLI↔bot line protocol, both ends in one file (above). Standard library only |
 | `output.py` | — | Which tier a message belongs to, and so who sees it: `print`, `aside` (terminal only), `step` (prints and journals), `warn`/`fail` (always print, journal), `notice` (the athlete's own data, never journalled), `Progress` and `Spinner`; `route_library_logs` (called by `stamind_cli.py`) turns a library's log records into asides and journal notes, since stderr reaches the chat (DESIGN_output_verbosity.md, DESIGN_logging.md §5) |
 | `text.py` | — | How a line looks: colours, `cmd`, `wrap_text`, `render_table`, the width budgets. Decides nothing about whether a line prints |
+| `markdown_cli.py` | — | Single-pass ANSI Markdown renderer (`render_markdown`) over `text.py` for CLI plan prose, degrading to plain text off-TTY (DESIGN_plan_markdown.md §6) |
 | `clock.py` | — | The athlete's time: `now`, `to_local`, `local_day`, `today_date`/`today_str` (no other module calls `date.today()`), the one date renderer `fmt_date`/`fmt_span`/`fmt_timestamp`, and the ISO arithmetic (`shift`, `subtract_spans`, DESIGN_user_timezone.md, DESIGN_keep_past_plans.md §3) |
 | `journal.py` | — | The run journal, `logs/runs/YYYY-MM-DD.jsonl`: the writer, the run stack, the reader, retention, `llm_durations`. Imports only `config`; file names and `ts` are UTC because asking `clock` would open the database (DESIGN_logging.md §4) |
 | `settings.py` | — | The preference registry: one `Setting` per runtime knob with its validator, and the one resolver over the stored row, `config.yaml` and the default; the single writer of `settings` rows (DESIGN_settings.md) |
@@ -233,7 +234,7 @@ One line per module; the rule each keeps is the part worth knowing before openin
 | `rpe_reminder.py` | — | The `rpe_reminder` queue kind: enter an RPE in Garmin ([§15](#15-design-rationale--history)) |
 | `retrospective_question.py` | — | The `retrospective` queue kind (DESIGN_cycle_retrospective.md §4) |
 | `constraint_ending.py` | — | The `constraint_ending` queue kind, "is that end date still right?", and its `date_check`, which the morning message and `workout adapt` run on today's date: a constraint of `coach.long_constraint_days` or more, ending within 3 days, is asked about once per end date; an extension writes `end_date` and clears `honored_at` (DESIGN_constraint_ending.md §3) |
-| `calendar_days.py` | — | The one list of days the calendar page and `sm calendar` draw: `gather` → a `Calendar` of `Day`s (`signal_metrics` included, DESIGN_calendar_signals.md §4.1; per-day RHR/HRV `recovery` graded via `analytics/baselines.py`), `mesocycles` (full `get_mesocycle_timeline()`, window-sliced by `calendar_page.window_mesocycles` for button snapshots), non-archived `goals`, and `called_off_goals` for "Goals & plan" (DESIGN_keep_past_plans.md §4.1–§4.2); facts only, reads and never pulls (DESIGN_calendar_miniapp.md §4); each day also held against what `workout generate` wrote: a session's `fill`, the written sessions `dropped`, `changes`, `changed`, and the ended weeks' grades (DESIGN_calendar_as_written.md §6) |
+| `calendar_days.py` | — | The one list of days the calendar page and `sm calendar` draw: `gather` → a `Calendar` of `Day`s (`signal_metrics` included, DESIGN_calendar_signals.md §4.1; per-day RHR/HRV `recovery` graded via `analytics/baselines.py`), `mesocycles` (full `get_mesocycle_timeline()`, window-sliced by `calendar_page.window_mesocycles` for button snapshots), non-archived `goals`, `called_off_goals` for "Goals & plan" (DESIGN_keep_past_plans.md §4.1–§4.2), and `macrocycles` keyed by `objective_id` for goal strategy (DESIGN_plan_markdown.md §4.1); facts only, reads and never pulls (DESIGN_calendar_miniapp.md §4); each day also held against what `workout generate` wrote: a session's `fill`, the written sessions `dropped`, `changes`, `changed`, and the ended weeks' grades (DESIGN_calendar_as_written.md §6) |
 | `timeline_rows.py` | — | The one row fetch behind `sm progress` and `/api/timeline.png`; outside `analytics/` because it reads the database |
 | `benchmarks.py` | — | The fitness-test anchor kinds per sport (`SPORT_ANCHORS`, `anchors_for_sport`) ([§5](#benchmark_results)) |
 | `signals.py` | — | The daily-signal vocabulary and its emojis (`SIGNAL_EMOJI`), and `write_signal_days` ([§13](#13-daily-signals-calendar-ingest)) |
@@ -1360,12 +1361,13 @@ touches the Calendar; a `before_request` guard 405s every mutating verb and
 `tests/test_web.py::TestReadOnly` fails on a route registered with one. It opens no
 journal run; only failures are recorded (DESIGN_logging.md §13).
 
-The **front-end** is `static/index.html` plus six scripts in one global scope, no module
-system and no bundler, loaded in this order: `common.js`, `dashboard.js`, `plan.js`,
-`workouts.js`, `progress.js`, `records.js`. Two rules: `common.js` loads first, because
-the others read the `const`/`let` names it declares; and a script reaches another
-script's name only from inside a function, since top-level code runs the moment its file
-loads. The six tabs are lazy-loaded on first show.
+The **front-end** is `static/index.html` plus six scripts in one global scope, no bundler,
+loaded in this order: `common.js`, `dashboard.js`, `plan.js`, `workouts.js`, `progress.js`,
+`records.js`, plus one inline module script importing `renderMarkdownInto` from
+`/miniapp/md_dom.js` for plan prose (DESIGN_plan_markdown.md §5). Two rules: `common.js`
+loads first, because the others read the `const`/`let` names it declares; and a script
+reaches another script's name only from inside a function, since top-level code runs the
+moment its file loads. The six tabs are lazy-loaded on first show.
 
 Endpoints delegate to the functions the CLI uses rather than re-deriving; each row names
 them.
@@ -1391,6 +1393,7 @@ them.
 | GET    | `/api/daily-signals/metrics`    | Distinct signal metrics with counts + first/last date (`signal list-metrics`) |
 | GET    | `/api/metrics`                  | Cached metrics (range, else last 30 days)    |
 | GET    | `/api/models`                   | Configured LLM menu with the active entry marked (`settings list thinking-model`) → `{models, active, source, set_at}` |
+| GET    | `/miniapp/<filename>`           | Allow-listed shared browser Markdown ES modules (`science_logic.js`, `md_dom.js`, DESIGN_plan_markdown.md §5) |
 
 Every other verb on every path returns **405** `{error, method, path}`.
 
@@ -2193,17 +2196,20 @@ metric chips, and `sets`, plus per-day `metrics` — and the index file;
 DESIGN_calendar_week_sheet.md §6, DESIGN_calendar_list_view.md §4.2, DESIGN_gym_llm_export.md
 §5.1),
 `cli/render/plan_page.py` ("Goals & plan", whose mesocycles come from
-`calendar_page.py::meso_entry`, deload date included, and whose bucket file carries the
-athlete's `science/` documents for the Guidelines tab, DESIGN_science_page.md §4.2),
+`calendar_page.py::meso_entry`, deload date included, and whose bucket file carries each
+goal's macrocycle strategy as `s` and the athlete's `science/` documents for the Guidelines
+tab, DESIGN_science_page.md §4.2, DESIGN_plan_markdown.md §4.1),
 `cli/render/calendar_grid.py` (the terminal grid behind `cli/calendar.py`), and
 `cli/render/progress_page.py` (the Progress page's file, DESIGN_progress_page.md §4). The
 pages are `miniapp/calendar.html` (with `calendar_list_logic.js` and `calendar_list.js` for the
 List tab, DESIGN_calendar_list_view.md §6, and clickable mesocycle legend rows linking into
-`plan.html`, DESIGN_calendar_clickable_meso.md), `plan.html` (with `science_logic.js` for the
-Guidelines tab), `details.html` (a proposal or day in full, DESIGN_short_messages.md §6) and
-`progress.html`, and their `*_logic.js` under node tests, with `storage.js` the bucket read
-they share. `page_files/sync.py` adds the bucket parameters to the buttons and uploads the
-files that changed after every command (`after_command`, from `run_once`). On the bot's
+`plan.html`, DESIGN_calendar_clickable_meso.md), `plan.html` (with `science_logic.js` and
+shared `md_dom.js` for Markdown sheets and Guidelines, also reused by `progress.js` and the Web
+Dashboard, DESIGN_plan_markdown.md §4–§5), `details.html` (a proposal or day in full,
+DESIGN_short_messages.md §6) and `progress.html`, and their `*_logic.js` under node tests,
+with `storage.js` the bucket read they share. `page_files/sync.py` adds the bucket parameters
+to the buttons and uploads the files that changed after every command (`after_command`, from
+`run_once`). On the bot's
 side, `ChatBot._page_buttons` builds the addresses on every send, the Progress page's only
 where the pages are published, `RepliesMixin._send_keyed` is the one send that attaches the
 keyboard, and `on_web_app_data` turns a `calendar_day` message into `workout show -d <date>`, a

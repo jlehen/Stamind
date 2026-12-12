@@ -29,6 +29,15 @@ function escapeHtml(s) {
     return div.innerHTML;
 }
 
+function renderMarkdownInto(el, text) {
+    if (!el) return;
+    if (typeof window.stamindRenderMarkdownInto === "function") {
+        window.stamindRenderMarkdownInto(el, text || "");
+        return;
+    }
+    el.textContent = text || "";
+}
+
 function parseLocalDate(dateStr) {
     const parts = String(dateStr).split("-");
     return new Date(parts[0], parts[1] - 1, parts[2]);

@@ -201,20 +201,26 @@ reset is warranted by major changes.
 You MUST respond with a JSON object containing:
 {{
   "strategy": "Explain the overall training strategy philosophy and periodization strategy
-    until the goal date ({next_goal['target_date']}).",
+    until the goal date ({next_goal['target_date']}). Write in Markdown using ### headings
+    (never # or ##), short paragraphs, bullet lists, **bold** for key targets or rules, and
+    a compact Markdown table only when clearer than prose.",
   "summary": "The strategy in at most two plain sentences of at most 200 characters in
-    all, for the athlete (e.g., Build the aerobic base through the winter, then turn it
-    into threshold power for the spring climb, with a two-week taper.)",
+    all, plain text with no Markdown, for the athlete (e.g., Build the aerobic base
+    through the winter, then turn it into threshold power for the spring climb, with a
+    two-week taper.)",
   "mesocycles": [
     {{
-      "name": "Phase Name (e.g., {phase_examples})",
+      "name": "Phase Name, plain text with no Markdown
+        (e.g., {phase_examples})",
       "start_date": "YYYY-MM-DD",
       "end_date": "YYYY-MM-DD",
       "focus": "Key focus and description of this mesocycle (e.g., volume progression,
-        aerobic threshold, rest, peak load, etc.)",
+        aerobic threshold, rest, peak load, etc.). Write in Markdown using ### headings
+        (never # or ##), short paragraphs, bullet lists, **bold**, and a compact Markdown
+        table only when helpful.",
       "summary": "What this mesocycle is for, in one plain sentence of at most 90
-        characters, for the athlete (e.g., Rebuild the aerobic base and start sprint
-        intervals, ending with an FTP test.)",
+        characters, plain text with no Markdown, for the athlete (e.g., Rebuild the
+        aerobic base and start sprint intervals, ending with an FTP test.)",
       "deload_start": "YYYY-MM-DD, the first day of the deload that closes this mesocycle
         (it runs to end_date), or null when this mesocycle has none",
       "strength_aim": "build", "hold" or "taper", as the TASK says

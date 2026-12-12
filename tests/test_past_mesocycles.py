@@ -365,13 +365,17 @@ class TestSurfacesAndConsumers(PastMesocyclesBase):
         self.assertEqual([m["n"] for m in snap["meso"]], ["ADZ Peak", "Ski Base", "Ski Peak"])
         self.assertEqual([m["n"] for m in pfile["meso"]],
                          ["Climb Build", "ADZ Base", "ADZ Peak", "Ski Base", "Ski Peak"])
+        snap_adz = [g for g in snap["goals"] if "Alpe du Zwift" in g["t"]]
+        self.assertEqual(snap_adz, [{
+            "t": "🚴 Alpe du Zwift — Tue Dec 08 (called off)",
+            "d": "2026-12-08", "c": 1, "x": "Sub 60 min.",
+        }])
+        pfile_adz = [g for g in pfile["goals"] if "Alpe du Zwift" in g["t"]]
+        self.assertEqual(pfile_adz, [{
+            "t": "🚴 Alpe du Zwift — Tue Dec 08 (called off)",
+            "d": "2026-12-08", "c": 1, "x": "Sub 60 min.", "s": "strategy",
+        }])
         for payload in (snap, pfile):
-            adz = [g for g in payload["goals"] if "Alpe du Zwift" in g["t"]]
-            self.assertEqual(len(adz), 1)
-            self.assertEqual(adz[0], {
-                "t": "🚴 Alpe du Zwift — Tue Dec 08 (called off)",
-                "d": "2026-12-08", "c": 1, "x": "Sub 60 min.",
-            })
             self.assertTrue(all("Cancelled Future" not in g["t"] for g in payload["goals"]))
 
     def test_progress_timeline_and_governing_plan_span(self):

@@ -4,6 +4,7 @@
 // lays the answers out, the chart as SVG in its own code (§4.3). "?v=dev" becomes the commit
 // at deploy.
 import { stamp } from "./calendar_logic.js?v=dev";
+import { renderMarkdown } from "./md_dom.js?v=dev";
 import * as logic from "./progress_logic.js?v=dev";
 import * as storage from "./storage.js?v=dev";
 import * as lines from "./strength_lines.js?v=dev";
@@ -237,6 +238,12 @@ function showWeeks() {
 function openSheet(sheet) {
   ui.sheetTitle.textContent = sheet.title;
   ui.sheetBody.replaceChildren(...sheet.lines.map((line) => element("p", "line", line)));
+  if ((sheet.markdown || "").trim()) {
+    if (sheet.lines.length) {
+      ui.sheetBody.append(element("hr", "sheet-divider"));
+    }
+    ui.sheetBody.append(renderMarkdown(sheet.markdown, "md md-sheet"));
+  }
   ui.sheet.hidden = false;
 }
 
@@ -325,8 +332,9 @@ function showZoneMesocycles(chart, box) {
     } else {
       row.append(element("span", "line record-status", "no time in these zones"));
     }
-    row.addEventListener("click", () => openSheet({ title: item.name,
-                                                     lines: [item.dates, item.focus] }));
+    row.addEventListener("click", () => openSheet({
+      title: item.name, lines: [item.dates], markdown: item.focus || "",
+    }));
     box.append(row);
   }
 }

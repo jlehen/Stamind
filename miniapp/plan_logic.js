@@ -31,7 +31,7 @@ export function planRows(snapshot) {
   (snapshot.goals || []).forEach((goal) => {
     const calledOff = Boolean(goal.c);
     rows.push({ kind: "goal", date: goal.d, text: goal.t, description: goal.x || "",
-                done: Boolean(goal.k) || calledOff, calledOff });
+                strategy: goal.s || "", done: Boolean(goal.k) || calledOff, calledOff });
   });
   rows.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   // Today goes after every row that starts on or before it.
@@ -59,10 +59,12 @@ export function planRows(snapshot) {
 }
 
 export function rowSheet(row) {
-  // What a tapped row opens: a mesocycle's dates, summary and long text (storage §7.2); a
-  // goal's line and description (§3.7, DESIGN_keep_past_plans.md §4.2).
+  // What a tapped row opens: a mesocycle's dates, summary and focus Markdown (storage §7.2);
+  // a goal's line, description and macrocycle strategy Markdown
+  // (§3.7, DESIGN_keep_past_plans.md §4.2, DESIGN_plan_markdown.md §4.3).
   if (row.kind === "meso") {
-    return { title: row.name, lines: [row.span, row.summary, row.long].filter(Boolean) };
+    return { title: row.name, lines: [row.span, row.summary].filter(Boolean),
+             markdown: row.long || "", markdownHeading: "" };
   }
   let title = "🎯 Goal";
   if (row.calledOff) {
@@ -70,5 +72,6 @@ export function rowSheet(row) {
   } else if (row.done) {
     title = "✅ Goal reached";
   }
-  return { title, lines: [row.text, row.description].filter(Boolean) };
+  return { title, lines: [row.text, row.description].filter(Boolean),
+           markdown: row.strategy || "", markdownHeading: "Plan strategy" };
 }

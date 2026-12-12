@@ -1336,6 +1336,34 @@ button.week-cell {
   border-right: 0;
 }
 
+/* Markdown rendered inside a bottom sheet (DESIGN_plan_markdown.md §4.3). */
+.sheet-divider {
+  margin: 10px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.md-sheet {
+  padding: 4px 0;
+  line-height: 1.45;
+}
+
+.md-sheet h1, .md-sheet h2, .md-sheet h3 {
+  margin: 12px 0 4px;
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--accent);
+}
+
+.md-sheet h4, .md-sheet h5, .md-sheet h6 {
+  margin: 10px 0 4px;
+  font-size: 14px;
+}
+
+.md-sheet > :first-child {
+  margin-top: 0;
+}
+
 /* ----- the List tab (DESIGN_calendar_list_view.md §3) ----- */
 
 .list-summary {

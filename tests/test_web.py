@@ -250,6 +250,19 @@ class TestNewReadEndpoints(unittest.TestCase):
         self.assertEqual(sum(week["seconds"]), 3600)
         self.assertFalse(week["future"])
 
+    def test_shared_miniapp_markdown_modules_are_allowlisted(self):
+        """GET /miniapp/<filename> serves only the two shared Markdown ES modules
+        (DESIGN_plan_markdown.md §5)."""
+        for name in ("science_logic.js", "md_dom.js"):
+            res = self.client.get(f"/miniapp/{name}")
+            self.assertEqual(res.status_code, 200, name)
+            self.assertIn("javascript", res.content_type)
+            self.assertIn(b"export function", res.data)
+            res.close()
+        for blocked in ("plan.js", "storage.js", "nonexistent.js"):
+            res = self.client.get(f"/miniapp/{blocked}")
+            self.assertEqual(res.status_code, 404, blocked)
+
 
 if __name__ == "__main__":
     unittest.main()

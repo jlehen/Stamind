@@ -7,9 +7,8 @@ import sys
 from typing import Any, Dict, List, Optional, Tuple
 
 from stamind import runtime
-from stamind.text import (
-    bold, cmd, cyan, default_wrap_width, format_labeled_paragraph, green, red, wrap_text,
-)
+from stamind.markdown_cli import render_markdown
+from stamind.text import bold, cmd, cyan, default_wrap_width, green, red, wrap_text
 from stamind.output import aside, notice, step, warn
 from stamind.clock import fmt_date, fmt_day, today_str
 from stamind.cli import staleness
@@ -147,21 +146,27 @@ def print_new_strategy(
     `plan show`, rather than one long line the terminal breaks where it likes."""
     head, rule = _plan_banner("NEW PERIODIZATION STRATEGY (MACROCYCLE)", width)
     print(cyan(bold(f"\n{head}")))
-    print(format_labeled_paragraph(bold("Overall Strategy:"), strategy, width))
+    rendered_strategy = render_markdown(strategy or "", width=width, indent="  ")
+    print(bold("Overall Strategy:"))
+    if rendered_strategy:
+        print(rendered_strategy)
     print()
     print(bold("Mesocycles:"))
     # Repaired as `plan_apply` will repair them, so a deload that does not fit reads as none
     # here (DESIGN_deload_weeks.md §5.2) and an aim that is not one of the three as not stated
     # (DESIGN_strength_season.md §3). `plan_apply` prints the notes.
-    for m in repair_mesocycle_contiguity(mesocycles)[0]:
+    for idx, m in enumerate(repair_mesocycle_contiguity(mesocycles)[0]):
+        if idx:
+            print()
         mesocycle_head = wrap_text(
             f"- {m['name']} ({m['start_date']} to {m['end_date']})", width
         )
         deload = deload_line(m) if m.get('deload_start') else "Deload: none"
         strength = strength_line(m) if m.get('strength_aim') else "Strength: not stated"
-        print(format_labeled_paragraph(
-            f"{bold(mesocycle_head)}\n  {deload}\n  {strength}", m['focus'], width,
-        ))
+        print(f"{bold(mesocycle_head)}\n  {deload}\n  {strength}")
+        rendered_focus = render_markdown(m.get('focus') or "", width=width, indent="  ")
+        if rendered_focus:
+            print(rendered_focus)
     print(cyan(bold(f"{rule}\n")))
 
 

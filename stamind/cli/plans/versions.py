@@ -38,7 +38,7 @@ def run_plan_versions(args: argparse.Namespace) -> None:
     for v in versions:
         active = v.get('status') != 'superseded'
         created = str(v.get('created_at', ''))[:10]
-        excerpt = " ".join((v.get('strategy') or "").split())
+        excerpt = " ".join(((v.get('summary') or "").strip() or v.get('strategy') or "").split())
         if len(excerpt) > 70:
             excerpt = excerpt[:69] + "…"
         marker = green("●") if active else " "

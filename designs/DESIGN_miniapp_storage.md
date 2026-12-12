@@ -93,7 +93,7 @@ uploaded, and the buttons' addresses are the ones of today.
 |---|---|---|---|
 | A month file | `calendar/2026-09` | The days of that month: each day's cell, its sheet, workout text included, its gym log when it has one, and `llm` (`{"r", "text"}`) on scheduled gym days from today onward (added 2026-12-11, DESIGN_gym_llm_export.md §5.1). Then the numbers and the sheet of every begun week that touches the month, so a week across two months is in both files (amended 2026-12-11, DESIGN_calendar_week_sheet.md §6). On a day that is over, a session's text is its short line, or nothing when it has none (amended 2026-10-21, DESIGN_short_messages.md §4, D6). | After every command, for the months the window touches. Older months by `sm data publish` only (§9). |
 | The index file | `calendar/index` | Today's date, the stamp, the goals, the full kept mesocycle timeline (no `mo`), the last day of the schedule, and the first and last month that have a file (amended 2026-12-12, DESIGN_keep_past_plans.md §4.1). | After every command. |
-| The plan file | `plan` | What the "Goals & plan" button carries, upgraded to the full kept mesocycle timeline (no `mo`), each mesocycle's whole long text, called-off goals with kept mesocycles, and the athlete's `science/` documents as `docs` when present (amended 2026-12-10, DESIGN_science_page.md §4.2; amended 2026-12-12, DESIGN_keep_past_plans.md §4.1–§4.2). | After every command. |
+| The plan file | `plan` | What the "Goals & plan" button carries, upgraded to the full kept mesocycle timeline (no `mo`), each mesocycle's whole long text (`f`), each goal's active macrocycle strategy (`s`), called-off goals with kept mesocycles, and the athlete's `science/` documents as `docs` when present (amended 2026-12-10, DESIGN_science_page.md §4.2; amended 2026-12-12, DESIGN_keep_past_plans.md §4.1–§4.2, DESIGN_plan_markdown.md §4.1). | After every command. |
 | The proposal file | `proposal` | The newest proposal saved, whatever its answer, with its number: what the details page shows (added 2026-10-21, DESIGN_short_messages.md §6.2). | After every command, and before a "Tell me more" button is sent. |
 | The progress file | `progress` | The days, the weeks with each ended week's grade, the records, the chart's goals and bands, the governing goal's span (`plan`), and each sport's time in zone by week and by mesocycle: what the Progress page shows. No snapshot in its button (added 2026-11-12, DESIGN_progress_page.md §4; amended 2026-12-12, DESIGN_keep_past_plans.md §4.3). | After every command, uploaded after the plan file. |
 | The lifts file | `strength` | Every lift on record with its groups, its sets, its marks and its card note, the strength days, and the groups of both groupings: what the Strength tab, a gym card's 🕘 and Replace's Done before show (added 2026-12-09, DESIGN_strength_progress.md §8). Read by the Progress page and the gym page. | After every command, uploaded last. |
@@ -110,7 +110,8 @@ both the Calendar and Gym Logger show for external LLM brainstorming (DESIGN_gym
 §5). The index file is the button's data without `days` and without `fit`, plus `first` and
 `last`,
 two months written as `"2025-03"`. The plan file is the plan button's data, where each
-mesocycle also carries its long text.
+mesocycle also carries its long text (`f`) and each goal with an active macrocycle carries
+its unwrapped strategy (`s`).
 
 **Which months have a file.** Every month from the first to the last, even a month with
 nothing in it. The first is the month of the earliest day on which the database holds a
@@ -289,6 +290,10 @@ not what `plan show` prints, which is the list of mesocycles the page already dr
 
 Amended 2026-11-01 (ARCHITECTURE.md §15): `"💬 Why, in chat"` (`plan_why`), `bot mesocycle`,
 and the mesocycle's `"p"` key were removed with the chat plan view.
+
+Amended 2026-12-12 (DESIGN_plan_markdown.md §4): each goal row in the `plan` file carries its
+active macrocycle strategy as `s` (omitted from the button URL); both mesocycle `focus` and
+goal **Plan strategy** render as Markdown via `miniapp/md_dom.js` using DOM nodes only.
 
 The stamp follows the calendar's rule.
 
