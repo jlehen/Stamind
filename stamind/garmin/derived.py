@@ -17,14 +17,8 @@ from stamind.output import warn
 
 
 def pmc_history_start(dbh=None) -> Optional[str]:
-    """Earliest ISO date with any Garmin evidence — min(first activity, first metrics
-    row); two MIN() queries. The single source the warm-up cutoff and the
-    still-warming-up flag derive from — callers fetch it ONCE per command and pass it
-    (or the cutoff derived from it) down, so no two surfaces can compute it differently.
-
-    `dbh` defaults to the module db; callers holding their own handle (CoachService's
-    injected db, the CLI's rebindable one) pass it so the cutoff is derived from the
-    same database as the metrics it gates."""
+    """The first date with an activity or a metrics row in `dbh` (default `runtime.db`): what
+    the warm-up cutoff and flag derive from, read once per command and passed down."""
     dbh = dbh or runtime.db
     firsts = [
         d for d in (dbh.get_first_activity_date(), dbh.get_first_metric_date()) if d
@@ -33,13 +27,8 @@ def pmc_history_start(dbh=None) -> Optional[str]:
 
 
 def warmup_cutoff(dbh=None, history_start: Optional[str] = None) -> Optional[str]:
-    """The §3.3(a) warm-up cutoff for `dbh`: its history start, read through the
-    configured CTL window. Every surface that blanks warm-up rows asks this one function,
-    so none of them can pair a history start with a different window.
-
-    Pass `history_start` when the caller already has it — the still-warming-up flag needs
-    the same value, and fetching it costs two queries. An athlete with no history has no
-    cutoff either way, so the extra read a None start causes changes no answer."""
+    """The §3.3(a) warm-up cutoff every surface asks: `history_start`, read here if not
+    given, through the configured CTL window."""
     if history_start is None:
         history_start = pmc_history_start(dbh)
     return pmc_warmup_cutoff_for(history_start, config.pmc_ctl_days)
@@ -53,12 +42,9 @@ def _mean_std(values: List[float]) -> Tuple[Optional[float], Optional[float]]:
 
 
 def recompute_derived(dbh=None) -> None:
-    """Recomputes the PMC (CTL/ATL/TSB) and the baselines for ALL cached days. A full
-    sweep is trivially cheap on a local DB and avoids windowed-recompute bugs (an
-    activity moves every later day's CTL/ATL, and a morning's readings move the next
-    `garmin.baseline_days` baselines).
-
-    `dbh` defaults to the module db."""
+    """Recomputes the PMC (CTL/ATL/TSB) and baselines of every stored day in `dbh` (default
+    `runtime.db`) in one transaction: a full sweep is cheap, and one activity moves every later
+    day."""
     dbh = dbh or runtime.db
     # One unified load per activity via the fallback hierarchy (power TSS ->
     # hrTSS -> sRPE), not the old `tss + rpe*hours` blend.

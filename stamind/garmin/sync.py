@@ -159,12 +159,9 @@ def pull(
     metrics: bool = True, activities: bool = True,
     throttle: Optional[float] = None, advance_watermark: bool = True,
 ) -> str:
-    """Pulls a date range directly from Garmin into the DB, then recomputes derived
-    metrics and (optionally) advances the watermark. Raises GarminAuthRequired if a
-    non-interactive re-auth is needed.
-
-    Returns a one-line summary of what landed: the step narration is an aside, but for
-    `data pull` the sync IS the answer (DESIGN_output_verbosity.md §3.1)."""
+    """Pulls a range from Garmin into the database, recomputes the derived metrics and advances
+    the watermark unless told not to (ARCHITECTURE.md §10); raises `GarminAuthRequired` off a
+    terminal. Returns the line `data pull` answers with (DESIGN_output_verbosity.md §3.1)."""
     if throttle is None:
         throttle = config.garmin_throttle_seconds
 
@@ -223,15 +220,9 @@ def _contiguous_regions(missing: List[str]) -> List[Tuple[str, str]]:
             regions.append((d, d))
     return regions
 def ensure_data(start_date: str, end_date: str, force: bool = False) -> None:
-    """Ensures Garmin data covering [start_date, end_date] is present and fresh,
-    pulling automatically where the gap is small and surfacing a copy-pastable
-    command where it is large. Always continue-with-warning: never aborts, never
-    stops the command. Call once at command entry with the window the command will read.
-
-    `force` (from --force-pull) bypasses the refresh-minutes throttle: the recent
-    mutable zone is re-fetched and Calendar signals re-synced even if a refresh ran
-    within the freshness window.
-    """
+    """Called once as a command starts, with the window it reads: pulls a small gap, prints a
+    `data pull` for a large one, and only warns, never stops (ARCHITECTURE.md §10, "auto-ensure").
+    `force` (`--force-pull`) re-fetches recent days and signals inside the freshness window."""
     global _ensured
     # Refresh external calendar signals alongside the data read (independent of Garmin
     # auth; throttled + memoized inside, best-effort). Done first so it still runs even

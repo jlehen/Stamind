@@ -1,12 +1,7 @@
-"""Direct Garmin Connect ingestion (see DESIGN_garmin_direct_pull.md).
-
-Three submodules — `client` logs in and fetches, `sync` ingests and orchestrates,
-`derived` recomputes the stored PMC and baselines from what was ingested. The training
-maths those two run is `stamind/analytics/`, which reads no database and knows nothing
-about Garmin.
-
-Everything is re-exported here so ``from stamind.garmin import ...`` and
-``patch.object(garmin, ...)`` keep working. AGENTS.md calls that debt, not precedent.
+"""Direct Garmin Connect ingestion (DESIGN_garmin_direct_pull.md): `client` logs in and fetches,
+`sync` ingests and orchestrates, `derived` recomputes the stored PMC and baselines with the maths
+in `stamind/analytics/`. Everything is re-exported so ``patch.object(garmin, ...)`` keeps
+working; AGENTS.md calls that debt, not precedent.
 """
 from stamind.config import config
 from stamind.garmin.client import GarminAuthRequired, GarminClient

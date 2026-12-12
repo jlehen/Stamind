@@ -21,12 +21,8 @@ class GarminClient:
         self.api: Any = None
 
     def login(self) -> None:
-        """Logs into Garmin Connect, resuming from persisted tokens when possible.
-
-        garminconnect persists a long-lived OAuth1 token, so MFA is only needed on
-        the first login or a rare expiry. On a TTY we prompt for the code; off a
-        TTY (web/cron) we raise GarminAuthRequired instead of blocking on input().
-        """
+        """Logs in from the stored long-lived tokens, else with the credentials. MFA, needed
+        only then, asks on a terminal and raises `GarminAuthRequired` off one."""
         try:
             from garminconnect import Garmin  # lazy import: optional dependency
         except ImportError as e:
@@ -103,21 +99,14 @@ class GarminClient:
         return score
 
     def get_activities(self, start_date: str, end_date: str) -> List[Dict[str, Any]]:
-        """Fetches the activity summary list within a date range (inclusive).
-
-        Raises on API failure rather than masking it as an empty list: the caller
-        reconciles deletions against this result, so a swallowed error would look
-        like "Garmin has no activities here" and wipe the local range."""
+        """The activities from `start_date` to `end_date`. Raises on API failure: deletions are
+        reconciled against this list, so an empty one would wipe the local range."""
         return self.api.get_activities_by_date(start_date, end_date) or []
 
     @staticmethod
     def _parse_zone_entries(data: Any, num_zones: int, prefix: str) -> Dict[str, int]:
-        """Parses a Garmin *TimeInZones payload into {prefix}{n}_sec seconds.
-
-        Both the HR and power endpoints return the same shape: a list (or a dict
-        wrapping it under hrZoneDTO) of per-zone records with a zone number and a
-        seconds-in-zone field under one of a couple of key spellings.
-        """
+        """`{prefix}{n}_sec` seconds from an HR or power *TimeInZones payload: a list of zone
+        records, or a dict wrapping it under `hrZoneDTO`."""
         zones = {f"{prefix}{i}_sec": 0 for i in range(1, num_zones + 1)}
         entries = data if isinstance(data, list) else (
             data.get("hrZoneDTO") if isinstance(data, dict) else None)
@@ -139,12 +128,8 @@ class GarminClient:
             return {f"zone{i}_sec": 0 for i in range(1, 6)}
 
     def get_activity_power_zones(self, activity_id: Any) -> Dict[str, Optional[int]]:
-        """Seconds spent in each power zone (Garmin's 7-zone model) for an activity.
-
-        Power zones only exist for activities recorded with a power meter (cycling).
-        Returns all-None when no power-zone data is available, so the columns stay
-        NULL rather than a misleading zero for non-power activities.
-        """
+        """Seconds in each of Garmin's 7 power zones; all None without power data, so the columns
+        stay NULL rather than a false zero."""
         try:
             data = self.api.get_activity_power_in_timezones(activity_id)
             parsed = self._parse_zone_entries(data, 7, "power_zone")
