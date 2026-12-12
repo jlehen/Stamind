@@ -1820,20 +1820,26 @@ test("calendar List tab shows mesocycle banners, deload, RHR/HRV, end note, and 
     assert.equal(await page.locator("#list-view .list-meso-bar.deload").count(), 2);
     assert.equal(await page.locator("#list-view .list-deload").count(), 2);
     assert.deepEqual(
-      await page.locator("#list-view .list-day-metrics").allTextContents(),
+      await page.locator("#list-view .list-day-main .day-head-metrics").allTextContents(),
       ["RHR 46 · HRV 63", "RHR 48"],
     );
-    assert.equal(await page.locator("#list-view .list-rest-metrics").textContent(),
-                 "RHR 54↑ · HRV 34↓");
-    assert.equal(await page.locator("#list-view .list-rest-metrics .m-bad").count(), 2);
+    assert.equal(
+      await page.locator("#list-view .list-rest-text .day-head-metrics").textContent(),
+      "RHR 54↑ · HRV 34↓",
+    );
+    assert.equal(
+      await page.locator("#list-view .list-rest-text .day-head-metrics .m-bad").count(), 2,
+    );
     assert.equal(await page.locator("#list-view .end-note").count(), 0);
 
     // Planned tab: Today carries morning RHR/HRV, Tomorrow has none, and end-of-schedule note sits
     // at the bottom.
     await page.locator("#tab-planned").click();
-    assert.equal(await page.locator("#list-view .list-day-metrics").textContent(),
-                 "RHR 52↑ · HRV 41↓");
-    assert.equal(await page.locator("#list-view .list-rest-metrics").count(), 0);
+    assert.equal(
+      await page.locator("#list-view .list-day-main .day-head-metrics").textContent(),
+      "RHR 52↑ · HRV 41↓",
+    );
+    assert.equal(await page.locator("#list-view .list-rest-text .day-head-metrics").count(), 0);
     assert.equal(await page.locator("#list-view .end-note").textContent(),
                  "That's the end of the current schedule.");
 

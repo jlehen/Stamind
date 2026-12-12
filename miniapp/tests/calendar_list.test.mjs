@@ -242,6 +242,7 @@ test("listState handles 1st-of-month, step-to-past-and-back, empty, loading, fai
       end: "2027-01-18",
     });
     assert.equal(list.listState(ending, JAN, true, "planned").endNote, END_NOTE);
+    assert.equal(list.listState(ending, JAN, true, "done").endNote, END_NOTE);
     assert.equal(list.listState(ending, DEC, true, "planned").endNote, "");
     assert.equal(list.listState(ending, DEC, true, "done").endNote, "");
     const endInDec = baseSnapshot({ ...snap, end: "2026-12-20" });
@@ -544,7 +545,7 @@ test("cardModel and renderList render mesocycle banners, bars, deload, RHR/HRV, 
       },
       days: {
         "2026-12-12": { s: ["🤒"], m: { r: [54, "bad", 46.0], h: [34, "bad", 58.0] } },
-        "2026-12-13": { m: { r: [48, "ok", 46.0] } },
+        "2026-12-13": { m: { r: [48] } },
         "2026-12-14": { m: { r: [46, "ok", 46.0], h: [63, "ok", 58.0] } },
         "2026-12-15": {
           m: { r: [52, "bad", 46.0], h: [41, "bad", 58.0] },
@@ -571,12 +572,19 @@ test("cardModel and renderList render mesocycle banners, bars, deload, RHR/HRV, 
     assert.equal(tomorrowPlanned.metrics, null);
 
     const openedMesos = [];
+    const renderedMetrics = [];
     const deps = {
       element: fakeNode,
       openSheet: () => {},
       openGym: () => {},
       openMeso: (meso) => openedMesos.push(meso),
       renderCard: (card) => fakeNode("button", `card day-card g-${card.g}`, card.t),
+      renderMetrics: (metrics) => {
+        renderedMetrics.push(metrics);
+        const text = [metrics.rhr, metrics.hrv].filter(Boolean)
+          .map((item) => `${item.label} ${item.cell}`).join(" · ");
+        return fakeNode("span", "day-head-metrics", text);
+      },
     };
     const box = fakeNode("main");
 
@@ -587,6 +595,10 @@ test("cardModel and renderList render mesocycle banners, bars, deload, RHR/HRV, 
     const banners = findAll(box, (n) => n.className === "list-meso");
     assert.equal(banners.length, 2);
     assert.equal(banners[0].tag, "button");
+    assert.deepEqual(
+      banners.map((b) => b.children[0].className),
+      ["swatch meso-2", "swatch meso-1"],
+    );
     assert.equal(collectText(banners[0]), "Build 1 · 14 Dec – 10 Jan›");
     assert.equal(collectText(banners[1]), "Base 1 · 16 Nov – 13 Dec›");
     banners[0].listeners.click();
@@ -602,31 +614,30 @@ test("cardModel and renderList render mesocycle banners, bars, deload, RHR/HRV, 
     ]);
     assert.equal(findAll(box, (n) => n.className === "list-deload").length, 2);
 
-    // RHR/HRV on regular headers (14 Dec both, 13 Dec RHR only) and compact rest (12 Dec).
-    const dayMetrics = findAll(box, (n) => n.className === "list-day-metrics");
-    assert.deepEqual(dayMetrics.map(collectText), [
-      "RHR 46 · HRV 63",
-      "RHR 48",
-    ]);
-    const restMetrics = findAll(box, (n) => n.className === "list-rest-metrics");
+    // RHR/HRV passed to renderMetrics for regular headers (14, 13 Dec) and compact rest (12 Dec).
+    const dayMains = findAll(box, (n) => n.className === "list-day-main");
+    const dayMetrics = dayMains.flatMap(
+      (m) => findAll(m, (n) => n.className === "day-head-metrics"),
+    );
+    assert.deepEqual(dayMetrics.map(collectText), ["RHR 46 · HRV 63", "RHR 48"]);
+    const restTexts = findAll(box, (n) => n.className === "list-rest-text");
+    const restMetrics = restTexts.flatMap(
+      (r) => findAll(r, (n) => n.className === "day-head-metrics"),
+    );
     assert.deepEqual(restMetrics.map(collectText), ["RHR 54↑ · HRV 34↓"]);
+    assert.equal(renderedMetrics.length, 3);
     assert.equal(findAll(box, (n) => n.className === "end-note").length, 0);
 
-    // Without openMeso callback, banners render as plain non-clickable divs with no chevron.
-    renderList(box, snap, doneState, { ...deps, openMeso: null });
-    const plainBanners = findAll(box, (n) => n.className === "list-meso");
-    assert.equal(plainBanners[0].tag, "div");
-    assert.equal(collectText(plainBanners[0]), "Build 1 · 14 Dec – 10 Jan");
-
     // Planned tab: Build 1 banner, Today's RHR/HRV readout, Tomorrow clean, and endNote.
+    renderedMetrics.length = 0;
     const plannedState = list.listState(snap, DEC, true, "planned");
     renderList(box, snap, plannedState, deps);
     assert.equal(findAll(box, (n) => n.className === "list-meso").length, 1);
     assert.deepEqual(
-      findAll(box, (n) => n.className === "list-day-metrics").map(collectText),
+      findAll(box, (n) => n.className === "day-head-metrics").map(collectText),
       ["RHR 52↑ · HRV 41↓"],
     );
-    assert.equal(findAll(box, (n) => n.className === "list-rest-metrics").length, 0);
+    assert.equal(renderedMetrics.length, 1);
     assert.deepEqual(
       findAll(box, (n) => n.className === "end-note").map((n) => n.textContent),
       [END_NOTE],

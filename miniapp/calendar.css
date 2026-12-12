@@ -385,7 +385,7 @@ h1 {
   margin-top: 2px;
 }
 
-.legend li, .legend-meso, .plan-row {
+.legend li, .legend-meso, .list-meso, .plan-row {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -398,7 +398,7 @@ h1 {
   padding: 0;
 }
 
-.legend-meso {
+.legend-meso, .list-meso {
   width: 100%;
   min-height: var(--tap);
   border: 0;
@@ -476,8 +476,8 @@ h1 {
 }
 
 /* A row dated inside a deload: the same dashes, turned to run down the page
-   (DESIGN_deload_weeks.md §11.2). */
-.rail.deload {
+   (DESIGN_deload_weeks.md §11.2, DESIGN_calendar_list_view.md §3.4). */
+.rail.deload, .list-meso-bar.deload {
   -webkit-mask-image: repeating-linear-gradient(180deg, #000 0 5px, transparent 5px 8px);
   mask-image: repeating-linear-gradient(180deg, #000 0 5px, transparent 5px 8px);
 }
@@ -825,9 +825,11 @@ button.week-cell {
 
 .day-head-metrics {
   flex: none;
+  margin-left: auto;
   font-size: 12px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  color: var(--hint);
   white-space: nowrap;
 }
 
@@ -1378,23 +1380,11 @@ button.week-cell {
 }
 
 .list-meso {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
   margin: 14px 0 2px;
   padding: 6px 0;
-  border: 0;
   border-bottom: 1px solid var(--line);
-  background: transparent;
-  text-align: left;
   font-size: 13px;
   font-weight: 600;
-  color: var(--text);
-}
-
-button.list-meso {
-  min-height: var(--tap);
 }
 
 .list-meso-text {
@@ -1420,12 +1410,6 @@ button.list-meso {
   border-radius: 2px;
 }
 
-/* Vertical dashes for deload days, matching `.rail.deload` on Goals & plan. */
-.list-meso-bar.deload {
-  -webkit-mask-image: repeating-linear-gradient(180deg, #000 0 5px, transparent 5px 8px);
-  mask-image: repeating-linear-gradient(180deg, #000 0 5px, transparent 5px 8px);
-}
-
 .list-day-head, .list-rest {
   display: flex;
   align-items: center;
@@ -1439,8 +1423,13 @@ button.list-meso {
   font-size: 14px;
 }
 
-.list-day-head {
+.list-day-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
 }
 
 .list-rest {
@@ -1474,20 +1463,6 @@ button.list-meso {
   white-space: nowrap;
 }
 
-.list-day-metrics {
-  flex: none;
-  margin-left: auto;
-  font-size: 12px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  color: var(--hint);
-  white-space: nowrap;
-}
-
-.list-day-metrics + .list-chev {
-  margin-left: 0;
-}
-
 .list-chev {
   margin-left: auto;
   flex: none;
@@ -1501,14 +1476,9 @@ button.list-meso {
   min-width: 0;
 }
 
-.list-rest-metrics {
+.list-rest-text .day-head-metrics {
   display: block;
   margin-top: 2px;
-  font-size: 12px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  color: var(--hint);
-  white-space: nowrap;
 }
 
 .list-rest-word.g-ok { color: rgb(var(--ok-rgb)); }

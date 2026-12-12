@@ -254,13 +254,6 @@ export function dayMetrics(day) {
   return parseMetrics(day && day.m);
 }
 
-export function metricClass(metric) {
-  if (!metric || metric.status === "unknown") {
-    return "m-unk";
-  }
-  return metric.status === "bad" ? "m-bad" : "m-ok";
-}
-
 export function recoveryLines(metrics) {
   // Plain-text recovery lines for `details_logic.js` ("RHR: 52 bpm ↑ elevated (base 46.2)").
   return [metrics && metrics.rhr, metrics && metrics.hrv].filter(Boolean)

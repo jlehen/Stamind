@@ -82,6 +82,24 @@ function stripClass(index) {
   return index < 0 ? "strip" : `strip meso-${index % logic.STRIPS}`;
 }
 
+function metricClass(metric) {
+  if (!metric || metric.status === "unknown") {
+    return "m-unk";
+  }
+  return metric.status === "bad" ? "m-bad" : "m-ok";
+}
+
+function renderMetrics(metrics) {
+  const readout = element("span", "day-head-metrics");
+  [metrics.rhr, metrics.hrv].filter(Boolean).forEach((item, idx) => {
+    if (idx > 0) {
+      readout.append(" · ");
+    }
+    readout.append(`${item.label} `, element("span", metricClass(item), item.cell));
+  });
+  return readout;
+}
+
 function openMeso(meso) {
   window.location.href = `./plan.html#m=${meso.s}&${files.query}`;
 }
@@ -140,8 +158,8 @@ function renderCell(iso) {
   if (metrics) {
     const bar = element("div", "cell-metrics");
     bar.append(
-      element("span", logic.metricClass(metrics.rhr), metrics.rhr ? metrics.rhr.cell : "—"),
-      element("span", logic.metricClass(metrics.hrv), metrics.hrv ? metrics.hrv.cell : "—"),
+      element("span", metricClass(metrics.rhr), metrics.rhr ? metrics.rhr.cell : "—"),
+      element("span", metricClass(metrics.hrv), metrics.hrv ? metrics.hrv.cell : "—"),
     );
     cell.append(bar);
   }
@@ -204,8 +222,9 @@ function renderMonth() {
       element,
       openSheet,
       openGym: (logged) => { window.location.href = loggedAddress(logged); },
-      openMeso: files ? openMeso : null,
+      openMeso,
       renderCard,
+      renderMetrics,
     });
     return;
   }
@@ -320,7 +339,7 @@ function renderRecoverySection(metrics) {
   for (const item of [metrics.rhr, metrics.hrv].filter(Boolean)) {
     const row = element("div", "rec-line");
     const left = element("span", "");
-    left.append(`${item.label}: `, element("strong", logic.metricClass(item), item.detail));
+    left.append(`${item.label}: `, element("strong", metricClass(item), item.detail));
     row.append(left);
     if (item.base) {
       row.append(element("span", "rec-base", item.base));
@@ -708,15 +727,7 @@ function openWeek(monday) {
     const head = element("div", "day-head");
     head.append(element("span", "day-name", day.name));
     if (day.metrics) {
-      const readout = element("span", "day-head-metrics");
-      const items = [day.metrics.rhr, day.metrics.hrv].filter(Boolean);
-      items.forEach((item, idx) => {
-        if (idx > 0) {
-          readout.append(" · ");
-        }
-        readout.append(`${item.label} `, element("span", logic.metricClass(item), item.cell));
-      });
-      head.append(readout);
+      head.append(renderMetrics(day.metrics));
     }
     ui.sheetBody.append(head);
     for (const card of day.cards) {

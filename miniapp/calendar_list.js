@@ -1,37 +1,19 @@
 // DOM renderer for the Calendar page's List tab (DESIGN_calendar_list_view.md §3, §6).
 // Imports only pure logic modules; `calendar.js` hands in DOM helpers and callbacks.
-import { AS_ASKED, STRIPS, metricClass, shortDay } from "./calendar_logic.js?v=dev";
+import { AS_ASKED, STRIPS, shortDay } from "./calendar_logic.js?v=dev";
 import { cardModel, monthSummary } from "./calendar_list_logic.js?v=dev";
-
-function renderMetricsReadout(metrics, className, element) {
-  const items = [metrics.rhr, metrics.hrv].filter(Boolean);
-  if (!items.length) {
-    return null;
-  }
-  const readout = element("span", className);
-  items.forEach((item, idx) => {
-    if (idx > 0) {
-      readout.append(" · ");
-    }
-    readout.append(`${item.label} `, element("span", metricClass(item), item.cell));
-  });
-  return readout;
-}
 
 function renderMesoBanner({ meso, index }, { element, openMeso }) {
   const label = `${meso.n} · ${shortDay(meso.s)} – ${shortDay(meso.e)}`;
-  const swatch = element("span", `swatch meso-${index % STRIPS}`);
-  const text = element("span", "list-meso-text", label);
-  if (!openMeso) {
-    const box = element("div", "list-meso");
-    box.append(swatch, text);
-    return box;
-  }
   const btn = element("button", "list-meso");
   btn.type = "button";
   const chev = element("span", "list-chev", "›");
   chev.setAttribute("aria-hidden", "true");
-  btn.append(swatch, text, chev);
+  btn.append(
+    element("span", `swatch meso-${index % STRIPS}`),
+    element("span", "list-meso-text", label),
+    chev,
+  );
   btn.addEventListener("click", () => openMeso(meso));
   return btn;
 }
@@ -54,7 +36,7 @@ function renderSetsBlock(item, gym, { element, openGym }) {
 }
 
 function renderDayCard(model, deps) {
-  const { element, openSheet, renderCard } = deps;
+  const { element, openSheet, renderCard, renderMetrics } = deps;
   const dayNode = element("section", model.meso ? "list-day has-meso" : "list-day");
   if (model.meso) {
     const deload = model.meso.deload ? " deload" : "";
@@ -65,7 +47,7 @@ function renderDayCard(model, deps) {
 
   const head = element("button", model.compact ? "list-rest" : "list-day-head");
   head.type = "button";
-  const labelHost = model.compact ? element("span", "list-rest-text") : head;
+  const labelHost = element("span", model.compact ? "list-rest-text" : "list-day-main");
   const labelClass = model.isToday ? "list-day-label list-today" : "list-day-label";
   labelHost.append(element("span", labelClass, model.label));
   if (model.badges.length) {
@@ -84,22 +66,13 @@ function renderDayCard(model, deps) {
     const rest = model.cards[0];
     labelHost.append(` · ${rest.i} ${rest.t} · `,
                      element("span", `list-rest-word g-${rest.g}`, rest.w));
-    if (model.metrics) {
-      const readout = renderMetricsReadout(model.metrics, "list-rest-metrics", element);
-      if (readout) {
-        labelHost.append(readout);
-      }
-    }
-    head.append(labelHost);
-  } else if (model.metrics) {
-    const readout = renderMetricsReadout(model.metrics, "list-day-metrics", element);
-    if (readout) {
-      head.append(readout);
-    }
+  }
+  if (model.metrics) {
+    labelHost.append(renderMetrics(model.metrics));
   }
   const chev = element("span", "list-chev", "›");
   chev.setAttribute("aria-hidden", "true");
-  head.append(chev);
+  head.append(labelHost, chev);
   head.addEventListener("click", () => openSheet(model.iso));
   dayNode.append(head);
 

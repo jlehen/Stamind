@@ -159,12 +159,12 @@ Sat 12 Dec · 🛌 Rest day · As asked
 ```
 
 - **Mesocycle headers, left bar, and Deload pill:** whenever consecutive days enter a different
-  mesocycle, a mesocycle header (`[swatch] <name> · <start> – <end> ›`) sits above that group; on a
-  published Calendar it is a tappable button that opens `plan.html#m=<meso.s>&<files.query>`
-  directly on that mesocycle's sheet (`DESIGN_calendar_clickable_meso.md`). Each day inside a
-  mesocycle carries a 3px left colour bar in that mesocycle's slot (dashed vertically on deload
-  days, matching `.rail.deload` on **🎯 Goals & plan**), and deload days show a `Deload` pill
-  beside the date label. Days outside any mesocycle carry no header and no left bar.
+  mesocycle, a clickable mesocycle header (`[swatch] <name> · <start> – <end> ›`) sits above that
+  group and opens `plan.html#m=<meso.s>&<files.query>` directly on that mesocycle's sheet
+  (`DESIGN_calendar_clickable_meso.md`). Each day inside a mesocycle carries a 3px left colour bar
+  in that mesocycle's slot (dashed vertically on deload days, matching `.rail.deload` on
+  **🎯 Goals & plan**), and deload days show a `Deload` pill beside the date label. Days outside
+  any mesocycle carry no header and no left bar.
 - **The label line:** day label (`Today · Tue 15 Dec`, `Yesterday · Mon 14 Dec`, `Tomorrow · Wed
   16 Dec`, else `Sun 13 Dec`), signal emoji badges (`🤒`), constraint diamond (`◆`), optional
   `Deload` pill, right-aligned RHR/HRV recovery readout (`RHR 46 · HRV 41↓`, green within baseline,
@@ -430,13 +430,13 @@ The week's sheet built the file module, the cards and the chat part (DESIGN_cale
     badges, `meso` via `mesoOn(snapshot, iso)`, `metrics` via `dayMetrics(day)`, `goals` from
     `goalsOn(snapshot, iso)`, change notes, and cards — filling `w` on each `ahead` item as
     `"Still ahead today"` when `iso === snapshot.today`, else `"Planned"`).
-  - `withMonth` already joins the sheets of every file the page fetched; `barParts`, `mesoOn`,
-    `metricClass` and `STRIPS` live in `calendar_logic.js`.
+  - `withMonth` already joins the sheets of every file the page fetched; `barParts`, `mesoOn` and
+    `STRIPS` live in `calendar_logic.js`.
 - **`miniapp/calendar_list.js`** *(new)*: the List's DOM (mesocycle headers, left colour bars,
   Deload pill, label lines with RHR/HRV readouts, chips, toggles, summary bar, Planned end note):
   drawing the Grid and drawing the List are two jobs, and `miniapp/calendar.js` is 779 lines
-  today. It is handed `element`, `openSheet`, `openGym`, `openMeso` and `renderCard`, and imports
-  nothing back from `calendar.js`.
+  today. It is handed `element`, `openSheet`, `openGym`, `openMeso`, `renderCard` and
+  `renderMetrics`, and imports nothing back from `calendar.js`.
 - **`miniapp/calendar.html`**, **`miniapp/calendar.js`**, **`miniapp/calendar.css`**:
   - The `[ Grid | List ]` and `[ Done | Planned ]` header controls and `#list-view`.
   - `start()` reads `files = storage.storageFromHash(window.location.hash)` before the first

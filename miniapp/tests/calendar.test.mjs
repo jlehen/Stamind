@@ -625,7 +625,7 @@ test("weekSheet reads sheet.metrics and handles legacy sheets without metrics", 
   assert.equal(legacy.days[0].metrics, undefined);
 });
 
-test("mesoOn and metricClass resolve mesocycle colour, deload, and metric status classes", () => {
+test("mesoOn resolves mesocycle colour, mo offset, and deload flag", () => {
   const snap = {
     mo: 2,
     meso: [
@@ -643,8 +643,4 @@ test("mesoOn and metricClass resolve mesocycle colour, deload, and metric status
   assert.deepEqual(logic.mesoOn(snap, "2026-12-14"), {
     meso: snap.meso[1], index: 3, deload: false,
   });
-  assert.equal(logic.metricClass({ status: "ok" }), "m-ok");
-  assert.equal(logic.metricClass({ status: "bad" }), "m-bad");
-  assert.equal(logic.metricClass({ status: "unknown" }), "m-unk");
-  assert.equal(logic.metricClass(null), "m-unk");
 });
