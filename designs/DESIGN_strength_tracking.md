@@ -437,6 +437,14 @@ one that returned none.
   nobody is going to fix those in Connect. Their guesses stay guesses and their unnamed
   sets stay unnamed; `strength name` is how either gets a name (§7).
 
+Amended 2026-12-11: the "are the sets in Garmin final?" question, and the seven days that
+decided when to ask it, are removed, cut after the October code review: unused. A gym activity
+with no gym log has its sets read from Garmin the morning after and frozen at once, with
+nothing asked: a set the watch left unnamed or only guessed belongs to no exercise in the
+strength history until the athlete names it with `strength name DATE`, or fixes it in Garmin
+Connect and runs `strength reset DATE`. So a name the watch guessed counts as no name, and the
+strength planner reads that lift as not done, until `strength name DATE` names it.
+
 Everything these rules say about the watch's guesses is phase 2's first piece (§11). Phase
 1 as built reads a guess as a name: an activity whose every set carries one is frozen on the
 spot, and nothing lists, confirms or converts a guess (§11.1).
@@ -494,6 +502,10 @@ Three sources of names, in order of preference, and nothing else:
    the spot: an unnamed group changes what Stamind knows and holds nothing up, the sets
    already count as volume, and that is the case DESIGN_athlete_queue.md §2 sends to the
    queue even when the athlete is watching.
+
+   Amended 2026-12-11: both questions, `sets_final` and `set_names`, are removed, cut after the
+   October code review: unused. A group gets its name in Garmin Connect followed by `strength
+   reset`, or through `strength name` (§6).
 
    **The first question, kind `sets_final`, asks whether the sets in Garmin are final.**
    The set-reading step queues it the morning after an activity whose first read found

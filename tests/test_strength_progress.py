@@ -225,7 +225,7 @@ class _RecordCase(unittest.TestCase):
             {"seq": seq, "set_type": "active", "exercise": key, "reps": reps, "load_kg": kg,
              "named_by": named_by}
             for seq, (key, reps, kg, named_by) in enumerate(rows, 1)
-        ], now, now)
+        ], now)
 
     def planned(self, date, light):
         save_workout(test_db, date=date, sport_type="strength_training", title="Gym",

@@ -2,7 +2,7 @@
 and what the strength planner prescribed for a planned session (§9).
 
 Every instant is stored as the athlete queue stores its own (`db/queue.py::queue_stamp`),
-UTC to the microsecond, because the freeze time is part of a queued subject (§7).
+UTC to the microsecond.
 """
 import json
 from datetime import datetime, timezone
@@ -63,8 +63,8 @@ def _person_marks() -> str:
 
 
 class StrengthMixin:
-    """Exercise sets hanging off a Garmin activity, and the three columns that say whether
-    they were read, frozen or discarded."""
+    """Exercise sets hanging off a Garmin activity, and the columns that say whether they
+    were read and whether they were discarded."""
 
     def strength_activities(
         self, since: str, before: Optional[str] = None, date: Optional[str] = None,
@@ -130,11 +130,10 @@ class StrengthMixin:
         return self.get_setting(HISTORY_STAMP_KEY) or ""
 
     def store_exercise_sets(
-        self, activity_id: str, sets: Sequence[Dict[str, Any]], read_at: datetime,
-        final_at: Optional[datetime],
+        self, activity_id: str, sets: Sequence[Dict[str, Any]], read_at: datetime
     ) -> None:
-        """Replaces an activity's sets with what Garmin returned and stamps the read, and
-        the freeze when `final_at` is given (§6)."""
+        """Replaces an activity's sets with what Garmin returned and stamps the read, which
+        freezes them (§6)."""
         if sets:
             self.bump_strength_history()
         with self.transaction() as conn:
@@ -152,8 +151,7 @@ class StrengthMixin:
             conn.execute(
                 "UPDATE completed_activities SET sets_read_at = ?, sets_final_at = ? "
                 "WHERE activity_id = ?",
-                (queue_stamp(read_at), queue_stamp(final_at) if final_at else None,
-                 activity_id),
+                (queue_stamp(read_at), queue_stamp(read_at), activity_id),
             )
 
     def get_exercise_sets(self, activity_id: str) -> List[Dict[str, Any]]:
@@ -164,15 +162,6 @@ class StrengthMixin:
                 (activity_id,),
             ).fetchall()
             return [dict(row) for row in rows]
-
-    def freeze_exercise_sets(self, activity_id: str, at: datetime) -> None:
-        with self._get_connection() as conn:
-            conn.execute(
-                "UPDATE completed_activities SET sets_final_at = ? WHERE activity_id = ?",
-                (queue_stamp(at), activity_id),
-            )
-            conn.commit()
-        self.bump_strength_history()
 
     def name_exercise_sets(
         self, activity_id: str, seqs: Sequence[int], exercise: Optional[str]
@@ -191,7 +180,7 @@ class StrengthMixin:
 
     def confirm_watch_names(self, activity_id: str) -> int:
         """Makes the watch's guesses still standing in an activity the athlete's own, which
-        is what "yes, final" and `strength reset` say about them (§6). Returns how many."""
+        is what `strength reset` says about them (§6). Returns how many."""
         with self._get_connection() as conn:
             cursor = conn.execute(
                 "UPDATE exercise_sets SET named_by = ? "

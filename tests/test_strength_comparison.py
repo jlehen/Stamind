@@ -473,7 +473,7 @@ class DatabaseTest(_DatabaseCase):
             {"seq": 1, "set_type": "active", "exercise": "ROW/SEATED_CABLE_ROW", "reps": 6,
              "load_kg": 110.0, "named_by": "watch"},
             {"seq": 2, "set_type": "rest", "duration_sec": 90.0},
-        ], self.now, self.now)
+        ], self.now)
         activity = test_db.get_completed_activities(GYM_DAY, GYM_DAY)[0]
         self.assertIsNone(activity["gym_log"])
         self.assertEqual(activity["lifted"], [

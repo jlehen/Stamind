@@ -1960,7 +1960,7 @@ class TypedSessionPlannerTest(_PlannerCase):
             "seq": 1, "set_type": "active", "exercise": "SQUAT/BELT_SQUAT",
             "garmin_name": "SQUAT/BELT_SQUAT", "reps": 5, "load_kg": 100.0,
             "duration_sec": None, "named_by": "athlete",
-        }], TUESDAY_8AM, TUESDAY_8AM)
+        }], TUESDAY_8AM)
         live = self.gym(
             self.THU,
             row("SQUAT/BELT_SQUAT", 3, 5, 5, 140.0),

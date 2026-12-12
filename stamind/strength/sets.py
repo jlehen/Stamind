@@ -1,34 +1,21 @@
 """A strength activity's sets (DESIGN_strength_tracking.md §6, §7): read from Garmin once, the
-morning after the activity, then frozen, with questions queued for what the watch could not
-name. Also the lines that show the sets under the activity.
+morning after the activity, then frozen. Also the lines that show the sets under the
+activity line.
 """
 import time
 from dataclasses import dataclass
-from datetime import date, timedelta
 from typing import Any, Dict, List, NamedTuple, Optional, Sequence, Set, Tuple
 
 from stamind import clock, runtime, settings
 from stamind.config import config
-from stamind.db.queue import queue_stamp
 from stamind.db.strength import ACTIVE, GARMIN, REST, STRENGTH_TYPE, WATCH
-from stamind.queue_kind import queue
 from stamind.strength import vocabulary
 from stamind.output import Progress, step, warn
 from stamind.clock import fmt_date, today_str
 
-# The two queue kinds (§7). Their wording, check and answers are in strength/questions.py.
-SETS_FINAL = "sets_final"
-SET_NAMES = "set_names"
-
-
-# An activity older than this when its sets are first read is frozen as read (§6).
-ASK_WITHIN_DAYS = 7
-# The naming question offers at most this many of the exercises of the recent strength
-# days, whose number is `strength.recent_days` (§7, §8).
+# `strength name` offers at most this many exercises for a line: those of the recent
+# strength days, whose number is `strength.recent_days`, or those like its name (§7, §8).
 MAX_ANSWERS = 9
-
-YES_FINAL = {"label": "yes, final"}
-SOMETHING_ELSE = {"label": "something else…", "ask": "What was it? Type the exercise"}
 SETS_NOT_READ = "sets not read yet"
 DISCARDED_LINE = "discarded: counts as training, not for planning weights"
 
@@ -51,14 +38,6 @@ class Group:
     @property
     def last(self) -> int:
         return self.first + len(self.sets) - 1
-
-    @property
-    def seqs(self) -> List[int]:
-        return [s["seq"] for s in self.sets]
-
-    @property
-    def reps(self) -> List[Optional[int]]:
-        return [s["reps"] for s in self.sets]
 
     @property
     def load_kg(self) -> Optional[float]:
@@ -146,20 +125,6 @@ def exercise_lines(sets: Sequence[Dict[str, Any]]) -> List[Line]:
     return list(found.values())
 
 
-def unnamed_groups(sets: Sequence[Dict[str, Any]]) -> List[Group]:
-    return [group for group in groups(sets) if group.exercise is None]
-
-
-def watch_guesses(sets: Sequence[Dict[str, Any]]) -> List[str]:
-    """The exercises the watch named on its own, in the order they came, each once (§6).
-    Until the athlete says the sets are final these count for nothing (§8)."""
-    guessed: List[str] = []
-    for s in sets:
-        if s["named_by"] == WATCH and s["exercise"] not in guessed:
-            guessed.append(s["exercise"])
-    return guessed
-
-
 def fmt_kg(load_kg: float) -> str:
     """A load as the athlete writes it: '60', '62.5'."""
     return f"{round(load_kg, 2):g}"
@@ -169,21 +134,14 @@ def positions(first: int, last: int) -> str:
     return str(first) if first == last else f"{first}–{last}"
 
 
-def set_span(first: int, last: int) -> str:
-    """'set 5' or 'sets 5–8': positions among the activity's active sets."""
-    return f"set {first}" if first == last else f"sets {first}–{last}"
-
-
-def reps_and_load(
-    reps: Sequence[Optional[int]], load_kg: Optional[float], companion: bool = False
-) -> str:
-    """'10, 10, 8, 8 reps @ 60 kg', or 'at 60 kg' in the companion's words. A group at 0 kg
-    says so, and a group with no weight entered says that (§7)."""
+def reps_and_load(reps: Sequence[Optional[int]], load_kg: Optional[float]) -> str:
+    """'10, 10, 8, 8 reps @ 60 kg'. A group at 0 kg says so, and a group with no weight
+    entered says that (§7)."""
     counts = ", ".join("?" if r is None else str(r) for r in reps)
     unit = "rep" if list(reps) == [1] else "reps"
     if load_kg is None:
         return f"{counts} {unit}, no weight entered"
-    return f"{counts} {unit} {'at' if companion else '@'} {fmt_kg(load_kg)} kg"
+    return f"{counts} {unit} @ {fmt_kg(load_kg)} kg"
 
 
 def set_chunks(sets: Sequence[Dict[str, Any]]) -> str:
@@ -275,13 +233,6 @@ def activity_lines(activity: Dict[str, Any]) -> List[str]:
     return lines
 
 
-def activity_ref(activity: Dict[str, Any]) -> Dict[str, Any]:
-    """The part of a question's payload that names the activity: its day and start time, so a
-    day with two strength activities tells them apart however late the second came in (§7)."""
-    start = (activity.get("start_time") or "")[11:16] or None
-    return {"activity_id": activity["activity_id"], "date": activity["date"], "time": start}
-
-
 def recent_exercises() -> List[str]:
     """The exercises named in the recent strength days, discarded activities skipped, the
     ones done on the most days first (§7). How many days is `strength.recent_days` (§8)."""
@@ -330,10 +281,10 @@ def take_over_logs(pending: Sequence[Dict[str, Any]]) -> List[str]:
 
 def read_new_activities(client: Any = None) -> SetsRead:
     """Reads the sets of every strength activity from `strength-sets-since` on, dated before
-    today and never read, and freezes each or asks whether it is final (§6). An activity a
-    gym log covers takes the logged sets instead, today's included, since that moves rows
-    and asks Garmin nothing (DESIGN_gym_logger.md §5, DESIGN_strength_planned_vs_done.md
-    §5). Logs into Garmin only when there is something left to read."""
+    today and never read, and freezes each (§6). An activity a gym log covers takes the
+    logged sets instead, today's included, since that moves rows and asks Garmin nothing
+    (DESIGN_gym_logger.md §5, DESIGN_strength_planned_vs_done.md §5). Logs into Garmin only
+    when there is something left to read."""
     since = settings.strength_sets_since()
     if not since:
         return SetsRead(None, [])
@@ -356,7 +307,9 @@ def read_new_activities(client: Any = None) -> SetsRead:
                 return SetsRead(f"{activity['date']}: {e}", unknown)
             rows, new_names = parse_sets(payload)
             unknown.extend(name for name in new_names if name not in unknown)
-            _first_read(activity, rows, today)
+            if not any(row["set_type"] == ACTIVE for row in rows):
+                rows = []
+            runtime.db.store_exercise_sets(activity["activity_id"], rows, clock.now())
             bar.step()
             if config.garmin_throttle_seconds:
                 time.sleep(config.garmin_throttle_seconds)
@@ -374,59 +327,16 @@ def report(result: SetsRead) -> None:
              + ". Add them to stamind/strength/exercises.tsv.")
 
 
-def _first_read(activity: Dict[str, Any], rows: List[Dict[str, Any]], today: str) -> None:
-    """Stores a first read and freezes it, unless the watch guessed a name or left sets
-    unnamed and the activity is recent enough for the athlete to fix it in Connect: then it
-    asks whether the sets are final (§6)."""
-    activity_id = activity["activity_id"]
-    now = clock.now()
-    if not any(row["set_type"] == ACTIVE for row in rows):
-        runtime.db.store_exercise_sets(activity_id, [], now, now)
-        return
-    unnamed = unnamed_groups(rows)
-    guessed = watch_guesses(rows)
-    asked_from = (date.fromisoformat(today) - timedelta(days=ASK_WITHIN_DAYS)).isoformat()
-    if (not unnamed and not guessed) or activity["date"] < asked_from:
-        runtime.db.store_exercise_sets(activity_id, rows, now, now)
-        return
-    runtime.db.store_exercise_sets(activity_id, rows, now, None)
-    queue(SETS_FINAL, activity_id, {
-        **activity_ref(activity),
-        "groups": [[group.first, group.last] for group in unnamed],
-        "guesses": guessed,
-        "answers": [YES_FINAL],
-    })
-
-
 def read_again(activity: Dict[str, Any], client: Any) -> List[Group]:
-    """Reads an activity's sets again, replacing the rows and the answers on them, freezes them
-    and queues a naming question per group still unnamed; returns every group (§6, §7).
+    """Reads an activity's sets again, replacing the rows and the names given on them,
+    freezes them and returns every group (§6, §7).
 
     The watch's guesses still standing become the athlete's, because this runs when the
     athlete has just said the names in Garmin are right (§6). Garmin's errors propagate,
     and then nothing has changed."""
     payload = client.get_activity_exercise_sets(activity["activity_id"])
     rows, _ = parse_sets(payload)
-    now = clock.now()
-    runtime.db.store_exercise_sets(activity["activity_id"], rows, now, now)
+    runtime.db.store_exercise_sets(activity["activity_id"], rows, clock.now())
     runtime.db.confirm_watch_names(activity["activity_id"])
-    found = groups(rows)
-    ask_names(activity, queue_stamp(now), [group for group in found if group.exercise is None])
-    return found
+    return groups(rows)
 
-
-def ask_names(activity: Dict[str, Any], final_at: str, unnamed: Sequence[Group]) -> None:
-    """Queues one naming question per group, all offering the same answers (§7). An answer
-    carries the key to store and is shown as its words (DESIGN_exercise_table.md §8)."""
-    if not unnamed:
-        return
-    answers = [{"label": vocabulary.words(key), "exercise": key}
-               for key in recent_exercises()] + [SOMETHING_ELSE]
-    named = activity_ref(activity)
-    for group in unnamed:
-        subject = f"{activity['activity_id']}:{final_at}:{group.first}-{group.last}"
-        queue(SET_NAMES, subject, {
-            **named, "final_at": final_at, "first": group.first, "last": group.last,
-            "seqs": group.seqs, "reps": group.reps, "load_kg": group.load_kg,
-            "answers": answers,
-        })

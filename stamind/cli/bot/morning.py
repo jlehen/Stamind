@@ -159,9 +159,8 @@ def _ask_week_planner(date_str: str) -> Tuple[Optional[str], Optional[Dict[str, 
 
 
 def _refresh_garmin(date_str: str) -> None:
-    """The recent-data refresh a read command runs, then the strength sets, so their
-    questions are in the line (DESIGN_strength_tracking.md §11). A failure briefs what is
-    stored."""
+    """The recent-data refresh a read command runs, then the strength sets not read yet
+    (DESIGN_strength_tracking.md §11). A failure briefs what is stored."""
     try:
         runtime.garmin.ensure_data(date_str, date_str)
         read_new_activities()

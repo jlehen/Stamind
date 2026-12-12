@@ -632,6 +632,13 @@ two entries. A feature takes what it needs from `stamind/queue_kind.py` (the `Ki
 `queue` and `NotApplied`), so the list of kinds can import the feature without the feature
 importing the list.
 
+Amended 2026-12-11: `sets_final` and `set_names` are removed, cut after the October code
+review: unused. So are `Kind.on_drop` and a `drop_label` written as a function of the item,
+which only `sets_final` used. A gym activity with no gym log has its sets read from Garmin the
+morning after and frozen at once, with nothing asked: a set the watch left unnamed or only
+guessed belongs to no exercise in the strength history until the athlete names it with
+`strength name DATE`, or fixes it in Garmin Connect and runs `strength reset DATE`.
+
 Amended 2026-09-14 (DESIGN_learning_doubt_nudge.md §5): `learning`, from
 `stamind/learning_doubts.py`, is the next entry.
 
@@ -1111,7 +1118,8 @@ message or tap and hand it to the wake. `stamind/cli/bot/capture.py` lets a chat
 change `evening-time`, and `stamind/chat/routing.py` tells the fast model that such a message
 is a change of setting. For choices 14 and 18, `stamind/athlete_queue.py` marks an item whose
 answer failed as no longer out, `stamind/cli/queue.py` holds the neutral line, and the two
-kinds' lines are in `stamind/cli/bot/test_result.py` and `stamind/strength/questions.py`.
+kinds' lines are in `stamind/cli/bot/test_result.py` and `stamind/strength/questions.py` (removed
+2026-12-11).
 
 **The order on the day it lands.** A bot runs each command from the checkout. So between the
 landing and the restart, the old bot meets the new code. Three steps go back to back, at an

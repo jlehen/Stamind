@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 
 # Bump when the DDL below changes, so an existing database picks the change up once.
 # Reusing a number a previous commit already stamped is silent (ARCHITECTURE.md §5).
-SCHEMA_VERSION = 35
+SCHEMA_VERSION = 36
 
 # The append-only rule, as the database enforces it (DESIGN_workout_revisions.md §14).
 # The tests' reset and the one-off scripts drop both triggers and put them back from here,
@@ -51,7 +51,8 @@ class SchemaMixin:
         """Creates every table at SCHEMA_VERSION, then does nothing on later starts.
 
         CREATE-only: what the old in-place migrations built is folded into the statements
-        below, in the column order they produced (ARCHITECTURE.md §5).
+        below, in the column order they produced (ARCHITECTURE.md §5). One exception, at the
+        end: version 36 deletes the queue rows of two removed kinds.
         """
         with self._get_connection() as conn:
             if self._schema_version(conn) >= SCHEMA_VERSION:
@@ -615,6 +616,14 @@ class SchemaMixin:
                     FOREIGN KEY (objective_id) REFERENCES objectives(id) ON DELETE CASCADE
                 )
             """)
+
+            # One-off for version 36: the kinds `sets_final` and `set_names` are gone, and a
+            # row of either would break the queue walks and `queue list --closed`
+            # (DESIGN_strength_tracking.md §6).
+            # Delete it once both live databases are stamped 36.
+            cursor.execute(
+                "DELETE FROM athlete_queue WHERE kind IN ('sets_final', 'set_names')"
+            )
 
             self._stamp_schema_version(conn, SCHEMA_VERSION)
             conn.commit()
