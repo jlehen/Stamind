@@ -1,14 +1,7 @@
-"""Canonical sport-type vocabulary shared across planning, matching and storage.
-
-A single planned/canonical sport maps to the family of Garmin activity types (and
-historical free-form spellings) that count as the same sport. The coach's prompts
-and generated/adapted workouts speak the canonical names (e.g. ``strength_training``);
-legacy rows may use an alias (e.g. ``strength``). Normalizing at
-write time and matching alias-aware on read keeps the two in agreement so a session
-is never duplicated or lost just because two layers spelled its sport differently.
-
-Kept dependency-free so both the DB layer and the adherence/analysis layer can import
-it without an import cycle (adherence -> garmin -> stamind.db).
+"""The canonical sport vocabulary: each canonical sport and the Garmin activity types and
+older spellings that count as it. Both sides of a match are canonicalized and compared
+exactly (ARCHITECTURE.md §15). Dependency-free, so the database and the analytics layer
+import it without a cycle.
 """
 from typing import List
 

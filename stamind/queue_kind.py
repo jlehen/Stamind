@@ -1,10 +1,7 @@
 """What a feature brings to the athlete queue, and how it queues an item
-(DESIGN_athlete_queue.md §8).
-
-Kept apart from `stamind/athlete_queue.py`, which holds the list of kinds: a feature's
-answers queue items of their own, so the feature imports this module and the queue
-imports the feature. For the same reason a module that holds a kind never imports the
-queue's sender, `cli/queue.py`: the command that runs the kind's code sends what it queued.
+(DESIGN_athlete_queue.md §8). Apart from `athlete_queue.py`, so the list of kinds can import
+a feature that queues items. For the same reason a module holding a kind never imports
+`cli/queue.py`: the command that ran the kind's code sends what it queued.
 """
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, Optional, Sequence, Tuple
@@ -27,12 +24,10 @@ YES = 0
 
 @dataclass(frozen=True)
 class Kind:
-    """What a feature brings to the queue (§8).
-
-    `apply` gets the item, the position of the chosen answer and the typed text when that
-    answer asks for one (an answer with an `ask` key), and returns the line confirming it.
-    It raises `NotApplied` when the answer could not be applied, and the item waits (§4). A
-    question without a `drop_label` offers no drop: every one of its answers settles it."""
+    """What a feature brings to the queue (§8). `apply` gets the item, the chosen answer's
+    position and the typed text for an answer with an `ask` key; it returns the confirming
+    line, or raises `NotApplied` and the item waits (§4). A question without a `drop_label`
+    offers no drop: every one of its answers settles it."""
     name: str
     shape: str
     wording: Callable[[Dict[str, Any]], str]
@@ -79,10 +74,8 @@ class PutOff(Exception):
 
 
 def queue(kind: str, subject: str, payload: Dict[str, Any]) -> Optional[int]:
-    """Queues an item once per kind and subject, and returns its id (§3).
-
-    Dated by the command that queues it, and ready from then on: the items one run
-    queues share that instant, which is how a tap on one finds the others (§13.2)."""
+    """Queues an item once per kind and subject and returns its id (§3). It is dated by the
+    command's start, so the items one run queues share that instant (§13.2)."""
     return runtime.db.queue_item(kind, subject, payload, clock.command_start())
 
 

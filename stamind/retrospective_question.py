@@ -1,9 +1,6 @@
-"""The question a finished mesocycle or plan puts to the athlete: how did it go?
-(DESIGN_cycle_retrospective.md §4).
-
-The date check queues it, in `stamind/cycle_records.py`. The retrospective writer runs at
-once with the answer in hand, the answer is stored as typed once it returns, and the
-writer's sentence is the reply.
+"""The `retrospective` queue kind, "how did it go?", which the date check in
+`cycle_records.py` queues for a finished mesocycle or plan (DESIGN_cycle_retrospective.md §4).
+An answer runs the retrospective writer at once; its sentence is the reply.
 """
 from typing import Any, Dict, Optional
 

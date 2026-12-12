@@ -1,9 +1,7 @@
-"""The coach asks the athlete before it leans less on something it learned
-(DESIGN_learning_doubt_nudge.md).
-
-The `learning` queue kind, and what every `data reflect` and `data bootstrap` run does with
-the doubts it leaves pending: one question each while the questions are on, or the step
-"Not really" would take while they are off (§3.2, §3.4, §5).
+"""The `learning` queue kind: the coach asks before it leans less on something it learned
+(DESIGN_learning_doubt_nudge.md). `settle_doubts` runs after every `data reflect` and `data
+bootstrap`: one question per pending doubt, or with the questions off the step "Not really"
+would take (§3.2, §3.4, §5).
 """
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 

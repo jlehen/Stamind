@@ -1,8 +1,6 @@
-"""The question a long constraint puts to the athlete a few days before it ends: is that end
-date still right? (DESIGN_constraint_ending.md §3).
-
-`date_check` queues it, from the morning message and `workout adapt`. An extension writes
-the new end date itself and asks nothing after it (§3.2).
+"""The question a long constraint puts a few days before it ends, "is that end date still
+right?" (DESIGN_constraint_ending.md §3). `date_check` queues it from the morning message and
+`workout adapt`; an extension writes the new end date and asks nothing after it (§3.2).
 """
 from typing import Any, Dict, Optional
 

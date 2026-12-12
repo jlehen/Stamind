@@ -1,14 +1,7 @@
-"""Telling the athlete when the week changes out of their sight (DESIGN_change_heads_up.md).
-
-A change `workout generate` or `workout adapt` makes while the athlete is not watching waits
-in `workout_changes` until the bot tells them (§6): at their next morning time, or the same
-day once the operator has left the week alone for `change-delay` minutes when the change is
-to one of today's sessions, or at once when the operator runs `workout notify`.
-This module holds the wording (§3), the one rule for when the bot's scheduler sends
-(§4), and when the terminal says the line will go out (§8), so the scheduler, `bot changes`,
-`workout notify` and the terminal notice read the same rule.
-`stamind.db` is reached through `runtime` at call time, so importing this module from the
-database layer opens nothing.
+"""Telling the athlete when the week changes out of their sight (DESIGN_change_heads_up.md):
+the wording (§3), the one rule for when the bot sends a waiting change (§4), and when the
+terminal says it will go out (§8). `stamind.db` is reached through `runtime` at call time,
+so the database layer imports this module and opens nothing.
 """
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional, Sequence
@@ -64,15 +57,10 @@ def due(
     waiting: Sequence[Dict[str, Any]], now: datetime, morning: str, evening: str,
     notify_upto: Optional[int], delay_minutes: int = 0,
 ) -> bool:
-    """Whether the scheduler sends the waiting changes on this wake (§4).
-
-    At once when `workout notify` asked for a change that is still waiting. Otherwise from
-    the morning time to the evening time, once one of them was made before this morning's
-    morning time. A change the bot could not send by the evening waits for the next
-    morning. A change that wrote a session dated today (`touches_today`) also goes out the
-    same day, once no waiting change is younger than `delay_minutes`: that wait is what
-    keeps the operator's trial and error off the athlete's phone, and a second run restarts
-    it."""
+    """Whether the scheduler sends the waiting changes on this wake (§4): at once for one
+    `workout notify` asked for; else between the morning and evening times, once one was made
+    before this morning's morning time, or, for a change to today, once none is younger than
+    `delay_minutes`."""
     if not waiting:
         return False
     if notify_upto is not None and any(c["id"] <= notify_upto for c in waiting):
@@ -91,10 +79,8 @@ def sends_after_delay(
     now: datetime, morning: str, evening: str, touches_today: bool, delay_minutes: int
 ) -> bool:
     """Whether a change made now goes out `delay_minutes` from now rather than at a morning
-    time (§4). `sends_at` and the terminal notice both key on this, so they cannot drift.
-
-    Only a change to one of today's sessions does, and only when the wait ends before the
-    evening: past it the day the change is about is over, so it waits like any other."""
+    time (§4): only a change to today, and only when the wait ends before the evening.
+    `sends_at` and the terminal notice both key on this."""
     if now < at_time(now, morning):
         return False
     return touches_today and now + timedelta(minutes=delay_minutes) < at_time(now, evening)

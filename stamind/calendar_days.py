@@ -1,11 +1,8 @@
-"""One list of days, the facts the calendar page and `sm calendar` both show
-(DESIGN_calendar_miniapp.md §4).
-
-`gather` reads the database for a range of dates and returns one `Day` per date, plus the
-mesocycles and goals around them. It holds no text: each view words these facts in its own
-voice (§5, §7). It writes nothing and never pulls from Garmin; a caller that wants fresh
-grades pulls first, as `sm calendar` does. Each day is also held against what `workout
-generate` wrote for it (DESIGN_calendar_as_written.md §2).
+"""One list of days, the facts the calendar page and `sm calendar` both show, with no text
+(DESIGN_calendar_miniapp.md §4). `gather` reads the database and returns a `Calendar` of
+`Day`s, each also held against what `workout generate` wrote (DESIGN_calendar_as_written.md
+§2). It writes nothing and never pulls from Garmin: a caller that wants fresh grades pulls
+first, as `sm calendar` does.
 """
 from typing import Any, Dict, List, NamedTuple, Optional, Set, Tuple
 

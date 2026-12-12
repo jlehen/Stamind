@@ -1,15 +1,7 @@
 """Versions of the periodization: which ones there are, and what changed between two.
-
-Two questions about the same thing, so one file. `plan_lineage` walks a plan's mesocycles
-in the order the athlete trained them, by macrocycle id rather than by date, so a
-superseded version cannot sneak into the walk (DESIGN_plan_rollback.md §6.1).
-`diff_plans` takes two macrocycle rows with their mesocycles and returns what changed,
-which `cli/plans/versions.py` renders as text;
-`resolve_versions` picks which two versions those are, over a database handle the caller
-passes in. Also owns the parsing of a macrocycle's input snapshots (goals / constraints /
-threshold anchors), since the diff is defined over them.
-
-No training maths here, so it sits outside `stamind/analytics/`.
+`plan_lineage` walks mesocycles by macrocycle id, never by date (DESIGN_plan_rollback.md
+§6.1). `resolve_versions` picks two versions and `diff_plans` returns what changed, input
+snapshots included, for `cli/plans/versions.py` to render.
 """
 import difflib
 import json
@@ -36,14 +28,9 @@ RENAME_RATIO = 0.4
 def input_snapshots(
     macrocycle: Dict[str, Any]
 ) -> Tuple[list, list, Optional[list], dict]:
-    """The goals, plan-shaping constraints, all active constraints, and threshold anchors
-    snapshotted when the plan was generated (see db.save_macrocycle).
-
-    Snapshots reflect the inputs the plan was actually built on rather than the current
-    live records, which may have since changed. `all_events` is every constraint active
-    at generation time (each tagged with a `replan` flag), a superset of `events` — the
-    prompt is built from all of them, but only the `replan = 1` subset fingerprints the
-    plan (DESIGN_constraints.md §7) — and is None on plans predating that column."""
+    """The goals, plan-shaping constraints, all active constraints and threshold anchors
+    snapshotted when the plan was generated. The third is None on a plan older than its
+    column (DESIGN_constraints.md §7)."""
     raw_all_events = macrocycle.get('all_constraints_snapshot')
     return (
         json.loads(macrocycle.get('goals_snapshot') or "[]"),
@@ -57,11 +44,8 @@ def resolve_versions(
     dbh: Any, goal: Dict[str, Any], a: Optional[int], b: Optional[int]
 ) -> Tuple[Optional[dict], Optional[dict], Optional[Tuple[str, str]]]:
     """The two plan versions to compare: the given IDs, the given one against the active
-    plan, or — with neither — the version before the active one against it.
-
-    Returns `(old, new, None)`, or `(None, None, (code, message))` when the pair cannot be
-    formed. The message is front-end-neutral; the code lets a caller add its own follow-up
-    ('no_active_plan', 'single_version', 'same_version', 'not_found')."""
+    plan, or the one before the active plan against it. Returns `(old, new, None)`, or
+    `(None, None, (code, message))` with a code a caller may follow up on."""
     if b is None:
         active = dbh.get_macrocycle_for_objective(goal['id'])
         if not active:
@@ -108,12 +92,9 @@ def split_sentences(text: Optional[str]) -> List[str]:
 
 
 def diff_prose(old: Optional[str], new: Optional[str]) -> Dict[str, Any]:
-    """Compares two prose blobs sentence by sentence.
-
-    `groups` keeps the edits in reading order, each pairing the sentences dropped with
-    those that replaced them. `rewritten` marks prose `plan generate` re-authored wholesale
-    rather than edited — the sentence lists are still returned, but a caller rendering
-    for a human is better off collapsing them to a note."""
+    """Compares two prose blobs sentence by sentence. `groups` pairs, in reading order, the
+    sentences dropped with those that replaced them; `rewritten` marks prose rewritten
+    wholesale, which a caller may collapse to a note."""
     a, b = split_sentences(old), split_sentences(new)
     matcher = difflib.SequenceMatcher(None, a, b)
     groups = [
@@ -171,13 +152,9 @@ def _added_or_removed(m: Dict[str, Any], change: str) -> Dict[str, Any]:
 def diff_mesocycles(
     old: List[Dict[str, Any]], new: List[Dict[str, Any]]
 ) -> List[Dict[str, Any]]:
-    """Aligns two versions' mesocycle lists by name and reports each mesocycle's fate, in
-    reading order. Unchanged mesocycles are included (`change: "unchanged"`) so a caller can
-    show the whole timeline; the CLI filters them out.
-
-    Within a replaced run the phases pair up positionally when their names still look
-    related, so a rename reads as one change rather than an unrelated removal plus
-    addition; a genuinely different phase in that slot stays a removal plus an addition."""
+    """Aligns two versions' mesocycles by name and reports each one's fate in reading
+    order, unchanged ones included. In a replaced run, phases whose names still look related
+    pair up as a rename."""
     matcher = difflib.SequenceMatcher(None, [m['name'] for m in old], [m['name'] for m in new])
     out: List[Dict[str, Any]] = []
     for tag, i1, i2, j1, j2 in matcher.get_opcodes():
@@ -291,13 +268,9 @@ def diff_plans(
 def plan_lineage(
     dbh, macros: Sequence[Optional[Dict[str, Any]]]
 ) -> List[Dict[str, Any]]:
-    """The mesocycles of `macros`, flattened into the order the athlete trained them.
-
-    `macros` may hold Nones and repeats — callers assemble it from several single-plan
-    lookups — and both are dropped. Plans are ordered by their first mesocycle's start date,
-    not by argument position: the plan being replaced can be for a later goal than the
-    governing one. See DESIGN_plan_rollback.md §6.1 for why this walks by macrocycle id.
-    """
+    """The mesocycles of `macros`, Nones and repeats dropped, in the order the athlete
+    trained them: plans by their first mesocycle's start, not by argument order
+    (DESIGN_plan_rollback.md §6.1)."""
     lineages: List[List[Dict[str, Any]]] = []
     seen = set()
     for macro in macros:
@@ -314,15 +287,9 @@ def plan_lineage(
 def delta_baseline(
     mesocycles: Sequence[Dict[str, Any]], i: int
 ) -> Optional[Dict[str, Any]]:
-    """What `mesocycles[i]` measures its change against: the mesocycle before it, unless that
-    one belongs to a different plan.
-
-    A delta across a plan boundary compares last season's taper with this season's base,
-    which is not the intensity-creep signal the delta carries — so the boundary mesocycle
-    simply reports no change. `sm progress intensity --mesocycles` only: the strategy prompt
-    wants the cross-season comparison and indexes the list itself (DESIGN_plan_rollback.md
-    §6.1).
-    """
+    """What `mesocycles[i]` measures its change against: the mesocycle before it, or None
+    across a plan boundary. For `sm progress intensity --mesocycles` only; the strategy
+    prompt keeps the cross-season delta (DESIGN_plan_rollback.md §6.1)."""
     if not i:
         return None
     previous = mesocycles[i - 1]

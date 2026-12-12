@@ -1,18 +1,8 @@
-"""Shipped vocabulary for daily signals, and the one rule that keys on its spelling.
-
-`metric` stays opaque free text everywhere else — nothing here makes the app interpret a
-category (DESIGN_signal_authoring.md §1). What this module holds is a *suggested*
-vocabulary rendered into the adapt prompt, so the LLM reuses one string per category
-instead of coining a new one per occasion, and the exclusion table that decides which
-response channel a category would otherwise correlate with itself.
-
-The two live together on purpose: `SIGNAL_CHANNEL_EXCLUSIONS` matches by substring, so
-renaming a category can silently switch its self-correlation guard off
-(DESIGN_signal_extraction.md §4).
-
-The vocabulary half is dependency-free, so the CLI, the prompt builder, config and the
-analysis layer can all import it. `write_signal_days` reaches the calendar through
-`runtime`, which has no module-level imports of its own, so that stays cycle-free too.
+"""The daily-signal vocabulary suggested to the coach, the exclusion table that keys on its
+spelling, and `write_signal_days`. A metric stays opaque free text everywhere else
+(DESIGN_signal_authoring.md §1). The two tables live together because
+`SIGNAL_CHANNEL_EXCLUSIONS` matches by substring: renaming a category can silently switch
+off its self-correlation guard (DESIGN_signal_extraction.md §4).
 """
 import difflib
 import textwrap
@@ -95,24 +85,15 @@ def excluded_channels(metric: str) -> set:
 
 
 def normalize_metric(metric: str) -> str:
-    """The one spelling rule for a category key: trimmed and lowercased.
-
-    SQLite compares TEXT case-sensitively and `daily_signals.metric` has no COLLATE
-    NOCASE, so `Heat` and `heat` would cluster as two categories
-    (DESIGN_signal_extraction.md §3).
-    """
+    """The one spelling rule for a category key, trimmed and lowercased: `daily_signals`
+    compares metrics case-sensitively (DESIGN_signal_extraction.md §3)."""
     return str(metric or "").strip().lower()
 
 
 def format_vocabulary(vocabulary: Dict[str, str], usage: List[dict]) -> str:
-    """Renders the prompt's category list: name, how many days it already has, gloss
-    (DESIGN_signal_extraction.md §5).
-
-    `vocabulary` is config-merged name -> gloss; `usage` is `list_signal_metrics()` rows.
-    Categories already logged but absent from the vocabulary are appended, so the list
-    always shows what is actually in use. The day-counts are what teach the LLM that a
-    category recurs rather than describing one occasion.
-    """
+    """The prompt's category list, each with its day count and gloss
+    (DESIGN_signal_extraction.md §5). `usage` holds `list_signal_metrics()` rows; a category
+    in use but missing from `vocabulary` is appended."""
     counts = {normalize_metric(row["metric"]): row for row in usage}
     glosses = {normalize_metric(key): value for key, value in vocabulary.items()}
     names = known_metrics(vocabulary, usage)
@@ -132,17 +113,9 @@ def format_vocabulary(vocabulary: Dict[str, str], usage: List[dict]) -> str:
 
 
 def signal_metrics() -> Dict[str, str]:
-    """Daily-signal categories offered to the coach, as `metric -> gloss`.
-
-    Under `coach:` in the config. Augments `DEFAULT_SIGNAL_METRICS` above rather than
-    replacing it, and a config entry reusing a shipped name overrides that gloss
-    (DESIGN_signal_extraction.md §5). Keys are normalized, so `Heat` and `heat` are one
-    category. Suggested, never enforced: `signal add` and the coach may both use a
-    category outside this list.
-
-    A property of `Config` until the reorg, which made this the one app module
-    `config.py` had to import — and `config.py` is what every other module imports first.
-    """
+    """The daily-signal categories offered to the coach, `metric -> gloss`:
+    `DEFAULT_SIGNAL_METRICS` with `coach.signal_metrics` over it, keys normalized. Suggested,
+    never enforced (DESIGN_signal_extraction.md §5)."""
     merged = dict(DEFAULT_SIGNAL_METRICS)
     raw = config.get("coach", {}).get("signal_metrics") or {}
     for name, gloss in raw.items():
@@ -175,17 +148,9 @@ def known_metrics(vocabulary: Dict[str, str], usage: List[dict]) -> List[str]:
 
 
 def nearest_known(metric: str, known: List[str], cutoff: float = 0.6) -> Optional[str]:
-    """The closest existing category to `metric`, or None when nothing is close.
-
-    Advisory only: a near-miss changes what the athlete is ASKED, never what is stored, so
-    `sleep_debt` can never be silently folded into `sleep` and inherit its channel
-    exclusion (DESIGN_signal_extraction.md §6).
-
-    The cutoff sits between the drift spellings worth catching (`heatwave` vs `heat`,
-    0.667) and the closest pair of genuinely distinct shipped categories (`stress` vs
-    `travel`, 0.500) — tests/test_signal_extraction.py pins both ends. A false offer costs
-    one extra y/N; a miss costs a silently fragmented category, so it errs low.
-    """
+    """The closest existing category to `metric`, or None when nothing is close. Advisory:
+    it changes what the athlete is asked, never what is stored; the cutoff is calibrated
+    (DESIGN_signal_extraction.md §6)."""
     others = [k for k in known if k != metric]
     matches = difflib.get_close_matches(metric, others, n=1, cutoff=cutoff)
     return matches[0] if matches else None
@@ -213,15 +178,11 @@ def signal_summary(metric: str, value: Optional[float]) -> str:
 def write_signal_days(
     start_date: str, end_date: str, metric: str, value: Optional[float], note: str = ""
 ) -> List[dict]:
-    """Writes one tagged all-day event per day in [start, end] and mirrors each row back.
-
-    The calendar is the source of truth — `daily_signals.google_event_id` is NOT NULL — so
-    a signal cannot be stored locally alone (DESIGN_signal_authoring.md §2). `add_signal_event`
-    derives the event title from `signal_summary(metric, value)`; any optional `note` goes into
-    the event description and mirrors into `daily_signals.text` (falling back to the title when
-    empty). Upserts by (date, metric): a day already carrying this category is updated, not
-    duplicated. Returns the rows written; days whose calendar write failed are simply absent.
-    """
+    """Writes one tagged all-day Calendar event per day in [start, end], the source of truth,
+    and mirrors each into `daily_signals` (DESIGN_signal_authoring.md §2); a day already
+    holding the metric is updated. `note` is the event's description and the row's `text`;
+    with no note the row's `text` is the title. Returns the rows written; a day whose
+    Calendar write failed is absent."""
     description = (note or "").strip() or None
     stored_text = description or signal_summary(metric, value)
     written: List[dict] = []

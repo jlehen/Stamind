@@ -1,10 +1,6 @@
-"""The one row-fetching path behind the progress timeline (DESIGN_progress_timeline.md
-§5/§6). `sm progress`, in the terminal and in the chat, calls `build_timeline_payload`,
-so every surface fetches the same rows and assembles the same §6.0 payload.
-
-Payload assembly itself lives in `analytics/timeline.py` (pure, row-in);
-this module is only the thin db-reads-plus-config-plumbing wrapper around it, kept
-separate so the pure functions stay db-free and testable.
+"""The one row fetch behind the progress timeline (DESIGN_progress_timeline.md §5, §6):
+every surface calls `build_timeline_payload`. The payload is assembled by
+`analytics/timeline.py`, which opens no database.
 """
 from typing import Any, Dict
 

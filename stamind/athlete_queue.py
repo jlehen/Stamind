@@ -1,11 +1,6 @@
-"""The queue of things Stamind wants to tell or ask the athlete (DESIGN_athlete_queue.md).
-
-The list of kinds, the line and the actions. The queue knows nothing about what an item
-asks: each kind brings its wording, its check and what its answers do (§8). `message`, the
-operator's note from `sm queue tell`, is the first kind and the smallest one.
-
-Every waiting item has a ready time. The line is the waiting items whose ready time has
-passed, the earliest first, and one item is out at a time (§13.2).
+"""The queue of things Stamind wants to tell or ask the athlete: the list of kinds, the line
+and the actions (DESIGN_athlete_queue.md). Each kind brings its own wording, check and
+answers (§8); the line's order is §13.2.
 """
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
