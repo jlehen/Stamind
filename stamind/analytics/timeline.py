@@ -1,10 +1,6 @@
-"""The progress payload: mesocycle bands, the warnings, the assembly and the clipping.
-
-`progression.py` computes the series; this module turns them into the one §6.0 payload
-every front-end draws, so `sm progress` and the chart cannot
-disagree about the same day (DESIGN_progress_timeline.md §6.0). Row-in, row-out: the
-fetch that feeds it is `stamind/timeline_rows.py`, which is outside
-`stamind/analytics/` because it reads the database.
+"""The progress payload: mesocycle bands, warnings, assembly and clipping, the one payload
+`sm progress` and the chart both draw (DESIGN_progress_timeline.md §6.0; a bare §N below is that
+doc's). `progression.py` computes the series; `stamind/timeline_rows.py` fetches the rows.
 """
 from datetime import timedelta
 from typing import Any, Dict, List, Optional, Tuple
@@ -26,20 +22,14 @@ def _plural(n: int) -> str:
 def _history_start(
     activities: List[Dict[str, Any]], metrics_rows: List[Dict[str, Any]]
 ) -> Optional[str]:
-    """Earliest Garmin evidence — min(first activity, first metrics row), mirroring
-    `garmin.pmc_history_start` but over the rows the caller already handed in (so the
-    young-DB caveat stays row-in/row-out, §4)."""
+    """The first activity or metrics date: `garmin.pmc_history_start` over the rows given (§4)."""
     dates = [a["date"] for a in activities] + [m["date"] for m in metrics_rows]
     return min(dates) if dates else None
 
 
 def zero_load_workout_count(workouts: List[Dict[str, Any]], today: str) -> int:
-    """Count of non-removed, non-rest planned workouts **from today on** that value to
-    0 load — no usable TSS and no RPE+duration, so `planned_load` falls back to 0 (§3).
-
-    Dated from today because the warning is about rows feeding the *projection*:
-    counting the whole table left the banner permanently lit by history nobody can
-    fix (CODE_REVIEW finding, 'the stale-workout warning never heals')."""
+    """Non-removed, non-rest sessions from today on whose `planned_load` is 0 (§3): only those
+    feed the projection, and a past one nobody can fix would light the warning for good."""
     return sum(
         1 for w in workouts
         if not w.get("removed") and w.get("sport_type") != "rest"
@@ -113,14 +103,8 @@ def assemble_timeline(
     atl_days: int,
     warmup_cutoff: Optional[str],
 ) -> Dict[str, Any]:
-    """The ENTIRE §6.0 timeline payload — days, weeks, meso_bands, objectives,
-    plan_gap, warnings — built here and ONLY here, from the §5 helpers plus the §6.1
-    layered lookup. Callers do db reads and hand rows in, and own no assembly or
-    warning-wording logic, so the table and the chart render one payload.
-
-    `objectives` are ALL active AND completed objectives, unfiltered — a race weeks
-    ago still gets its flag; renderers clip to their window. Stays row-in/row-out.
-    """
+    """The whole §6.0 payload, built here only, from rows the caller fetched. `objectives` are
+    every active and completed goal, unfiltered; renderers clip them to their window."""
     warnings: List[Dict[str, Any]] = []
 
     if not activities:
@@ -203,13 +187,9 @@ def assemble_timeline(
 def clip_payload(
     payload: Dict[str, Any], start_date: str, end_date: str
 ) -> Dict[str, Any]:
-    """A window-clipped view of an `assemble_timeline` payload for one renderer
-    (§6.0). `days` clip by date; `weeks` and `meso_bands` are returned **whole**
-    whenever they overlap the window (reslicing a straddling week would corrupt its
-    adherence percentage), never silently dropped. `objectives` pass through whole —
-    the renderer clips flags to its own window. The stored series is full-history and
-    the fold starts at the anchor, so clipping never changes any value inside the
-    window."""
+    """The payload clipped to [start_date, end_date] for one renderer (§6.0): days by date;
+    weeks and bands whole wherever they overlap, since reslicing a week would corrupt its
+    percentage; objectives whole."""
     def week_overlaps(w: Dict[str, Any]) -> bool:
         ws = w["week_commencing"]
         we = day_str(parse_date(ws) + timedelta(days=6))
@@ -229,14 +209,8 @@ def clip_payload(
 def select_weeks(
     weeks: List[Dict[str, Any]], weeks_window: Any, today: str
 ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], int]:
-    """`(past, future, hidden)` — the weeks a surface shows for `--weeks`, and how many
-    it drops. `weeks_window` is a positive int (that many either side of today) or
-    ``'all'``.
-
-    THE one answer to "which weeks", so the text table, the `--chart` window and the
-    `--mesocycles` section cannot disagree about the span they are all describing (§7.1).
-    `hidden` covers both sides: a default run over a long history drops far more past
-    weeks than projected ones, and the legend names the total."""
+    """`(past, future, hidden)`: the weeks every view shows for `--weeks` (a count either side
+    of today, or 'all'), and how many it drops on both sides (§7.1)."""
     past = [w for w in weeks if w["week_commencing"] <= today]
     future = [w for w in weeks if w["week_commencing"] > today]
     if weeks_window == "all":

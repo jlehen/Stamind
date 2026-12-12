@@ -1,14 +1,7 @@
-"""What one week of training looked like, as evidence a prompt can read.
-
-Six answers, each over rows the caller already fetched: which constraints covered the
-week, how the athlete's overnight metrics moved against their own baseline, how a logged
-signal's magnitude is written, which days a signal plausibly reached, and where the
-fitness/fatigue series stood at the week's end.
-
-They were static methods of the coach service, which is where the backward evaluation
-that consumes them lives (DESIGN_backward_evaluation.md, DESIGN_quantitative_signal_impact.md).
-None of them touches a database or a model — they are the arithmetic under the evidence,
-and they belong with the rest of the training maths.
+"""What one week of training looked like, as evidence the backward evaluation's prompt reads
+(DESIGN_backward_evaluation.md, DESIGN_quantitative_signal_impact.md; a bare §N below is the
+latter's): the constraints covering it, the overnight metrics against baseline, the signal
+days, and where the PMC stood at its end.
 """
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -52,12 +45,9 @@ def week_constraints(
 def day_response_z(
     metric_row: Dict[str, Any], baseline: Optional[Dict[str, Any]]
 ) -> Dict[str, Optional[float]]:
-    """Baseline-relative z-score `(value - mean) / std` for ONE morning's rhr/hrv/sleep
-    — the shared definition of "notches from normal" used by both the weekly feature
-    (averaged over the week) and the signal-impact alignment (per morning). A channel
-    is None when its metric value is missing, the baseline mean/std is missing, or std
-    is zero (undefined). Unrounded; callers round as they emit
-    (DESIGN_quantitative_signal_impact.md §3)."""
+    """`(value - mean) / std` per rhr/hrv/sleep channel for one morning, unrounded; None where
+    the value, the mean or a non-zero std is missing (§3). The week's features and the signal
+    days share it."""
     out: Dict[str, Optional[float]] = {}
     for channel, metric_key, mean_key, std_key in RESPONSE_Z_CHANNELS:
         mean = baseline.get(mean_key) if baseline else None
@@ -120,21 +110,12 @@ def signal_days(
     k: int,
     min_signal_days: int = 1,
 ) -> Dict[str, List[Dict[str, Any]]]:
-    """Deterministic per-episode alignment of external signals against the
-    mornings that bracket them (DESIGN_quantitative_signal_impact.md §3–§4). NO
-    statistics: pure clustering + join + the existing per-day z.
-
-    For each signal category it (1) clusters the logged signal-days into *episodes* —
-    maximal runs separated by fewer than `k` drink-free days (§3.0); (2) emits, per
-    episode, the `days` dose sequence (each signal-day's magnitude + that day's
-    training load) and the `surrounding_mornings` strip spanning
-    `(first − k + 1) … (last + k)`, each morning carrying its preceding day's load and
-    the baseline-relative z of the recovery channels; (3) drops any response channel
-    that duplicates the signal's own construct (§3.2). Categories below
-    `min_signal_days` total signal-days are omitted (§5).
-
-    `baseline_for(date_str)` returns the baseline valid on/just before that morning
-    (or None). `k` is the look-ahead, `min_signal_days` the inclusion floor."""
+    """Each signal category's episodes against the mornings around them, with no statistics
+    (§3, §4). Signal days fewer than `k` free days apart form one episode (§3.0). An episode
+    carries its dose per day and its mornings, from `first - k + 1` to `last + k`. Each morning
+    carries the day before's load and the recovery z-score, less the channels the signal itself
+    measures (§3.2). A category with fewer than `min_signal_days` signal days is left out (§5).
+    `baseline_for(date)` returns that morning's baseline."""
     # Day-of training load: sum of derived load over the day's activities (0 on a rest
     # day), NOT the rolling acute EWMA — the stimulus for a morning is the day before it
     # (§3 "Day-of load").
@@ -220,13 +201,8 @@ def pmc_week_summary(
     ctl_by_date: Dict[str, Optional[float]],
     warmup_cutoff: Optional[str],
 ) -> Tuple[Optional[float], Optional[float], Optional[float]]:
-    """(end_ctl, week_ramp, min_tsb) for one week of the analysis digest (§5.4):
-    end_ctl = last day's CTL, min_tsb = deepest overload, week_ramp = end_ctl vs CTL
-    7 days earlier. Guards: a week entirely inside the warm-up window emits all None
-    (no phantom overreach from seeding artifacts); week_ramp comes from pmc_ramp,
-    which applies the §3.1 nearest-earlier interior-gap rule, the straddle guard
-    (a -7d lookback before the cutoff would ramp off a warm-up baseline), and the
-    first-week boundary omit (no baseline in the window slice)."""
+    """`(end_ctl, week_ramp, min_tsb)` for one week of the analysis digest, warm-up days left
+    out and `week_ramp` from `pmc_ramp` (DESIGN_pmc_fitness_fatigue.md §5.4)."""
     end_ctl = week_ramp = min_tsb = None
     past_warmup = [
         m for m in w_metrics

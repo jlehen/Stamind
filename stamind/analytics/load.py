@@ -1,8 +1,5 @@
-"""Training-load math: measured/HR/RPE TSS, per-activity load, RPE divergence.
-
-`activity_load` values what Garmin recorded and `planned_load` values what the week
-planner asked for. They are the same question asked of the two sides of a day, so they
-live together (ARCHITECTURE §12, DESIGN_pmc_fitness_fatigue.md).
+"""Training-load maths: power, HR and RPE TSS, the load of an activity (`activity_load`) and
+of a planned session (`planned_load`), RPE divergence (ARCHITECTURE.md §12).
 """
 from typing import Any, Dict, Optional, Tuple
 
@@ -49,9 +46,7 @@ def _hr_zone_coverage(hr_zone_sec: Dict[str, Any], duration_sec: float) -> float
     total = sum(float(hr_zone_sec.get(f"zone{i}_sec") or 0) for i in range(1, 6))
     return total / duration_sec
 def rpe_tss(rpe: float, duration_sec: float) -> float:
-    """Session-RPE (sRPE) TSS estimate. Foster (2001), "A new approach to
-    monitoring exercise training", validated for resistance work by Sweet et
-    al. (2004). Maps the Borg CR-10 1-10 scale to duration: (RPE*10) per hour."""
+    """sRPE TSS, (RPE x 10) per hour: Foster 2001, for resistance work Sweet et al. 2004."""
     return round((rpe * 10.0) * (duration_sec / 3600.0), 1)
 def measured_tss(
     power_zone_sec: Dict[str, Any], hr_zone_sec: Dict[str, Any]
@@ -70,21 +65,10 @@ def compute_load(
     rpe: Optional[float],
     duration_sec: float,
 ) -> Tuple[float, str, Optional[str]]:
-    """Training load via a best-available fallback (no estimated RPE, no max-ing):
-
-        1. Power TSS                       (Coggan 7-zone)   -> method "power"
-        2. hrTSS, if HR coverage >= MIN    (Friel 5-zone)    -> method "hr"
-        3. Session RPE * duration          (Foster sRPE)     -> method "rpe"
-           (used when power is absent and HR is missing or too sparse to trust)
-
-    When method 3 should apply but the user entered no RPE, we keep the weak
-    hrTSS (or 0) and return a warning string so callers can surface it. An activity under
-    `config.min_activity_minutes` gets no warning: it is too short for its load to matter.
-
-    Returns (load, method, warning). `method` identifies the source; `warning`
-    is a human reason when we fell back to an unreliable estimate for lack of a
-    user RPE, else None. RPE is user-entered only and never synthesised.
-    """
+    """`(load, method, warning)` by ARCHITECTURE.md §12's fallback: power TSS, hrTSS with
+    enough HR-zone coverage, else the athlete's RPE. With no RPE it keeps the weak hrTSS
+    ("hr_sparse") or 0 ("none") and returns a warning, unless the activity is shorter than
+    `config.min_activity_minutes`."""
     power = _zone_tss(power_zone_sec, "power_zone", POWER_ZONE_TSS_PER_SEC)
     if power is not None:
         return power, "power", None
@@ -134,17 +118,9 @@ def _divergence_ratio(act: Dict[str, Any], duration_sec: float) -> Optional[floa
 def _divergence_threshold() -> float:
     return config.rpe_divergence_ratio
 def activity_load(act: Dict[str, Any]) -> float:
-    """Training load for a stored activity row, derived on the fly. Reads the
-    objective measurement from the `tss` column (power TSS or hrTSS) and applies
-    the fallback: trust it when it came from power or adequately-covered HR;
-    otherwise prefer the user's RPE (sRPE), keeping the weak measurement only
-    when no RPE was entered. RPE-only when there is no measurement at all.
-
-    When the measurement is trustworthy but the user's RPE implies a materially
-    higher load (>= `rpe_divergence_ratio`), the load is taken from RPE instead:
-    the meters under-counted real strain the body paid for (strength/resistance
-    work, HIIT, heat, sleep debt). `rpe_divergence` flags the same activities so
-    the bump can be explained to the user."""
+    """Load of a stored activity row, derived on read from its `tss` and RPE by ARCHITECTURE.md
+    §12's fallback. Taken from RPE when the measurement is untrustworthy, or when the RPE implies
+    `rpe_divergence_ratio` times more (`rpe_divergence` flags the same rows)."""
     tss = act.get("tss")
     rpe = act.get("rpe")
     duration_sec = act.get("duration_sec") or 0.0
@@ -159,23 +135,10 @@ def activity_load(act: Dict[str, Any]) -> float:
         return rpe_tss(float(rpe), duration_sec)
     return 0.0
 def load_method(act: Dict[str, Any]) -> str:
-    """Where `activity_load` took this row's number from — the provenance that is
-    currently invisible everywhere (DESIGN_intensity_distribution.md §9.7):
-
-        power           | Coggan power zones
-        hr              | hrTSS, HR coverage adequate
-        rpe             | coverage poor, load rescued from the athlete's RPE
-        hr_sparse       | coverage poor AND no RPE — the load number is undercounted too
-        rpe_divergence  | measurement trustworthy, but RPE implied materially more
-                          strain, so the load came from RPE anyway
-        measured        | a stored TSS with no zone columns to attribute it to
-        none            | no power, HR or RPE
-
-    Kept beside `activity_load` and branching identically, so the tag a surface prints
-    can never name a provenance that is not the provenance of the number beside it.
-    `rpe_divergence` is a path `compute_load` has no word for: without it those rows
-    would read `hr` above a figure hrTSS never produced.
-    """
+    """Where `activity_load` took this row's number from: power, hr, rpe, hr_sparse,
+    rpe_divergence, measured (a stored TSS with no zone columns) or none
+    (DESIGN_intensity_distribution.md §9.7). Branches exactly as `activity_load` does, so the
+    tag always names the provenance of the number beside it."""
     tss = act.get("tss")
     rpe = act.get("rpe")
     duration_sec = act.get("duration_sec") or 0.0
@@ -194,12 +157,9 @@ def load_method(act: Dict[str, Any]) -> str:
 
 
 def rpe_divergence(act: Dict[str, Any]) -> Optional[float]:
-    """If the load came from an objective measurement (power/HR) but the user's
-    RPE implied a materially higher load, returns the ratio sRPE_load / measured;
-    else None. Flags strain the meters miss (resistance work, heat, sleep debt,
-    muscular damage), e.g. kettlebell HIIT. When this fires, `activity_load` has
-    taken the load from RPE; the ratio explains by how much the meters fell short.
-    The threshold is config `rpe_divergence_ratio`."""
+    """sRPE load / measured load when the measurement is trustworthy and the ratio reaches
+    `config.rpe_divergence_ratio`, else None; `activity_load` then took the load from RPE
+    (ARCHITECTURE.md §12)."""
     duration_sec = act.get("duration_sec") or 0.0
     ratio = _divergence_ratio(act, duration_sec)
     if ratio is None:
@@ -219,14 +179,8 @@ def counts_in_hours(load: float, duration_sec: float) -> bool:
 
 
 def planned_load(w: Dict[str, Any]) -> float:
-    """Expected load of a planned workout as a single value (mirrors the actual
-    side): the week planner's planned TSS, or sRPE (RPE x 10 x hours) when no TSS was
-    assigned. Replaces the former `tss + rpe*hours` blend.
-
-    An explicit ``tss = 0`` means zero, not "unset" — it is a real planned load
-    and must not silently fall through to the sRPE estimate (that made the
-    timeline's weekly bars disagree with the adherence percentages beside them,
-    DESIGN_progress_timeline.md §3). Only a missing/None TSS triggers the fallback."""
+    """A planned session's load: its TSS, else sRPE from its RPE and duration. An explicit
+    `tss = 0` is zero, not unset (DESIGN_progress_timeline.md §3)."""
     tss = w.get("tss")
     if tss is not None:
         return float(tss)

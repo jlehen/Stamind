@@ -1,9 +1,6 @@
-"""A week against its sessions as `workout generate` wrote them (DESIGN_week_as_written.md).
-
-Each day is checked against the schedule as it stands now (`compare.py`). Each week that has
-ended is checked here against its written week: its sessions as `workout generate` left them,
-found slot by slot (§3), and graded per sport (§2). The functions that read are handed the
-database handle, as `adherence_window` is, so the module stays pure of the storage layer.
+"""A week that has ended against its sessions as `workout generate` wrote them, found slot by
+slot (§3) and graded per sport (§2) of DESIGN_week_as_written.md; a single day is `compare.py`'s.
+The functions that read take the database handle, as `adherence_window` does.
 """
 import math
 from typing import Any, Dict, List, NamedTuple, Optional, Tuple
@@ -201,8 +198,7 @@ def _changes(version: Dict[str, Any], previous: Dict[str, Any]) -> bool:
 
 
 def departed(session: WrittenSession) -> bool:
-    """Whether the coach changed a written session: dropped it, or changed its day, its sport
-    or its load. A reworded session, or one moved and moved back, is as written
+    """Whether the coach dropped a written session or changed its day, sport or load
     (DESIGN_calendar_as_written.md §2)."""
     return session.now is None or _changes(session.now, session.written)
 

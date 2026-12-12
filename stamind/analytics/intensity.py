@@ -1,18 +1,7 @@
-"""Per-mesocycle, per-sport, per-zone time in zone — the intensity axis TSS folds away.
-
-``load = volume x intensity``, and TSS is the product: given it you can recover neither
-factor, so a mesocycle whose easy days drifted to tempo reads as flat weekly TSS and a flat
-PMC. Zone distribution is the only intensity signal in the schema. The whole rationale —
-why every zone is reported separately, why per sport, why rates over completed weeks
-only — lives in DESIGN_intensity_distribution.md.
-
-The zone model itself: the currencies, which sports qualify and in which, the
-per-sport sums, and the zone target carried on a planned session. `zone_tables.py`
-renders these rows as text and `mesocycle_report.py` assembles the report.
-
-No DB access here (same rule as ``stamind.sports``): callers pass activity rows or a
-fetch callable, so one implementation serves `workout adapt`, the strategy prompt and
-the CLI mesocycle summary.
+"""Time in zone per sport and currency, the intensity TSS folds away
+(DESIGN_intensity_distribution.md; a bare §N below is that doc's). The currencies, which sports
+qualify and in which, the per-sport sums, and a planned session's zone target; `zone_tables.py`
+renders the rows and `mesocycle_report.py` assembles the report. Callers pass the rows.
 """
 from typing import Any, Dict, List, NamedTuple, Optional, Sequence, Tuple
 
@@ -68,13 +57,7 @@ def coverage_display_min(sport: str) -> float:
 
 
 def judgeable(act: Dict[str, Any]) -> bool:
-    """Whether an activity is big enough to carry a claim about recording quality, or
-    about undercounted load (`config.min_activity_minutes`, §11).
-
-    A 5-minute mobility activity with a cold strap is not evidence that a 340-TSS week is
-    undercounted, and it is not evidence about the strap either — it is below the noise
-    floor of both questions. Its load and its zone minutes still count everywhere; only
-    its vote on the markers is withheld."""
+    """Long enough (`config.min_activity_minutes`) to vote on the undercount markers (§11)."""
     return float(act.get("duration_sec") or 0.0) / 60.0 >= config.min_activity_minutes
 # Power is instantaneous and so the currency to read, but only once it can see the whole
 # window — the fraction it cannot see is the meterless easy commutes (§9.6). Shares a
@@ -85,19 +68,10 @@ PREFER_POWER_COVERAGE_MIN = 0.8
 # --------------------------------------------------------- zone aggregation
 
 class ZoneRow(NamedTuple):
-    """One (canonical sport x currency) row: seconds per zone over a window (§4).
-
-    `coverage` is that currency's recorded seconds over the sport's TOTAL duration in
-    the window, so both currencies share one denominator and read comparably (§7): a
-    ride with no meter contributes its full duration and zero power seconds.
-
-    `judged_coverage` is the same ratio over the activities big enough to say anything
-    about recording quality (`judgeable`), and is what the `!` marker reads; None when
-    none of the window's activities for this sport clear that floor, which is not a
-    failing recording but an unanswerable question (§11). `coverage` keeps every
-    session, because the header percentage and the currency choice are about how much
-    of the training this currency saw — a different question.
-    """
+    """One (canonical sport x currency) row: seconds per zone over a window (§4). `coverage` is
+    the currency's recorded seconds over the sport's whole duration, one denominator for both
+    currencies (§7); `judged_coverage` is the same over `judgeable` activities, what the `!`
+    marker reads, None when none clears the floor (§11)."""
     sport: str
     currency: str
     seconds: Tuple[float, ...]
@@ -119,13 +93,8 @@ class ZoneRow(NamedTuple):
 
 
 def sport_durations(activities: Sequence[Dict[str, Any]]) -> Dict[str, float]:
-    """Total recorded duration per canonical sport — `zone_rows`' denominator, exposed
-    on its own because a sport can have activities and no zone rows at all.
-
-    That distinction is the whole reason the weekly table needs three states rather than
-    two: no duration means not trained, duration with no zone seconds means trained and
-    not recorded, and the two must not render as the same thing (§9.6).
-    """
+    """Recorded duration per canonical sport, `zone_rows`' denominator, on its own because a
+    sport may have duration and no zone rows: trained but not recorded (§9.6)."""
     out: Dict[str, float] = {}
     for act in activities:
         sport = canonical_sport(act.get("activity_type") or "unknown")
@@ -134,16 +103,9 @@ def sport_durations(activities: Sequence[Dict[str, Any]]) -> Dict[str, float]:
 
 
 def pick_currency(coverage: Dict[str, float]) -> Optional[str]:
-    """The one currency a sport's table is drawn in, from that sport's per-currency
-    coverage over the WHOLE window (§9.6).
-
-    Prefer power once it reaches `PREFER_POWER_COVERAGE_MIN`, otherwise take whichever
-    currency covers more. Power is more precise at the top end and blind to every ride
-    without a meter, so below that bar it cannot answer "did my easy volume shrink" —
-    the fraction it cannot see IS the easy commutes. Chosen once over the window and
-    never per row: a column that switched currency mid-table would be adding HR minutes
-    to power minutes down the page, §6's one prohibition committed vertically.
-    """
+    """The one currency a sport's table is drawn in, chosen over the whole window, never per
+    row: power once its coverage reaches `PREFER_POWER_COVERAGE_MIN`, else whichever covers
+    more (§9.6)."""
     power, hr = coverage.get("power") or 0.0, coverage.get("hr") or 0.0
     if power >= PREFER_POWER_COVERAGE_MIN:
         return "power"
@@ -153,14 +115,8 @@ def pick_currency(coverage: Dict[str, float]) -> Optional[str]:
 
 
 def currency_by_sport(activities: Sequence[Dict[str, Any]]) -> Dict[str, str]:
-    """`{canonical sport: 'power'|'hr'}` over one window — §9.6's currency rule applied to
-    raw activity rows, for callers that have no weekly payload to read it from.
-
-    `workout generate` uses it to pick the currency it PRESCRIBES in (§9.8). One rule
-    applied twice: get it wrong in either place and the plan is written in a currency the
-    table never renders. Sports with no recorded zone seconds are absent from the result
-    — swimming is anchored on CSS and strength on e1RM, and neither yields a zone model.
-    """
+    """`{canonical sport: 'power'|'hr'}` over raw activity rows by `pick_currency`, the currency
+    `workout generate` prescribes in (§9.8). Sports with no zone seconds are absent."""
     coverage: Dict[str, Dict[str, float]] = {}
     for row in zone_rows(activities):
         coverage.setdefault(row.sport, {})[row.currency] = row.coverage
@@ -178,15 +134,9 @@ ZONE_SPORT_MIN_SHARE = 0.10
 
 
 def window_sport_stats(weeks: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
-    """Per canonical sport over the displayed window: total duration and total recorded
-    seconds per currency — everything the sport filter, the 10% floor and the currency
-    choice read.
-
-    All three are computed over the DISPLAYED window, which is what the header's share
-    figure means. One consequence to expect rather than to fix: `--weeks all` can qualify
-    a different set of sports than the default does, and can draw one of them in a
-    different currency, because both rules read the window they are given (§9.6).
-    """
+    """Per canonical sport over the displayed window: duration, and recorded seconds and
+    coverage per currency, all the sport filter, the 10% floor and the currency choice read. So
+    `--weeks all` may qualify other sports or currencies than the default, as expected (§9.6)."""
     stats: Dict[str, Dict[str, Any]] = {}
 
     def entry(sport: str) -> Dict[str, Any]:
@@ -210,14 +160,9 @@ def select_zone_sports(
     explicit: Optional[Sequence[str]], preferences: Sequence[str],
     stats: Dict[str, Dict[str, Any]],
 ) -> Tuple[List[str], List[str], List[str]]:
-    """`(sports, omitted_low_volume, omitted_no_zone_data)` — which sports get a table.
-
-    Naming sports explicitly overrides all three filters; the default is every
-    `sport_preferences` entry, **in config order** (the athlete's own priority list, and
-    stable across invocations — a screen someone checks daily must not reshuffle its rows
-    because last week's volume moved) that has zone data in the window and holds at least
-    `ZONE_SPORT_MIN_SHARE` of its duration.
-    """
+    """`(sports, omitted_low_volume, omitted_no_zone_data)`: the `explicit` sports, else each
+    `sport_preferences` entry, in config order, with zone data and at least
+    `ZONE_SPORT_MIN_SHARE` of the window's duration (§9.6)."""
     if explicit:
         return [canonical_sport(s) for s in explicit], [], []
     total = sum(agg["seconds"] for agg in stats.values())
@@ -258,14 +203,9 @@ PLANNING_COVERAGE_WEEKS = 8
 def parse_planned_zones(
     payload: Dict[str, Any]
 ) -> Tuple[Optional[str], Optional[List[Optional[int]]]]:
-    """`(currency, 7-slot seconds list)` from one LLM-authored workout, or `(None, None)`.
-
-    Validates rather than corrects: an unknown currency, a non-list, or an all-zero
-    distribution yields nothing at all, and anything past the currency's zone count is
-    dropped. What it does NOT do is scale the seconds to match `duration_minutes` — the
-    numbers are a prescription, not an accounting identity, and rescaling them would put
-    the app back in the business of correcting the model rather than aligning for it (§7).
-    """
+    """`(currency, 7-slot seconds list)` from one session the week planner wrote, or `(None,
+    None)` for an unknown currency, a non-list or all zeros. Validates and never rescales to
+    `duration_minutes` (§9.8)."""
     currency = (payload.get("planned_zone_currency") or "").strip().lower()
     spec = CURRENCY_BY_KEY.get(currency)
     raw = payload.get("planned_zone_sec")
@@ -305,13 +245,8 @@ def planned_zone_seconds(workout: Dict[str, Any]) -> Optional[Tuple[str, Tuple[i
 
 
 def format_planned_zones(workout: Dict[str, Any]) -> Optional[str]:
-    """'Target: ~25min recovery, ~30min aerobic, ~10min threshold' — the prescription an
-    athlete can act on, rendered FROM the columns at display time and never stored, so
-    the sentence cannot drift from the columns it describes (§9.8).
-
-    Zone NAMES, not indices: `30 min aerobic` survives a ruler shift in a way `30 min Z2`
-    does not — the index is the join key, the name is the prescription.
-    """
+    """'Target: ~25min recovery, ~30min aerobic', zone names rather than indices, rendered from
+    the columns at display time and never stored (§9.8)."""
     parsed = planned_zone_seconds(workout)
     if parsed is None:
         return None
@@ -325,12 +260,8 @@ def format_planned_zones(workout: Dict[str, Any]) -> Optional[str]:
 
 
 def zone_rows(activities: Sequence[Dict[str, Any]]) -> List[ZoneRow]:
-    """Zone seconds per canonical sport and currency, busiest sport first.
-
-    Currency is per ACTIVITY, not per sport (§6): a ride that recorded both joins its
-    sport's HR row and its power row. A currency row exists only where that currency
-    has recorded seconds, so strength training never grows an empty `[pwr] 0%` row.
-    """
+    """Zone seconds per canonical sport and currency, busiest sport first. The currency is per
+    activity (§6); a row exists only where its currency recorded seconds."""
     duration: Dict[str, float] = {}
     acc: Dict[Tuple[str, str], List[float]] = {}
     # The same two totals over judgeable activities only — the basis for `!` (§11).
@@ -375,12 +306,8 @@ def zone_rows(activities: Sequence[Dict[str, Any]]) -> List[ZoneRow]:
 
 
 def planned_zone_rows(workouts: Sequence[Dict[str, Any]]) -> List[ZoneRow]:
-    """The same `(sport x currency x zone)` shape, summed over PLANNED sessions — the
-    future half of the weekly table (§9.8).
-
-    `coverage` is 1.0 throughout: a prescription is not a recording, so there is no
-    measurement gap to report and the `!` marker has nothing to say about these rows.
-    """
+    """`zone_rows`' shape summed over planned sessions, the future half of the weekly table
+    (§9.8); `coverage` is 1.0, since a prescription has no recording gap."""
     acc: Dict[Tuple[str, str], List[float]] = {}
     for w in workouts:
         parsed = planned_zone_seconds(w)
@@ -398,20 +325,9 @@ def planned_zone_rows(workouts: Sequence[Dict[str, Any]]) -> List[ZoneRow]:
 
 
 class WeekZoneState(NamedTuple):
-    """What one week says about one sport in one currency.
-
-    Three states, not two (DESIGN_intensity_distribution.md §9.6): a week with no
-    duration in this sport was *not trained* and is unmarked; a week with duration but
-    nothing recorded in this currency is *undercounted*, and calling that "not trained"
-    would turn §7's meaning exactly backwards; a week with a row reports its seconds.
-    `undercounted` reads the JUDGEABLE duration, so a single five-minute activity with
-    no zone data cannot light the week (§11).
-
-    `currency_mismatch` applies to future weeks only: work planned in the other
-    currency is offered as a fact and never converted, because Power Z6/Z7 have no HR
-    equivalent and collapsing seven zones onto five would be banding by the back door
-    (§5, §9.8).
-    """
+    """One week of one sport in one currency, in three states (§9.6): not trained,
+    undercounted (judgeable duration and no row, §11), or its seconds. `currency_mismatch`,
+    future weeks only: planned in the other currency, never converted (§9.8)."""
     seconds: Optional[Tuple[float, ...]]
     trained: bool
     undercounted: bool
@@ -454,13 +370,9 @@ def zone_weeks(
     weeks: List[Dict[str, Any]], sports: Sequence[str], today: str,
     forced: Optional[str] = None, choose_from: Optional[List[Dict[str, Any]]] = None,
 ) -> List[Dict[str, Any]]:
-    """Each sport's time in zone, week by week over `weeks`, as the Progress page draws it
-    (DESIGN_progress_page.md §3.4, §10).
-    Measured behind today, prescribed ahead of it (§9.8).
-
-    A sport's currency is chosen over `choose_from`, else over `weeks`; a sport with no zone
-    data in `choose_from` takes the choice of `weeks` (DESIGN_progress_page.md choice 16).
-    A sport with no currency at all is left out."""
+    """Each sport's time in zone week by week, measured behind today and prescribed ahead, as
+    the Progress page draws it (DESIGN_progress_page.md §3.4, §10). The currency is chosen over
+    `choose_from`, falling back to `weeks` (choice 16 there); a sport with none is left out."""
     stats = window_sport_stats(weeks)
     chosen = stats if choose_from is None else window_sport_stats(choose_from)
     out = []

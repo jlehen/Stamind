@@ -1,15 +1,6 @@
-"""The fitness/fatigue (PMC) model: the CTL/ATL/TSB series, and how it is shown.
-
-Maths and rendering over values the caller passes in. Nothing here imports the storage
-layer or talks to Garmin — `garmin/derived.py` is what reads the rows and writes the
-computed ones back. (`pmc_data_caveat` does read the clock when the caller gives it no
-`as_of`, and the clock reads the athlete's stored timezone; that is the one indirect
-touch, and it is why `tests/test_layering.py` asserts on imports rather than on calls.)
-
-The bands that colour a ratio, a TSB or a ramp live here rather than beside the other
-colour helpers, because the number and the band that judges it are one rule: moving the
-threshold without moving the maths is how two surfaces come to disagree about the same
-day. See DESIGN_pmc_fitness_fatigue.md.
+"""The fitness/fatigue (PMC) model: the CTL/ATL/TSB series, and the bands that colour a ratio,
+a TSB or a ramp, kept beside the maths they judge (DESIGN_pmc_fitness_fatigue.md; a bare §N
+below is that doc's). No storage, no Garmin: `garmin/derived.py` reads and writes the rows.
 """
 import math
 from datetime import timedelta
@@ -26,23 +17,15 @@ from stamind.text import red, yellow
 
 
 def derivation_pad_days() -> int:
-    """Raw history needed *before* a displayed window so the baselines and the CTL EWMA
-    are warm for the earliest displayed day. Read live from config.
-
-    `max(baseline_days, ceil(1.5*pmc_ctl_days))` (= 63 at defaults): the first term pins
-    the pad to the baseline window in recompute_derived(); the 1.5*τ_ctl term
-    warms CTL to ~78% at the left edge (the §3.3(b) accuracy caveat carries the
-    residual). See DESIGN_pmc_fitness_fatigue.md §3.4."""
+    """Days of history to read before a displayed window so its first day has warm baselines
+    and CTL: the longer of the baseline window and 1.5 × τ_ctl, CTL ~78% warm (§3.4)."""
     return max(
         config.baseline_days,
         math.ceil(1.5 * config.pmc_ctl_days),
     )
 def load_ratio(atl: Optional[float], ctl: Optional[float]) -> Optional[float]:
-    """ATL/CTL — fatigue relative to the athlete's own fitness base, the scale-invariant
-    companion to TSB's absolute difference (training_load.md §3).
-
-    None when either EWMA is NULL (pre-recompute row) or CTL has not warmed above zero:
-    there is no base to divide by, and a ratio against ~0 is noise, not a spike."""
+    """ATL/CTL, fatigue against fitness (training_load.md §3); None when either is NULL or CTL
+    is not above zero."""
     if atl is None or ctl is None or ctl <= 0.0:
         return None
     return atl / ctl
@@ -52,24 +35,10 @@ def compute_pmc(
     ctl_days: int, atl_days: int,
     seed: Tuple[float, float] = (0.0, 0.0),
 ) -> Dict[str, Tuple[float, float, float]]:
-    """CTL/ATL/TSB per calendar day via the classic Coggan discrete 1/τ EWMA.
-
-    Walks EVERY calendar day in [start, end] (not just days with load), so rest days
-    and gaps decay the EWMAs with zero load. Both EWMAs seed from `seed` (the state
-    at end of `start - 1`; default (0.0, 0.0) reproduces the from-zero full-history
-    sweep). A non-zero seed is the progression fold's anchor — the last stored row's
-    (CTL, ATL) — so a fold from any day reproduces the unbroken series bit-exactly
-    (DESIGN_progress_timeline.md §4).
-
-        ctl_d = ctl_{d-1} + (load_d - ctl_{d-1}) / ctl_days
-        atl_d = atl_{d-1} + (load_d - atl_{d-1}) / atl_days
-        tsb_d = ctl_{d-1} - atl_{d-1}   # yesterday's values — the form you woke up with
-
-    The TSB off-by-one is deliberate and load-bearing (training_load.md §1): today's
-    form must NOT include today's workout. Returns {ISO date -> (ctl, atl, tsb)} at
-    full precision — rounding moves to display, so the seed stays exact
-    (DESIGN_progress_timeline.md §4). Empty {} on a degenerate span.
-    """
+    """`{ISO date: (ctl, atl, tsb)}` at full precision over every calendar day of [start, end]:
+    the Coggan 1/τ EWMAs from `seed`, the state at the end of `start - 1`, and TSB from
+    yesterday's values, never today's workout (§3.1). A seed from the last stored row continues
+    the series exactly (DESIGN_progress_timeline.md §4)."""
     out: Dict[str, Tuple[float, float, float]] = {}
     if not start or not end:
         return out
@@ -97,18 +66,9 @@ def pmc_ramp(
     ctl_by_date: Dict[str, Optional[float]], date_iso: str, window: int = 7,
     warmup_cutoff: Optional[str] = None,
 ) -> Optional[float]:
-    """CTL ramp = ctl(date) - ctl(date - window days), in load units per week.
-
-    Uses the exact d-window day, else the nearest EARLIER day carrying a CTL value
-    (interior-gap rule, §3.1) — bounded at 2*window back, and scaled to a per-window
-    rate when the baseline is older than `window` days, so a stored-series hole can
-    never quietly report a multi-week delta as "/week". Returns None when `date` has
-    no CTL, when no usable baseline exists at/under date-window (don't emit garbage),
-    or when the baseline lands before `warmup_cutoff` — a ramp measured against a
-    suppressed warm-up-artifact CTL would read as a phantom overload spike (the §5.4
-    straddle guard, applied here so every surface gets it). Callers pass the FULL
-    stored series, never a short prompt window, so a small window never spuriously
-    drops it."""
+    """CTL on `date_iso` minus CTL `window` days before, per `window`, from the nearest earlier
+    value within `2 × window` (§3.1). None without a CTL or a baseline, or when the baseline is
+    before `warmup_cutoff` (the straddle guard, §5.4). Pass the full stored series."""
     today_ctl = ctl_by_date.get(date_iso)
     if today_ctl is None:
         return None
@@ -127,10 +87,8 @@ def pmc_ramp(
 def pmc_display_values(
     m: Dict[str, Any], warmup_cutoff: Optional[str]
 ) -> Tuple[Optional[float], Optional[float], Optional[float]]:
-    """(ctl, atl, tsb) of a metrics row for DISPLAY: all None inside the §3.3(a)
-    warm-up window (stored values there are leading-edge artifacts), the stored
-    values (each possibly None) otherwise. The one blanking rule every user surface
-    (status line, show-metrics table, CSV) shares."""
+    """A metrics row's `(ctl, atl, tsb)` for display, all None before `warmup_cutoff`
+    (§3.3a): the one blanking rule of every surface."""
     if warmup_cutoff and m["date"] < warmup_cutoff:
         return None, None, None
     return m.get("ctl"), m.get("atl"), m.get("tsb")
@@ -138,18 +96,10 @@ def pmc_data_caveat(
     history_start: Optional[str],
     as_of: Optional[str] = None,
 ) -> Optional[Dict[str, Any]]:
-    """Static "still warming up" flag for when today's own PMC values are short on
-    history (§3.3b). A τ_ctl-day CTL EWMA needs months to settle, so while total history
-    behind today is short the latest value is warm-up grade even though the leading-edge
-    blanking (§3.3a) can't suppress *today*.
-
-    Pure: takes the pmc_history_start() the caller already fetched. Returns
-    {'n_days','history_start'} while N = today − history_start is under 3·τ_ctl
-    (≈126 days), else None (above that the artifact is negligible). This is a flat flag,
-    not a computed accuracy figure: a young/just-returned athlete simply sees low numbers
-    under a plain flag. The caller renders the coach/user wording; the *direction* of any
-    discount (is a low CTL an artifact or a real beginner?) is the LLM's to judge from the
-    athlete's pre-DB history — the app only flags that the number is young."""
+    """`{'n_days', 'history_start'}` while today's PMC rests on under 3 × τ_ctl days of
+    history, else None (§3.3b). A flag, not an accuracy figure: whether a low CTL is an
+    artifact is the model's to judge. With no `as_of` it reads the clock, which reads the
+    stored time zone."""
     if not history_start:
         return None
     end = as_of or today_str()
@@ -160,14 +110,8 @@ def pmc_data_caveat(
 
 
 def color_load_ratio(ratio: float) -> str:
-    """ATL/CTL (fatigue vs fitness) coloring — colors only the overload end, phase-blind
-    (training_load.md §3).
-
-    > 1.5 red (excessive relative spike), 1.3-1.5 yellow (caution). Everything at or
-    below 1.3 stays uncolored: a *low* ratio is phase-dependent, not a fault — an
-    intensity or realization mesocycle drives it to ~0.7 by design, and coloring that as
-    "under-training" is what made the old ACWR band fight block periodization. Bands are
-    half-open so no value is double-claimed."""
+    """ATL/CTL coloured at the overload end only, since a low ratio depends on the phase
+    (DESIGN_load_ratio.md)."""
     s = f"{ratio:.2f}"
     if ratio > 1.5:
         return red(s)
@@ -189,14 +133,8 @@ PMC_TSB_LAG_NOTE = (
 
 
 def color_tsb(tsb: float) -> str:
-    """TSB (form) coloring — colors only the two risk ends, phase-blind
-    (DESIGN_pmc_fitness_fatigue.md §6.1).
-
-    < -30 red (excessive fatigue), > +25 yellow (detraining / over-tapered). The
-    -30..+25 middle stays uncolored: its meaning is phase-dependent (mid-build a +15
-    means fitness is decaying; peaking, it means race-ready), and that interpretive call
-    belongs to the coach reading the science file, not to a phase-blind color map. Bands
-    are half-open so no value is double-claimed."""
+    """TSB coloured at its two risk ends only; the middle depends on the phase, which is the
+    coach's to read (§6.1)."""
     s = f"{tsb:.1f}"
     if tsb < -30:
         return red(s)
@@ -220,12 +158,8 @@ def color_ramp(ramp: float) -> str:
 def pmc_cells(
     ctl: Optional[float], atl: Optional[float], tsb: Optional[float]
 ) -> Tuple[str, str, str]:
-    """The CTL/ATL/TSB triple as display strings, shared by every user surface that
-    renders it (sm status, data show-metrics, the workout-adapt trajectory).
-
-    Feed it the output of `pmc_display_values`, which already blanks warm-up rows.
-    A missing value renders "—" and never "0.0": a printed "TSB 0.0" reads as a real
-    neutral balance rather than as absent data (DESIGN_pmc_fitness_fatigue.md §6.1)."""
+    """The CTL/ATL/TSB triple from `pmc_display_values` as display strings; a missing value is
+    "—", never "0.0" (§6.1)."""
     return (
         f"{ctl:.1f}" if ctl is not None else "—",
         f"{atl:.1f}" if atl is not None else "—",
