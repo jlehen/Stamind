@@ -61,19 +61,16 @@ export function dayView(file, day) {
     return { problem: NOTHING_PLANNED };
   }
   const parts = [...(found.parts || [])];
-  const inserted = [];
   if (found.metrics) {
-    inserted.push(["Recovery", recoveryLines(found.metrics)]);
+    parts.unshift(["Recovery", recoveryLines(found.metrics)]);
   }
   if (found.signals && found.signals.length) {
-    inserted.push(["Signals", found.signals.map(signalLine)]);
-  }
-  if (inserted.length) {
+    const signalsPart = ["Signals", found.signals.map(signalLine)];
     const at = parts.findIndex(([heading]) => heading === "Constraints");
     if (at >= 0) {
-      parts.splice(at, 0, ...inserted);
+      parts.splice(at, 0, signalsPart);
     } else {
-      parts.push(...inserted);
+      parts.push(signalsPart);
     }
   }
   if (!parts.length) {

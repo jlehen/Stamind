@@ -1383,14 +1383,14 @@ test("calendar shows RHR and HRV on grid cells, day sheet and week sheet at 390p
     assert.deepEqual(await cell8.locator(".cell-metrics span").allTextContents(), ["48", "—"]);
     assert.equal(await cell8.locator(".cell-metrics .m-unk").count(), 2);
 
-    // Unusual day (10 Dec) shows red arrows on grid and Recovery before Signals & Constraints.
+    // Unusual day (10 Dec) shows red arrows on grid and Recovery at the top of the day sheet.
     const cell10 = page.locator(".cell:has(.num:text-is('10'))");
     assert.deepEqual(await cell10.locator(".cell-metrics span").allTextContents(),
                      ["52↑", "41↓"]);
     assert.equal(await cell10.locator(".cell-metrics .m-bad").count(), 2);
     await cell10.click();
     assert.deepEqual(await page.locator("#sheet-body .part").allTextContents(),
-                     ["Planned", "Recovery", "Signals", "Constraints"]);
+                     ["Recovery", "Planned", "Signals", "Constraints"]);
     assert.deepEqual(await page.locator("#sheet-body .rec-line").allTextContents(), [
       "RHR: 52 bpm ↑ elevatedbase 46.2",
       "HRV: 41 ms ↓ suppressedbase 58.0",

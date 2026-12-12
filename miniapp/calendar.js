@@ -370,24 +370,16 @@ function openSheet(iso, week = null, { allowEmpty = false } = {}) {
   } else if (!found && !inTelegram) {
     ui.sheetBody.append(element("p", "sheet-note", logic.EMPTY_DAY));
   }
-  const signals = (found && found.signals) || [];
   const metrics = (found && found.metrics) || null;
-  let extrasShown = false;
-  function renderExtras() {
-    if (extrasShown) {
-      return;
-    }
-    extrasShown = true;
-    if (metrics) {
-      renderRecoverySection(metrics);
-    }
-    if (signals.length) {
-      renderSignalsSection(iso, signals);
-    }
+  if (metrics) {
+    renderRecoverySection(metrics);
   }
+  const signals = (found && found.signals) || [];
+  let signalsShown = false;
   for (const [heading, lines] of (found && found.parts) || []) {
-    if (heading === "Constraints") {
-      renderExtras();
+    if (heading === "Constraints" && signals.length && !signalsShown) {
+      renderSignalsSection(iso, signals);
+      signalsShown = true;
     }
     ui.sheetBody.append(element("h3", "part", heading));
     for (const line of lines) {
@@ -395,7 +387,9 @@ function openSheet(iso, week = null, { allowEmpty = false } = {}) {
       ui.sheetBody.append(element("p", "line", line));
     }
   }
-  renderExtras();
+  if (signals.length && !signalsShown) {
+    renderSignalsSection(iso, signals);
+  }
   // Only a page opened from the keyboard button can send; a browser has no bot (§6).
   if (inTelegram && logic.asksForFullDay(snapshot, iso)) {
     const ask = element("button", "full-day", "💬 Full day in chat");

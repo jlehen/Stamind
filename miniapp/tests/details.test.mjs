@@ -90,7 +90,7 @@ test("dayView folds structured day.sig into Signals before Constraints", () => {
   assert.deepEqual(logic.dayView(month, "2026-12-11"), { problem: logic.NOTHING_PLANNED });
 });
 
-test("dayView folds day.m into Recovery before Signals and Constraints", () => {
+test("dayView places Recovery at the top and Signals before Constraints", () => {
   const month = {
     v: 1, at: "2026-12-11T08:00",
     days: {
@@ -108,9 +108,9 @@ test("dayView folds day.m into Recovery before Signals and Constraints", () => {
     },
   };
   assert.deepEqual(logic.dayView(month, "2026-12-10").parts, [
+    ["Recovery", ["RHR: 52 bpm ↑ elevated (base 46.2)", "HRV: 41 ms ↓ suppressed (base 58.0)"]],
     ["Planned", ["🏃 Thu: Easy run — 40 min"]],
     ["Done", ["✅ 🏃 Easy run — 40 min"]],
-    ["Recovery", ["RHR: 52 bpm ↑ elevated (base 46.2)", "HRV: 41 ms ↓ suppressed (base 58.0)"]],
     ["Signals", ["🤒 illness — sore throat"]],
     ["Constraints", ["Rest only"]],
   ]);
