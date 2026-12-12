@@ -1,13 +1,7 @@
-"""The revision history a Calendar event carries (DESIGN_calendar_lineage.md).
-
-`workouts` is an append-only log, so every form a session ever had is still a row and the
-lineage links them (DESIGN_workout_revisions.md §4). This renders those rows as the
-`History` section at the bottom of the event: every revision except the one the event is
-showing, newest first. `workout show --history` prints the same entries in the terminal.
-
-The renderer is pure text over raw revision dicts — what `db.get_lineage_revisions`
-returns, with the change's `kind`, `created_at` and `summary` joined on. `for_workout` is
-the one function that reaches for the database.
+"""The `History` section a Calendar event ends with (DESIGN_calendar_lineage.md): each earlier
+revision of the session's lineage, newest first (DESIGN_workout_revisions.md §4), as
+`workout show --history` prints it too. Text over `db.get_lineage_revisions` rows; only
+`for_workout` reads the database.
 """
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
@@ -57,12 +51,8 @@ def _label(revision: Dict[str, Any]) -> str:
 
 
 def load_line(row: Mapping[str, Any]) -> Optional[str]:
-    """What a session asks of the athlete, as one line: `Duration: 60m | TSS: 55 | RPE: 6`.
-
-    Written once and used twice — at the top of the event for the session as it stands
-    now, and inside each history entry for the form it had then — so the two compare by
-    eye (DESIGN_calendar_lineage.md §3). None when the row carries none of the three.
-    """
+    """`Duration: 60m | TSS: 55 | RPE: 6`, or None without any: the line atop the event and in
+    each history entry, so the two compare by eye (DESIGN_calendar_lineage.md §3)."""
     parts = []
     for field, label, suffix in (
         ("duration_minutes", "Duration", "m"), ("tss", "TSS", ""), ("rpe", "RPE", ""),

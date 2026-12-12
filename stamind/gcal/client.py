@@ -1,14 +1,7 @@
-"""The only file that talks to the Google Calendar API.
-
-Outbound, `CalendarSyncer` puts a workout's event on the calendar, lists the events it
-owns and deletes them; what those events *say* is `event.py`, which this file asks for a
-body and then pushes. Inbound, the same class pulls tagged signal events into
-`daily_signals` (DESIGN_calendar_signal_ingest.md).
-
-No instance is built here. The constructor reads the service-account credentials file, so
-building one at import made every CLI command need that file even on an
-instance with no Calendar configured. `runtime.calendar_syncer` builds it on first use
-instead (ARCHITECTURE.md §6).
+"""The only file that calls the Google Calendar API. `CalendarSyncer` pushes, lists and deletes
+session events, with bodies from `event.py`, and pulls tagged signal events into `daily_signals`
+(DESIGN_calendar_signal_ingest.md). The constructor reads the credentials file, so
+`runtime.calendar_syncer` builds it on first use (ARCHITECTURE.md §6).
 """
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
@@ -63,19 +56,9 @@ class CalendarSyncer:
     def sync_workout(
         self, workout: Workout, adherence: Optional[dict] = None
     ) -> Optional[str]:
-        """Syncs a single workout to Google Calendar (creating or updating).
-
-        Args:
-            workout: The Workout details to synchronize.
-            adherence: Optional backward-looking verdict for a *past* event, passed
-                straight through to `event.event_body`.
-
-        Returns:
-            The Google Calendar event ID if sync was successful, or None.
-
-        Raises:
-            HttpError: If API call fails.
-        """
+        """Updates the session's event, or creates it when it has none or Google deleted it,
+        records the push (`mark_workout_pushed`) and returns the event id. `adherence` is a
+        past session's verdict for `event_body`. Raises `HttpError` on any other API error."""
         google_event_id = workout.get('google_event_id')
         body = event_body(workout, adherence)
         # What the event now carries, recorded so a later pass can skip an identical write.
@@ -124,19 +107,8 @@ class CalendarSyncer:
         return str(new_event_id)
 
     def sync_multiple(self, workouts: List[Workout]) -> List[Optional[str]]:
-        """Syncs a list of workouts sequentially, under one self-erasing progress bar.
-
-        The bar, and the per-event lines it replaces, are what a workout change already
-        gets from the reconcile pass (DESIGN_workout_revisions.md §8). `workout push` is
-        the same batch of round-trips, so it reads the same way: updating an existing
-        event prints nothing of its own, and without the bar a long push is silent.
-
-        Args:
-            workouts: List of Workout objects to sync.
-
-        Returns:
-            A list of event IDs synced.
-        """
+        """`sync_workout` on each, under one self-erasing progress bar as the reconcile pass
+        shows (DESIGN_workout_revisions.md §8); returns the event ids."""
         synced_ids = []
         with quiet_events(), Progress(len(workouts)) as bar:
             for w in workouts:
@@ -148,15 +120,10 @@ class CalendarSyncer:
     # Inbound: external daily signals (alcohol, sleep, stress, …)
     # ------------------------------------------------------------------
     def sync_signals(self) -> int:
-        """Pulls tagged signal events from the calendar into `daily_signals`.
-
-        Incremental via `syncToken` (edit and delete detection come for free); falls
-        back to a full pull of *all* tagged events on first run or when the token has
-        expired (HTTP 410). The server-side `privateExtendedProperty` filter applies to
-        the full pull only — the API forbids it alongside `syncToken`, so the incremental
-        stream carries every changed event and is filtered client-side. Returns the number
-        of rows upserted or deleted (DESIGN_calendar_signal_ingest.md §3, §6).
-        """
+        """Pulls tagged signal events into `daily_signals` and returns the rows changed. It is
+        incremental by `syncToken`, with a full pull the first time or on HTTP 410. Only the full
+        pull filters by tag on the server, as the API forbids it beside `syncToken`; otherwise
+        each event is filtered here (DESIGN_calendar_signal_ingest.md §3, §6)."""
         if not self.calendar_id:
             return 0
 
@@ -255,12 +222,9 @@ class CalendarSyncer:
     def _signal_text(
         event: dict, metric: str, value: Optional[float]
     ) -> Optional[str]:
-        """The human blurb handed to the coach: summary then description, trimmed.
-
-        When the title matches our own generated `signal_summary` and a note sits in
-        `description`, return the note alone so re-pulling matches `write_signal_days`
-        (DESIGN_signal_authoring.md §3).
-        """
+        """The event's title and description for the coach, or the description alone under a
+        title `signal_summary` wrote, as `write_signal_days` stored it (DESIGN_signal_authoring.md
+        §3)."""
         summary = (event.get('summary') or '').strip()
         description = (event.get('description') or '').strip()
         if description and summary == signals.signal_summary(metric, value):
@@ -272,16 +236,9 @@ class CalendarSyncer:
         self, date: str, metric: str, value: Optional[float],
         note: Optional[str] = None, existing_event_id: Optional[str] = None,
     ) -> Optional[str]:
-        """Authors (or updates) a tagged signal event for a single day.
-
-        Stamind becomes the first-party producer of the same `source=<signal_tag>`
-        events the external syncer writes (DESIGN_signal_authoring.md). All-day, end
-        exclusive = start + 1 day, matching workouts. The event title comes from
-        `signals.signal_summary(metric, value)` and any non-empty `note` goes into
-        `description`. When `existing_event_id` is given the event is updated in place
-        (the idempotent upsert-by-(date,metric) path); otherwise a new one is inserted.
-        Returns the event id, or None if no calendar is configured.
-        """
+        """Writes one day's tagged all-day signal event, titled by `signal_summary` with `note` as
+        its description, updating `existing_event_id` in place when given
+        (DESIGN_signal_authoring.md). Returns the event id, None with no calendar configured."""
         if not self.calendar_id:
             return None
 
@@ -310,12 +267,7 @@ class CalendarSyncer:
         return created.get('id')
 
     def list_workout_events(self) -> List[dict]:
-        """Every workout event on the calendar, found by tag rather than by stored id.
-
-        The tag is the only ownership handle that survives the database: a fresh DB
-        orphans events no row points at any more, so `workout prune-calendar` has to
-        sweep from the calendar side.
-        """
+        """Every workout event, by its tag, which outlives the database (`prune-calendar`)."""
         return self.list_events_by_tag(WORKOUT_EVENT_TAG)
 
     def list_events_by_tag(self, tag: str) -> List[dict]:
@@ -345,15 +297,8 @@ class CalendarSyncer:
                 return events
 
     def delete_event(self, google_event_id: str) -> bool:
-        """Deletes an event from Google Calendar by id (source-agnostic).
-
-        Args:
-            google_event_id: The event ID to delete.
-
-        Returns:
-            True if the event was deleted; False if the API refused (best-effort —
-            a failure is warned about, never raised, so teardown paths continue).
-        """
+        """Deletes any event by id. Returns False and warns when the API refuses, never raises,
+        so a teardown carries on."""
         try:
             self.service.events().delete(
                 calendarId=self.calendar_id,
@@ -377,14 +322,9 @@ _signals_synced: bool = False
 
 
 def sync_calendar_signals(force: bool = False) -> None:
-    """Refreshes daily signals from the calendar, gating/throttling the actual sync.
-
-    Rides along with `data pull` (force=True) and the auto-ensure-before-read path
-    (force=False, where it runs at most once per process and skips entirely while the
-    last sync is still fresh). Best-effort: no calendar configured is a silent no-op,
-    and any Calendar error is swallowed with a warning so a data read never stops on it
-    (DESIGN_calendar_signal_ingest.md §6).
-    """
+    """Runs `sync_signals` for `data pull` (`force`) and before a read, at most once a process and
+    not while the last sync is fresh. No calendar does nothing; an error is a warning, so a
+    read never stops on it (DESIGN_calendar_signal_ingest.md §6)."""
     global _signals_synced
     if not config.google_calendar_id:
         return
