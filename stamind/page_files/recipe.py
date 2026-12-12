@@ -1,8 +1,7 @@
 """The key, the names and the encryption, word for word as `miniapp/storage.js` does them
-(DESIGN_miniapp_storage.md §5). A test holds one example both languages open.
-
-`cryptography` is imported inside the functions that use it: it costs about 34 ms, and a
-command pays it only when a bucket is configured (ARCHITECTURE.md §14, the startup path).
+(DESIGN_miniapp_storage.md §5); a test holds one example both languages open. `cryptography`
+(about 34 ms) is imported where it is used, so only a command with a bucket pays it
+(ARCHITECTURE.md §14).
 """
 import base64
 import json
