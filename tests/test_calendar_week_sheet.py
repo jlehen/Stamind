@@ -201,7 +201,7 @@ class GymCardTest(_Case):
                                      "sets": [[5, 140, 40], [5, 140, 40], [5, 140, 40]]}]}
         activity_id = test_db.upsert_logged_activity(self.DAY, f"{self.DAY} 18:02:00", 3780.0)
         now = datetime(2026, 12, 9, 19, 6).astimezone()
-        test_db.store_exercise_sets(activity_id, [], now, now)
+        test_db.store_exercise_sets(activity_id, [], now)
         test_db.save_gym_log(activity_id, log["r"], json.dumps(log))
         cal = self.gather()
         [card] = calendar_files.cards(cal, {day.date: day for day in cal.days}[self.DAY])

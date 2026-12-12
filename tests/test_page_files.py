@@ -790,7 +790,7 @@ class CalendarListFilesTest(FilesTestCase):
 
     def _watch_sets(self, activity_id, rows):
         now = datetime(2026, 9, 25, 8, 0).astimezone()
-        test_db.store_exercise_sets(activity_id, rows, now, now)
+        test_db.store_exercise_sets(activity_id, rows, now)
 
     def test_metric_chips_thresholds_rounding_and_no_distance(self):
         act = {
