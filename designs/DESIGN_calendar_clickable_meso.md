@@ -181,8 +181,8 @@ enforces non-overlapping spans (`DESIGN_keep_past_plans.md §2.2`), so start dat
 - **`miniapp/calendar.css`** — clear vertical padding on `.legend li:has(.legend-meso)`; style
   `.legend-meso` as a full-width tap-sized (`min-height: var(--tap)`) transparent flex button with
   a wrapping label span (`flex: 1; min-width: 0`) and the existing `.list-chev`; style `.back-btn`
-  as a tap-sized `.card` pill in `.head-top` with `.back-btn:not([hidden]) + h1 { text-align: left;
-  }`.
+  as a tap-sized `var(--card)` pill in `.head-top` with `.back-btn:not([hidden]) + h1 {
+  text-align: left; }`.
 - **`designs/DESIGN_calendar_miniapp.md`** — brief amendment note under §1 / §3.7 pointing to this
   design.
 - **`docs/ARCHITECTURE.md`** — one-clause update in §17 noting Calendar legend mesocycles link into
