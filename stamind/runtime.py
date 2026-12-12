@@ -1,18 +1,8 @@
-"""The process-wide singletons, in one place.
-
-Everything reads ``runtime.<name>`` at use time, so one assignment is authoritative for
-the whole process rather than depending on which import idiom the caller happened to use.
-
-Two properties matter and both come from resolving lazily, in ``__getattr__``:
-
-* **No import-time side effects.** Building ``db`` runs the schema migrations and writes
-  to the file, so constructing it merely because something imported a module is a
-  surprise — ``--help`` should not touch the database. Nothing is built until first use.
-* **No import cycles.** ``coach`` needs ``prompt``; ``prompt`` lives here; this module
-  needs ``coach``. Deferring every import into the accessor breaks the knot.
-
-Assigning a name (``runtime.db = fake``) shadows the accessor permanently for that
-process, which is how tests install their own handles — see tests/helpers.py.
+"""The process-wide singletons, read as ``runtime.<name>`` at use time (ARCHITECTURE.md §6).
+Each is built on first access in ``__getattr__``, with its imports inside its builder: so
+importing a module builds nothing (``--help`` never touches the database), and the cycle
+``coach`` → ``prompt`` → this module → ``coach`` never forms. Assigning a name
+(``runtime.db = fake``) shadows the accessor for the process; tests do that.
 """
 from typing import Any
 
@@ -36,14 +26,9 @@ def _build_config():
 
 @_builder("db")
 def _build_db():
-    """The database handle, with the Calendar reconcile attached.
-
-    Attaching it here is what makes DESIGN_workout_revisions.md §8 unforgettable: every
-    workout change closes by reconciling the lineages it touched, and this is the one
-    place the running app builds a database, so no command can be missing the pass. A
-    handle built directly (an isolated unit test) has no hook and writes nothing to
-    Calendar.
-    """
+    """The database handle, with the Calendar reconcile attached (DESIGN_workout_revisions.md
+    §8). The app builds its handle here alone, so no command misses the pass; a handle
+    built directly, as in a unit test, writes nothing to Calendar."""
     from stamind.db import Database
     from stamind.gcal.reconcile import reconcile
     return Database(calendar_hook=reconcile)
@@ -79,8 +64,7 @@ def _build_prompt():
 
 @_builder("render")
 def _build_render():
-    """The active voice: ExpertRenderer on a terminal, CompanionRenderer under the bot,
-    chosen from STAMIND_RENDER (stamind.cli.render.persona.make_renderer,
+    """The active voice, chosen from STAMIND_RENDER (`cli/render/persona.make_renderer`,
     DESIGN_render_persona.md §2)."""
     from stamind.cli.render.persona import make_renderer
     return make_renderer()
@@ -101,10 +85,7 @@ def __getattr__(name: str) -> Any:
 
 
 def reset(*names: str) -> None:
-    """Drops cached singletons so the next access rebuilds them.
-
-    Used by tests that need a genuinely fresh handle; with no arguments, drops all.
-    """
+    """Drops the named cached singletons, or all of them, so the next access rebuilds them."""
     for name in names or tuple(_BUILDERS):
         globals().pop(name, None)
 

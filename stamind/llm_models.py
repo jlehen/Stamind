@@ -1,11 +1,6 @@
-"""Which LLM Stamind talks to: the config menu, the stored choice, and how they combine.
-
-See DESIGN_model_selection.md. `config.llm_models` is the menu, the `settings.llm_model` row
-is the choice, and the display numbers are positions in the menu — never stored, so reordering
-the config cannot repoint an existing choice. Writing the choice is `settings set thinking-model`
-(DESIGN_settings.md); this module reads it. The database handle is read as `runtime.db`
-at call time; `stamind.settings` stays a function-local import, because it imports this
-module back for the menu validator.
+"""Which LLM Stamind talks to (DESIGN_model_selection.md): `config.llm_models` is the menu,
+the `settings` row `llm_model` the choice, and a model's number is its menu position, never
+stored. `settings set thinking-model` writes the choice; this module reads it.
 """
 
 from typing import Any, Dict, List, Optional
@@ -59,14 +54,10 @@ def list_models() -> List[Dict[str, Any]]:
 
 
 def resolve_token(token: str) -> str:
-    """Maps a model token — a menu number or a full identifier — to a model id.
-
-    The validator behind `settings set thinking-model` and `settings set fast-model`, and the
-    reader for `llm.fast_model` in config.yaml, so it takes whatever YAML produced. Raises
-    ValueError with a ready-to-print message if the token names nothing on the menu. Off-menu
-    identifiers are refused on purpose: the menu is the one allowlist both model roles pick
-    from, and `--llm-model` is the escape hatch for a one-off model you don't want to keep.
-    """
+    """Maps a model token, a menu number or a full identifier, to a model id; raises
+    ValueError with a printable message when it names nothing on the menu. Off-menu ids are
+    refused: `--llm-model` is the one-off escape hatch (DESIGN_model_selection.md §4). Also
+    parses `llm.fast_model` from config.yaml, so the token may be an int."""
     token = str(token).strip()
     models = configured_models()
     if token.isdigit():

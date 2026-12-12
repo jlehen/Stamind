@@ -1,12 +1,7 @@
-"""What the app says, and in which tier.
-
-Four voices reach the screen (DESIGN_output_verbosity.md §3): `aside` and `step` are side
-information a terminal shows and a chat front-end does not, `warn` and `fail` are
-operational faults that always print and always land in the journal, and `notice` is the
-athlete's own data reported back — always printed, never journalled. `Progress` and
-`Spinner` are the two self-erasing lines a slow loop or a slow call draws.
-
-How the text is coloured and wrapped is `text.py`; this module only decides who sees it.
+"""What the app says, in which tier, and so who sees it (DESIGN_output_verbosity.md §3):
+`aside` and `step` reach a terminal and not the chat, `warn` and `fail` always print and are
+journalled, `notice` always prints and is never journalled. `Progress` and `Spinner` draw
+self-erasing lines. Colour and wrapping are `text.py`.
 """
 import logging
 import sys
@@ -30,12 +25,8 @@ def aside(text: str, color_fn=None) -> None:
 
 
 def step(text: str, color_fn=None) -> None:
-    """Prints what the app is doing right now, and records it (DESIGN_logging.md §5.1).
-
-    The trace half of the old aside tier: a decision or an action a post-mortem wants —
-    "Auto-syncing Garmin...", "reusing the cached reconstruction", "no date given,
-    adapting today". Prints through the same gate and the same dim styling `aside` uses,
-    so nothing on screen moves; the difference is that it survives the screen."""
+    """Prints what the app is doing right now, as `aside` does, and journals it
+    (DESIGN_logging.md §5.1)."""
     aside(text, color_fn)
     journal.note(strip_ansi(text))
 
@@ -58,15 +49,8 @@ def route_library_logs() -> None:
 
 def warn(text: str) -> None:
     """An operational warning: something outside the app did not work, and it changes
-    what the answer means (DESIGN_logging.md §5.3).
-
-    Always prints, and folds in the colour, the `Warning: ` prefix and the wrap that used
-    to be twenty independent decisions. A domain refusal — "no active plan", "nothing
-    scheduled for Thursday" — is the app correctly reporting the athlete's own data, so
-    it is an answer, and takes `notice` instead.
-
-    The prefix is wrapped with the text so the first line fits the budget too; the
-    journal keeps the unwrapped original, since a log is not read at 48 columns."""
+    what the answer means (DESIGN_logging.md §5.3). Always prints, wrapped after a
+    `Warning: ` prefix; journals the unwrapped text. A domain refusal is a `notice`."""
     print(yellow(wrap_text("Warning: " + text)))
     journal.note(strip_ansi(text), lvl="warn")
 
@@ -80,23 +64,15 @@ def fail(text: str) -> None:
 
 
 def notice(text: str, color_fn=None) -> None:
-    """The athlete's own data reported back: no plan yet, a version kept for rollback, a
-    selector that matched nothing, a hint that the answer needs a follow-up command.
-
-    Warning tier on screen (DESIGN_output_verbosity.md §3) — always printed, on every
-    front-end — but not an operational fault, so unlike `warn` it takes no prefix and
-    leaves no journal entry. It exists for the third thing they share, the wrap, which
-    every yellow and red line used to decide for itself (§3.5). `red` for a refusal."""
+    """The athlete's own data reported back, such as no plan yet or a selector that
+    matched nothing: always printed and wrapped, with no prefix and no journal entry
+    (DESIGN_output_verbosity.md §3.5). `red` for a refusal."""
     print((color_fn or yellow)(wrap_text(text)))
 
 
 class Progress:
-    """A single self-erasing '[####....] 7/28' line for a loop of slow network round-trips:
-    the Calendar writes of generate/rollback, the days and activities of a Garmin pull.
-
-    Silent unless stdout is a terminal, so piped output, the bot and the tests keep just
-    the summary line that introduced it. Usable as a context manager, which erases the
-    line on the way out."""
+    """A self-erasing '[####....] 7/28' line for a loop of slow network round-trips, drawn
+    only when stdout is a terminal. As a context manager it erases the line on the way out."""
 
     BAR_WIDTH = 24
 
