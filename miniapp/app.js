@@ -23,6 +23,7 @@ const ui = {
   tally: document.getElementById("tally"),
   headNotes: document.getElementById("head-notes"),
   openedNote: document.getElementById("opened-note"),
+  changedNote: document.getElementById("changed-note"),
   back: document.getElementById("back"),
   edit: document.getElementById("edit"),
   clocks: document.getElementById("clocks"),
@@ -46,6 +47,7 @@ const ui = {
   addExercise: document.getElementById("add-exercise"),
   exportMd: document.getElementById("export-md"),
   exportLlm: document.getElementById("export-llm"),
+  importText: document.getElementById("import-text"),
   finish: document.getElementById("finish"),
   sent: document.getElementById("sent"),
   reset: document.getElementById("reset"),
@@ -69,6 +71,12 @@ const ui = {
   outputCopy: document.getElementById("output-copy"),
   outputRetry: document.getElementById("output-retry"),
   outputClose: document.getElementById("output-close"),
+  importSheet: document.getElementById("import-sheet"),
+  importNote: document.getElementById("import-note"),
+  importInput: document.getElementById("import-input"),
+  importError: document.getElementById("import-error"),
+  importSend: document.getElementById("import-send"),
+  importClose: document.getElementById("import-close"),
 };
 
 // The 4,096-byte cap on one `sendData` message, in the digits the athlete reads (§4).
@@ -98,6 +106,8 @@ let locked = false;
 const OPENED_LOCKED = "This is the log the bot holds for this session. Tap Edit to change it.";
 const OPENED_EDITING = "Send again replaces the log the bot holds. A change you do not send is "
   + "lost when the page closes.";
+const SESSION_CHANGED = "Your session changed since you started. Start over loads the new one; "
+  + "Undo brings these cards back.";
 // What the search sheet is for: "swap" (the card's Replace) or "insert" the card at
 // `searchIndex`, or "add" one; "replace" the movement `searchPart` of that card, or "chain" a
 // pick after it.
@@ -224,6 +234,9 @@ function render() {
   ui.day.textContent = `for ${logic.formatDay(state.d)}`;
   ui.headNotes.textContent = state.notes || "";
   ui.headNotes.hidden = !state.notes;
+  const changed = !opened && logic.sessionChanged(state, initialSession);
+  ui.changedNote.textContent = changed ? SESSION_CHANGED : "";
+  ui.changedNote.hidden = !changed;
   if (ui.sessionNote.value !== state.note) {
     ui.sessionNote.value = state.note;
   }
@@ -266,7 +279,7 @@ function syncMainButton() {
     return;
   }
   const sheetUp = !ui.searchSheet.hidden || !ui.outputSheet.hidden || !ui.orderSheet.hidden
-    || !ui.historySheet.hidden;
+    || !ui.historySheet.hidden || !ui.importSheet.hidden;
   if (sheetUp || (opened && locked)) {
     tg.MainButton.hide();
   } else {
@@ -971,6 +984,50 @@ function exportForLlm() {
   );
 }
 
+// Import a replacement workout from text (DESIGN_gym_import.md §3.1, §4.1).
+function openImport() {
+  ui.importNote.textContent = `Paste a workout to replace `
+    + `${logic.formatDay(initialSession.d)}'s session. Stamind will read it in chat and ask `
+    + "before replacing.";
+  ui.importInput.value = "";
+  refreshImport();
+  ui.importSheet.hidden = false;
+  syncMainButton();
+  ui.importInput.focus();
+}
+
+function closeImport() {
+  ui.importSheet.hidden = true;
+  syncMainButton();
+}
+
+function refreshImport() {
+  const built = logic.importPayload(initialSession.d, ui.importInput.value);
+  ui.importSend.disabled = !built.ok;
+  if (built.bytes > logic.MAX_LOG_BYTES) {
+    const count = built.bytes.toLocaleString("en-US");
+    ui.importError.textContent = `Too long for Telegram (${count} of ${LIMIT} bytes). `
+      + "Trim extra notes, or paste it straight in chat.";
+    ui.importError.hidden = false;
+    return;
+  }
+  ui.importError.textContent = "";
+  ui.importError.hidden = true;
+}
+
+function sendImport() {
+  const built = logic.importPayload(initialSession.d, ui.importInput.value);
+  if (!built.ok || !inTelegram) {
+    return;
+  }
+  try {
+    tg.sendData(built.payload);
+  } catch (problem) {
+    console.warn("sendData failed", problem);
+    say("Telegram could not send that workout. Paste it straight in chat instead.");
+  }
+}
+
 // The Markdown goes straight to the clipboard; a phone that refuses it gets the sheet (§1).
 function exportMarkdown() {
   const text = toMarkdown(state, Date.now(), catalog);
@@ -1117,6 +1174,10 @@ function wire() {
   ui.addExercise.addEventListener("click", () => openSearch("add"));
   ui.exportMd.addEventListener("click", exportMarkdown);
   ui.exportLlm.addEventListener("click", exportForLlm);
+  ui.importText.addEventListener("click", openImport);
+  ui.importClose.addEventListener("click", closeImport);
+  ui.importInput.addEventListener("input", refreshImport);
+  ui.importSend.addEventListener("click", sendImport);
   onHeaderTap(ui.startClock, () => apply(logic.startClock(state, Date.now())));
   onHeaderTap(ui.resetClock, () => apply(logic.resetClock(state)));
   onHeaderTap(ui.resumeClock, () => applyUnrecorded(logic.resumeClock(state)));
@@ -1162,6 +1223,7 @@ function wireTelegram() {
   if (!inTelegram) {
     return;
   }
+  ui.importText.hidden = Boolean(opened);
   // Inside Telegram the Finish action is the app's own bottom button (§1).
   ui.finish.hidden = true;
   tg.MainButton.setText("Finish");

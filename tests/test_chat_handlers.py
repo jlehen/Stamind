@@ -341,6 +341,38 @@ class GymLogHandlerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(replied[0][1]["reply_markup"], "fresh-keyboard")
         self.assertFalse(os.path.exists(self.gym_logs()))
 
+    async def test_gym_import_dispatches_with_typing_and_writes_no_log(self):
+        """DESIGN_gym_import.md §4.3: gym_import runs strength write pinned to the session's day."""
+        chat_bot = build_chat_bot(self)
+        started = record_commands(self, chat_bot)
+        payload = json.dumps({"gym_import": {
+            "d": "2026-12-12",
+            "text": "  Goblet squat 3x10 @ 24 kg\nRow 3x10 @ 40 kg  ",
+        }})
+        update, _replied = web_app_update(data=payload)
+        await chat_bot.on_web_app_data(update, SimpleNamespace(bot=chat_bot.bot))
+        self.assertEqual([s[1] for s in started], [[
+            "strength", "write", "-d", "2026-12-12", "--",
+            "Goblet squat 3x10 @ 24 kg\nRow 3x10 @ 40 kg",
+        ]])
+        self.assertEqual(chat_bot.bot.actions, [(42, "typing")])
+        self.assertFalse(os.path.exists(self.gym_logs()))
+
+    async def test_malformed_gym_import_replies_error_and_writes_no_log(self):
+        chat_bot = build_chat_bot(self)
+        started = record_commands(self, chat_bot)
+        bad = json.dumps({"gym_import": {"d": "2026-12-12", "text": "   "}})
+        update, replied = web_app_update(data=bad)
+        with mock.patch.object(chat_bot, "_keyboard", return_value="fresh-keyboard"):
+            await chat_bot.on_web_app_data(update, SimpleNamespace(bot=chat_bot.bot))
+        self.assertEqual(started, [])
+        self.assertEqual(chat_bot.bot.actions, [])
+        self.assertEqual(
+            replied[0][0], "Could not read that workout — try again from the gym logger.",
+        )
+        self.assertEqual(replied[0][1]["reply_markup"], "fresh-keyboard")
+        self.assertFalse(os.path.exists(self.gym_logs()))
+
 
 class CallbackHandlerTest(unittest.IsolatedAsyncioTestCase):
     """What `on_callback` does with a tap on each of the four button namespaces."""

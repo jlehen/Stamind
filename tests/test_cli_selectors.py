@@ -168,7 +168,7 @@ class TestSelectorVocabularyInvariants(unittest.TestCase):
     # The commands that act on single days rather than a range, so a mesocycle or a plan is
     # not a thing they could mean (the athlete's call, DESIGN_cli_selectors.md §5).
     # `workout tweak` takes one or more days (DESIGN_workout_tweak.md §3.1).
-    SINGLE_DAY = {"workout adapt", "workout tweak", "benchmark record"}
+    SINGLE_DAY = {"workout adapt", "workout tweak", "benchmark record", "strength write"}
     # `-m` there is --message / --metric, kept because neither command takes a mesocycle.
     LETTER_EXEMPT = {("workout adapt", "-m")}
 

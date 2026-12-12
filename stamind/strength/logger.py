@@ -1,8 +1,9 @@
-"""The two payloads the gym logger moves (DESIGN_gym_logger.md §3, §4).
+"""The payloads the gym logger moves (DESIGN_gym_logger.md §3, §4; DESIGN_gym_import.md §4).
 
 `session_payload` and `session_url` encode today's session into the address the Mini App
-button carries; `parse_log` reads back the one message the page sends when the athlete taps
-"Finish". Pure functions: nothing here touches the database.
+button carries; `parse_log` reads back the message the page sends when the athlete taps
+"Finish"; `import_action` validates a `gym_import` message into `strength write` argv. Pure
+functions: nothing here touches the database.
 """
 import base64
 import json
@@ -22,6 +23,10 @@ VERSION = 2
 
 # How much of the session's notes the button's address carries (§3).
 NOTES_LIMIT = 800
+
+# Top-level key for Import from text messages (DESIGN_gym_import.md §4.1); pinned to
+# `miniapp/logic.js::IMPORT_REQUEST` by `tests/test_miniapp.py`.
+IMPORT_REQUEST = "gym_import"
 
 
 class LogError(ValueError):
@@ -229,3 +234,26 @@ def _number(value: Any, name: str, what: str) -> Optional[float]:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise LogError(f"A set of '{name}' has {value!r} for its {what}.")
     return float(value)
+
+
+def import_action(data: str) -> Optional[List[str]]:
+    """Validates a `gym_import` message into `strength write -d DATE -- TEXT` argv, or None
+    for another message; raises ValueError on malformed import payloads
+    (DESIGN_gym_import.md §4.2)."""
+    try:
+        message = json.loads(data)
+    except ValueError:
+        return None
+    if not isinstance(message, dict) or set(message) != {IMPORT_REQUEST}:
+        return None
+    body = message[IMPORT_REQUEST]
+    if not isinstance(body, dict):
+        raise ValueError("import payload must be an object")
+    raw_day = body.get("d")
+    if not isinstance(raw_day, str):
+        raise LogError("The import's date is not a YYYY-MM-DD string.")
+    day = _day(raw_day)
+    raw_text = body.get("text")
+    if not isinstance(raw_text, str) or "\x00" in raw_text or not raw_text.strip():
+        raise ValueError("import text must be non-empty text")
+    return ["strength", "write", "-d", day, "--", raw_text.strip()]

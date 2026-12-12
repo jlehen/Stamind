@@ -205,7 +205,7 @@ h1 {
   background: #c23b3b;
 }
 
-.act:disabled, .move:disabled, .pill:disabled {
+.act:disabled, .move:disabled, .pill:disabled, .wide:disabled {
   opacity: 0.3;
 }
 
@@ -871,6 +871,10 @@ h1 {
 
 #output-retry {
   margin-bottom: 8px;
+}
+
+#import-error {
+  margin: 0 0 8px;
 }
 
 .output {

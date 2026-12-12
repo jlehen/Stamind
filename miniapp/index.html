@@ -52,6 +52,7 @@
 
 <!-- The coach's note scrolls away: only the title, the date and the timers stay pinned. -->
 <p class="head-notes" id="opened-note" hidden></p>
+<p class="head-notes" id="changed-note" hidden></p>
 <p class="head-notes" id="head-notes" hidden></p>
 
 <main id="cards"></main>
@@ -61,6 +62,7 @@
   <button class="wide" id="add-exercise" type="button" hidden>+ Add an exercise</button>
   <button class="wide" id="export-md" type="button">Export to Markdown</button>
   <button class="wide" id="export-llm" type="button" hidden>Export for LLM</button>
+  <button class="wide" id="import-text" type="button" hidden>Import from text</button>
   <button class="wide primary" id="finish" type="button">Finish</button>
   <!-- After the first Finish the clock stands still and a second send replaces the log (§4). -->
   <p class="sent" id="sent" hidden></p>
@@ -126,6 +128,21 @@
     <textarea class="output" id="output-text" readonly rows="6"></textarea>
     <button class="wide primary" id="output-retry" type="button" hidden>Retry</button>
     <button class="wide primary" id="output-copy" type="button">Copy</button>
+  </div>
+</div>
+
+<!-- Paste a replacement workout straight inside the gym logger (DESIGN_gym_import.md §3.1). -->
+<div class="sheet" id="import-sheet" hidden>
+  <div class="sheet-box">
+    <div class="sheet-head">
+      <h2 id="import-title">Import from text</h2>
+      <button class="close" id="import-close" type="button">✕</button>
+    </div>
+    <p class="sheet-note" id="import-note"></p>
+    <textarea class="output prose" id="import-input" rows="8"
+              placeholder="Paste a workout with sets and reps…"></textarea>
+    <p class="sheet-hint" id="import-error" hidden></p>
+    <button class="wide primary" id="import-send" type="button" disabled>Import</button>
   </div>
 </div>
 
