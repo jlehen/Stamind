@@ -45,12 +45,10 @@ class Group:
 
 
 def parse_sets(payload: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], List[str]]:
-    """Garmin's `exerciseSets` as rows to store, and the Garmin names the table lacks.
-
-    The weight comes in grams; a negative or missing one means nothing was entered. The
-    watch's guess of a bodyweight exercise at a heavy load is stored unnamed, its Garmin
-    name kept (§6). A set stores the key of its Garmin name's class, and a name the table
-    lacks is its own key (DESIGN_exercise_table.md §6)."""
+    """Garmin's `exerciseSets` as rows to store, and the Garmin names the table lacks. Weights
+    come in grams, a negative or missing one meaning none entered; the watch's guess of a
+    bodyweight exercise at a heavy load is stored unnamed (§6). A set stores its Garmin name's
+    class key, a name the table lacks being its own key (DESIGN_exercise_table.md §6)."""
     rows: List[Dict[str, Any]] = []
     unknown: List[str] = []
     for seq, entry in enumerate((payload or {}).get("exerciseSets") or [], 1):
@@ -328,12 +326,9 @@ def report(result: SetsRead) -> None:
 
 
 def read_again(activity: Dict[str, Any], client: Any) -> List[Group]:
-    """Reads an activity's sets again, replacing the rows and the names given on them,
-    freezes them and returns every group (§6, §7).
-
-    The watch's guesses still standing become the athlete's, because this runs when the
-    athlete has just said the names in Garmin are right (§6). Garmin's errors propagate,
-    and then nothing has changed."""
+    """Reads an activity's sets again, replaces their rows and names, freezes them and returns
+    every group (§6, §7). The watch's guesses still standing become the athlete's, who has
+    just said Garmin's names are right; Garmin's errors propagate before anything changes."""
     payload = client.get_activity_exercise_sets(activity["activity_id"])
     rows, _ = parse_sets(payload)
     runtime.db.store_exercise_sets(activity["activity_id"], rows, clock.now())

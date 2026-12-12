@@ -1,10 +1,7 @@
-"""What the strength planner tells the model (DESIGN_strength_tracking.md §9).
-
-`planner_sessions.py` picks the sessions the strength planner is asked about. `planner.py`
-asks it and puts its answers into the proposal. `planner_checks.py` checks what comes back.
-Here: the system prompt, the user message's blocks, and `Session` (the prompt is written from
-it).
-"""
+"""What the strength planner tells the model (DESIGN_strength_tracking.md §9): the system
+prompt, the user message's blocks, and `Session`, which the prompt is written from. The
+sessions are picked in `planner_sessions.py`, asked in `planner.py` and checked in
+`planner_checks.py`."""
 import os
 import re
 from dataclasses import dataclass, field

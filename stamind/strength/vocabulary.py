@@ -1,11 +1,10 @@
 """The exercise table (DESIGN_exercise_table.md §3, §4).
 
-`exercises.tsv` beside this module holds one class of exercises per line: the Garmin names
-whose kilograms compare, the class's movement pattern, its muscles, the gear it needs, the
-Free Exercise DB entry whose photos show it, and whether its reps are per side. The first name
-of a line is the class's key, and the key is what the database stores. The words a person reads
-are worked out from the key by `words`. The table ships with the code and nobody configures it;
-a name Garmin adds later is added to the file by hand.
+`exercises.tsv` beside this module holds one class per line: the Garmin names whose
+kilograms compare, the movement pattern, the muscles, the gear, the Free Exercise DB entry
+whose photos show it, and whether reps are per side. The first name is the key the
+database stores; `words` makes what a person reads. The table ships with the code; a name
+Garmin adds later is added by hand.
 """
 import os
 import re

@@ -1,10 +1,8 @@
-"""The lifts as lines (DESIGN_strength_progress.md): each strength day's lifts with their sets,
-their card notes and their marks against the previous time, and the two groupings.
-
-Read from `strength_activities` through `attach_lifted`, so a logged day comes from its log and
-any other day from `exercise_sets` (§6). Discarded activities and unnamed sets are left out, and
-no first day is applied. The marks (§5) and the grouping (§3) are pure functions over the days.
-"""
+"""The lifts as lines (DESIGN_strength_progress.md): each strength day's lifts with their
+sets, card notes and marks against the previous time, and the two groupings. Read through
+`attach_lifted`, a logged day from its log and any other from `exercise_sets` (§6);
+discarded activities and unnamed sets are left out, and no first day is applied. The marks
+(§5) and the grouping (§3) are pure functions over the days."""
 import json
 from dataclasses import dataclass, field
 from typing import Any, Collection, Dict, List, NamedTuple, Sequence
