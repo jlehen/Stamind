@@ -63,6 +63,11 @@ test("external links open in a browser and via Telegram.WebApp.openLink in Teleg
   assert.equal(plainLink.click(), false);
 
   const opened = [];
+  installFakeDom({ platform: "unknown", openLink: (url) => opened.push(url) });
+  const webLink = renderMarkdown("See [Web](https://example.com/w).").children[0].children[1];
+  assert.equal(webLink.click(), false);
+  assert.deepEqual(opened, []);
+
   installFakeDom({ platform: "ios", openLink: (url) => opened.push(url) });
   const tgLink = renderMarkdown("See [Guide](https://example.com/guide).").children[0].children[1];
   assert.equal(tgLink.click(), true);

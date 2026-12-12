@@ -849,7 +849,7 @@ class TestCliPlanRetrospectives(unittest.TestCase):
 
 
 class TestPlanMarkdown(unittest.TestCase):
-    """Plan Markdown prompt guidance, CLI rendering, summary excerpts, and line-aware diff
+    """Plan Markdown CLI rendering, summary excerpts, and line-aware diff
     (DESIGN_plan_markdown.md §9)."""
 
     @classmethod
