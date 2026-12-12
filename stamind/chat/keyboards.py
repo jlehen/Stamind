@@ -1,20 +1,9 @@
-"""Every button the bot draws, and every tap it decodes.
-
-The reply keyboard the bot attaches to the chat and what each of its labels runs
-(DESIGN_bot_simple_frontend.md §5.1), and the inline rows raised over a command: a
-SM-BUTTONS offer, a prompt's choices and a queued item's answers (DESIGN_athlete_queue.md
-§6.2).
-
-The cards `/start` and `/help` answer with, and Telegram's own command menu, are here too:
-the companion card teaches the reply keyboard label by label, so a relabelled button and
-the sentence describing it have to be edited together.
-
-Each kind of tap carries its own callback-data namespace — `ui:`, `q:`, and the bare
-prompt answer — and every decoder here rejects the other two. They share one Telegram
-channel, so a decoder that read another namespace as its own would turn a stale tap into
-an action (DESIGN_bot_stop_button.md §7). Telegram caps callback data at 64
-bytes, which is why a queued item's id travels inside the data rather than in anything
-the bot remembers.
+"""Every button the bot draws and every tap it decodes: the reply keyboard and what each
+label runs (DESIGN_bot_simple_frontend.md §5.1), the inline rows over a command (a
+SM-BUTTONS offer, a prompt's choices, a queued item's answers, DESIGN_athlete_queue.md
+§6.2), the `/start` and `/help` cards and the command menu. The companion card teaches the
+keyboard label by label: edit a label and its sentence together. Each decoder rejects the
+other callback namespaces (`callbacks.py` says why).
 """
 import datetime
 from typing import Any, List, Optional, Tuple
@@ -57,14 +46,10 @@ PLAN_SLOT = 3
 def simple_keyboard_rows(
     gym: Any = None, calendar: Any = None, plan: Any = None, progress: Any = None,
 ) -> List[List[Any]]:
-    """The §5.1 reply keyboard's labels, laid out the way the bot attaches them.
-
-    `gym` is the gym button `gym_button` found — a label, or the (label, url) pair that
-    opens the Mini App. It takes the first row on its own (DESIGN_gym_logger.md §6).
-    `calendar` is the calendar's (label, url) cell, placed after "📅 Today", and `plan` the
-    "Goals & plan" page's, after "📈 Progress" (DESIGN_calendar_miniapp.md §6, §3.7).
-    `progress` is the Progress page's (label, url) cell, in place of its command
-    (DESIGN_progress_page.md §5)."""
+    """The §5.1 reply keyboard's labels in the rows the bot attaches. `gym`, a label or a
+    (label, url) pair, takes the first row alone (DESIGN_gym_logger.md §6); `calendar`,
+    `plan` and `progress` are page cells in their slots (DESIGN_calendar_miniapp.md §6,
+    §3.7; DESIGN_progress_page.md §5)."""
     cells: List[Any] = [label for label, _ in SIMPLE_KEYBOARD]
     if progress is not None:
         cells[cells.index(PROGRESS_LABEL)] = progress
@@ -191,9 +176,8 @@ def keyboard_action(text: str) -> Optional[Tuple[str, Optional[List[str]]]]:
 
 
 def ui_callback_data(token: str, path: str) -> str:
-    """callback_data for a SM-BUTTONS button: ``"ui:{token}:{path}"``. The ``ui:``
-    namespace keeps these taps apart from prompt answers; the token invalidates rows
-    replaced by a newer push; the path indexes into the stored payload ("2", "2.1")."""
+    """callback_data for a SM-BUTTONS button, ``"ui:{token}:{path}"``: the token voids rows
+    a newer push replaced, the path indexes the stored payload ("2", "2.1")."""
     return f"ui:{token}:{path}"
 
 
@@ -207,9 +191,9 @@ def decode_ui_callback(data: str) -> Optional[Tuple[str, str]]:
 
 
 def queue_callback_data(item_id: Any, action: str) -> str:
-    """callback_data for a queued item's button: ``"q:{item id}:{action}"``. The action
-    names a position among the answers stored with the item, never the answer itself, so
-    it stays inside Telegram's 64 bytes (DESIGN_athlete_queue.md §6.2)."""
+    """callback_data for a queued item's button, ``"q:{item id}:{action}"``; the action is an
+    answer's position, which keeps it inside Telegram's 64 bytes (DESIGN_athlete_queue.md
+    §6.2)."""
     return f"q:{item_id}:{action}"
 
 
@@ -322,13 +306,9 @@ def tapped_label(rows: List[List[Tuple[str, str]]], data: str) -> Optional[str]:
 
 
 def prompt_buttons(req: dict, nonce: str) -> List[List[Tuple[str, str]]]:
-    """Inline-keyboard layout for a prompt request: rows of ``(label, callback_data)``.
-
-    callback_data is ``"{nonce}:{prompt_id}:{answer}"``, with the nonce letting the bot
-    reject taps from a stale/replaced session. A confirm answers ``y`` or ``n``. A choice
-    answers its position among the choices, never its value, so the data stays inside
-    Telegram's 64 bytes whatever the value is (DESIGN_exercise_table.md §7). A ``text``
-    prompt has no buttons (the athlete just replies), so this returns []."""
+    """A prompt's inline rows of ``(label, "{nonce}:{prompt_id}:{answer}")``; the nonce
+    voids taps on a replaced session. A choice answers its position, to stay inside
+    Telegram's 64 bytes (DESIGN_exercise_table.md §7); a text prompt has no buttons."""
     pid = req.get("id", "")
     ptype = req.get("type")
     if ptype == "confirm":

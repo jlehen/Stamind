@@ -1,17 +1,8 @@
-"""What the bot does without being asked, and when.
-
-The top half is the arithmetic: how long to sleep before the next wake, whether the
-nightly `data reflect` and `data backup` may start, and the wake itself — the changes to
-the athlete's week, then the morning push, or else the next item of the athlete queue
-(DESIGN_bot_simple_frontend.md §4.3, DESIGN_athlete_queue.md §13.2,
-DESIGN_learning_doubt_nudge.md §3.1). It takes the callbacks
-that run a command as arguments, so it decides everything and touches nothing.
-
-The bottom half is `SchedulerMixin`, which is what `ChatBot` passes in: the push chat, one
-wake after another, and the nightly reflect and backup as processes of their own.
-`_tell_changes_first` is there too — not a wake, but the same rule arriving by the other
-door, when the athlete writes or taps before the scheduler got to it
-(DESIGN_change_heads_up.md §4).
+"""What the bot does without being asked, and when. The top half decides, with the callbacks
+that run a command passed in: when to wake, whether the nightly `data reflect` and `data
+backup` start, and each wake (`scheduler_wake`). The bottom half, `SchedulerMixin`, runs
+them for `ChatBot`; its `_tell_changes_first` sends the waiting changes before the bot acts
+on the athlete's message or tap (DESIGN_change_heads_up.md §4).
 """
 import asyncio
 import datetime
@@ -114,24 +105,16 @@ async def scheduler_wake(
     poll: Callable[[], None] = lambda: None,
     backup: Callable[[], None] = lambda: None,
 ) -> float:
-    """One wake of the bot's scheduler. `last_run` holds when the push, the nightly reflect
-    and backup, and the Garmin check last started, and the return is how long to sleep
-    before the next wake: at most 5 minutes, so a laptop suspend (which stalls the monotonic
-    clock asyncio sleeps on) can't oversleep the window.
-
-    The changes to the athlete's week that are due go first, and `run` waits for them: a
-    push due on the same wake would otherwise find the chat busy. The `push` switch does
-    not stop them (DESIGN_change_heads_up.md §4). `reflect` starts `data reflect --auto`
-    outside the chat once a day, and nothing waits for it (DESIGN_learning_doubt_nudge.md
-    §3.1). `poll` starts `bot garmin-check` the same way when `garmin_poll_due` says so,
-    and `backup` starts `data backup` once a day from 03:00 when a backup bucket is set. The
-    push is tried inside its window until the marker says it went out, which it may not
-    while it waits for the night; it ends by sending from the athlete queue itself
-    (DESIGN_morning_waits_for_night.md §5, DESIGN_bot_simple_frontend.md §4.3). Until then
-    the queue waits for it. On a wake outside that, the next item of the queue goes out
-    when one is ready and none is out, whether or not the push is on. Past the evening time
-    that needs `last_input`, the athlete's last message or tap, to be recent
-    (DESIGN_athlete_queue.md §13.2 rule 4)."""
+    """One wake of the bot's scheduler. It returns the seconds to sleep, at most 5 minutes,
+    since a laptop suspend stalls the clock asyncio sleeps on. First, the changes to the
+    week that are due go out, and the wake waits for them so a push finds the chat free
+    (DESIGN_change_heads_up.md §4). Then `reflect`, `backup` and `poll` start the nightly
+    `data reflect`, the nightly `data backup` and `bot garmin-check` when each is due, and
+    nothing waits for them; `last_run` holds when each last started. Inside its window the
+    morning push is tried until it has gone out, and the queue waits for it
+    (DESIGN_morning_waits_for_night.md §5). Otherwise the next queue item goes out when one
+    is ready and none is out; past the evening time, only when `last_input`, the athlete's
+    last message or tap, is recent (DESIGN_athlete_queue.md §13.2 rule 4)."""
     # The athlete's wall clock, not the machine's: morning-time/morning-deadline are the
     # hours they wake up in (DESIGN_user_timezone.md §2). Every knob here is re-read each
     # wake — `settings set` runs in a CLI subprocess, so this long-lived process would

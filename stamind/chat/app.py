@@ -1,18 +1,9 @@
-"""The Telegram process: the bot object, its lifetime, and the state its parts share.
-
-`ChatBot` is what `stamind_bot.py` builds and runs. It reads the `telegram:` section of
-config.yaml, builds the client, wires the two update handlers, and then runs until a
-signal stops it. The five mixins it is assembled from — running a CLI subprocess, sending
-its output back, answering a message, answering a tap, and firing the scheduler — reach
-each other and their shared state through `self`: the live sessions, the allowlist, and the
-client itself.
-
-Polling runs from start to shutdown, a command in flight or not, which is what lets
-/cancel reach a command that is waiting on the coach, and the chat answer while a long run
-thinks (DESIGN_bot_stop_button.md §5, DESIGN_long_runs_beside_chat.md §8). `_serve`
-therefore drives the Application and the Updater by hand rather than through
-`run_polling()`: /restart has to close the long-poll from inside a handler, before its hard
-exit, and `run_polling()` does not expose that (DESIGN_bot_restart.md §5.2).
+"""The Telegram process: `ChatBot`, its lifetime, and the state its five mixins share through
+`self` (the live sessions, the allowlist, the client). Polling runs from start to shutdown,
+so /cancel and the chat stay live while a command runs (DESIGN_bot_stop_button.md §5,
+DESIGN_long_runs_beside_chat.md §8). `_serve` drives the Updater by hand, not through
+`run_polling()`, since /restart must close the long-poll from inside a handler
+(DESIGN_bot_restart.md §5.2).
 """
 import asyncio
 import datetime
@@ -190,22 +181,16 @@ class ChatBot(RunnerMixin, RepliesMixin, MessagesMixin, CallbacksMixin, Schedule
     def _log(
         self, chat_id: Optional[int], direction: str, msg: str, lvl: str = "info"
     ) -> None:
-        """The bot's own timeline: printed live, and journalled (DESIGN_logging.md §8).
-
-        Also journalled, not instead: an operator watching ./sm-bot in a terminal keeps
-        the view they have today. Where that stdout goes depends entirely on how the
-        supervisor was launched, which in practice means nowhere. No chat for what the
-        process itself hit, such as a failed poll."""
+        """The bot's own timeline, printed live and journalled (DESIGN_logging.md §8);
+        `chat_id` is None for what the process itself hit, such as a failed poll."""
         ts = datetime.datetime.now().strftime("%H:%M:%S")
         chat = "" if chat_id is None else f" [{chat_id}]"
         print(f"{ts}{chat} {direction} {msg}", flush=True)
         journal.record("bot.event", f"{direction} {msg}", lvl=lvl, chat=chat_id)
 
     def _on_polling_error(self, exc: Exception) -> None:
-        """One line per failed poll, in place of the library's full traceback.
-
-        python-telegram-bot retries the poll forever with a backoff capped at 30 seconds,
-        so a Telegram outage such as a 502 Bad Gateway needs no action from us."""
+        """One line per failed poll in place of the traceback; the library retries the poll
+        forever, backing off to 30 seconds."""
         msg = f"polling failed, retrying: {type(exc).__name__}: {exc}"
         self._log(None, "!!", msg, lvl="warn")
 

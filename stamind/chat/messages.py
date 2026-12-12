@@ -1,16 +1,8 @@
-"""What the bot does with a message the athlete sends.
-
-Every text update lands in `on_message`. The allowlist comes first, then the handful of
-words the bot answers itself — /cancel, /start, /help, /restart — then the answer to an
-open text prompt. Everything past that is a command to run.
-
-Which command depends on the leading slash. A message that starts with `/` is a CLI
-command line, and `parse_message_to_argv` turns it into argv. Without the slash a keyboard
-label runs its fixed argv, and anything else goes through the intent router: `_simple_route` asks
-`sm bot route` what the message means and maps the answer onto either the coach lane,
-which carries the athlete's own words, or the capture inbox, which asks before it stores
-(DESIGN_bot_simple_frontend.md §5, §12.3). A message that answers a queued question first
-runs what a tap on that button runs (DESIGN_athlete_queue.md §14.2).
+"""What the bot does with a message the athlete sends (ARCHITECTURE.md §2). `on_message` runs
+the allowlist, then /cancel, /start, /help and /restart, then the answer to an open text
+prompt; anything else runs a command. A leading `/` is a command line, a keyboard label its
+fixed argv, and other text goes through the intent router, `_simple_route`
+(DESIGN_bot_simple_frontend.md §5, §12.3).
 """
 import html
 import os
@@ -60,14 +52,10 @@ class MessagesMixin:
     async def _simple_route(
         self, chat_id: int, text: str, armed_tap: bool = False
     ) -> Optional[List[str]]:
-        """Maps free text onto argv via the intent router (§5.3).
-        Replies itself (page pointer, help text, gentle fallback) and returns None when
-        nothing should run; otherwise echoes the routed action and returns the argv.
-        With `router-intent` on, every decision also names the chosen intent
-        (DESIGN_settings.md §1).
-
-        `armed_tap` — she just tapped "💬 Talk to me". It never changes a message the
-        router could read, so the tap has nothing to explain (§5.2)."""
+        """Maps free text onto argv through the intent router (DESIGN_bot_simple_frontend.md
+        §5.3): echoes and returns the argv, or replies itself and returns None. `armed_tap`
+        means "💬 Talk to me" was just tapped (§5.2). With the `router-intent` setting on,
+        the bot names the intent (DESIGN_settings.md §1)."""
         route = await self._route_intent(text)
         intent = route["intent"]
         self._log(chat_id, "  ", f"routed: {intent}")

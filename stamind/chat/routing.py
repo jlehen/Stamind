@@ -1,14 +1,7 @@
-"""What one chat message means: the router's intent table, both halves of it.
-
-The model — through `sm bot route` — only ever picks a name out of `ROUTER_INTENTS`. The
-four tables under it say what that name does: fixed argv for a view or a picker, a
-one-line reply naming a page button on the keyboard, an argv the athlete's words are
-appended to for the two coach lanes, or a `bot capture <intent>` for the intents that
-need values read out of the message (DESIGN_bot_simple_frontend.md §5.3, §12.8).
-
-They are one table in one file because they have to agree name for name, and a test
-checks that they do. Pure data and pure parsing: nothing here imports the telegram
-library, and `sm bot route` reads `ROUTER_INTENTS` from here to build its prompt.
+"""What one chat message means: the intent table the model picks a name from through `sm bot
+route` (`ROUTER_INTENTS`), and the tables saying what each name runs or replies
+(DESIGN_bot_simple_frontend.md §5.3, §12.8). One file, since they must agree name for name
+and a test checks it. Pure data and parsing, with no telegram import.
 """
 import re
 import shlex
@@ -244,13 +237,9 @@ def looks_like_typed_session(text: str) -> bool:
 
 
 def parse_message_to_argv(text: str, bot_username: Optional[str] = None) -> Optional[List[str]]:
-    """Turns a raw chat message into a CLI argv list, or None if there's nothing to run.
-
-    The leading ``/`` Telegram puts on commands is stripped, as is the ``@botname``
-    suffix it appends in group chats. Bare ``help`` is passed through to the CLI's own
-    ``help`` command (the full command/sub-command tree); ``help <cmd>`` is rewritten to
-    the argparse-native ``<cmd> --help`` for that command's options. Raises
-    ``ValueError`` on unbalanced quotes (so the caller can report it)."""
+    """Turns a chat message into a CLI argv, or None when there is nothing to run: the
+    leading ``/`` and a group's ``@botname`` go, and ``help <cmd>`` becomes ``<cmd>
+    --help``. Raises ``ValueError`` on unbalanced quotes."""
     text = (text or "").strip()
     if not text:
         return None

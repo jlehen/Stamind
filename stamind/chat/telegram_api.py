@@ -1,14 +1,6 @@
-"""Every name this package takes from python-telegram-bot, in one file.
-
-Each function imports the library when it is called, never at module scope. That is what
-keeps every other module under `stamind/chat/` importable — and unit-testable — without
-the library installed, and what keeps `sm bot route` from dragging a chat front-end onto a
-command line. `tests/test_layering.py` holds the rule.
-
-The inline-keyboard builder is also the one copy of an expression the front-end used to
-write out five times, plus a sixth spelled slightly differently. A prompt's choices, a
-SM-BUTTONS offer, a sub-menu, a queued item's answers and its "not now" choices are all
-rows of (label, callback_data).
+"""Every name this package takes from python-telegram-bot. Each function imports the library
+when called, so the rest of `stamind/chat/` imports and tests without it
+(`tests/test_layering.py`).
 """
 import asyncio
 import sys
@@ -25,16 +17,9 @@ RETRY_MAX_DELAY = 15.0
 
 
 def build_application(token: str, send_retry_seconds: float):
-    """The Application the bot polls with.
-
-    No `post_init` hook: python-telegram-bot runs that one only from `run_polling()`,
-    which `ChatBot._serve` replaces, so the bot does its own opening work there.
-
-    This is the first call into the library, so a missing install is reported at startup,
-    with the line that fixes it, rather than on the first button the bot tries to draw.
-
-    Only the calls the bot makes go through the retrying client: the library builds a
-    client of its own for the poll (DESIGN_telegram_send_retry.md §2)."""
+    """The Application the bot polls with, its calls through the retrying client
+    (DESIGN_telegram_send_retry.md §2). The first call into the library: a missing install
+    exits here, at startup, with the line that fixes it."""
     try:
         from telegram.ext import Application
     except ImportError:
@@ -51,13 +36,10 @@ def build_application(token: str, send_retry_seconds: float):
 
 
 def retrying_request(window_seconds: float, sleep=None, clock=None):
-    """The HTTP client every call but the poll goes through: a call Telegram fails to answer
-    is tried again after a growing pause until `window_seconds` have passed, and then the
-    last failure goes through as it came (DESIGN_telegram_send_retry.md §2).
-
-    A 5xx comes back from the library's own `do_request` as a status code, a connection
-    error or a timeout as a `NetworkError`; both are Telegram not answering. `sleep` and
-    `clock` are for the tests."""
+    """The HTTP client every call but the poll goes through: a 5xx or a `NetworkError` is
+    tried again after a growing pause until `window_seconds` have passed, then the last
+    failure goes through (DESIGN_telegram_send_retry.md §2). `sleep` and `clock` are for
+    the tests."""
     from telegram.error import NetworkError
     from telegram.request import HTTPXRequest
 
@@ -143,12 +125,8 @@ def inline_keyboard(rows):
 
 
 def reply_keyboard(rows):
-    """The persistent reply keyboard, from rows of cells
-    (DESIGN_bot_simple_frontend.md §5.1).
-
-    A cell is a plain label, or a (label, url) pair — the gym button, which opens the
-    Mini App at that address instead of sending its label as text
-    (DESIGN_gym_logger.md §6)."""
+    """The persistent reply keyboard (DESIGN_bot_simple_frontend.md §5.1) from rows of cells:
+    a label, or a (label, url) pair that opens a page (DESIGN_gym_logger.md §6)."""
     from telegram import KeyboardButton, ReplyKeyboardMarkup, WebAppInfo
 
     def cell(value):

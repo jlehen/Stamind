@@ -1,19 +1,9 @@
-"""One CLI subprocess per place of a chat, from launch to exit.
-
-The bot answers a chat message by running `stamind_cli.py` as a child process. `Session` is
-that child plus the state needed to route a pending prompt's answer back into its stdin;
-`_drive` reads its stdout line by line, hands the sentinel frames to the senders in
-`replies.py` and sends the rest as prose.
-
-A chat has two places. Its own holds one command at a time, and the chat is busy while it
-runs. The second holds one long run, a run that asks the week planner, so the chat stays
-free while it thinks. A second long run is kept and started when the first ends
-(DESIGN_long_runs_beside_chat.md §2, §7).
-
-The child is launched with `STAMIND_FRONTEND=json`, so a `confirm`/`choose`/`text`
-prompt arrives as a framed request line instead of blocking on `input()`
-(DESIGN_output_verbosity.md §7). `restart_teardown` is the other end of a session's life:
-what `/restart` does before it hard-exits (DESIGN_bot_restart.md §5.2).
+"""One CLI subprocess per place of a chat, from launch to exit. `Session` is the child and
+the state that routes a prompt's answer back to its stdin; `_drive` reads its stdout and
+hands the frames to `replies.py`. A chat's own place holds one command at a time; the second
+holds one long run, one that asks the week planner, and keeps the next until it ends
+(DESIGN_long_runs_beside_chat.md §2, §7). `restart_teardown` is what `/restart` does
+before it exits (DESIGN_bot_restart.md §5.2).
 """
 import asyncio
 import json
@@ -119,16 +109,10 @@ class Session:
 def cli_env(
     wrap_width: Optional[int], simple: bool = False, source: str = "bot"
 ) -> Dict[str, str]:
-    """Environment for a bot-driven CLI subprocess: structured prompts, no colour,
-    unbuffered I/O (so prompt requests arrive before the child waits on stdin), and
-    the wrap width. `simple` opts commands into the companion rendering
-    (DESIGN_bot_simple_frontend.md §6).
-
-    `source` is a parameter rather than a constant beside STAMIND_FRONTEND because
-    this one function serves three callers with three different answers: a chat message
-    is `bot`, the scheduler firing the push or a queued item is `push`, and the intent router is
-    `route` (DESIGN_logging.md §3). The child also gets this process's run id as its
-    parent, so the push and the subprocess it launched read as one story."""
+    """The environment of a CLI subprocess the bot starts: framed prompts, no colour,
+    unbuffered output so a prompt arrives before the child waits on stdin, the wrap width,
+    and `simple` for the companion voice (DESIGN_bot_simple_frontend.md §6). `source` and
+    this run as the parent go to the child's journal (DESIGN_logging.md §3)."""
     env = dict(os.environ)
     journal.child_env(env, source)
     env["STAMIND_FRONTEND"] = "json"
@@ -172,12 +156,9 @@ async def _end_for_restart(session: Optional[Session]) -> None:
 async def restart_teardown(
     session: Optional[Session], stop_polling, second: Optional[Session] = None
 ) -> None:
-    """Ends the live command in each place of the chat and closes the Telegram long-poll,
-    so /restart's hard exit strands neither an orphaned subprocess nor an unconfirmed
-    getUpdates offset.
-
-    Both halves are bounded and failure-tolerant: reaching os._exit(RESTART_EXIT_CODE)
-    matters more than a tidy teardown. See DESIGN_bot_restart.md §5.2."""
+    """Ends the live command in each place of the chat and closes the long-poll, so
+    /restart's hard exit strands no subprocess and no unconfirmed getUpdates offset. Bounded
+    and failure-tolerant (DESIGN_bot_restart.md §5.2)."""
     for live in (session, second):
         await _end_for_restart(live)
     try:
@@ -201,12 +182,12 @@ class RunnerMixin:
     async def _keep_behind(
         self, chat_id: int, argv: List[str], quiet: bool = False, run: Optional[str] = None
     ) -> Optional[str]:
-        """The line the athlete is told when `argv` is a long run that cannot start, because
-        another one is alive, and None when it can start: the bot never starts a second one
-        beside it. It is kept, and started when the alive one ends, unless that one waits on
-        a question of its own: then the line is `COACH_ASKED` and nothing is kept
-        (DESIGN_long_runs_beside_chat.md §7). `run` names the long run when the argv alone
-        does not say, as for a tap (§6)."""
+        """Returns None when `argv` may start: it is not a long run, or no long run is alive
+        in this chat. Otherwise it tells the athlete a line and returns it. When the alive
+        run waits on a question of its own, the line is `COACH_ASKED` and nothing is kept.
+        Else `argv` is kept, to start when the alive run ends
+        (DESIGN_long_runs_beside_chat.md §7). `run` names the long run when the argv does
+        not, as for a tap (§6)."""
         run = run or long_run(argv)
         alive = self.long_runs.get(chat_id)
         if alive is None or run is None:
