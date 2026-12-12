@@ -114,12 +114,12 @@ class CardsTest(_Case):
     def test_done_nothing_off(self):
         self.assertEqual(self.cards("2026-12-01"), [
             {"i": "🚴", "t": "Endurance ride", "w": "As asked", "g": "ok", "b": [62, 60],
-             "n": "62 of 60 min · 28.4 km"}])
+             "n": "62 of 60 min · 28.4 km", "m": ["Load 52"]}])
 
     def test_done_off_what_was_asked_takes_the_lines_words(self):
         self.assertEqual(self.cards("2026-12-03"), [
             {"i": "🏃", "t": "Steady run", "w": "Shorter", "g": "less", "b": [30, 60],
-             "n": "30 of 60 min · 5.2 km"}])
+             "n": "30 of 60 min · 5.2 km", "m": ["Load 50"]}])
 
     def test_the_load_decides_the_colour_and_the_bar_counts_minutes(self):
         # Sunday: longer but easier is blue over a bar that ends in orange (choice 21).
@@ -148,23 +148,24 @@ class CardsTest(_Case):
 
     def test_rest_day_kept(self):
         self.assertEqual(self.cards("2026-11-30"),
-                         [{"i": "🛌", "t": "Rest day", "w": "As asked", "g": "ok"}])
+                         [{"i": "🛌", "t": "Rest day", "w": "As asked", "g": "ok", "rest": 1}])
 
     def test_a_day_inside_the_schedule_with_no_session_is_a_rest_day(self):
         self.assertEqual(self.cards("2026-12-04"),
-                         [{"i": "🛌", "t": "Rest day", "w": "As asked", "g": "ok"}])
+                         [{"i": "🛌", "t": "Rest day", "w": "As asked", "g": "ok", "rest": 1}])
         # 1 November is the mesocycle's first day; the October days are outside it.
         self.assertEqual(self.cards("2026-11-01"), self.cards("2026-12-04"))
         self.assertEqual(self.cards("2026-10-31"), [])
 
     def test_an_empty_day_with_an_activity_has_its_extra_card_alone(self):
         self.assertEqual(self.cards("2026-12-09"), [
-            {"i": "🏃", "t": "Lunch run", "w": "Extra", "g": "extra", "n": "30 min · 1.2 km"}])
+            {"i": "🏃", "t": "Lunch run", "w": "Extra", "g": "extra", "n": "30 min · 1.2 km",
+             "m": ["Load 30"]}])
 
     def test_rest_day_trained_through(self):
         self.assertEqual(self.cards("2026-12-05"), [
-            {"i": "🛌", "t": "Rest day", "w": "Trained", "g": "more",
-             "n": "🚴 Evening Ride — 90 min"}])
+            {"i": "🛌", "t": "Rest day", "w": "Trained", "g": "more", "rest": 1,
+             "n": "🚴 Evening Ride — 90 min", "m": ["Load 60"]}])
 
     def test_a_session_still_ahead_today_has_no_card(self):
         self.assertEqual(self.cards(TODAY), [])
@@ -209,11 +210,15 @@ class GymCardTest(_Case):
     def test_three_sets_of_five_count_sets(self):
         self.assertEqual(self.logged(optional=False), {
             "i": "🏋️", "t": "Legs", "w": "Fewer sets", "g": "less", "b": [3, 5],
-            "n": "3 of 5 sets · 63 min"})
+            "n": "3 of 5 sets · 63 min",
+            "sets": {"h": "3 of 5 planned sets · 1 of 1 exercises",
+                     "rows": ["❌ Squat: belt squat, 3 of 5 sets: 3×5 @ 140"]}})
 
     def test_all_optional_asked_no_set(self):
-        self.assertEqual(self.logged(optional=True),
-                         {"i": "🏋️", "t": "Legs", "w": "As asked", "g": "ok", "n": "63 min"})
+        self.assertEqual(self.logged(optional=True), {
+            "i": "🏋️", "t": "Legs", "w": "As asked", "g": "ok", "n": "63 min",
+            "sets": {"h": "0 of 0 planned sets · 0 of 0 exercises (+3 optional sets)",
+                     "rows": ["➕ Squat: belt squat 3×5 @ 140 (optional)"]}})
 
     def test_without_a_gym_log_it_counts_minutes(self):
         _plan()

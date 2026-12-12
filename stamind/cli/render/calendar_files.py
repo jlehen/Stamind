@@ -1,8 +1,9 @@
 """The calendar's files in the bucket (DESIGN_miniapp_storage.md §4): one per month, and the
 index file.
 
-A month's file holds every day with its marks, its whole sheet and its gym log; the numbers
-of every ended week touching the month; and the sheet of every begun week touching it, the
+A month's file holds every day with its marks, its whole sheet, its gym log, its items still
+ahead and its short coach-change notes (DESIGN_calendar_list_view.md §4.2); the numbers of
+every ended week touching the month; and the sheet of every begun week touching it, the
 week's grade then one card per session (DESIGN_calendar_week_sheet.md §2, §3, §6). A card
 compares with what the coach last asked, in the colours the calendar's cells use.
 
@@ -14,10 +15,13 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
 from stamind.analytics.adherence import MISSED, REST_VIOLATION, graded_by_sets, off_plan_gaps
+from stamind.analytics.load import activity_load
 from stamind.calendar_days import Calendar, Day
 from stamind.clock import month_end, shift, week_start
 from stamind.sports import canonical_sport
-from stamind.strength import logger, prescription
+from stamind.strength import comparison, logger, prescription
+from stamind.strength.sets import SETS_NOT_READ, activity_lines
+from stamind.cli.common import simple_comparison_lines
 from stamind.cli.render import calendar_page, progress_page
 from stamind.cli.render.session_lines import (
     gap_words, simple_activity_line, simple_activity_minutes,
@@ -28,6 +32,9 @@ AS_ASKED, MISSED_WORD, TRAINED, EXTRA_WORD = "As asked", "Missed", "Trained", "E
 REST_TITLE = "Rest day"
 # The grade of an activity no session asked for: grey, beside the cells' own (§6).
 EXTRA = "extra"
+# Minimum climb shown as an elevation chip (DESIGN_calendar_list_view.md §4.2, choice 3).
+MIN_ELEVATION_CHIP_M = 50
+LOGGED_SETS_HEADING = "Logged sets"
 
 
 def gym_log(day: Day) -> Optional[Dict[str, Any]]:
@@ -49,15 +56,74 @@ def _km(act: Dict[str, Any]) -> str:
     return f" · {km:.1f} km" if km else ""
 
 
+def metric_chips(act: Dict[str, Any]) -> List[str]:
+    """Garmin stats shown under a card in the List tab (DESIGN_calendar_list_view.md §4.2).
+    Distance already sits on the card's numbers, so it has no chip."""
+    chips: List[str] = []
+    elev = act.get("elevation_gain_m")
+    if elev is not None and elev >= MIN_ELEVATION_CHIP_M:
+        chips.append(f"↑ {round(elev)} m")
+    avg_hr = act.get("avg_hr")
+    if avg_hr and avg_hr > 0:
+        chips.append(f"HR {int(avg_hr)}")
+    watts = act.get("bike_avg_watts")
+    if watts and watts > 0:
+        chips.append(f"{int(watts)} W")
+    rpe = act.get("rpe")
+    if rpe and rpe > 0:
+        chips.append(f"RPE {int(rpe)}")
+    load = round(activity_load(act))
+    if load > 0:
+        chips.append(f"Load {load}")
+    return chips
+
+
+def strength_sets(
+    w: Optional[Dict[str, Any]], act: Dict[str, Any]
+) -> Optional[Dict[str, Any]]:
+    """Collapsible sets block for a strength card: planned-vs-done comparison when `w` has
+    prescribed sets and `act` has lifted sets, else logged sets from `activity_lines`
+    (DESIGN_calendar_list_view.md §4.2). Omitted when unread or empty."""
+    compared = comparison.compare_session(w, act) if w else None
+    if compared is not None:
+        lines = simple_comparison_lines(compared, comparison.carries_gym_log(act))
+        return {"h": lines[0], "rows": lines[1:]}
+    lines = activity_lines(act)
+    if not lines or lines == [SETS_NOT_READ]:
+        return None
+    return {"h": LOGGED_SETS_HEADING, "rows": lines}
+
+
+def _attach_activity(
+    card: Dict[str, Any], w: Optional[Dict[str, Any]], act: Dict[str, Any]
+) -> Dict[str, Any]:
+    """Attaches recorded metric chips (`m`) and strength sets (`sets`) to a card with an
+    activity (DESIGN_calendar_list_view.md §4.2)."""
+    chips = metric_chips(act)
+    if chips:
+        card["m"] = chips
+    sets = strength_sets(w, act)
+    if sets:
+        card["sets"] = sets
+    return card
+
+
 def _rest(grade: str) -> Dict[str, Any]:
-    return {"i": calendar_page.icon("rest"), "t": REST_TITLE, "w": AS_ASKED, "g": grade}
+    return {"i": calendar_page.icon("rest"), "t": REST_TITLE, "w": AS_ASKED, "g": grade,
+            "rest": 1}
+
+
+def _rest_ahead() -> Dict[str, Any]:
+    return {"i": calendar_page.icon("rest"), "t": REST_TITLE, "g": calendar_page.AHEAD,
+            "rest": 1}
 
 
 def _extra(act: Dict[str, Any]) -> Dict[str, Any]:
     """An activity no session asked for: its name, "Extra", grey, what was done (§3)."""
     name = act.get("activity_name") or act.get("activity_type") or "Activity"
-    return {"i": calendar_page.icon(act.get("activity_type")), "t": name, "w": EXTRA_WORD,
+    card = {"i": calendar_page.icon(act.get("activity_type")), "t": name, "w": EXTRA_WORD,
             "g": EXTRA, "n": f"{simple_activity_minutes(act)} min{_km(act)}"}
+    return _attach_activity(card, None, act)
 
 
 def _card(result: Dict[str, Any], day: str, today: str) -> Dict[str, Any]:
@@ -71,6 +137,7 @@ def _card(result: Dict[str, Any], day: str, today: str) -> Dict[str, Any]:
         card = _rest(grade)
         if status == REST_VIOLATION:
             card.update(w=TRAINED, n=simple_activity_line(act))
+            return _attach_activity(card, w, act)
         return card
     card = {"i": calendar_page.icon(w.get("sport_type")),
             "t": w.get("title") or w.get("sport_type") or "Session"}
@@ -90,13 +157,13 @@ def _card(result: Dict[str, Any], day: str, today: str) -> Dict[str, Any]:
     if compared is not None and compared.planned:
         card.update(b=[compared.counted, compared.planned],
                     n=f"{compared.counted} of {compared.planned} sets · {minutes} min")
-        return card
+        return _attach_activity(card, w, act)
     # A gym session whose exercises are all optional asked for no set: no bar.
     if asked and compared is None:
         card.update(b=[minutes, asked], n=f"{minutes} of {asked} min{_km(act)}")
-        return card
+        return _attach_activity(card, w, act)
     card["n"] = f"{minutes} min{_km(act)}"
-    return card
+    return _attach_activity(card, w, act)
 
 
 def cards(cal: Calendar, day: Day) -> List[Dict[str, Any]]:
@@ -110,6 +177,44 @@ def cards(cal: Calendar, day: Day) -> List[Dict[str, Any]]:
             and calendar_page.in_schedule(cal, day.date)):
         found = [_rest(calendar_page.OK)]
     return found
+
+
+def ahead(cal: Calendar, day: Day) -> List[Dict[str, Any]]:
+    """Items still ahead on `day`, for the List tab's Planned list
+    (DESIGN_calendar_list_view.md §4.2). Empty before today; an empty day inside the
+    schedule with no activity worth showing gets one rest item."""
+    if day.date < cal.today:
+        return []
+    found: List[Dict[str, Any]] = []
+    for r in day.results:
+        if calendar_page.glyph(r, day.date, cal.today) != calendar_page.AHEAD:
+            continue
+        w = r["planned"]
+        if canonical_sport(w.get("sport_type")) == "rest":
+            found.append(_rest_ahead())
+            continue
+        item: Dict[str, Any] = {
+            "i": calendar_page.icon(w.get("sport_type")),
+            "t": w.get("title") or w.get("sport_type") or "Session",
+            "g": calendar_page.AHEAD,
+        }
+        asked = w.get("duration_minutes")
+        if asked and asked > 0:
+            item["n"] = f"{asked} min"
+        summary = (w.get("summary") or "").strip()
+        if summary:
+            item["sub"] = summary
+        found.append(item)
+    if (not day.results and not day.worth_showing()
+            and calendar_page.in_schedule(cal, day.date)):
+        return [_rest_ahead()]
+    return found
+
+
+def change_notes(day: Day) -> List[str]:
+    """Short coach-change lines for the List tab, without the reason the day sheet quotes
+    (DESIGN_calendar_list_view.md §4.2)."""
+    return [f"{c.written['title']}: {c.what}" for c in day.changes]
 
 
 def week_sheets(cal: Calendar) -> Dict[str, Dict[str, Any]]:
@@ -141,8 +246,9 @@ def week_sheets(cal: Calendar) -> Dict[str, Dict[str, Any]]:
 
 def month_files(cal: Calendar) -> Dict[str, Dict[str, Any]]:
     """Each month `cal` spans as its file's content, by label: every day with its marks, its
-    whole sheet, workout text included, its gym log, and `llm` on scheduled gym days from today
-    onward (DESIGN_gym_llm_export.md §5.1); the numbers of every ended week touching the month
+    whole sheet, workout text included, its gym log, its items still ahead, its coach-change
+    notes (DESIGN_calendar_list_view.md §4.2), and `llm` on scheduled gym days from today onward
+    (DESIGN_gym_llm_export.md §5.1); the numbers of every ended week touching the month
     (DESIGN_calendar_as_written.md §6); the sheet of every begun week touching it. A month with
     nothing on it still has a file (DESIGN_miniapp_storage.md §4): `cal.days` holds every date
     of the range. A month whose first day `cal` does not hold has none: `cal` reaches into it
@@ -181,6 +287,12 @@ def month_files(cal: Calendar) -> Dict[str, Dict[str, Any]]:
             )
             if llm:
                 entry["llm"] = llm
+        upcoming = ahead(cal, day)
+        if upcoming:
+            entry["ahead"] = upcoming
+        notes = change_notes(day)
+        if notes:
+            entry["changes"] = notes
         files[label]["days"][day.date] = entry
     return files
 

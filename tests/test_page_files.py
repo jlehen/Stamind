@@ -16,12 +16,13 @@ from tests.helpers import (
     clear_all_tables, pin_clock, rebind_test_db, run_cli, save_workout, started_from,
 )
 
-from stamind import calendar_days
+from stamind import calendar_days, settings
 from stamind.cli import status
 from stamind.cli.data import publish
-from stamind.cli.render import calendar_page
+from stamind.cli.render import calendar_files, calendar_page
 from stamind.config import config
 from stamind.db import Database
+from stamind.db.strength import ACTIVE, GARMIN, STRENGTH_TYPE
 from stamind.page_files import bucket, recipe, sync
 
 TEST_DB_PATH = test_db_path("test_page_files.db")
@@ -736,6 +737,209 @@ class ButtonTest(FilesTestCase):
         self.assertNotIn("## Injuries & preferences", llm["text"])
         self.assertEqual(sync.fingerprint(first["calendar/2026-10"]),
                          sync.fingerprint(second["calendar/2026-10"]))
+
+
+class CalendarListFilesTest(FilesTestCase):
+    """Month-file data added for the Calendar's List tab (DESIGN_calendar_list_view.md §4.2, §9)."""
+
+    def _watch_sets(self, activity_id, rows):
+        now = datetime(2026, 9, 25, 8, 0).astimezone()
+        test_db.store_exercise_sets(activity_id, rows, now, now)
+
+    def test_metric_chips_thresholds_rounding_and_no_distance(self):
+        act = {
+            "duration_sec": 3600.0,
+            "distance_km": 58.1,
+            "elevation_gain_m": 610.4,
+            "avg_hr": 148,
+            "bike_avg_watts": 215,
+            "rpe": 7,
+            "tss": 66.4,
+        }
+        self.assertEqual(calendar_files.metric_chips(act),
+                         ["↑ 610 m", "HR 148", "215 W", "RPE 7", "Load 66"])
+        # Elevation below 50 m is omitted; exactly 50 m is kept.
+        self.assertEqual(calendar_files.metric_chips({"elevation_gain_m": 49.9, "tss": 0.4}), [])
+        self.assertEqual(calendar_files.metric_chips({"elevation_gain_m": 50.0}), ["↑ 50 m"])
+        # Load falls back to activity_load (sRPE) when measured TSS is absent.
+        self.assertEqual(
+            calendar_files.metric_chips({"duration_sec": 3600.0, "rpe": 6, "tss": None,
+                                         "avg_hr": 0, "bike_avg_watts": 0}),
+            ["RPE 6", "Load 60"],
+        )
+
+    def test_strength_sets_planned_watch_unplanned_and_unread(self):
+        settings.write("strength-sets-since", "2026-09-01")
+        prescribed = [{"exercise": "SQUAT/BELT_SQUAT", "sets": 3, "reps_low": 4,
+                       "reps_high": 6, "load_kg": 140.0}]
+        save_workout(test_db, date="2026-09-24", sport_type=STRENGTH_TYPE, title="Legs",
+                     duration_minutes=50, prescribed_sets=prescribed)
+        session = test_db.get_workout("2026-09-24", STRENGTH_TYPE)
+
+        # 1. Watch-recorded sets against planned lines include "graded by time and load".
+        test_db.save_completed_activity(
+            activity_id="watch-gym", date="2026-09-24", start_time="2026-09-24 18:00:00",
+            activity_name="Strength", activity_type=STRENGTH_TYPE, duration_sec=3000.0,
+            distance_km=0.0, elevation_gain_m=0.0, avg_hr=115, max_hr=140, rpe=6, tss=50.0,
+        )
+        # Before sets are read, `activity_lines` returns `[SETS_NOT_READ]` and `sets` is omitted.
+        cal_unread = calendar_days.gather(test_db, "2026-09-24", "2026-09-24", TODAY)
+        [unread_card] = calendar_files.cards(cal_unread, cal_unread.days[0])
+        self.assertNotIn("sets", unread_card)
+        self.assertEqual(unread_card["m"], ["HR 115", "RPE 6", "Load 50"])
+
+        self._watch_sets("watch-gym", [
+            {"seq": 1, "set_type": ACTIVE, "exercise": "SQUAT/BELT_SQUAT",
+             "garmin_name": "BELT_SQUAT", "reps": 5, "load_kg": 140.0,
+             "duration_sec": 30.0, "named_by": GARMIN},
+            {"seq": 2, "set_type": ACTIVE, "exercise": "SQUAT/BELT_SQUAT",
+             "garmin_name": "BELT_SQUAT", "reps": 5, "load_kg": 140.0,
+             "duration_sec": 30.0, "named_by": GARMIN},
+            {"seq": 3, "set_type": ACTIVE, "exercise": "SQUAT/BELT_SQUAT",
+             "garmin_name": "BELT_SQUAT", "reps": 5, "load_kg": 140.0,
+             "duration_sec": 30.0, "named_by": GARMIN},
+        ])
+        cal_watch = calendar_days.gather(test_db, "2026-09-24", "2026-09-24", TODAY)
+        [watch_card] = calendar_files.cards(cal_watch, cal_watch.days[0])
+        self.assertEqual(watch_card["sets"], {
+            "h": "3 of 3 planned sets · 1 of 1 exercises · graded by time and load",
+            "rows": ["✅ Squat: belt squat"],
+        })
+
+        # 2. Gym log against planned lines omits "graded by time and load".
+        log = {"v": 2, "r": session["revision_id"], "d": "2026-09-24", "st": "18:02",
+               "en": "19:05",
+               "x": [{"n": "SQUAT/BELT_SQUAT", "p": 1, "sets": [[5, 140, 40]]}]}
+        test_db.save_gym_log("watch-gym", log["r"], json.dumps(log))
+        cal_logged = calendar_days.gather(test_db, "2026-09-24", "2026-09-24", TODAY)
+        [logged_card] = calendar_files.cards(cal_logged, cal_logged.days[0])
+        self.assertEqual(logged_card["sets"], {
+            "h": "1 of 3 planned sets · 1 of 1 exercises",
+            "rows": ["❌ Squat: belt squat, 1 of 3 sets: 1×5 @ 140"],
+        })
+
+        # 3. Extra (unplanned) strength activity and broken rest day both carry `sets` and `m`.
+        save_workout(test_db, date="2026-09-25", sport_type="rest", title="Rest",
+                     duration_minutes=0, tss=0)
+        for act_id, day in (("rest-gym", "2026-09-25"), ("extra-gym", "2026-09-26")):
+            test_db.save_completed_activity(
+                activity_id=act_id, date=day, start_time=f"{day} 10:00:00",
+                activity_name="Bonus lift", activity_type=STRENGTH_TYPE, duration_sec=2400.0,
+                distance_km=0.0, elevation_gain_m=0.0, avg_hr=110, max_hr=135, rpe=5, tss=33.0,
+            )
+            self._watch_sets(act_id, [
+                {"seq": 1, "set_type": ACTIVE, "exercise": "PULL_UP/PULL_UP",
+                 "garmin_name": "PULL_UP", "reps": 8, "load_kg": None,
+                 "duration_sec": 25.0, "named_by": GARMIN},
+            ])
+        cal_more = calendar_days.gather(test_db, "2026-09-25", "2026-09-26", TODAY)
+        [rest_card] = calendar_files.cards(cal_more, cal_more.days[0])
+        [extra_card] = calendar_files.cards(cal_more, cal_more.days[1])
+        self.assertEqual(rest_card["rest"], 1)
+        self.assertEqual(rest_card["w"], "Trained")
+        self.assertEqual(rest_card["m"], ["HR 110", "RPE 5", "Load 33"])
+        self.assertEqual(rest_card["sets"], {"h": "Logged sets", "rows": ["pull up 1×8"]})
+        self.assertNotIn("rest", extra_card)
+        self.assertEqual(extra_card["w"], "Extra")
+        self.assertEqual(extra_card["m"], ["HR 110", "RPE 5", "Load 33"])
+        self.assertEqual(extra_card["sets"], {"h": "Logged sets", "rows": ["pull up 1×8"]})
+
+    def test_ahead_covers_sessions_written_rest_empty_schedule_and_past(self):
+        with test_db.workout_change(kind="generate") as change:
+            change.append(date=TODAY, sport_type="cycling", title="Tempo ride",
+                          duration_minutes=75, summary="3 × 12 min at tempo")
+            change.append(date="2026-10-01", sport_type="rest", title="Full Rest",
+                          duration_minutes=0, summary="Feet up.")
+            change.append(date="2026-10-04", sport_type="yoga", title="Mobility",
+                          duration_minutes=None)
+        # 2026-10-02 already has Tempo run (no summary); 2026-10-03 is empty inside schedule
+        # (`schedule_end` is 2026-10-04); 2026-10-05 is outside the schedule.
+        cal = calendar_days.gather(test_db, "2026-09-28", "2026-10-06", TODAY)
+        by_date = {d.date: d for d in cal.days}
+
+        # Past day never has ahead items.
+        self.assertEqual(calendar_files.ahead(cal, by_date["2026-09-29"]), [])
+        # Today before training: carries duration and summary.
+        self.assertEqual(calendar_files.ahead(cal, by_date[TODAY]), [
+            {"i": "🚴", "t": "Tempo ride", "g": "ahead", "n": "75 min",
+             "sub": "3 × 12 min at tempo"}])
+        # Written rest day emits the canonical rest item with no `n` or `sub`.
+        self.assertEqual(calendar_files.ahead(cal, by_date["2026-10-01"]), [
+            {"i": "🛌", "t": "Rest day", "g": "ahead", "rest": 1}])
+        # Future session without summary omits `sub`; session without duration omits `n`.
+        self.assertEqual(calendar_files.ahead(cal, by_date["2026-10-02"]), [
+            {"i": "🏃", "t": "Tempo run", "g": "ahead", "n": "45 min"}])
+        self.assertEqual(calendar_files.ahead(cal, by_date["2026-10-04"]), [
+            {"i": "🧘", "t": "Mobility", "g": "ahead"}])
+        # Empty day inside the schedule gets a rest item; outside gets none.
+        self.assertEqual(calendar_files.ahead(cal, by_date["2026-10-03"]), [
+            {"i": "🛌", "t": "Rest day", "g": "ahead", "rest": 1}])
+        self.assertEqual(calendar_files.ahead(cal, by_date["2026-10-05"]), [])
+
+        # Once today's activity is recorded, today's session leaves `ahead`.
+        test_db.save_completed_activity(
+            activity_id="ride-today", date=TODAY, start_time=f"{TODAY} 14:00:00",
+            activity_name="Ride", activity_type="cycling", duration_sec=4500.0,
+            distance_km=34.0, elevation_gain_m=100.0, avg_hr=148, max_hr=170, rpe=7, tss=66.0,
+        )
+        cal_done = calendar_days.gather(test_db, TODAY, TODAY, TODAY)
+        self.assertEqual(calendar_files.ahead(cal_done, cal_done.days[0]), [])
+
+    def test_ahead_written_rest_day_today_before_and_after_violation(self):
+        with test_db.workout_change(kind="generate") as change:
+            change.append(date=TODAY, sport_type="rest", title="Rest", duration_minutes=0)
+        cal_before = calendar_days.gather(test_db, TODAY, TODAY, TODAY)
+        self.assertEqual(calendar_files.ahead(cal_before, cal_before.days[0]), [
+            {"i": "🛌", "t": "Rest day", "g": "ahead", "rest": 1}])
+        self.assertEqual(calendar_files.cards(cal_before, cal_before.days[0]), [])
+
+        _activity("viol-today", TODAY)
+        cal_after = calendar_days.gather(test_db, TODAY, TODAY, TODAY)
+        self.assertEqual(calendar_files.ahead(cal_after, cal_after.days[0]), [])
+        self.assertEqual([c["w"] for c in calendar_files.cards(cal_after, cal_after.days[0])],
+                         ["Trained"])
+
+    def test_ahead_today_empty_rest_is_omitted_when_extra_activity_exists(self):
+        # Empty day today inside the schedule: rest item before activity, none after an extra.
+        cal_before = calendar_days.gather(test_db, TODAY, "2026-10-02", TODAY)
+        self.assertEqual(calendar_files.ahead(cal_before, cal_before.days[0]), [
+            {"i": "🛌", "t": "Rest day", "g": "ahead", "rest": 1}])
+        _activity("extra-today", TODAY)
+        cal_after = calendar_days.gather(test_db, TODAY, "2026-10-02", TODAY)
+        self.assertEqual(calendar_files.ahead(cal_after, cal_after.days[0]), [])
+        self.assertEqual([c["w"] for c in calendar_files.cards(cal_after, cal_after.days[0])],
+                         ["Extra"])
+
+    def test_change_notes_and_month_files_vs_snapshot(self):
+        # Write a long ride, then adapt it shorter with a reason.
+        with test_db.workout_change(kind="generate") as change:
+            change.append(date="2026-09-28", sport_type="cycling", title="Long ride",
+                          duration_minutes=150, tss=100)
+        written = test_db.get_workout("2026-09-28", "cycling")
+        with test_db.workout_change(kind="adapt") as change:
+            change.append(date="2026-09-28", sport_type="cycling", title="Long ride",
+                          duration_minutes=120, tss=80, lineage_id=written["id"],
+                          reason="heavy legs")
+        cal = calendar_days.gather(test_db, "2026-09-01", "2026-10-31", TODAY)
+        by_date = {d.date: d for d in cal.days}
+
+        # `change_notes` uses `<title>: <what>` without the reason quoted in the day sheet.
+        self.assertEqual(calendar_files.change_notes(by_date["2026-09-28"]),
+                         ["Long ride: cut from 150 to 120 min"])
+
+        files = calendar_files.month_files(cal)
+        self.assertEqual(files["calendar/2026-09"]["days"]["2026-09-28"]["changes"],
+                         ["Long ride: cut from 150 to 120 min"])
+        self.assertEqual(files["calendar/2026-10"]["days"]["2026-10-02"]["ahead"],
+                         [{"i": "🏃", "t": "Tempo run", "g": "ahead", "n": "45 min"}])
+        self.assertNotIn("ahead", files["calendar/2026-09"]["days"]["2026-09-28"])
+
+        # Neither `ahead` nor `changes` enters the `#c=` button snapshot.
+        win_cal = calendar_days.gather(test_db, *calendar_page.window(TODAY), TODAY)
+        payload, _sheets = calendar_page.snapshot(win_cal, datetime(2026, 9, 30, 7, 2))
+        for entry in payload["days"].values():
+            self.assertNotIn("ahead", entry)
+            self.assertNotIn("changes", entry)
 
 
 if __name__ == "__main__":
