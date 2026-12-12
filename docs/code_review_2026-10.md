@@ -7,13 +7,31 @@ athlete's data was changed.
 This report names two companions: `ledger.md` and the files under `raw/`. Both live in
 `~/stamind_review/`, outside the repository.
 
-**Status on 10 December.** The worktree `code-review-2026-10` is rebased onto `main` at
-`16e3d1b`. Every bug of section 6 is fixed and committed there, or gone. Fixing them turned up
-bugs 13 to 16, which are fixed too. The web dashboard (row 1 of section 3) is cut, which also
-closes bugs 4 and 5 and three rows of section 5. Nothing is on `main` yet. Sections 3, 4, 5
-and 7 are still open. On 9 December their findings were checked against the code again; most
-still hold, and the few that changed are not yet rewritten here. A finding that is done says so
-where it is listed.
+**Status on 12 December.** Everything below is done, ruled or moved, on the branch of the
+worktree `code-review-2026-10`. Nothing is on `main` yet, and the branch is based on `main` at
+`b4c2377`, so it needs a rebase before it lands.
+
+- **Section 6:** every bug is fixed or gone. Fixing them turned up bugs 13 to 17, which are
+  fixed too.
+- **Section 3:** you ruled on 11 December. Rows 1, 6 and 11 are cut, and so are the
+  `sets_final` and `set_names` questions. Everything else stays.
+- **Section 4:** the proposal moved to its own design, `DESIGN_week_planner_silence.md`, on
+  the branch `claude/silence-rule-talk-e7f869`. It is not built.
+- **Section 5:** done, apart from three kinds of row. You ruled to keep three. Two were skipped,
+  because sharing the code would add code. The two mixins wait for that design. Each row says
+  what became of it.
+- **Section 7:** the long docstrings are trimmed, package by package.
+
+After landing, four steps are left by hand:
+
+1. Run `scripts/migrate_stand_down_stamp.py` once on the `main` instance (bug 17).
+2. Schema 35 applies itself when each instance next opens its database. It deletes the queued
+   questions of the two removed kinds.
+3. Once both databases are stamped 35, delete the `DELETE` in `_init_db` that schema 35 added.
+4. Delete `telegram.ui` and `telegram.miniapp_url` from the live `config.yaml` files. Nothing
+   reads them.
+
+A finding that is done says so where it is listed.
 
 Three things were done: tools that measure without reading (option 1), a ledger of every
 feature with its cost and its real use (option 2), and seven reviewers who each followed one
@@ -110,16 +128,18 @@ once per mesocycle looks idle in six weeks, so read "never" as "not in this wind
 | 3 | `plan diff`, `plan versions`, `plan rollback`, `plan rm` | 458 | 459 | 11 runs on `main`, 0 on `piupiu`, none after 16 Sep | Comparing two plan versions on one screen, and restoring an older one. |
 | 4 | `data show-activities`, `data show-metrics` | 334 | 151 | 3 runs on `piupiu`; never | A raw table of Garmin rows. |
 | 5 | `plan feedback` | 272 | 241 | 5 runs, last on 18 Sep | A note to the plan that `plan generate` reads. |
-| 6 | The seven hidden `wipe` commands | 238 | 399 | Never | Wiping a whole table from the command line. |
+| 6 | **Cut on 11 December.** The seven hidden `wipe` commands | 238 | 399 | Never | Wiping a whole table from the command line. |
 | 7 | `workout push`, `workout prune-calendar` (hidden) | 219 | 617 | 5 runs | Forcing a Google Calendar re-sync by hand. The sync inside other commands stays. |
 | 8 | Putting a queued question off "in 1 hour" or "in 1 day" | 125 | 170 | Not measured | "Not now" would mean "after the other questions". The one-day delay brings a question back at 07:58, two minutes before the 08:00 morning round shows it anyway. |
 | 9 | `sm calendar` (the month in the terminal) | 114 | 106 | Never, on either instance | Nothing. The calendar page shows every mark it prints, and more. |
 | 10 | `learnings show`, `edit`, `rm`, `restore`, `keep`, `demote` | 105 | 130 | Never. `learnings list` ran 5 times. | Editing a learning by hand. |
-| 11 | The terminal warning that a mesocycle's last week holds no fitness test | 95 | 205 | Not a command | The warning. The week planner's instructions still ask for the test. |
+| 11 | **Cut on 11 December.** The terminal warning that a mesocycle's last week holds no fitness test | 95 | 205 | Not a command | The warning. The week planner's instructions still ask for the test. |
 
 Together that is about 3,400 lines of Python, 3,500 of JavaScript, CSS and HTML, and 3,750 of
 test. Test lines are counted per feature and some tests serve two features, so the test total
 is a ceiling.
+
+**Ruled on 11 December:** rows 1, 6 and 11 are cut. Rows 2, 3, 4, 5, 7, 8, 9 and 10 stay.
 
 Four more things to look at in the ledger:
 
@@ -131,12 +151,13 @@ Four more things to look at in the ledger:
   809 lines. A key nobody turns can be a constant. Table D lists them.
 - **136 flags were never passed** on commands that did run. Table C lists them. Example:
   `plan show -w` was passed in 0 of 70 runs.
-- **Two queue question kinds serve one rare case.** `sets_final` and `set_names` (about 210
-  lines) ask about a gym activity that no gym log covers. With the gym logger in daily use,
-  that case may be rare. Nothing measures it.
+- **Cut on 11 December. Two queue question kinds serve one rare case.** `sets_final` and
+  `set_names` (about 210 lines) ask about a gym activity that no gym log covers. With the gym
+  logger in daily use, that case may be rare. Nothing measures it.
 - **One model call only advises on another.** Stamind makes 16 kinds of model call. One of
   them, `plan_verdict`, only says whether a changed input would have reshaped the plan, so
   that `plan generate` can be skipped. It costs about 105 lines and two database columns.
+  **Kept**, by your ruling of 11 December.
 
 ## 4. The one structural hotspot: checking the week planner's answer
 
@@ -174,11 +195,17 @@ date.
 - **It needs an amendment to `DESIGN_workout_revisions.md` §9.1.** So it is your decision, not
   a tidy-up.
 
+**Moved on 11 December.** You asked to talk the rule over first. The proposal is now a design
+of its own, `DESIGN_week_planner_silence.md`, on the branch `claude/silence-rule-talk-e7f869`
+(`930c4d4`). Choices 1, 3, 4 and 12 are ruled; choices 2, 5 to 11, 13 and 14 are open. It is
+not built. A fault in `workout generate` found while writing it (the second of two sessions
+written on a planned rest day is not written) is fixed when the design is built, by your ruling.
+
 Two smaller facts from the same code. `StandingMixin` and `GuardsMixin` are classes whose
 methods are almost all static: 14 of 16. They are plain functions wearing a class. As module
 functions, the imports would show where each one lives (about 20 lines saved). And
 `coach/service/generate.py` calls 17 helpers on `self` that are defined in seven other files,
-which is why that file is hard to read alone.
+which is why that file is hard to read alone. Both are left for the design above.
 
 ## 5. Simplifications that change no behaviour
 
@@ -190,59 +217,64 @@ every site and I did not repeat it.
 
 | What | Where | Code | Tests | Checked |
 | --- | --- | ---: | ---: | --- |
-| Two notices that explain how `-d/-m/-M/-g` behaved before 24 Aug. The design calls them "transitional". | `cli/workouts/generate.py:191-233`, `coach/service/planning.py:99-115` | 57 | 55 | reviewer |
-| Branches for plans older than the snapshot columns, and a fallback to `lifeevents_snapshot`, a column the schema no longer has | `plan_versions.py:49-52`, `cli/plans/versions.py`, `cli/plans/show.py`, `static/plan.js:40` | 63 | 5 | me (the fallback) |
-| `CoachService.replan`: no command calls it. Seven test call sites do. | `coach/service/planning.py:405-435` | 31 | +7 | me |
-| A guard an earlier pass made unreachable (see bug 7) | `coach/service/guards.py:205-234` | 26 | 27 | reviewer |
+| **Removed on 11 December.** Two notices that explain how `-d/-m/-M/-g` behaved before 24 Aug. The design calls them "transitional". | `cli/workouts/generate.py:191-233`, `coach/service/planning.py:99-115` | 57 | 55 | reviewer |
+| **Removed on 11 December.** Branches for plans older than the snapshot columns, and a fallback to `lifeevents_snapshot`, a column the schema no longer has | `plan_versions.py:49-52`, `cli/plans/versions.py`, `cli/plans/show.py`, `static/plan.js:40` | 63 | 5 | me (the fallback) |
+| **Removed on 11 December.** `CoachService.replan`: no command calls it. Seven test call sites do. | `coach/service/planning.py:405-435` | 31 | +7 | me |
+| **Removed on 3 November**, with bug 7. A guard an earlier pass made unreachable (see bug 7) | `coach/service/guards.py:205-234` | 26 | 27 | reviewer |
 | **Gone with the dashboard.** `/api/plan`: no page fetches it | `stamind_web.py:465-487` | 23 | 24 | me |
-| `workout_changes.macrocycle_id`: written, never read | `db/workout_change.py:307,331-335` | 12 | 0 | me |
-| The two functions with no caller | `db/learnings.py:387`, `benchmarks.py:79` | 14 | 0 | me |
-| Five functions only tests call. Their tests need another way in: `add_learning` alone has 22 test call sites. | `db/learnings.py:76`, `coach/service/athlete_context.py:336`, `db/strength.py:367`, `db/workout_history.py:51`, `db/wipes.py:134` | 62 | changed | me |
-| A loop over `phase`, a column mesocycles do not have | `plan_versions.py:139-143` | 8 | 0 | reviewer |
-| The chat renderer's "discarded" line, which chat can no longer reach | `cli/render/companion.py:57-58` | 3 | 1 | reviewer |
-| Config keys read by nothing: `telegram.ui`, `telegram.miniapp_url`. A fallback to the renamed key `coach.replan_hard_span_days`. | live `config.yaml` files, `config.py:273-276` | 3 | 0 | me |
+| **Used since 11 December.** `workout_changes.macrocycle_id`: written, never read. It now holds the called-off plan on a stand-down, which reinstating reads (bug 17); no other change writes it. | `db/workout_change.py:307,331-335` | 12 | 0 | me |
+| **Removed on 11 December.** The two functions with no caller | `db/learnings.py:387`, `benchmarks.py:79` | 14 | 0 | me |
+| **Done on 11 December.** Five functions only tests call. Their tests need another way in: `add_learning` alone has 22 test call sites. `add_learning` moved to `tests/helpers.py`; the other four are removed. | `db/learnings.py:76`, `coach/service/athlete_context.py:336`, `db/strength.py:367`, `db/workout_history.py:51`, `db/wipes.py:134` | 62 | changed | me |
+| **Removed on 11 December.** A loop over `phase`, a column mesocycles do not have | `plan_versions.py:139-143` | 8 | 0 | reviewer |
+| **Gone on 11 December**, with the seven outcome lines below. The chat renderer's "discarded" line, which chat can no longer reach | `cli/render/companion.py:57-58` | 3 | 1 | reviewer |
+| **Fallback removed on 11 December**; the two keys are deleted by hand after landing (see the status). Config keys read by nothing: `telegram.ui`, `telegram.miniapp_url`. A fallback to the renamed key `coach.replan_hard_span_days`. | live `config.yaml` files, `config.py:273-276` | 3 | 0 | me |
 
 ### One job written by hand in many places (about 360 code, 0 test)
 
 | What | Sites | Code | Checked |
 | --- | --- | ---: | --- |
-| Moving a day by N days, counting days, walking a range. `stamind/clock.py` already has `shift`, `days_between` and `date_range`. | 74 hand-written `strptime` and 74 `strftime` outside `clock.py`; 45 copies of `shift` against 18 callers | 80 | me (the counts) |
+| **Done on 12 December**: `strptime` outside `clock.py` went from 72 to 8. Display formats and date-and-time parses stay. Moving a day by N days, counting days, walking a range. `stamind/clock.py` already has `shift`, `days_between` and `date_range`. | 74 hand-written `strptime` and 74 `strftime` outside `clock.py`; 45 copies of `shift` against 18 callers | 80 | me (the counts) |
 | **Gone with the dashboard.** Five small helpers that exist once in `stamind_web.py` and once in a CLI file (`_weeks_arg` and four more) | see `raw/sweep_surfaces.md`, finding 4 | 27 | reviewer |
-| Small copies inside `miniapp/`: one regex four times, base64 decode twice, a DOM builder three times | `logic.js`, `calendar_logic.js`, `storage.js` | 30 | reviewer |
-| "What becomes of the week planner's answer when nobody is asked on the spot" | `cli/workouts/adapt.py:153-193`, `cli/bot/views.py:191-201`, `cli/workouts/strength_only.py:57-68` | 20 | reviewer |
-| The wipe confirmation, seven times, differing only in the noun | seven `cli/` files | 17 | reviewer |
-| "The next goal", found six times with a sort the query already did | `stamind_web.py`, `status.py`, `windows.py` and three more | 15 | reviewer |
-| The planned-versus-done verdict, worked out once and then again by five callers | `analytics/adherence.py` and five callers | 15 | reviewer |
-| The Monday of a week: 8 sites in 5 files, no shared function | `analytics/progression.py`, `db/learnings.py`, `coach/service/analysis.py` | 14 | reviewer |
-| Short date words ("Tue Sep 7", "Saturday's") and the rule "weekday name within a week, date after" | `strength/questions.py`, `cli/bot/test_result.py`, `retrospective_question.py` | 12 | reviewer |
-| "Edit the keyboard, log a failure": the same four lines six times | `chat/callbacks.py` | 12 | reviewer |
-| Minutes as "8h20": two formatters, "45min" against "45m" | `cli/plans/show.py:140`, `analytics/zone_tables.py:37` | 8 | reviewer |
-| How long ago a stored time was: three copies | `freshness.py`, `cli/status.py`, `cli/settings.py` | 8 | reviewer |
-| The rejected pairings: two accessors, no difference | `coach/service/matching.py:63`, `db/activities.py:212` | 6 | reviewer |
-| Six small repeats in prompt and context code: two builders of the mesocycle text, one loop with two tag functions, the session fields of the answer format typed twice, two paragraphs each written twice | see `raw/sweep_model_calls.md`, finding 3 | 95 | reviewer |
+| **Done on 12 December.** Small copies inside `miniapp/`: one regex four times, base64 decode twice, a DOM builder three times | `logic.js`, `calendar_logic.js`, `storage.js` | 30 | reviewer |
+| **Skipped.** The three sites differ in what they print and in what order, so one function would add code. "What becomes of the week planner's answer when nobody is asked on the spot" | `cli/workouts/adapt.py:153-193`, `cli/bot/views.py:191-201`, `cli/workouts/strength_only.py:57-68` | 20 | reviewer |
+| **Gone on 11 December**, with the wipe commands. The wipe confirmation, seven times, differing only in the noun | seven `cli/` files | 17 | reviewer |
+| **Done on 12 December.** "The next goal", found six times with a sort the query already did | `stamind_web.py`, `status.py`, `windows.py` and three more | 15 | reviewer |
+| **Done on 12 December.** The planned-versus-done verdict, worked out once and then again by five callers | `analytics/adherence.py` and five callers | 15 | reviewer |
+| **Done on 12 December.** The Monday of a week: 8 sites in 5 files, no shared function | `analytics/progression.py`, `db/learnings.py`, `coach/service/analysis.py` | 14 | reviewer |
+| **Done on 12 December**; the two "Mon Sep 7" renderers stay, one looks back and one ahead. Short date words ("Tue Sep 7", "Saturday's") and the rule "weekday name within a week, date after" | `strength/questions.py`, `cli/bot/test_result.py`, `retrospective_question.py` | 12 | reviewer |
+| **Done on 12 December.** "Edit the keyboard, log a failure": the same four lines six times | `chat/callbacks.py` | 12 | reviewer |
+| **Done on 12 December.** Minutes as "8h20": two formatters, "45min" against "45m" | `cli/plans/show.py:140`, `analytics/zone_tables.py:37` | 8 | reviewer |
+| **Done on 12 December.** How long ago a stored time was: three copies | `freshness.py`, `cli/status.py`, `cli/settings.py` | 8 | reviewer |
+| **Done on 12 December.** The rejected pairings: two accessors, no difference | `coach/service/matching.py:63`, `db/activities.py:212` | 6 | reviewer |
+| **Two done on 12 December.** Two differ on purpose; two could not be found, because `raw/` is outside the repository. Six small repeats in prompt and context code: two builders of the mesocycle text, one loop with two tag functions, the session fields of the answer format typed twice, two paragraphs each written twice | see `raw/sweep_model_calls.md`, finding 3 | 95 | reviewer |
 
 ### Two mechanisms where one would do (about 250 code, 130 test)
 
 | What | Where | Code | Tests | Checked |
 | --- | --- | ---: | ---: | --- |
-| A plan stores three hashes of its inputs beside the snapshots they were hashed from. Two other inputs already compare the snapshot alone. | `plan_inputs.py`, `coach/service/staleness.py`, `db/schema.py:354-356` | 45 | 100 | me (the columns) |
+| **Kept**, by your ruling of 12 December. A plan stores three hashes of its inputs beside the snapshots they were hashed from. Two other inputs already compare the snapshot alone. | `plan_inputs.py`, `coach/service/staleness.py`, `db/schema.py:354-356` | 45 | 100 | me (the columns) |
 | **Gone with the dashboard.** The dashboard grades recovery in JavaScript, and formats activities, durations and zone cells in JavaScript, when Python already does both (see bug 4) | `static/dashboard.js:127-193`, `static/workouts.js`, `static/progress.js` | 65 | 0 | me (the grading) |
-| The Google Calendar "has this changed" hash covers 12 fields of a row that can never change, and one of the 12 is the row's id | `workout_state.py:40-78` | 25 | 0 | reviewer |
-| Three renderer methods that have only a terminal form, and three printers with one caller | `cli/render/expert.py:153-155,322-326` | 25 | 0 | reviewer |
-| Service functions that only forward a call | `coach/service/adapt.py:75-86`, `coach/service/revision_apply.py:342-352` | 20 | 5 | reviewer |
-| A "drop" answer that writes, used by one queue kind, which made `Kind` grow two fields | `queue_kind.py`, `strength/questions.py:115-128` | 12 | 3 | reviewer |
-| `all_constraints_snapshot`: stored for display in `plan show -v` only | `plan_inputs.py:194-208` | 40 | 24 | reviewer |
-| `StandingMixin` and `GuardsMixin`: functions wearing a class (section 4) | `coach/service/standing.py`, `coach/service/guards.py` | 20 | 0 | reviewer |
+| **Kept**, by your ruling of 12 December: shrinking it needs a one-off on each database. The Google Calendar "has this changed" hash covers 12 fields of a row that can never change, and one of the 12 is the row's id | `workout_state.py:40-78` | 25 | 0 | reviewer |
+| **Done on 12 December**, with a fourth, `progress`. Three renderer methods that have only a terminal form, and three printers with one caller | `cli/render/expert.py:153-155,322-326` | 25 | 0 | reviewer |
+| **Done on 12 December.** Service functions that only forward a call | `coach/service/adapt.py:75-86`, `coach/service/revision_apply.py:342-352` | 20 | 5 | reviewer |
+| **Gone on 11 December**, with the `sets_final` kind. A "drop" answer that writes, used by one queue kind, which made `Kind` grow two fields | `queue_kind.py`, `strength/questions.py:115-128` | 12 | 3 | reviewer |
+| **Kept**, by your ruling of 12 December: it is the only record of every constraint a plan was written with. `all_constraints_snapshot`: stored for display in `plan show -v` only | `plan_inputs.py:194-208` | 40 | 24 | reviewer |
+| **Left for the silence design** (section 4). `StandingMixin` and `GuardsMixin`: functions wearing a class (section 4) | `coach/service/standing.py`, `coach/service/guards.py` | 20 | 0 | reviewer |
 
 ### Needs your yes, because the words on screen change (about 80 code, 20 test)
 
 - **Seven outcome lines differ only in tone** between terminal and chat. Example: "Adaptations
   discarded." against "Okay, nothing changed." One sentence each would remove 14 methods and 45
   lines. The terminal would then say the chat sentence.
+  **Done on 11 December.** The terminal now says the chat's sentence. The no-change line reads
+  "All clear — your week stands as it is. 💪", by your ruling.
 - **Two queue questions are worded twice** for no reader's benefit: the retrospective question
   and the test-result question (25 lines of code, 10 of test).
+  **Done on 11 December.** Each has one wording, the chat's.
 - **"Show my goals" and "remove a goal" draw the goals through two code paths.** Constraints
   already use one view for both (7 lines of code, 10 of test).
+  **Dropped on 11 December.** The finding was out of date: since 1 November "show my goals"
+  opens the goals page, so one path is left.
 
 ## 6. Bugs found on the way
 
@@ -316,7 +348,8 @@ every site and I did not repeat it.
 9. **A learning's evidence week can land a week off.** `db/learnings.py:192-194` takes the
    Monday of the UTC day. Reviewer's finding.
    **Fixed on 3 November**, with bug 3. A test adds a learning at 23:30 on a Sunday in New York
-   and checks that its evidence lands in that week.
+   and checks that its evidence lands in that week. On 11 December the function turned out to
+   be called only by tests. It moved to `tests/helpers.py`, and its own test went with it.
 10. **`workout push -f` over past days can lose the planned-versus-done mark on an event**, and
    `workout compare --mark` then cannot restore it. Reviewer's finding, inferred.
    **Fixed on 10 December.** A test reproduced it. A push now records the mark it sent, none for
@@ -366,8 +399,17 @@ every site and I did not repeat it.
     **Fixed on 10 December.** A test reproduced it. The hold now skips a day the week planner
     wrote for.
 
-Seen while fixing, not checked: calling a goal off still finds its sessions by the plan-version
-tag, which a session kept by a later `workout generate` keeps from the older plan.
+17. **Calling a goal off can leave its sessions standing.** Seen on 10 December while fixing
+    bug 15, checked on 11 December. A session carries the tag of the plan version whose
+    `workout generate` last wrote it, and a session that a later `workout generate` keeps
+    keeps its old tag. Calling a goal off took the sessions by that tag. So a goal's session
+    kept from an older plan version stayed on the calendar after the goal was called off, and
+    reinstating the goal could bring back sessions another goal had removed.
+    **Fixed on 11 December** (`42439eb`). Calling a goal off now takes the sessions on the
+    dates its plans cover. A session on a day past every plan still follows its tag. Each
+    removal records the plan version that was active when the goal was called off, and
+    reinstating brings back only those removals. A one-off script records it on the removals
+    made before the fix.
 
 ## 7. Prose: docstrings and docs
 
@@ -378,6 +420,11 @@ AGENTS.md already asks for "one line of why plus the pointer". If each long docs
 down to three lines, about 3,600 lines would go. The files that hold the most:
 `analytics/intensity.py` (119 of 452 lines), `coach/service/mesocycle_context.py` (95 of 319),
 `cli/argparse_ext.py` (88 of 456).
+**Done on 12 December.** One commit per package, each reviewed by Fable for a lost fact. The
+docstrings went from 8,944 lines to 5,752. The long ones went from 551 to 64. Most of the 64
+are package maps that `docs/ARCHITECTURE.md` points to, or carry several design pointers. A
+fact found nowhere else stayed, cut to one sentence. The docstrings that described the code
+wrongly were corrected, and so were pointers to design sections that do not exist.
 
 **`docs/ARCHITECTURE.md`.** About 1,850 of its 4,811 lines restate what the code or `sm help`
 already says: the database schema (762 lines, while `db/schema.py` itself is 609), the module
@@ -386,6 +433,8 @@ map (710), the CLI reference (155), the web endpoints (136) and the config keys 
 copies that go stale: one reviewer found the web section still claiming two checks "cannot
 drift" after they had drifted (bug 5), and two sections still describing `replan` as a live
 path. The file changed in 174 of the last 400 commits.
+**Done on `main` on 18 October** (`9e0eb87`): three passes took it from 4,874 lines to 1,982.
+It has grown back to 2,108 since.
 
 ## 8. Looks duplicated, and is fine
 
