@@ -26,12 +26,17 @@ into the Telegram chat, relying on `DESIGN_typed_strength_session.md §6`:
   athlete opened Thursday's Gym Logger (`🏋️ Log Thursday's gym`), exported Thursday's session,
   and pasted an external LLM's reply that omits the date or casually says `"for today"`,
   `strength write` targets Monday instead of Thursday.
-- If the athlete had already tapped **Start** or ticked a set before deciding to import a
-  replacement workout, the Gym Logger's saved-state rule (`keepsSaved` in `miniapp/logic.js`)
-  keeps the old cards over the new session version until the athlete manually taps **Start
-  over**. Finishing the old cards after the new session became live leaves calendar adherence
-  graded against the wrong exercises and hides the calendar's **🏋️ Open the gym log** button
-  for that day (`DESIGN_gym_logger.md §8`).
+- If the athlete had already tapped **Start** or ticked a set, the Gym Logger's saved-state rule
+  (`keepsSaved` in `miniapp/logic.js`) keeps the old cards over the new session when they reopen
+  it, and says nothing. The athlete does not know that **Start over** would load the new one.
+  Finishing the old cards leaves calendar adherence graded against the wrong exercises and hides
+  the calendar's **🏋️ Open the gym log** button for that day (`DESIGN_gym_logger.md §8`). The
+  same happens after any change to a started session: a chat paste, or a `workout adapt`.
+- The prompt **Export for LLM** copies asks the external LLM to "suggest substitutions" and says
+  nothing about how to answer. The LLM often answers with the swaps alone ("goblet squats instead
+  of the belt squat, a chest-supported row instead of the seated row"). `strength write` replaces
+  the whole session with what it reads, so a two-swap answer would turn a six-exercise session
+  into two exercises.
 
 ---
 
@@ -48,10 +53,13 @@ These decisions are settled with the author:
 3. **Pin the target day to the opened session:** pass the Gym Logger session's own date (`-d
    YYYY-MM-DD`) to `strength write` so the import always targets the session on screen, overriding
    any date the model might guess from prose.
-4. **Automatic reload on confirmed import:** if the athlete already started the timer or ticked
-   a set before importing, confirming **Yes** in chat replaces the started session automatically
-   when they reopen **🏋️** — without requiring a manual **Start over** tap. Declining (**No**)
-   or a failed import leaves their started session untouched.
+4. **A started session is never replaced on its own:** when the page keeps a started session
+   over a newer one, it shows one line saying the session changed and pointing at **Start over**.
+   Undo brings the old cards back after **Start over**. The rule holds for every change to a
+   started session, not only an import (§3.3).
+5. **The export asks for the whole session:** the **Export for LLM** prompt asks the external
+   LLM to answer with the whole session, kept exercises included, in lines `strength write`
+   reads, with the session's date on top (§4.5).
 
 ---
 
@@ -77,8 +85,7 @@ LLM** in `.foot` sits a full-width button, **Import from text** (`#import-text`)
    bytes, **Import** stays disabled and `#import-error` explains:
    `"Too long for Telegram (4,312 of 4,096 bytes). Trim extra notes, or paste it straight in
    chat."`
-4. The athlete taps **Import**. The page marks its saved state on the phone with
-   `replaceOnNewRev: true` (§3.3) and calls `tg.sendData(...)` with the JSON payload (§4.1).
+4. The athlete taps **Import**. The page calls `tg.sendData(...)` with the JSON payload (§4.1).
    Telegram closes the Mini App and delivers the data to the bot.
 5. The bot validates the payload, sends Telegram's `typing` chat action (because the fast-model
    read takes a few seconds), and spawns `strength write -d 2026-12-12 -- <text>`.
@@ -87,7 +94,8 @@ LLM** in `.foot` sits a full-width button, **Import from text** (`#import-text`)
 7. The athlete taps **Yes**. `strength write` saves the imported exercises directly as Tuesday's
    new session version (tagged `workout_changes.kind = "tweak"` like any athlete-written change,
    with no week-planner call) and replies `"Done. Tuesday's gym session is the one you wrote."`
-   under a fresh reply keyboard whose **🏋️** button now opens the new session.
+   The bot then sends one line under a fresh reply keyboard whose **🏋️** button opens the new
+   session (`_refresh_gym_button`, `DESIGN_gym_logger.md §6`).
 8. The athlete taps **🏋️ Log today's gym**. The Gym Logger opens with the imported exercises.
 
 ### 3.2 Visibility rules
@@ -104,43 +112,38 @@ when `inTelegram && !opened`:
   locked and after tapping **✏️ Edit** (matching `#export-llm` in `DESIGN_gym_llm_export.md
   §3.1`).
 
-### 3.3 Already-started sessions (`replaceOnNewRev`)
+### 3.3 A session that changed after the athlete started it
 
-Normally, `keepsSaved(saved, session)` in `miniapp/logic.js` keeps a saved day once
-`saved.startedAt !== null` or any set is ticked, even when the **🏋️** button carries a newer
-session version (`DESIGN_gym_logger.md §1`). That protects an in-progress workout from being
-wiped by a background `workout adapt`, and keeps a finished log editable in the changing room.
+It is Tuesday, 18:20. The athlete has ticked four sets of bench press. They reach the belt squat
+and find the machine missing. They tap **Import from text**, paste the LLM's answer, tap
+**Import**, and tap **Yes** in the chat. Then they tap **🏋️ Log today's gym** again.
 
-When the athlete explicitly imports a replacement workout after starting the timer or ticking a
-set, we want the opposite on **Yes** (load the new session automatically, avoiding any
-old-vs-new revision mismatch) while still protecting their started session on **No**:
+The page keeps the four ticked sets, as it does today: a started state wins over a newer session
+(`keepsSaved`, `DESIGN_gym_logger.md §1`). Under the header it now shows one line
+(`#changed-note`):
 
-1. When `#import-sheet` opens and `state.startedAt !== null || logic.doneSetCount(state) > 0`,
-   `#import-hint` shows a one-line warning above the note:
-   `"Confirming in chat will replace your started session when you reopen the gym logger."`
-   When nothing has started yet, `#import-hint` stays hidden.
-2. When the athlete taps **Import** (`sendImport`), the page writes
-   `logic.markPendingImport(state)` — a copy of `state` with `replaceOnNewRev: true` — straight
-   to phone storage (`store.set(storeKey, ...)`) right before calling `tg.sendData(...)`,
-   following the same synchronous write-before-`sendData` order `onFinish` already uses.
-   In-memory `state` is never mutated with `replaceOnNewRev`, so the flag can never enter the
-   Undo `history`.
-3. `keepsSaved(saved, session)` returns `false` when `saved.replaceOnNewRev && saved.r !==
-   session.r`:
-   - **Confirmed (**Yes** in chat):** the bot writes a new session version (`session.r !==
-     saved.r`). Reopening **🏋️** sees `keepsSaved === false`, drops the old state and Undo
-     history, and loads the imported session fresh.
-   - **Declined (**No** in chat) or failed/refused import:** the session version does not change
-     (`session.r === saved.r`). Reopening **🏋️** sees `keepsSaved === true`, keeps the timer
-     and ticked sets untouched, and `restore()` strips the flag via
-     `logic.clearPendingImport(parsed)`. `start()` then calls `persist()`, writing the clean
-     state back to storage so any later background adaptation still respects the started session.
-   - **Thrown `sendData` error or closed sheet after a dropped send:** `catch` in `sendImport()`
-     and `closeImport()` call `persist()`, overwriting storage with the clean in-memory `state`
-     (no `replaceOnNewRev`).
+`"Your session changed since you started. Start over loads the new one; Undo brings these cards
+back."`
 
-`STATE_VERSION` stays `4` and `PAYLOAD_VERSION` stays `2`: saved states without `replaceOnNewRev`
-read it as falsy, so deploying the page never discards any in-progress session on the phone.
+The athlete taps **Start over**, confirms, and gets the imported cards. They tick again on the new
+cards the bench sets they already did. If they change their mind, Undo brings back the old cards,
+and the line with them.
+
+The line shows when all three hold:
+
+- the page is on a live session, not a past log opened from the calendar (`!opened`);
+- the cards are not finished (`state.finishedAt` is null), so the changing-room edit of a sent
+  log (`DESIGN_gym_logger.md §1`) gets no line;
+- the cards' revision differs from the button's (`state.r !== initialSession.r`).
+
+**Start over** makes the two revisions equal, so the line goes. Undo brings the old revision back,
+so the line comes back too.
+
+The page cannot tell who changed the session, so the same line follows a chat paste or a
+`workout adapt` that changed a started session. The athlete needs to know either way.
+
+The line reads two values the page already holds and adds no field to the saved state.
+`STATE_VERSION` stays `4` and `PAYLOAD_VERSION` stays `2`.
 
 ---
 
@@ -175,9 +178,8 @@ validates the message (mirroring `calendar_page.signal_action`):
 - Otherwise, `data` is a `gym_import` message and must never reach `_ingest_gym_log`. Any
   validation failure raises `ValueError`:
   - `body` must be a `dict`.
-  - `d` must be a strict `YYYY-MM-DD` string (`isinstance(raw_day, str)`, `len(raw_day) == 10`,
-    and `date_type.fromisoformat(raw_day).isoformat() == raw_day`, rejecting basic ISO forms such
-    as `20261212` and ISO week dates such as `2026-W50-6`).
+  - `d` goes through the module's own `_day` check, which the gym log's date already uses. It
+    raises `LogError`, a `ValueError`, and returns the day as `YYYY-MM-DD`.
   - `text` must be a `str`, contain no NUL byte (`"\x00"` would raise `ValueError` inside
     `asyncio.create_subprocess_exec`), and be non-empty after `.strip()`.
 - Returns `["strength", "write", "-d", day, "--", raw_text.strip()]`. Placing `--` before the
@@ -215,45 +217,60 @@ In `stamind/cli/strength.py`:
 In `stamind/cli/strength_write.py`:
 
 - Add `date: Optional[str] = None` to `write_session`.
-- Extract the day-eligibility check (`day < today`, `_strength_workout(day) is None`,
-  `_session_done(day)`) into a helper `_eligible_workout(day, today, text)` returning the live
-  workout or `None` (calling `_nothing_written` on refusal, passing `day=day` only when
-  `day >= today` so a past-day hand-off question is not immediately closed as stale by
-  `hand_off._session_over`).
-- When `date is not None`:
-  1. Call `_eligible_workout(date, today, text)` **before** `_read_message`. If the gym button
-     was stale (`date < today`), the day no longer has a gym session, or today's session is
-     already logged (`_session_done(date)`), refuse immediately without making an LLM call.
-  2. Call `_read_message(text, today, llm_model)`. On failure or when no complete exercise line
-     was read, call `_nothing_written(..., text, day=date)` and return.
-  3. Set `day = date`, ignoring `data.get("date")` so an external LLM's prose (such as `"Here is
-     your session for today:"` on Thursday's logger) can never retarget the wrong day or trigger
-     `"I could not read the day …"`.
+- When `date` is set, `day = date` and the model's `"date"` is not read: this replaces the
+  `raw_date` block. An external LLM's prose (such as `"Here is your session for today:"` on
+  Thursday's logger) can then never move the import to another day, nor bring `"I could not
+  read the day …"`.
+- Every check after it runs unchanged: no complete exercise line read, a day before today, no
+  gym session that day, a session already done. Each refuses with its existing line and its
+  existing `day=` handling.
 - When `date is None` (chat paste and terminal runs without `-d`), behavior is unchanged.
+
+### 4.5 The export asks for the whole session
+
+`LLM_PROMPT_HEADER` in `stamind/strength/prescription.py` gains two sentences at its end, still
+one unwrapped paragraph:
+
+```text
+I am in a new gym and some equipment for this scheduled strength session may not be available.
+Suggest substitutions that keep the same training stimulus, respect my injuries and preferences,
+and fit the session's role in my plan. Answer with the whole session as I should do it, the
+exercises I keep included: its date on the first line, then one exercise per line, such as
+"Goblet squat 3x10 @ 24 kg". Put any explanation after the session.
+```
+
+The answer then holds three or more set counts and names its day, so a chat paste of it also
+reaches `strength write` and the right day. The Calendar's **Export for LLM** shares the prompt
+and gets the same sentences. The month files carry the new text from their next publish.
+`tests/test_strength.py` checks the export starts with `LLM_PROMPT_HEADER`, so it stays green.
 
 ---
 
 ## 5. Where things live
 
-- `miniapp/index.html` — `#import-text` button (`hidden`) under `#export-llm` in `.foot`, and
-  `#import-sheet` bottom sheet after `#output-sheet`.
+- `miniapp/index.html` — `#import-text` button (`hidden`) under `#export-llm` in `.foot`,
+  `#import-sheet` bottom sheet after `#output-sheet`, and `#changed-note`
+  (`<p class="head-notes" hidden>`) beside `#head-notes`.
 - `miniapp/style.css` — add `.wide:disabled` to the disabled-button opacity rule; add
   `#import-error { margin: 0 0 8px; }`.
-- `miniapp/logic.js` — `IMPORT_REQUEST`, `importPayload`, `markPendingImport`,
-  `clearPendingImport`, and the `replaceOnNewRev` check in `keepsSaved`.
+- `miniapp/logic.js` — `IMPORT_REQUEST`, `importPayload`, and `sessionChanged(state, session)`
+  (`!state.finishedAt && state.r !== session.r`).
 - `miniapp/app.js` — `ui` bindings, reveal `#import-text` in `wireTelegram()` when `!opened`,
-  add `!ui.importSheet.hidden` to `syncMainButton()`, strip `replaceOnNewRev` in `restore()`,
-  and `openImport` / `closeImport` / `refreshImport` / `sendImport`.
+  add `!ui.importSheet.hidden` to `syncMainButton()`, show `#changed-note` in `render()` when
+  `!opened && logic.sessionChanged(state, initialSession)`, and `openImport` / `closeImport` /
+  `refreshImport` / `sendImport`.
 - `stamind/strength/logger.py` — `IMPORT_REQUEST` and `import_action`.
 - `stamind/chat/messages.py` — import `logger` and handle `logger.import_action(data)` in
   `on_web_app_data`.
 - `stamind/cli/strength.py` — `-d/--date` (`.dashless = False`) on `strength write`, forwarded
   to `write_session`.
 - `stamind/cli/strength_write.py` — `date: Optional[str] = None` parameter on `write_session`,
-  pre-LLM eligibility check when `date` is set, and pinning `day = date`.
+  taking the place of the model's date when set.
+- `stamind/strength/prescription.py` — `LLM_PROMPT_HEADER` asks for the whole session (§4.5).
 - `docs/ARCHITECTURE.md` (§2, §7 `strength write`, §16, §17), `designs/DESIGN_gym_logger.md`
-  (§1, §6), and `designs/DESIGN_typed_strength_session.md` (§6, §8) — record the Gym Logger
-  import path, `gym_import`, and `strength write -d`.
+  (§1 the changed-session line, §6), `designs/DESIGN_typed_strength_session.md` (§6, §8), and
+  `designs/DESIGN_gym_llm_export.md` (§4.1) — record the Gym Logger import path, `gym_import`,
+  `strength write -d`, the changed-session line, and the new export sentences.
 
 ---
 
@@ -266,12 +283,11 @@ In `stamind/cli/strength_write.py`:
 - `tests/test_strength_write.py`:
   - `logger.import_action`: valid payload returns `["strength", "write", "-d", day, "--", text]`
     with trimmed text; ordinary gym logs, `calendar_day`, `calendar_signal`, and non-JSON strings
-    return `None`; non-dict body, invalid/non-canonical dates (`"20261212"`, `"2026-W50-6"`,
-    `"2026-02-30"`, missing), empty/whitespace/non-string text, and NUL bytes raise `ValueError`.
+    return `None`; non-dict body, invalid dates (`"2026-02-30"`, `"tomorrow"`, missing),
+    empty/whitespace/non-string text, and NUL bytes raise `ValueError`.
   - `strength write -d DATE`: overrides a different or invalid `"date"` returned by the model;
-    refuses past dates, days with no gym session, and already-completed sessions **without**
-    calling `capture_call`; keeps bare `"d"` and `"date"` words in unquoted text untouched
-    (`.dashless = False`); passes `day=date` to `queue_hand_off` when no lines are read.
+    refuses past dates, days with no gym session, and already-completed sessions; keeps bare
+    `"d"` and `"date"` words in unquoted text untouched (`.dashless = False`).
 - `tests/test_chat_handlers.py`:
   - `on_web_app_data` dispatches `gym_import` to `["strength", "write", "-d", ..., "--", ...]`,
     sends the `typing` chat action, and writes no gym log.
@@ -279,9 +295,8 @@ In `stamind/cli/strength_write.py`:
 - `miniapp/tests/logic.test.mjs`:
   - `importPayload`: empty/whitespace text (`ok: false`), valid text trimmed (`ok: true`), exact
     4,096-byte boundary (`ok: true`), 4,097-byte and multi-byte UTF-8 overflow (`ok: false`).
-  - `keepsSaved` with `markPendingImport` / `clearPendingImport`: returns `false` on a newer
-    revision when marked, returns `true` on the same revision when marked, and returns `true` on
-    a newer revision once cleared.
+  - `sessionChanged`: `false` on the same revision, `true` on another revision, `false` once
+    the cards are finished.
 - `miniapp/tests/sendData.test.mjs` (Playwright, 390×844 viewport):
   - `#import-text` is visible inside Telegram on a live session without bucket files, hidden in a
     plain browser (`!inTelegram`), and hidden on a past log opened from the calendar (both locked
@@ -290,11 +305,10 @@ In `stamind/cli/strength_write.py`:
     disabled while empty, shows `#import-error` and keeps **Import** disabled past 4,096 bytes,
     enables **Import** on valid text, sends `{"gym_import": {"d": ..., "text": ...}}` via
     `tg.sendData`, and restores `MainButton` on close.
-  - Started session round-trip: after ticking a set, opening `#import-sheet` shows `#import-hint`
-    (hidden before starting); tapping **Import** then reopening on the **same** revision keeps
-    the ticked set and clears `replaceOnNewRev` (verified by then opening a newer revision and
-    confirming the ticked set is still kept); tapping **Import** again then reopening on a
-    **newer** revision automatically loads the new session with zero sets ticked.
+  - Changed session: after ticking a set, reopening on the same revision shows no
+    `#changed-note`; reopening on a newer revision keeps the ticked set and shows it;
+    **Start over** loads the new cards with zero sets ticked and hides it; Undo brings back the
+    ticked set and the line.
 
 ---
 
@@ -302,10 +316,13 @@ In `stamind/cli/strength_write.py`:
 
 - **Calendar Mini App day sheet.** Scoped to the Gym Logger; upcoming days not on the **🏋️**
   button can still be pasted into chat with the day named.
-- **Declining an import and running `workout adapt` before reopening the logger.** If the athlete
-  starts logging, taps **Import**, taps **No** in chat, does not reopen the Gym Logger, and an
-  adaptation writes a new revision in between, `replaceOnNewRev` is still set so the adapted
-  revision replaces the started state. Unlikely in a real week.
+- **Ticked sets carried onto the new cards.** After **Start over**, the athlete ticks again on
+  the new cards the sets they did on the old ones. Undo brings the old cards back whole.
+- **An out-of-date button.** Yesterday's logger, reopened after midnight, spends one fast-model
+  call before `strength write` refuses the past day.
+- **An explanation pasted with the session.** `strength write` keeps what is not an exercise
+  line as the session's notes, so the LLM's explanation can land there. The read-back shows it
+  before the **Yes**.
 - **No `sendData` retry watchdog.** Unlike a finished gym log, the pasted text stays in the text
   box and on the clipboard (matching `DESIGN_calendar_signals.md §8`).
 - **No payload compression.** Plain JSON holds ~4,000 bytes (~650 words), well past any normal
@@ -315,3 +332,25 @@ In `stamind/cli/strength_write.py`:
   coach?"` fallback on unreadable text).
 - **Deploy order.** Pushing `miniapp/` publishes GitHub Pages immediately; pull and restart both
   bots on `vm` right away so an older bot never routes `gym_import` to `strength_ingest`.
+
+---
+
+## 8. Choices made for the athlete
+
+None of these is ruled yet.
+
+1. The import goes to the opened session's day even when the pasted text names another day
+   (§4.4). The alternative is to follow the text's day, as a chat paste does.
+2. The button shows inside Telegram on a live session without the bucket files, and hides on a
+   past log opened from the calendar, locked or after **✏️ Edit** (§3.2).
+3. The button stays after **Finish**. An import then gets `strength write`'s "already done"
+   refusal. The alternative is to hide the button once the session is finished.
+4. The sheet's words (§3.1): the note `"Paste a workout to replace Tue Dec 12's session.
+   Stamind will read it in chat and ask before replacing."`, the placeholder `"Paste a workout
+   with sets and reps…"`, and the too-long line `"Too long for Telegram (4,312 of 4,096 bytes).
+   Trim extra notes, or paste it straight in chat."`
+5. The bot's line for a broken import message: `"Could not read that workout — try again from
+   the gym logger."` (§4.3).
+6. The changed-session line's words, and that it hides once the cards are finished (§3.3).
+7. The export's two new sentences (§4.5), and that the Calendar's **Export for LLM** gets them
+   too, since both share one prompt.
