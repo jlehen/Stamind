@@ -216,13 +216,18 @@ function:
   `width=None` defaults to `default_wrap_width()` (matching `wrap_text`). Returns a string with no
   trailing newline (matching `wrap_text` and `render_table`). Handles the Markdown constructs that
   `plan generate` writes plus common block shapes:
-  - Headings `#`–`######`: `#`–`###` in `bold(cyan(...))`, `####`–`######` in `bold(...)`.
-  - Inline spans via simple regexes: `` `code` `` in `cyan` (matched before emphasis so `*` and
-    `_` inside code spans stay literal), `**bold**` in `bold`, `*italic*` and word-boundary
-    `_italic_` in ANSI italic (`colorize(..., "\033[3m")`). Inside each match, style every
-    space-separated word individually (`" ".join(style_fn(w) for w in inner.split(" "))`) so
-    `stamind.text._wrap_paragraph` wraps cleanly at any space while every line closes every ANSI
-    code it opens and a `gray("│ ")` blockquote prefix never cancels an active span.
+  - Headings `#`–`######`: style inline spans and wrap to `content_width` first, then apply
+    `bold(cyan(line))` (`#`–`###`) or `bold(line)` (`####`–`######`) to each wrapped line so every
+    line closes its ANSI codes (`colorize` re-opens the outer code after any inner reset).
+  - Inline spans via one combined alternation regex in a single `re.sub` pass (`` `code` `` first,
+    then `**bold**`, `*italic*`, and word-boundary `_italic_`): matching `` `code` `` as the first
+    branch advances the cursor past the closing backtick so `*` and `_` inside code spans are never
+    touched by emphasis on either TTY or non-TTY. Style `` `code` `` in `cyan`, `**bold**` in
+    `bold`, and `*italic*`/`_italic_` in ANSI italic (`colorize(..., "\033[3m")`). Inside each
+    match, style every non-empty space-separated word individually (`" ".join(style_fn(w) if w else
+    "" for w in inner.split(" "))`) so `stamind.text._wrap_paragraph` wraps cleanly at any space
+    while every line closes every ANSI code it opens and a `gray("│ ")` blockquote prefix never
+    cancels an active span.
   - Paragraphs: wrapped to `content_width = max(20, width - len(indent))` via
     `stamind.text._wrap_paragraph`.
   - Unordered (`-`, `*`) and ordered (`1.`, `1)`) lists: use leading-space indent directly to set
@@ -232,9 +237,9 @@ function:
   - Horizontal rules (`---`, `***`, `___`): `gray("─" * min(40, content_width))`.
   - Fenced code blocks (` ``` `): indented and colored `gray`, lines kept verbatim.
   - GFM pipe tables: normalize every body row to `len(headers)` (pad missing cells with `""`, drop
-    excess cells) and skip empty rows. Measure natural columnar width (`sum(widths) + 3 *
-    (len(widths) - 1)`), and call `stamind.text.render_table(headers, rows, narrow=not fits and
-    bool(rows))` directly.
+    excess cells) and skip empty rows. Style inline spans in each header and body cell before
+    measuring natural columnar width (`sum(widths) + 3 * (len(widths) - 1)` using `visible_len`),
+    and call `stamind.text.render_table(headers, rows, narrow=not fits and bool(rows))` directly.
   - Every non-blank output line is prefixed by `indent`. Prose, headings, list items, and
     blockquotes wrap to `width` (measured by `visible_len`). Unbreakable single tokens, verbatim
     fenced code lines, and single wide cells inside `render_table(..., narrow=True)` may exceed
@@ -244,7 +249,8 @@ function:
 ### 6.2 CLI surfaces and mesocycle report updated
 
 - **`stamind/cli/plans/show.py`:** Under `-v` (`verbose >= 1`), render `macrocycle['strategy']`
-  with `render_markdown(strategy, width=width, indent="  ")` under `Macrocycle Strategy:` and each
+  with `render_markdown(strategy, width=width, indent="  ")` under `Macrocycle Strategy:` (compute
+  `rendered` first and print the label plus `rendered` only if `rendered` is non-empty) and each
   mesocycle's `focus` with `render_markdown(detail, width=width, indent=pad)` (fixing the bug
   where `print_indented` collapsed all newlines), guarding `if rendered:` before printing.
   Non-verbose output keeps printing plain `summary`.
@@ -252,17 +258,19 @@ function:
   mesocycle's `focus` with `render_markdown(..., width=width, indent="  ")` (guarded with `if
   rendered:`), with a blank line between consecutive mesocycles so multi-paragraph Markdown
   focuses do not run into the next `- Phase Name`.
-- **`stamind/cli/status.py`:** Under `Active Mesocycle`, render `active_meso['focus']` with
-  `render_markdown(..., width=default_wrap_width(), indent="  ")` under `Cycle Focus:` (guarded
-  with `if rendered:`).
+- **`stamind/cli/status.py`:** Under `Active Mesocycle`, compute `rendered =
+  render_markdown(active_meso['focus'], width=default_wrap_width(), indent="  ")` first and print
+  `Cycle Focus:` plus `rendered` only if `rendered` is non-empty.
 - **`stamind/analytics/mesocycle_report.py`:** In `format_header()`, prefer the plain one-sentence
   `summary` over full `focus`: `focus = (meso.get("summary") or "").strip() or (meso.get("focus")
   or "").strip() or "unstated"`. Every new plan with Markdown `focus` writes a plain `summary` (at
   most 90 characters), so `sm progress intensity --mesocycles` (which wraps to 48 columns) and
   prompt headers stay clean and compact without touching `stamind/cli/progress_zones.py` or
   importing `markdown_cli` into `analytics/`. Existing plans without `summary` and finished
-  retrospective records (`record['intent']`) fall back to `focus` unchanged. Every prompt caller
-  of `mesocycle_report` already receives full `focus` in its plan section.
+  retrospective records (`record['intent']`) fall back to `focus` unchanged. Normal prompt callers
+  (`workout generate`, `workout adapt`, `plan generate` without `--fresh`, and
+  `retrospective_writer`) already receive full `focus` in their plan or mesocycle section; `plan
+  generate --fresh` intentionally withholds the previous plan.
 - **`stamind/cli/plans/versions.py`:** In `run_plan_versions()`, build the 70-character excerpt
   from plain `summary` first, falling back to `strategy`:
   `excerpt = " ".join((v.get('summary') or v.get('strategy') or "").split())`.
