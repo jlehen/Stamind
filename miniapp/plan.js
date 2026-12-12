@@ -343,6 +343,8 @@ async function start() {
   const hash = window.location.hash;
   const target = logic.wantedMeso(hash);
   const files = storage.storageFromHash(hash);
+  // Opened from a Calendar legend mesocycle: show Back and wait for the plan file
+  // (DESIGN_calendar_clickable_meso.md §3.2).
   ui.back.hidden = !target;
   let snapshot;
   try {
