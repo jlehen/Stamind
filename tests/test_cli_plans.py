@@ -1,6 +1,7 @@
 """The `plan` command family, with the service mocked, and the retrospective views
 (DESIGN_cycle_retrospective.md §8, §9): `plan show` with and without `-v`, `plan retro redo`
 with `--words` and `--clear-words`, a failed redo, and `plan rm` deleting the records."""
+import itertools
 import json
 import os
 import unittest
@@ -629,10 +630,22 @@ class TestCliPlans(unittest.TestCase):
                          "focus": "Aerobic volume."}],
         )
 
+    def _ticking_clock(self) -> None:
+        """The pinned day's clock, a second later at each read: a plan version's supersede
+        time and a change's time come off it, and two writes in one command must not tie."""
+        start = datetime(2026, 9, 1, 12).astimezone()
+        ticks = itertools.count()
+        patcher = patch(
+            "stamind.clock.now", side_effect=lambda: start + timedelta(seconds=next(ticks)),
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def _two_versions(self) -> tuple:
         """Version A writes a Thursday ride of 60', a Friday run of 40' and a Saturday ride of
         30'. Then `plan generate` makes version B, whose `workout generate` writes its own
         Thursday ride of 90', drops the Friday run and keeps the Saturday ride."""
+        self._ticking_clock()
         oid = test_db.add_objective(
             title="Replanned Goal", target_date="2026-08-01", sport_type="cycling",
         )
@@ -689,6 +702,7 @@ class TestCliPlans(unittest.TestCase):
         """`plan rollback` to A stamps B superseded before it writes the change that brings
         A's ride back, so `plan show -M B` still lists B's own ride. The sessions lie ahead
         of today, as the rollback restores nothing earlier."""
+        self._ticking_clock()
         oid = test_db.add_objective(
             title="Rolled Goal", target_date="2026-12-15", sport_type="cycling",
         )

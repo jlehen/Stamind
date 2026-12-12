@@ -1,6 +1,6 @@
 import json
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import timezone
 from typing import (
     Any,
     Dict,
@@ -12,6 +12,7 @@ from typing import (
     Tuple,
 )
 
+from stamind import clock
 from stamind.heads_up import undone_note
 from stamind.prompt import athlete_watching
 from stamind.types import Constraint, Workout
@@ -299,7 +300,9 @@ class WorkoutChangeMixin:
         if kind not in CHANGE_KINDS:
             raise ValueError(f"unknown workout change kind: {kind!r}")
         with self.week_lock():
-            created_at = datetime.now(timezone.utc).isoformat()
+            # The clock a plan version's supersede time is read off, so `plan show` can
+            # place a change before or after it (DESIGN_plan_rollback.md §7).
+            created_at = clock.now().astimezone(timezone.utc).isoformat()
             told_at = created_at if athlete_watching() else None
             change: Optional[WorkoutChange] = None
             with self.transaction() as conn:
