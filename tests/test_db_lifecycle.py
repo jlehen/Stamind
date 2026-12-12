@@ -81,7 +81,7 @@ class TestSchemaStamping(unittest.TestCase):
         fingerprint = hashlib.sha256("\n".join(columns).encode()).hexdigest()[:16]
 
         self.assertEqual(
-            (SCHEMA_VERSION, fingerprint), (36, "6c87e1d6afd6f3d6"),
+            (SCHEMA_VERSION, fingerprint), (36, "d460faa39a455f32"),
             "the schema changed without a matching SCHEMA_VERSION bump — existing "
             "databases would skip the migration",
         )

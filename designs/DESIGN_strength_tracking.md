@@ -392,7 +392,8 @@ columns, leaves all three alone on every pull:
   the activity (§6), so an activity whose sets are not in yet can say so.
 - `sets_final_at` — when the sets were frozen (§6); NULL while the "are the sets final?"
   question waits (§7). From then on no pull touches the rows, and the naming question's
-  subject carries this time (§7).
+  subject carries this time (§7). Amended 2026-12-12: removed. Since the questions went
+  (2026-12-11), every read freezes, so the column only copied `sets_read_at`.
 - `discarded` — the athlete ran `strength discard` on it (§7). Set by a person, never by
   the pull. It keeps the sets out of the strength history and the naming answers; the
   activity still counts toward training load, which never reads it.

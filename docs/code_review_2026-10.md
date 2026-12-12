@@ -22,7 +22,7 @@ worktree `code-review-2026-10`. Nothing is on `main` yet, and the branch is base
   what became of it.
 - **Section 7:** the long docstrings are trimmed, package by package.
 
-After landing, four steps are left by hand:
+After landing, five steps are left by hand:
 
 1. Run `scripts/migrate_stand_down_stamp.py` once on the `main` instance (bug 17).
 2. Schema 35 applies itself when each instance next opens its database. It deletes the queued
@@ -30,6 +30,9 @@ After landing, four steps are left by hand:
 3. Once both databases are stamped 35, delete the `DELETE` in `_init_db` that schema 35 added.
 4. Delete `telegram.ui` and `telegram.miniapp_url` from the live `config.yaml` files. Nothing
    reads them.
+5. On each live database, take a backup, then run
+   `ALTER TABLE completed_activities DROP COLUMN sets_final_at`. The code no longer has the
+   column, and nothing reads it. It needs SQLite 3.35 or later.
 
 A finding that is done says so where it is listed.
 

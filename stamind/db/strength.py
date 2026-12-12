@@ -146,9 +146,8 @@ class StrengthMixin:
                 ],
             )
             conn.execute(
-                "UPDATE completed_activities SET sets_read_at = ?, sets_final_at = ? "
-                "WHERE activity_id = ?",
-                (queue_stamp(read_at), queue_stamp(read_at), activity_id),
+                "UPDATE completed_activities SET sets_read_at = ? WHERE activity_id = ?",
+                (queue_stamp(read_at), activity_id),
             )
 
     def get_exercise_sets(self, activity_id: str) -> List[Dict[str, Any]]:
@@ -327,9 +326,8 @@ class StrengthMixin:
             conn.execute("UPDATE gym_logs SET activity_id = ? WHERE activity_id = ?",
                          (activity_id, placeholder_id))
             conn.execute(
-                "UPDATE completed_activities SET sets_read_at = ?, sets_final_at = ? "
-                "WHERE activity_id = ?",
-                (now, now, activity_id),
+                "UPDATE completed_activities SET sets_read_at = ? WHERE activity_id = ?",
+                (now, activity_id),
             )
             conn.execute("DELETE FROM completed_activities WHERE activity_id = ?",
                          (placeholder_id,))

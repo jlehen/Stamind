@@ -250,11 +250,10 @@ class SchemaMixin:
                     power_zone5_sec INTEGER DEFAULT NULL,
                     power_zone6_sec INTEGER DEFAULT NULL,
                     power_zone7_sec INTEGER DEFAULT NULL,
-                    -- Whether a strength session's sets were read, frozen or discarded
-                    -- (DESIGN_strength_tracking.md §5). The summary upsert names its
-                    -- columns, so a pull never touches these three.
+                    -- Whether a strength session's sets were read (which freezes them) or
+                    -- discarded (DESIGN_strength_tracking.md §5). The summary upsert names
+                    -- its columns, so a pull never touches these two.
                     sets_read_at TEXT DEFAULT NULL,
-                    sets_final_at TEXT DEFAULT NULL,
                     discarded INTEGER NOT NULL DEFAULT 0
                 )
             """)

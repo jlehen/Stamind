@@ -765,7 +765,6 @@ dropped still counts as planned (DESIGN_week_as_written.md §4).
 | `zone1_sec`–`zone5_sec`     | INTEGER | Time in each HR zone (seconds); NULL if missing |
 | `power_zone1_sec`–`power_zone7_sec` | INTEGER | Time in each Coggan power zone (seconds); NULL unless a power meter recorded |
 | `sets_read_at`      | TEXT    | Strength sessions: when the sets were read from Garmin (UTC, queue form); NULL until the morning after (DESIGN_strength_tracking.md §6) |
-| `sets_final_at`     | TEXT    | When the sets were frozen: always `sets_read_at`, since every read freezes; nothing reads it |
 | `discarded`         | INTEGER | 1 after `strength discard`: the activity's sets are left out of the strength history; it still counts as training |
 
 ### exercise_sets

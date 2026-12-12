@@ -244,7 +244,6 @@ class ReadingTest(_StrengthCase):
                                                  lift("PULL_UP", "LAT_PULLDOWN")))
         self.read()
         self.assertTrue(self.row("tue")["sets_read_at"])
-        self.assertTrue(self.row("tue")["sets_final_at"])
         self.assertEqual(len(test_db.get_exercise_sets("tue")), 4)
         self.assertEqual(test_db.waiting_queue_items(), [])
 
@@ -256,7 +255,7 @@ class ReadingTest(_StrengthCase):
             unnamed(10, 60),
         ))
         self.read()
-        self.assertTrue(self.row("tue")["sets_final_at"])
+        self.assertTrue(self.row("tue")["sets_read_at"])
         self.assertEqual(test_db.waiting_queue_items(), [])
         self.assertEqual(sets.recent_exercises(), ["SQUAT/BELT_SQUAT"])
 
@@ -272,7 +271,7 @@ class ReadingTest(_StrengthCase):
         self.activity("tue")
         self.read()
         self.assertEqual(test_db.get_exercise_sets("tue"), [])
-        self.assertTrue(self.row("tue")["sets_final_at"])
+        self.assertTrue(self.row("tue")["sets_read_at"])
         self.assertEqual(sets.activity_lines(self.row("tue")), [])
 
     def test_sets_are_read_once(self):
@@ -318,7 +317,7 @@ class ReadingTest(_StrengthCase):
         with patch.object(sync, "connect", return_value=client), patch("builtins.print"):
             sync.pull(TUESDAY, TUESDAY, metrics=False, advance_watermark=False)
         self.assertEqual(client.calls, ["tue"])
-        self.assertTrue(self.row("tue")["sets_final_at"])
+        self.assertTrue(self.row("tue")["sets_read_at"])
 
 
 class CommandsTest(_StrengthCase):
@@ -696,7 +695,7 @@ class MorningPushTest(_StrengthCase):
         self.activity("tue", payload=garmin_sets(lift("SQUAT", "BELT_SQUAT"), unnamed()))
         code, out, _ = run_cli(["bot", "morning"])
         self.assertEqual(code, 0)
-        self.assertTrue(self.row("tue")["sets_final_at"])
+        self.assertTrue(self.row("tue")["sets_read_at"])
         self.assertEqual(queue_lines(out), [])
 
 
