@@ -78,24 +78,20 @@ strips when swiping back on Calendar (§4.1).
 > off records the date it happened, and historical views read one non-overlapping timeline
 > built from the stored rows.
 
-### 2.1 Effective end of each plan version
+### 2.1 Where each plan version ends
 
-Every macrocycle in the database falls into one of three authority tiers:
+Each plan version (a macrocycle) keeps its stored dates, cut at the last day it governed:
 
-1. **Tier 0 — Active plan of an active or completed goal** (`objectives.status != 'archived'`
-   and `macrocycles.status = 'active'`): keeps its full stored dates.
-2. **Tier 1 — Active plan of a called-off goal** (`objectives.status = 'archived'`,
-   `objectives.archived_on` set, and `macrocycles.status = 'active'`): clipped to end no later
-   than `archived_on - 1 day` (the day before the goal was called off).
-3. **Tier 2 — Superseded plan version** (`macrocycles.status = 'superseded'` and
-   `macrocycles.superseded_at` set): clipped to end no later than
-   `local_day(superseded_at) - 1 day` (the day before it was replaced, in the athlete's
-   timezone). If its goal is also archived, it is additionally clipped to
-   `archived_on - 1 day`.
+- **The active version of a goal not called off** (upcoming or completed): not cut.
+- **The active version of a called-off goal** (`objectives.status = 'archived'` with
+  `archived_on` set): cut at `archived_on - 1 day`, the day before the goal was called off.
+- **A replaced version** (`macrocycles.status = 'superseded'` with `superseded_at` set): cut at
+  `clock.local_day(superseded_at) - 1 day`, the day before it was replaced, on the athlete's
+  clock. When its goal was also called off, it is cut at whichever of the two days comes first.
 
 An archived goal whose `archived_on` is `NULL` has no authoritative call-off date on record.
-Both Tier 1 and Tier 2 skip its macrocycles. Stamind never guesses a call-off date from
-activities or session timestamps.
+Every version of it is left out. Stamind never guesses a call-off date from activities or
+session timestamps.
 
 **Why the fixed `day - 1` cutoff (D3).** Calling a goal off or running `plan generate` on
 Wednesday 9 December starts the new direction on Wednesday 9 December. Both
@@ -104,20 +100,24 @@ Wednesday 9 December starts the new direction on Wednesday 9 December. Both
 whether Wednesday's session was completed would introduce ambiguous cases (two-session days,
 rest days, late Garmin syncs), whereas `workout generate` on Wednesday typically keeps or
 replaces Wednesday's session cleanly anyway. Keeping `day - 1` everywhere guarantees that
-retrospective records, Progress, Calendar, and "Goals & plan" agree on every boundary date.
+retrospective records, Progress, Calendar, and "Goals & plan" agree on every boundary date. The
+records and the timeline find the day a version was replaced through the same function,
+`clock.local_day`; `cycle_records._replaced_on`, a copy of it, goes (§8).
 
-### 2.2 Clipping, overlap resolution, and deloads
+### 2.2 One order, then cut and subtract
 
 A single database reader, `db.get_mesocycle_timeline(start_date=None, end_date=None)`, builds
-the non-overlapping list of `Mesocycle` rows across all three tiers:
+the non-overlapping list of `Mesocycle` rows. It reads every plan version and its mesocycles in
+one query, because the write path calls it once per new session (§4.4).
 
-1. Sort candidate macrocycles from highest authority to lowest:
-   - Tier 0, newest `macrocycle_id` first.
-   - Tier 1, newest `macrocycle_id` first.
-   - Tier 2, newest `superseded_at` first (breaking ties by newest `macrocycle_id`).
+1. Order the plan versions: active versions before replaced ones, and the newest
+   `macrocycle_id` first within each group. This is the "newest plan wins" tiebreak every
+   reader already makes (`_get_covering_mesocycles`, `get_covering_mesocycle`), with one
+   addition: an active version always beats a replaced one, so after `plan rollback` the
+   restored version owns its dates (§2.3).
 2. Maintain a list of date intervals `claimed` (inclusive `(start, end)` pairs) already owned
-   by higher-authority plans.
-3. For each candidate macrocycle, compute its effective cutoff `cutoff` (`None` for Tier 0, or
+   by versions earlier in that order.
+3. For each version, in that order, take its cut date `cutoff` (`None` when it is not cut, else
    the date from §2.1). For each of its mesocycles (in `start_date` order):
    - Clip the mesocycle's upper end to `min(end_date, cutoff)` when `cutoff` is set. If
      `start_date > clipped_end`, skip it.
@@ -153,44 +153,51 @@ The output is guaranteed strictly non-overlapping, duplicate-free, and ordered b
   Version 1 drops completely.
 - **`plan rollback`.** Version 1 (`1 Oct–22 Dec`) was superseded on 4 November by Version 2
   (`4 Nov–22 Dec`). On 6 November the athlete rolls back to Version 1 (`set_active_macrocycle`).
-  Version 1 is now Tier 0 (`1 Oct–22 Dec`) and claims all of those days first. Version 2 is
-  Tier 2 (cutoff 5 November), has `1 Oct–22 Dec` subtracted, and produces zero rows.
+  Version 1 is active again, so it comes first and claims `1 Oct–22 Dec`. Version 2 is now a
+  replaced version, cut at 5 November. All its days are claimed, so it produces zero rows. The
+  strip on 4 and 5 November is Version 1's mesocycle.
 - **Reinstating a called-off goal (`goal edit <id> --status active`).** `archived_on` clears to
   `NULL` (§3). Because `mesocycles.end_date`, `mesocycles.deload_start`, and
-  `objectives.target_date` were never mutated, the goal moves back to Tier 0 and all original
-  mesocycles return untouched. If a newer goal's plan already started on 9 December, Tier 0
-  newest-first keeps the newer plan from 9 December onward while the reinstated goal covers the
-  uncovered days before it, still without overlap.
+  `objectives.target_date` were never mutated, the goal's active version is no longer cut and
+  all original mesocycles return untouched. If a newer goal's plan already started on
+  9 December, newest first keeps the newer plan from 9 December onward while the reinstated goal
+  covers the uncovered days before it, still without overlap.
 - **Plan superseded once, then goal called off.** Version 1 (`30 Aug–22 Dec`, superseded
   15 Oct) and Version 2 (`15 Oct–22 Dec`, active) belong to Goal A, which is called off on
-  4 November. Tier 1 lets Version 2 claim `15 Oct–3 Nov`. Tier 2 gives Version 1 cutoff
-  `min(14 Oct, 3 Nov) = 14 Oct` and claims `30 Aug–14 Oct`. Result: `30 Aug–14 Oct` then
-  `15 Oct–3 Nov`.
+  4 November. Version 2 is active, so it comes first: cut at 3 November, it claims
+  `15 Oct–3 Nov`. Version 1 is cut at `min(14 Oct, 3 Nov) = 14 Oct` and claims `30 Aug–14 Oct`.
+  Result: `30 Aug–14 Oct` then `15 Oct–3 Nov`.
+- **A called-off plan newer than an overlapping one.** Goal A's plan (macrocycle 7) runs
+  1 September to 30 November. Goal B's plan (macrocycle 9) was written later and starts on
+  1 November, over A's last month. Until goal B is called off on Sunday 15 November, every view
+  shows B on 1–30 November, the newest plan. After the call-off, B is cut at 14 November and
+  still comes first: it keeps 1–14 November, the days trained under it, and A gets
+  15–30 November back. Calling a goal off never redraws the days already trained.
 
 ### 2.4 Worked result on the two live instances (as of 12 December 2026)
 
 **Primary instance** (16 mesocycles, 31 July 2026 to 9 April 2027, 84 previously orphaned
 workout days recovered):
 
-| Dates | Mesocycle | Plan / Goal | Tier |
+| Dates | Mesocycle | Plan / Goal | Version |
 |---|---|---|---|
-| `2026-07-31..2026-08-10` | M5 | Mac 2 (superseded 13 Aug) | 2 |
-| `2026-08-11..2026-08-12` | M6 (clipped) | Mac 2 (superseded 13 Aug) | 2 |
-| `2026-08-13..2026-08-16` | M12 (clipped) | Mac 4 (superseded 17 Aug) | 2 |
-| `2026-08-17..2026-09-30` | M18, M19, M20 | Mac 6 · Fällanden - Witikon climb (reached) | 0 |
-| `2026-10-01..2026-11-29` | M31, M32, M33 | Mac 10 · Alpe du Zwift (called off 9 Dec) | 1 |
-| `2026-11-30..2026-12-08` | M34 (clipped) | Mac 10 · Alpe du Zwift (called off 9 Dec) | 1 |
-| `2026-12-09..2027-04-09` | M35–M40 | Mac 11 · Final ski mountaineering session | 0 |
+| `2026-07-31..2026-08-10` | M5 | Mac 2 (superseded 13 Aug) | replaced |
+| `2026-08-11..2026-08-12` | M6 (clipped) | Mac 2 (superseded 13 Aug) | replaced |
+| `2026-08-13..2026-08-16` | M12 (clipped) | Mac 4 (superseded 17 Aug) | replaced |
+| `2026-08-17..2026-09-30` | M18, M19, M20 | Mac 6 · Fällanden - Witikon climb (reached) | active |
+| `2026-10-01..2026-11-29` | M31, M32, M33 | Mac 10 · Alpe du Zwift (called off 9 Dec) | called off |
+| `2026-11-30..2026-12-08` | M34 (clipped) | Mac 10 · Alpe du Zwift (called off 9 Dec) | called off |
+| `2026-12-09..2027-04-09` | M35–M40 | Mac 11 · Final ski mountaineering session | active |
 
 **Second athlete `piupiu`** (6 mesocycles, 30 August to 13 December 2026, 66 previously
 orphaned workout days recovered):
 
-| Dates | Mesocycle | Plan / Goal | Tier |
+| Dates | Mesocycle | Plan / Goal | Version |
 |---|---|---|---|
-| `2026-08-30..2026-09-26` | M13 (deload 20 Sep) | Mac 4 (superseded 4 Nov) · Sylvesterlauf | 2 |
-| `2026-09-27..2026-10-24` | M14 (deload 18 Oct) | Mac 4 (superseded 4 Nov) · Sylvesterlauf | 2 |
-| `2026-10-25..2026-11-03` | M15 (clipped) | Mac 4 (superseded 4 Nov) · Sylvesterlauf | 2 |
-| `2026-11-04..2026-12-13` | M17, M18, M19 | Mac 5 (active) · Sylvesterlauf | 0 |
+| `2026-08-30..2026-09-26` | M13 (deload 20 Sep) | Mac 4 (superseded 4 Nov) · Sylvesterlauf | replaced |
+| `2026-09-27..2026-10-24` | M14 (deload 18 Oct) | Mac 4 (superseded 4 Nov) · Sylvesterlauf | replaced |
+| `2026-10-25..2026-11-03` | M15 (clipped) | Mac 4 (superseded 4 Nov) · Sylvesterlauf | replaced |
+| `2026-11-04..2026-12-13` | M17, M18, M19 | Mac 5 (active) · Sylvesterlauf | active |
 
 ---
 
@@ -201,16 +208,16 @@ orphaned workout days recovered):
   (`NULL` while active or completed). Bump `SCHEMA_VERSION` from `34` to `35`.
 - **Type (`stamind/types.py`).** Add `archived_on: Optional[str]` to `Objective` in column
   order (matching `PRAGMA table_info`, which `tests/test_types.py` pins).
-- **Objective writes (`stamind/db/objectives.py`).**
-  - `add_objective` accepts an optional `archived_on: Optional[str] = None` (default `None`;
-    if `status == 'archived'` and `archived_on is None`, stamps `today_str()`).
-  - `update_objective` maintains `archived_on` automatically whenever `status` is passed and
-    `archived_on` is not passed explicitly:
-    - setting `status = 'archived'` stamps `today_str()` when the stored row's `archived_on`
-      is `NULL` (preserving an existing date if already archived);
-    - setting `status = 'active'` clears `archived_on = None`.
-  - This covers every call-off and reinstatement path (`goal rm`, `goal edit --status archived`,
-    `goal edit --status active`, and chat pickers that call `goal rm`) in one place.
+- **Objective writes (`stamind/db/objectives.py`).** `update_objective` maintains
+  `archived_on` automatically whenever `status` is passed and `archived_on` is not passed
+  explicitly:
+  - setting `status = 'archived'` stamps `today_str()` when the stored row's `archived_on` is
+    `NULL` (preserving an existing date if already archived);
+  - setting `status = 'active'` clears `archived_on = None`.
+
+  This covers every call-off and reinstatement path (`goal rm`, `goal edit --status archived`,
+  `goal edit --status active`, and chat pickers that call `goal rm`) in one place.
+  `add_objective` is unchanged: no command adds a goal already called off.
 - **Plan version timestamps (`stamind/db/periodization.py`).** `save_macrocycle` and
   `set_active_macrocycle` currently stamp `created_at` and `superseded_at` with
   `datetime.now(timezone.utc).isoformat()`. Switch both to
@@ -220,6 +227,9 @@ orphaned workout days recovered):
 - **Shared date-interval subtraction (`stamind/clock.py`).** Move `_subtract_spans` from
   `analytics/timeline.py` into `clock.subtract_spans(span, cutters)` so `db/mesocycles.py` and
   `analytics/timeline.py` share one implementation with no cross-layer import.
+- **The day a version was replaced (`stamind/clock.py`).** `clock.local_day(iso)` already
+  turns a stored UTC timestamp into the athlete's day. The timeline cuts replaced versions with
+  it, and `cycle_records._replaced_on`, which repeats it, is replaced by it.
 - **Staleness unaffected (`stamind/plan_inputs.py`).** `clean_goals` selects its fields
   explicitly and reads only `upcoming_objectives()`, so adding `objectives.archived_on` never
   changes `goals_hash` or trips staleness on existing plans.
@@ -259,8 +269,9 @@ orphaned workout days recovered):
       `((snapshot.mo || 0) + index) % 6`. Because `all_mesocycles` is strictly disjoint and
       sorted, `mesocycles[j]` is `all_mesocycles[mo + j]`, so every window mesocycle keeps the
       exact same colour before and after the bucket file loads.
-    - `calendar_page.in_schedule(cal, day)` checks `cal.all_mesocycles`, so month files built
-      by `sm data publish` agree with `calendar/index` for every historical month.
+    - `calendar_page.in_schedule(cal, day)` keeps checking `cal.mesocycles`. A month file is
+      built from its own `gather` (`page_files/sync.py`), whose list already starts at the
+      first month built, `sm data publish` included.
 - **`workout list` (`stamind/cli/common.py`).** `deload_heads(workouts)` switches from
   `get_governing_mesocycles` to `get_mesocycle_timeline` so past date windows keep their deload
   headers.
@@ -313,10 +324,11 @@ orphaned workout days recovered):
   - For primary, "This plan" spans `2026-12-09..2027-04-09` (the ski goal only). For `piupiu`,
     "This plan" spans `2026-08-30..2026-12-13` (the full build toward Sylvesterlauf, across both
     versions of that goal's plan).
-  - `governingPlan(file)` in `miniapp/progress_logic.js` returns `file.plan` whenever
-    `"plan" in file`, keeping the old `source === "plan"` fallback only for older fixtures.
+  - `governingPlan(file)` in `miniapp/progress_logic.js` returns `file.plan`. The
+    `source === "plan"` filter goes, and the test fixtures gain `plan` (no
+    backward-compatibility code, `AGENTS.md`).
 
-### 4.4 Adherence coverage, traceability, and `sm goal list --all`
+### 4.4 Adherence coverage, traceability, a new session's tag, and `sm goal list --all`
 
 - **`get_mesocycle_ranges(start_date, end_date)` and `get_periodization_ids_for_date(date)`
   (`stamind/db/mesocycles.py`).** Both read from an internal timeline helper that pairs each
@@ -325,6 +337,16 @@ orphaned workout days recovered):
   - Past days under superseded plan versions count as covered again (so unplanned activities on
     those days grade consistently with the visible mesocycles, and event traceability finds the
     plan version that actually governed that day).
+- **The plan version a new session is tagged with (`db/workout_change.py:_macrocycle_tag`).**
+  When the caller names no plan version and the session carries none, the tag comes from
+  `get_periodization_ids_for_date`. `goal_archive` stands sessions down by that tag, and
+  `plan show -w` lists them by it. Routing the reader through the timeline moves the tag:
+  - From today on, only the active versions of goals not called off cover a day, since every
+    cut date of §2.1 is before today. A session written for a day after a call-off is no
+    longer tagged with the called-off plan. When no other plan covers that day, it gets no
+    tag, as a session written past every plan does today.
+  - On a past day under a replaced version, a new session gets that version's tag, where it
+    got the active version's tag, or none, before.
 - **`sm goal list --all` (`stamind/cli/goals.py`).** `print_goal_row` appends
   `· called off <fmt_date(archived_on)>` when `status == 'archived'` and `archived_on` is set.
 
@@ -368,18 +390,25 @@ orphaned workout days recovered):
    - Local WAL-safe SQLite `.backup()` snapshots beside both databases
      (`stamind.db.bak-<timestamp>` and `piupiu/stamind.db.bak-<timestamp>`), verified non-empty
      and passing `PRAGMA integrity_check`.
-2. **Pull and migrate both instances:**
+2. **Stop both bots.** The migration script runs with the bots stopped (its docstring says
+   why). After the pull, every command a bot starts runs the new code. The first one to open a
+   database stamps version 35 before the column exists, and its read of `archived_on` fails.
+   - On `vm`, `tmux attach -t code`, then Ctrl-C in the window of `./sm-bot` and in the window
+     of `./piupiu-sm-bot.sh`. Ctrl-C ends the supervisor and its worker.
+   - `ssh vm "pgrep -af '[s]tamind_bot.py'"` then lists nothing.
+3. **Pull and migrate both instances:**
    - `ssh vm 'git -C ~/Stamind pull --ff-only'`.
    - Run `venv/bin/python scripts/migrate_calendar_columns.py` for primary and
      `STAMIND_CONFIG=piupiu/config_piupiu.yaml venv/bin/python scripts/migrate_calendar_columns.py`
      for `piupiu`.
    - Verify `objectives.archived_on = '2026-12-09'` on primary Goal 4 and `PRAGMA
      integrity_check` on both databases.
-3. **Republish all pages' files on both instances** (rebuilds historical month files,
+4. **Republish all pages' files on both instances** (rebuilds historical month files,
    `calendar/index`, `plan`, and `progress` in GCS):
    - `ssh vm 'cd ~/Stamind && ./sm data publish && ./piupiu-sm.sh data publish'`.
-4. **Restart both bots silently** so button URLs pick up the new code, and verify their PIDs:
-   - `ssh vm "pkill -HUP -f '[s]tamind_bot.py'"` then `ssh vm "pgrep -af '[s]tamind_bot.py'"`.
+5. **Start both bots again** in the same two tmux windows (`./sm-bot`, `./piupiu-sm-bot.sh`).
+   Their buttons then carry the new code. `ssh vm "pgrep -af '[s]tamind_bot.py'"` lists two
+   workers.
 
 ---
 
@@ -401,6 +430,10 @@ orphaned workout days recovered):
 - **Zone deltas across a plan version replacement.** `plan_versions.delta_baseline` continues
   to break on `macrocycle_id` change, so the first mesocycle of a replacement plan prints no
   delta against the clipped mesocycle of the superseded version.
+- **Short leftover mesocycles.** A replaced version that governed only a few days leaves a
+  mesocycle of a few days. On the primary instance, 11–12 August and 13–16 August are
+  mesocycles of their own on every view, `sm progress intensity --mesocycles` included. They
+  are true, and no view merges them.
 
 ---
 
@@ -412,11 +445,11 @@ choice.
 | # | Choice | Why | Chosen over | Review |
 |---|---|---|---|---|
 | 1 | Record `objectives.archived_on` and clip on read, never mutating `mesocycles.end_date` or `objectives.target_date` (§3). | Keeps `goal rm` and `goal edit --status active` 100% reversible: reinstating brings back the exact original dates, deloads, and future mesocycles. | Overwriting `mesocycles.end_date` and deleting future mesocycles when calling a goal off (irreversible). | |
-| 2 | Put the full mesocycle timeline in `calendar/index` and `plan` bucket files, keep the window slice in button URLs, and pass `"mo"` colour offset in button URLs (§4.1). | On 12 December `month_start(window[0])` is 1 November, which would hide Alpe du Zwift's M31 and `piupiu`'s M13–M14 on Calendar and "Goals & plan". `"mo"` costs ~3 compressed bytes in the button URL and keeps colours identical when bucket files arrive. | Leaving `calendar/index` and `plan` clipped at `month_start(window[0])` (drops October/September mesocycles today), or putting all mesocycles into the tight 4.7 KB calendar button URL. | |
+| 2 | Put the full mesocycle timeline in `calendar/index` and `plan` bucket files, keep the window slice in button URLs, and pass `"mo"` colour offset in button URLs (§4.1). | On 12 December `month_start(window[0])` is 1 November, which would hide Alpe du Zwift's M31 and `piupiu`'s M13–M14 on Calendar and "Goals & plan". `"mo"` costs ~3 compressed bytes in the button URL and keeps colours identical when bucket files arrive. | Leaving `calendar/index` and `plan` clipped at `month_start(window[0])` (drops October/September mesocycles today), or putting all mesocycles into the tight 4.7 KB calendar button URL. | No objection. The review dropped one bullet under it: `in_schedule` keeps `cal.mesocycles`, since a month file's own `gather` already covers its month (§4.1). |
 | 3 | Place a called-off goal on "Goals & plan" at the `end_date` of its last kept mesocycle (§4.2). | Guarantees the goal sits on its own faded rail and never lands on the next goal's rail if a newer plan started before `archived_on`; equals `archived_on - 1` on normal call-offs like 8 December. | `min(target_date, archived_on - 1)` (could land inside a newer plan's first mesocycle if that plan started a day earlier). | |
 | 4 | Omit a called-off goal from "Goals & plan" when it has zero kept mesocycles (§4.2). | A future goal called off before training for it began has no past training to remember and would only clutter the timeline. | Showing every archived goal with `archived_on` set, even unstarted ones. | |
 | 5 | Progress page `"This plan"` span (`file.plan`) covers all kept timeline mesocycles of the governing **goal** across all its plan versions (§4.3). | When `plan generate` replaces a plan mid-way (like `piupiu` on 4 November), "This plan" shows the whole build toward that goal (30 Aug–13 Dec) instead of truncating at the replacement date. | Scoping `file.plan` to the single active `macrocycle_id` only (4 Nov–13 Dec on `piupiu`). | |
-| 6 | Route `get_mesocycle_ranges` and `get_periodization_ids_for_date` through the same timeline (§4.4). | Stops days after a call-off from reading as covered by the called-off plan, and restores coverage for past days under superseded plans so adherence matches every visible view. | Leaving both queries untouched (keeps stale post-call-off coverage and misses superseded plan coverage). | |
+| 6 | Route `get_mesocycle_ranges` and `get_periodization_ids_for_date` through the same timeline (§4.4). | Stops days after a call-off from reading as covered by the called-off plan, and restores coverage for past days under superseded plans so adherence matches every visible view. | Leaving both queries untouched (keeps stale post-call-off coverage and misses superseded plan coverage). | No objection, but rule it knowing it also moves the plan-version tag of a new session written with none (§4.4). |
 | 7 | Switch `save_macrocycle` and `set_active_macrocycle` timestamps to `clock.now()` (§3). | Makes `superseded_at` obey `pin_clock` in tests and match the rest of the app's clock contract. | Keeping raw `datetime.now(timezone.utc)` and patching `datetime` in tests. | |
 | 8 | Append `· called off <date>` to archived rows in `sm goal list --all` (§4.4). | Makes `archived_on` visible on the terminal without adding a new command or flag. | Hiding `archived_on` from `goal list --all`. | |
 | 9 | Use `🚫`, `"{emoji} {title} — {date} (called off)"`, and sheet title `"🚫 Goal called off"` on "Goals & plan" (§4.2). | Clearly contrasts with `✅` ("Goal reached") and `🎯` ("Goal") on the same timeline. | Reusing a grey `🎯` or omitting the `(called off)` suffix. | |
@@ -431,25 +464,28 @@ Schema version bumps from `34` to `35` (one nullable column `objectives.archived
 |---|---|
 | `stamind/db/schema.py` | Add `archived_on TEXT` to `objectives`; bump `SCHEMA_VERSION` to `35`. |
 | `stamind/types.py` | Add `archived_on: Optional[str]` to `Objective`. |
-| `stamind/clock.py` | Add `subtract_spans(span, cutters)` for inclusive `YYYY-MM-DD` interval subtraction. |
-| `stamind/db/objectives.py` | Support `archived_on` in `add_objective`; auto-stamp/clear it on status transitions in `update_objective`. |
-| `stamind/db/periodization.py` | Stamp `created_at` and `superseded_at` via `clock.now().astimezone(timezone.utc)`. |
-| `stamind/db/mesocycles.py` | Add `_mesocycle_timeline_entries` and `get_mesocycle_timeline`; route `get_mesocycle_ranges` and `get_periodization_ids_for_date` through it; keep forward-planning readers active-only. |
+| `stamind/clock.py` | Add `subtract_spans(span, cutters)` for inclusive `YYYY-MM-DD` interval subtraction. `local_day` exists and is reused (§3). |
+| `stamind/db/objectives.py` | Auto-stamp/clear `archived_on` on status transitions in `update_objective`. |
+| `stamind/db/periodization.py` | Stamp `created_at` and `superseded_at` via `clock.now().astimezone(timezone.utc)`. Fix the docstrings of `get_previous_macrocycle_version` and `get_preceding_macrocycle`: a replaced version may have been trained, up to the day before it was replaced. |
+| `stamind/db/mesocycles.py` | Add `_mesocycle_timeline_entries` (one query) and `get_mesocycle_timeline`; route `get_mesocycle_ranges` and `get_periodization_ids_for_date` through it, which also moves the fallback tag of `workout_change._macrocycle_tag` (§4.4); keep forward-planning readers active-only. |
 | `stamind/calendar_days.py` | Read `get_mesocycle_timeline()`; populate `all_mesocycles`, window-sliced `mesocycles`, `meso_offset`, and `called_off_goals` (archived with `archived_on` and >= 1 kept mesocycle). |
-| `stamind/cli/render/calendar_page.py` | Emit `"mo"` in `header` when `cal.meso_offset > 0`; check `cal.all_mesocycles` in `in_schedule`. |
+| `stamind/cli/render/calendar_page.py` | Emit `"mo"` in `header` when `cal.meso_offset > 0`. |
 | `stamind/cli/render/calendar_files.py` | Build `index_file` with `cal.all_mesocycles` and no `"mo"` key. |
 | `stamind/cli/render/plan_lines.py` | Add `simple_called_off_goal_line(goal, ended_date)`. |
 | `stamind/cli/render/plan_page.py` | Emit `called_off_goals` (`c: 1`, `d: ended_date`) in `snapshot` and `plan_file`; emit `"mo"` in `snapshot` and `cal.all_mesocycles` (no `"mo"`) in `plan_file`. |
 | `stamind/timeline_rows.py`, `analytics/timeline.py` | Feed `get_mesocycle_timeline()` into `assemble_timeline`; reuse `clock.subtract_spans`. |
-| `stamind/plan_versions.py` | Have `reported_mesocycles(dbh)` return `dbh.get_mesocycle_timeline()`. |
+| `stamind/plan_versions.py` | Have `reported_mesocycles(dbh)` return `dbh.get_mesocycle_timeline()`, and drop its docstring's claim that an earlier version "was superseded before it was ever trained". |
+| `stamind/cycle_records.py` | Replace `_replaced_on` with `clock.local_day`. |
 | `stamind/cli/render/progress_page.py` | Add `"plan"` (`{"from", "to"}` or `None`) to `progress_file` from the governing goal's kept timeline mesocycles. |
 | `stamind/cli/common.py` | Switch `deload_heads` to `get_mesocycle_timeline`. |
 | `stamind/cli/goals.py` | Append `· called off <date>` in `print_goal_row` when `archived_on` is set. |
 | `miniapp/calendar_logic.js`, `calendar.js` | Apply `snapshot.mo || 0` to strip and legend colour slots; clear `mo` in `withIndex`. |
 | `miniapp/plan_logic.js`, `plan.js` | Apply `snapshot.mo || 0` to rail colour slots; handle `goal.c` (`calledOff: true`, `done: true`, `🚫` node, `"🚫 Goal called off"` sheet title). |
-| `miniapp/progress_logic.js` | Read `file.plan` in `governingPlan(file)` when `"plan" in file`, keeping fallback. |
+| `miniapp/progress_logic.js` | Read `file.plan` in `governingPlan(file)`; the band filter goes. |
 | `scripts/migrate_calendar_columns.py` | Add `("objectives", "archived_on")` and idempotent `backfill_archived_on(db_path)`. |
-| `designs/DESIGN_miniapp_storage.md` §4 & §16, `DESIGN_backward_evaluation.md` §14, `DESIGN_calendar_miniapp.md` §3.7 | Amend paragraphs on mesocycle list scope, called-off goal history, and "Goals & plan" entries. |
+| `designs/DESIGN_miniapp_storage.md` §4 & §16, `DESIGN_backward_evaluation.md` §14, `DESIGN_calendar_miniapp.md` §3.7 | Amend paragraphs on mesocycle list scope, called-off goal history, and "Goals & plan" entries. Two items of §16 go: "A month before the list of mesocycles", and "Two plans that overlap before the window", since the timeline no longer depends on the range built. |
+| `designs/DESIGN_plan_rollback.md` §6.1, `DESIGN_intensity_distribution.md` §4.1 | Amend the lines saying a replaced version describes training that never happened: it was trained up to the day before it was replaced. |
+| `docs/DOMAIN_MODEL.md` | Add `objectives.archived_on` and `get_mesocycle_timeline`; amend the "never trained" line of the readers' table. |
 | `docs/ARCHITECTURE.md` | Update `objectives` columns, `SCHEMA_VERSION`, `clock.subtract_spans`, `db/mesocycles.py`, `calendar_days.py`, and §15 entry if needed. |
 
 ---
@@ -470,6 +506,8 @@ Schema version bumps from `34` to `35` (one nullable column `objectives.archived
     by the active version, including same-day `plan generate`, multi-version history, and
     `plan rollback`.
   - Multi-version called-off goal (superseded once, then called off).
+  - A called-off plan newer than an overlapping active plan keeps the days before its call-off
+    (§2.3).
   - Archived goal with `archived_on IS NULL` is skipped cleanly.
   - `calendar_days.gather`, `calendar_page`, `calendar_files.index_file`, and `plan_page`:
     button snapshots carry the window slice plus `"mo"`, bucket files carry the full timeline
@@ -481,6 +519,9 @@ Schema version bumps from `34` to `35` (one nullable column `objectives.archived
     no goal flag.
   - `get_mesocycle_ranges` and `get_periodization_ids_for_date`: stop covering days on or
     after `archived_on`, and cover past superseded days.
+  - `workout_change._macrocycle_tag`: a session written with no tag on a day after a call-off
+    gets the covering plan's tag or none, never the called-off plan's; on a past day under a
+    replaced version, that version's.
   - Forward-planning readers (`get_covering_mesocycle`, `get_governing_mesocycles`,
     `upcoming_objectives`) remain strictly active-only.
 - **Mini App JS tests (`node --test miniapp/tests/*.test.mjs`):**
@@ -488,8 +529,8 @@ Schema version bumps from `34` to `35` (one nullable column `objectives.archived
     clearing `mo`.
   - `miniapp/tests/plan.test.mjs`: `mo` offset on rail colour, called-off goal sorting, faded
     row, `calledOff: true`, and `rowSheet` title `"🚫 Goal called off"`.
-  - `miniapp/tests/progress.test.mjs`: `governingPlan` reading `file.plan` (present and `null`)
-    plus legacy fallback.
+  - `miniapp/tests/progress.test.mjs`: `governingPlan` reading `file.plan` (present and
+    `null`).
 - **Dry-run on copies of both mirrored live databases:**
   - Copy `/home/code/Stamind_backup/stamind.db` and
     `/home/code/Stamind_backup/piupiu/stamind.db` into `/tmp` (never touching `Stamind_backup`
