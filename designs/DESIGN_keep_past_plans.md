@@ -256,29 +256,29 @@ orphaned workout days recovered):
     already near its 4,736-byte limit (4,652 B measured in `DESIGN_calendar_as_written.md §6`),
     so packing every historical mesocycle into the button URL would push day sheets out of
     `fit`.
-  - Solution: `Calendar` carries `all_mesocycles` (the full `get_mesocycle_timeline()`),
-    `mesocycles` (the window slice overlapping `[month_start(start), max(month_end(end),
-    last_goal)]`), and `meso_offset` (the number of earlier mesocycles before
-    `month_start(start)`).
-    - Button snapshots (`calendar_page.header`, `plan_page.snapshot`) keep `cal.mesocycles`
-      and emit `"mo": cal.meso_offset` when non-zero (~3 compressed bytes).
-    - Bucket files (`calendar_files.index_file`, `plan_page.plan_file`) emit
-      `cal.all_mesocycles` with no `"mo"` key. `calendar_logic.withIndex` clears `mo` to `0`
-      so the button's offset never sticks after `calendar/index` arrives.
-    - `calendar.js` and `plan_logic.js` compute each mesocycle's strip or rail colour slot as
-      `((snapshot.mo || 0) + index) % 6`. Because `all_mesocycles` is strictly disjoint and
-      sorted, `mesocycles[j]` is `all_mesocycles[mo + j]`, so every window mesocycle keeps the
+  - Solution: `Calendar.mesocycles` holds the full `get_mesocycle_timeline()`, and
+    `calendar_page.window_mesocycles(cal)` slices it to `[month_start(start),
+    max(month_end(end), last_goal)]` together with the count `offset` of earlier mesocycles
+    before `month_start(start)`.
+    - Button snapshots (`calendar_page.header`, `plan_page.snapshot`) use `window_mesocycles`
+      and emit `"mo": offset` when non-zero (~3 compressed bytes).
+    - Bucket files (`calendar_files.index_file` via `header(..., all_mesocycles=True)`,
+      `plan_page.plan_file`) emit `cal.mesocycles` with no `"mo"` key.
+      `calendar_logic.withIndex` clears `mo` to `0` so the button's offset never sticks after
+      `calendar/index` arrives.
+    - `calendar_logic.js` and `plan_logic.js` compute each mesocycle's strip or rail colour
+      slot as `((snapshot.mo || 0) + index) % 6`. Because `cal.mesocycles` is strictly disjoint
+      and sorted, `sliced[j]` is `cal.mesocycles[mo + j]`, so every window mesocycle keeps the
       exact same colour before and after the bucket file loads.
-    - `calendar_page.in_schedule(cal, day)` keeps checking `cal.mesocycles`. A month file is
-      built from its own `gather` (`page_files/sync.py`), whose list already starts at the
-      first month built, `sm data publish` included.
+    - `calendar_page.in_schedule(cal, day)` keeps checking `cal.mesocycles`, which already
+      covers every past and future month.
 - **`workout list` (`stamind/cli/common.py`).** `deload_heads(workouts)` switches from
   `get_governing_mesocycles` to `get_mesocycle_timeline` so past date windows keep their deload
   headers.
 
 ### 4.2 "Goals & plan" (`plan.html`)
 
-- Shows every mesocycle in `all_mesocycles` (full timeline in `plan` file; window slice plus
+- Shows every mesocycle in `cal.mesocycles` (full timeline in `plan` file; window slice plus
   `"mo"` during the initial button draw).
 - Shows each called-off goal that has **at least one kept mesocycle** in
   `get_mesocycle_timeline()` (`Calendar.called_off_goals`). A future goal called off before any
@@ -289,7 +289,7 @@ orphaned workout days recovered):
   the next goal's rail, even if a newer goal's plan started before `archived_on`.
 - Companion text (`stamind/cli/render/plan_lines.py:simple_called_off_goal_line`):
   `"{emoji} {title} — {simple_date_word(ended_date)} (called off)"`, for example:
-  `🚴 Alpe du Zwift — Tue Dec 8 (called off)`.
+  `🚴 Alpe du Zwift — Tue Dec 08 (called off)`.
 - Payload entry in `plan_page.py`: `{"t": line, "d": ended_date, "c": 1}` plus optional `"x"`
   (description).
 - Rendering (`miniapp/plan_logic.js`, `miniapp/plan.js`):
@@ -307,10 +307,11 @@ orphaned workout days recovered):
   called-off goals, superseded plan versions) appears without overlaps on `sm progress`,
   `/api/timeline.png`, and `progress.html` (Fitness and weekly Intensity labels). Bootstrap
   inferred bands are trimmed against the entire timeline via `clock.subtract_spans`.
-- **Intensity by mesocycle (`stamind/plan_versions.py`).** `reported_mesocycles(dbh)` returns
-  `dbh.get_mesocycle_timeline()`, fixing both the unclipped 9–22 December overlap on primary
-  and the missing August–November mesocycles on `piupiu`. `delta_baseline` continues to break
-  when `macrocycle_id` changes.
+- **Intensity by mesocycle (`stamind/cli/progress_zones.py`, `cli/render/progress_page.py`).**
+  Both read `dbh.get_mesocycle_timeline()` directly (`plan_versions.reported_mesocycles`, a
+  one-line wrapper, is removed), fixing both the unclipped 9–22 December overlap on primary and
+  the missing August–November mesocycles on `piupiu`. `delta_baseline` continues to break when
+  `macrocycle_id` changes.
 - **No goal flags for called-off goals.** `timeline_rows` keeps `objectives` non-archived only,
   so called-off goals get no vertical flag on Progress charts (D2).
 - **"This plan" span button (`stamind/cli/render/progress_page.py`,
@@ -468,15 +469,15 @@ Schema version bumps from `34` to `35` (one nullable column `objectives.archived
 | `stamind/db/objectives.py` | Auto-stamp/clear `archived_on` on status transitions in `update_objective`. |
 | `stamind/db/periodization.py` | Stamp `created_at` and `superseded_at` via `clock.now().astimezone(timezone.utc)`. Fix the docstrings of `get_previous_macrocycle_version` and `get_preceding_macrocycle`: a replaced version may have been trained, up to the day before it was replaced. |
 | `stamind/db/mesocycles.py` | Add `_mesocycle_timeline_entries` (one query) and `get_mesocycle_timeline`; route `get_mesocycle_ranges` and `get_periodization_ids_for_date` through it, which also moves the fallback tag of `workout_change._macrocycle_tag` (§4.4); keep forward-planning readers active-only. |
-| `stamind/calendar_days.py` | Read `get_mesocycle_timeline()`; populate `all_mesocycles`, window-sliced `mesocycles`, `meso_offset`, and `called_off_goals` (archived with `archived_on` and >= 1 kept mesocycle). |
-| `stamind/cli/render/calendar_page.py` | Emit `"mo"` in `header` when `cal.meso_offset > 0`. |
-| `stamind/cli/render/calendar_files.py` | Build `index_file` with `cal.all_mesocycles` and no `"mo"` key. |
+| `stamind/calendar_days.py` | Populate `Calendar.mesocycles` from `get_mesocycle_timeline()` and `called_off_goals` (archived with `archived_on` and >= 1 kept mesocycle). |
+| `stamind/cli/render/calendar_page.py` | Add `window_mesocycles(cal)`; emit `"mo"` in `header` when `offset > 0` and accept `all_mesocycles=True` for bucket files. |
+| `stamind/cli/render/calendar_files.py` | Build `index_file` with `calendar_page.header(cal, at, all_mesocycles=True)` (no `"mo"` key). |
 | `stamind/cli/render/plan_lines.py` | Add `simple_called_off_goal_line(goal, ended_date)`. |
-| `stamind/cli/render/plan_page.py` | Emit `called_off_goals` (`c: 1`, `d: ended_date`) in `snapshot` and `plan_file`; emit `"mo"` in `snapshot` and `cal.all_mesocycles` (no `"mo"`) in `plan_file`. |
+| `stamind/cli/render/plan_page.py` | Emit `called_off_goals` (`c: 1`, `d: ended_date`) in `snapshot` and `plan_file`; slice via `window_mesocycles` (with `"mo"`) in `snapshot` and emit `cal.mesocycles` (no `"mo"`) in `plan_file`. |
 | `stamind/timeline_rows.py`, `analytics/timeline.py` | Feed `get_mesocycle_timeline()` into `assemble_timeline`; reuse `clock.subtract_spans`. |
-| `stamind/plan_versions.py` | Have `reported_mesocycles(dbh)` return `dbh.get_mesocycle_timeline()`, and drop its docstring's claim that an earlier version "was superseded before it was ever trained". |
+| `stamind/plan_versions.py`, `cli/progress_zones.py` | Drop `reported_mesocycles(dbh)`; read `dbh.get_mesocycle_timeline()` directly in `progress_zones.py` and `progress_page.py`. |
 | `stamind/cycle_records.py` | Replace `_replaced_on` with `clock.local_day`. |
-| `stamind/cli/render/progress_page.py` | Add `"plan"` (`{"from", "to"}` or `None`) to `progress_file` from the governing goal's kept timeline mesocycles. |
+| `stamind/cli/render/progress_page.py` | Fetch `get_mesocycle_timeline()` once in `progress_file`, passing it to `_governing_plan` (`"plan"`) and `_zones`. |
 | `stamind/cli/common.py` | Switch `deload_heads` to `get_mesocycle_timeline`. |
 | `stamind/cli/goals.py` | Append `· called off <date>` in `print_goal_row` when `archived_on` is set. |
 | `miniapp/calendar_logic.js`, `calendar.js` | Apply `snapshot.mo || 0` to strip and legend colour slots; clear `mo` in `withIndex`. |
@@ -514,7 +515,7 @@ Schema version bumps from `34` to `35` (one nullable column `objectives.archived
     with no `"mo"`, colour slots match across both draws; called-off goals appear on
     "Goals & plan" on their last kept mesocycle's `end_date` with `c=1` only when they have
     kept mesocycles, and never appear in `cal.goals` or on Calendar.
-  - `timeline_rows`, `reported_mesocycles`, and `progress_page`: all kept mesocycles appear
+  - `timeline_rows`, `progress_zones`, and `progress_page`: all kept mesocycles appear
     without overlap, `file.plan` stays scoped to the governing goal, and called-off goals get
     no goal flag.
   - `get_mesocycle_ranges` and `get_periodization_ids_for_date`: stop covering days on or

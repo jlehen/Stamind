@@ -9,26 +9,19 @@ def _version_cutoff(
     macro_status: str, superseded_at: Optional[str],
     objective_status: str, archived_on: Optional[str],
 ) -> Tuple[bool, Optional[str]]:
-    """`(keep, cutoff)` for one plan version (DESIGN_keep_past_plans.md §2.1).
-
-    An active version of a non-archived goal has no cutoff (`(True, None)`). An archived goal
-    with no `archived_on` has no authoritative call-off date and is skipped (`(False, None)`).
-    A replaced version is cut the day before it was replaced, or the day before its goal was
-    called off, whichever comes first."""
+    """`(keep, cutoff)` for one plan version (DESIGN_keep_past_plans.md §2.1)."""
+    cutoffs: List[str] = []
     if objective_status == ARCHIVED:
         if not archived_on:
             return False, None
-        cutoff = clock.shift(archived_on, -1)
-        if macro_status == 'active':
-            return True, cutoff
+        cutoffs.append(clock.shift(archived_on, -1))
+    if macro_status != 'active':
         if not superseded_at:
             return False, None
-        return True, min(cutoff, clock.shift(clock.local_day(superseded_at), -1))
-    if macro_status == 'active':
+        cutoffs.append(clock.shift(clock.local_day(superseded_at), -1))
+    if not cutoffs:
         return True, None
-    if not superseded_at:
-        return False, None
-    return True, clock.shift(clock.local_day(superseded_at), -1)
+    return True, min(cutoffs)
 
 
 def _clipped_deload(
@@ -74,8 +67,8 @@ class MesocyclesMixin:
 
         Sequential plans both survive — a long span legitimately crosses from one goal's
         last mesocycle into the next goal's first — but two plans covering the *same* dates
-        cannot both be followed, so the most recently created wins, the same tiebreak
-        get_periodization_ids_for_date makes per day. `prefer_macro_id` settles that
+        cannot both be followed, so the most recently created wins — the same tiebreak
+        get_periodization_ids_for_date makes on active plans. `prefer_macro_id` settles that
         contest by hand instead.
 
         `end_date=None` means no upper bound — "every mesocycle from here to the plan's end",
@@ -211,7 +204,7 @@ class MesocyclesMixin:
         overlapping the given window (DESIGN_keep_past_plans.md §4.4)."""
         return [
             (meso['start_date'], meso['end_date'])
-            for _obj_id, meso in self._mesocycle_timeline_entries(start_date, end_date)
+            for meso in self.get_mesocycle_timeline(start_date, end_date)
         ]
 
     def get_periodization_ids_for_date(
@@ -238,8 +231,9 @@ class MesocyclesMixin:
         reader: what every caller wants that goes on to read the answer's dates as
         covering the target. Only considers active objectives. When overlapping plans
         both contain the date, the most recently created wins — the same tiebreak
-        get_periodization_ids_for_date makes, so no two readers name different mesocycles
-        for one day."""
+        get_periodization_ids_for_date makes on active plans (for historical dates,
+        get_periodization_ids_for_date reads get_mesocycle_timeline,
+        DESIGN_keep_past_plans.md §4.4)."""
         with self._get_connection() as conn:
             cursor = conn.cursor()
             cursor.execute("""

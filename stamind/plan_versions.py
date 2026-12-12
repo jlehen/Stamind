@@ -330,17 +330,6 @@ def plan_lineage(
     return [mesocycle for lineage in lineages for mesocycle in lineage]
 
 
-def reported_mesocycles(dbh) -> List[Dict[str, Any]]:
-    """The mesocycles time in zone is reported per mesocycle for, by `sm progress intensity
-    --mesocycles` and the Progress page: the non-overlapping timeline across goals and kept
-    plan versions (DESIGN_keep_past_plans.md §4.3).
-
-    `delta_baseline` still breaks on `macrocycle_id` change, so a new plan or plan version
-    never prints a delta against an earlier one (DESIGN_intensity_distribution.md §4.1).
-    """
-    return dbh.get_mesocycle_timeline()
-
-
 def delta_baseline(
     mesocycles: Sequence[Dict[str, Any]], i: int
 ) -> Optional[Dict[str, Any]]:

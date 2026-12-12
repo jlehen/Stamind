@@ -12,7 +12,6 @@ test_db = bind_test_db(test_db_path("test_past_mesocycles.db"))
 from stamind import calendar_days, clock, timeline_rows
 from stamind.cli.common import deload_heads
 from stamind.cli.render import calendar_files, calendar_page, plan_page, progress_page
-from stamind.plan_versions import reported_mesocycles
 
 AT = datetime(2026, 12, 12, 7, 0)
 
@@ -140,6 +139,23 @@ class TestCallOffAndReinstate(PastMesocyclesBase):
         _plan(gid, _meso("Base", "2026-12-15", "2027-01-15"))
         test_db.update_objective(gid, status="archived")
         self.assertEqual(test_db.get_mesocycle_timeline(), [])
+
+    def test_update_objective_preserves_archived_on_without_status_transition(self):
+        # Legacy archived row with NULL archived_on must stay NULL when edited with
+        # status="archived" (no status transition -> never fabricate a call-off date).
+        pin_clock(self, "2026-12-12")
+        legacy = _goal("Legacy Off", "2026-11-15", "running")
+        test_db.update_objective(legacy, status="archived", archived_on=None)
+        test_db.update_objective(legacy, status="archived", title="Legacy Off Renamed")
+        self.assertIsNone(test_db.get_objective(legacy)["archived_on"])
+
+        # Editing a non-status field on a dated archived goal preserves archived_on.
+        pin_clock(self, "2026-12-09")
+        dated = _goal("Alpe du Zwift", "2026-12-22", "cycling")
+        test_db.update_objective(dated, status="archived")
+        pin_clock(self, "2026-12-15")
+        test_db.update_objective(dated, title="Alpe du Zwift Renamed")
+        self.assertEqual(test_db.get_objective(dated)["archived_on"], "2026-12-09")
 
 
 class TestPlanReplacementAndPrecedence(PastMesocyclesBase):
@@ -314,13 +330,14 @@ class TestSurfacesAndConsumers(PastMesocyclesBase):
         cal = calendar_days.gather(test_db, start, end, today)
 
         self.assertEqual(
-            [m["name"] for m in cal.all_mesocycles],
+            [m["name"] for m in cal.mesocycles],
             ["Climb Build", "ADZ Base", "ADZ Peak", "Ski Base", "Ski Peak"],
         )
         # Window month_start is 2026-11-01, so Climb Build and ADZ Base precede it -> offset 2.
-        self.assertEqual([m["name"] for m in cal.mesocycles],
+        window_mesos, offset = calendar_page.window_mesocycles(cal)
+        self.assertEqual([m["name"] for m in window_mesos],
                          ["ADZ Peak", "Ski Base", "Ski Peak"])
-        self.assertEqual(cal.meso_offset, 2)
+        self.assertEqual(offset, 2)
         # cal.goals is strictly non-archived; Calendar shows no called-off goal.
         self.assertEqual([g["title"] for g in cal.goals], ["Climb", "Final Ski"])
         self.assertEqual(
@@ -357,7 +374,7 @@ class TestSurfacesAndConsumers(PastMesocyclesBase):
             })
             self.assertTrue(all("Cancelled Future" not in g["t"] for g in payload["goals"]))
 
-    def test_progress_timeline_reported_mesocycles_and_governing_plan_span(self):
+    def test_progress_timeline_and_governing_plan_span(self):
         self._seed_primary_story()
         # Bootstrap inferred band overlapping the history must be trimmed against all kept bands.
         test_db.save_analysis_cache(
@@ -381,10 +398,6 @@ class TestSurfacesAndConsumers(PastMesocyclesBase):
         )
         # Called-off goals get no vertical flag on Progress.
         self.assertEqual([o["title"] for o in payload["objectives"]], ["Climb", "Final Ski"])
-        self.assertEqual(
-            [m["name"] for m in reported_mesocycles(test_db)],
-            ["Climb Build", "ADZ Base", "ADZ Peak", "Ski Base", "Ski Peak"],
-        )
         pfile = progress_page.progress_file(test_db, "2026-12-12", AT)
         self.assertEqual(pfile["plan"], {"from": "2026-12-09", "to": "2027-04-09"})
         self.assertEqual([g["title"] for g in pfile["goals"]], ["Climb", "Final Ski"])

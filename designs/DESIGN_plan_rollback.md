@@ -173,11 +173,10 @@ review still uses `plan_lineage()` for the mesocycle under way. `sm progress --m
 is unchanged.
 
 Amended 2026-12-12 (DESIGN_keep_past_plans.md §2.1, §4.3): a replaced version may have been
-trained up to the day before it was replaced (`local_day(superseded_at) - 1`).
-`reported_mesocycles` (behind `sm progress intensity --mesocycles` and the Progress page) now
-returns `db.get_mesocycle_timeline()`, which keeps past mesocycles from replaced versions and
-called-off goals without overlapping the active plan. `plan_versions.delta_baseline()` still
-breaks on `macrocycle_id` change.
+trained up to the day before it was replaced (`local_day(superseded_at) - 1`). `sm progress
+intensity --mesocycles` and the Progress page now read `db.get_mesocycle_timeline()` directly,
+which keeps past mesocycles from replaced versions and called-off goals without overlapping the
+active plan. `plan_versions.delta_baseline()` still breaks on `macrocycle_id` change.
 
 **`sm progress --mesocycles` stops the delta at the plan boundary; the strategy prompt does
 not.** Each mesocycle reports its change against the mesocycle before it, which within one plan is

@@ -18,7 +18,7 @@ from stamind.analytics.written_week import (
     UNGRADED, Changed, SportGrade, WrittenSession, calendar_change, departed, graded_weeks,
     written_week,
 )
-from stamind.clock import date_range, month_end, month_start, parse_date, shift, week_start
+from stamind.clock import date_range, parse_date, shift, week_start
 from stamind.config import config
 from stamind.db.objectives import ARCHIVED
 from stamind.sports import canonical_sport
@@ -62,24 +62,20 @@ class Day(NamedTuple):
 class Calendar(NamedTuple):
     """The days of `[start, end]`, and what surrounds them.
 
-    `all_mesocycles` is the full non-overlapping mesocycle timeline
-    (DESIGN_keep_past_plans.md §4.1). `mesocycles` is the window slice overlapping
-    `[month_start(start), max(month_end(end), last_goal)]`, and `meso_offset` is the count of
-    earlier mesocycles before `month_start(start)`, so button and bucket colours match.
-    `goals` are every goal not archived, in date order. `called_off_goals` pairs each called-off
-    goal that has at least one kept mesocycle with the `end_date` of its last kept mesocycle,
-    for "Goals & plan" only (§4.2). `schedule_end` is the last day the written schedule covers,
-    the date `workout list` marks as its end. `weeks` are `graded_weeks`' for the range: each
-    ended week's Monday and its grade per sport (DESIGN_calendar_as_written.md §2).
-    `signal_metrics` is the athlete's known signal categories in vocabulary order
-    (DESIGN_calendar_signals.md §4.1)."""
+    `mesocycles` is the full non-overlapping mesocycle timeline from
+    `get_mesocycle_timeline()` (DESIGN_keep_past_plans.md §4.1); button snapshots slice it
+    with `calendar_page.window_mesocycles`. `goals` are every goal not archived, in date
+    order. `called_off_goals` pairs each called-off goal that has at least one kept mesocycle
+    with the `end_date` of its last kept mesocycle, for "Goals & plan" only (§4.2).
+    `schedule_end` is the last day the written schedule covers, the date `workout list` marks
+    as its end. `weeks` are `graded_weeks`' for the range: each ended week's Monday and its
+    grade per sport (DESIGN_calendar_as_written.md §2). `signal_metrics` is the athlete's
+    known signal categories in vocabulary order (DESIGN_calendar_signals.md §4.1)."""
     start: str
     end: str
     today: str
     days: List[Day]
     mesocycles: List[Dict[str, Any]]
-    all_mesocycles: List[Dict[str, Any]]
-    meso_offset: int
     goals: List[Dict[str, Any]]
     called_off_goals: List[Tuple[Dict[str, Any], str]]
     schedule_end: Optional[str]
@@ -200,21 +196,13 @@ def gather(dbh, start: str, end: str, today: str) -> Calendar:
 
     all_goals = dbh.get_objectives()
     goals = [g for g in all_goals if g.get("status") != ARCHIVED]
-    last_goal = max([str(g["target_date"]) for g in goals], default=end)
-    all_mesocycles = dbh.get_mesocycle_timeline()
-    meso_from = month_start(start)
-    meso_to = max(month_end(end), last_goal)
-    mesocycles = [
-        m for m in all_mesocycles
-        if str(m["end_date"]) >= meso_from and str(m["start_date"]) <= meso_to
-    ]
-    meso_offset = sum(1 for m in all_mesocycles if str(m["end_date"]) < meso_from)
+    mesocycles = dbh.get_mesocycle_timeline()
     called_off_goals: List[Tuple[Dict[str, Any], str]] = []
     for g in all_goals:
         if g.get("status") != ARCHIVED or not g.get("archived_on"):
             continue
         version_ids = {v["id"] for v in dbh.get_macrocycle_versions(g["id"])}
-        kept = [m for m in all_mesocycles if m["macrocycle_id"] in version_ids]
+        kept = [m for m in mesocycles if m["macrocycle_id"] in version_ids]
         if not kept:
             continue
         called_off_goals.append((g, max(str(m["end_date"]) for m in kept)))
@@ -222,8 +210,6 @@ def gather(dbh, start: str, end: str, today: str) -> Calendar:
     return Calendar(
         start=start, end=end, today=today, days=days,
         mesocycles=mesocycles,
-        all_mesocycles=all_mesocycles,
-        meso_offset=meso_offset,
         goals=sorted(goals, key=lambda g: str(g["target_date"])),
         called_off_goals=called_off_goals,
         schedule_end=plan_end(dbh.get_workouts()),

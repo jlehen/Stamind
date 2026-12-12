@@ -8,7 +8,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from stamind.calendar_days import Calendar
-from stamind.cli.render.calendar_page import VERSION, meso_entry, pack
+from stamind.cli.render.calendar_page import VERSION, meso_entry, pack, window_mesocycles
 from stamind.cli.render.plan_lines import simple_called_off_goal_line, simple_goal_line
 from stamind.db.objectives import GOAL_COMPLETED, goal_state
 
@@ -55,12 +55,13 @@ def snapshot(cal: Calendar, at: datetime) -> Dict[str, Any]:
     """The window mesocycles with their summary and strength aim (`a`), `mo` when earlier
     mesocycles exist, and the goals with their description (`k` reached, `c` called off)
     (§3.7, DESIGN_strength_season.md §6, DESIGN_keep_past_plans.md §4.1–§4.2)."""
+    mesos, offset = window_mesocycles(cal)
     payload: Dict[str, Any] = {
         "v": VERSION, "at": at.strftime("%Y-%m-%dT%H:%M"), "today": cal.today,
-        "meso": _meso_rows(cal.mesocycles), "goals": _goal_rows(cal),
+        "meso": _meso_rows(mesos), "goals": _goal_rows(cal),
     }
-    if cal.meso_offset > 0:
-        payload["mo"] = cal.meso_offset
+    if offset > 0:
+        payload["mo"] = offset
     return payload
 
 
@@ -86,7 +87,7 @@ def plan_file(cal: Calendar, at: datetime,
     (DESIGN_science_page.md §4.2)."""
     payload: Dict[str, Any] = {
         "v": VERSION, "at": at.strftime("%Y-%m-%dT%H:%M"), "today": cal.today,
-        "meso": _meso_rows(cal.all_mesocycles, with_focus=True), "goals": _goal_rows(cal),
+        "meso": _meso_rows(cal.mesocycles, with_focus=True), "goals": _goal_rows(cal),
     }
     if docs:
         payload["docs"] = [{"name": name, "body": body} for name, body in sorted(docs.items())]

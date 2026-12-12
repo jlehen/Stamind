@@ -15,7 +15,7 @@ from stamind.analytics import intensity, timeline, zone_tables
 from stamind.analytics.mesocycle_report import mesocycle_report
 from stamind.config import config
 from stamind.output import warn
-from stamind.plan_versions import delta_baseline, reported_mesocycles
+from stamind.plan_versions import delta_baseline
 # Which sports get a table, and in which currency: aggregation, not layout, so it lives
 # in `intensity` where the web dashboard reads it from too (ARCHITECTURE.md §8).
 from stamind.analytics.intensity import (
@@ -374,7 +374,7 @@ def render_mesocycle_section(
             if canonical_sport(a.get("activity_type") or "unknown") == sport
         ]
 
-    mesocycles = reported_mesocycles(dbh)
+    mesocycles = dbh.get_mesocycle_timeline()
     benchmarks = dbh.get_benchmark_results()
     lines: List[str] = [bold(f"ZONES BY MESOCYCLE — {sport}")]
     reported: List[Dict[str, Any]] = []

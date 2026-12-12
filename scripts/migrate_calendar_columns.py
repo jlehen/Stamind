@@ -81,24 +81,16 @@ def backfill_archived_on(db_path: str) -> List[Tuple[int, str]]:
     Returns `[(objective_id, archived_on), ...]` for the rows stamped. Idempotent."""
     conn = sqlite3.connect(db_path)
     try:
-        has_retros = conn.execute(
-            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'retrospectives'"
-        ).fetchone()
-        if not has_retros:
-            return []
         rows = conn.execute(
-            "SELECT id FROM objectives WHERE status = 'archived' AND archived_on IS NULL "
-            "ORDER BY id ASC"
+            "SELECT o.id, MAX(r.end_date) "
+            "FROM objectives o "
+            "JOIN retrospectives r "
+            "  ON r.objective_id = o.id AND r.ended_by = 'called_off' "
+            "WHERE o.status = 'archived' AND o.archived_on IS NULL "
+            "GROUP BY o.id ORDER BY o.id ASC"
         ).fetchall()
         stamped: List[Tuple[int, str]] = []
-        for (obj_id,) in rows:
-            max_end = conn.execute(
-                "SELECT MAX(end_date) FROM retrospectives "
-                "WHERE objective_id = ? AND ended_by = 'called_off'",
-                (obj_id,),
-            ).fetchone()[0]
-            if not max_end:
-                continue
+        for obj_id, max_end in rows:
             archived_on = clock.shift(max_end, 1)
             conn.execute(
                 "UPDATE objectives SET archived_on = ? WHERE id = ?",

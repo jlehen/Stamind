@@ -142,9 +142,10 @@ class ObjectivesMixin:
             if 'status' in updates and 'archived_on' not in updates:
                 if updates['status'] == ARCHIVED:
                     row = cursor.execute(
-                        "SELECT archived_on FROM objectives WHERE id = ?", (obj_id,)
+                        "SELECT status, archived_on FROM objectives WHERE id = ?", (obj_id,)
                     ).fetchone()
-                    if row is not None and row['archived_on'] is None:
+                    if (row is not None and row['status'] != ARCHIVED
+                            and row['archived_on'] is None):
                         updates['archived_on'] = clock.today_str()
                 elif updates['status'] == 'active':
                     updates['archived_on'] = None
