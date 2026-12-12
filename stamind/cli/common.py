@@ -344,7 +344,7 @@ def deload_heads(workouts: List[Dict[str, Any]]) -> Dict[int, str]:
     inside that deload (DESIGN_deload_weeks.md §11.2). `workouts` runs in date order."""
     if not workouts:
         return {}
-    mesocycles, _ = runtime.db.get_governing_mesocycles(workouts[0]['date'], workouts[-1]['date'])
+    mesocycles = runtime.db.get_mesocycle_timeline(workouts[0]['date'], workouts[-1]['date'])
     heads = {}
     for mesocycle in mesocycles:
         inside = [i for i, w in enumerate(workouts) if in_deload(mesocycle, w['date'])]

@@ -271,28 +271,16 @@ class TestOrphanWeekNote(unittest.TestCase):
 
 
 class _StubDb:
-    """The five accessors `render_mesocycle_section` reads, and nothing else — it takes a
-    `dbh` precisely so the mesocycle walk stays testable without a database.
-
-    `preceding` is `(macro, mesocycles)` for the previous *goal's* plan, the only other
-    lineage the walk pulls in; there is deliberately no way to hand it a superseded
-    version of the governing plan (DESIGN_plan_rollback.md §6.1)."""
+    """The accessors `render_mesocycle_section` reads, and nothing else — it takes a
+    `dbh` precisely so the mesocycle walk stays testable without a database."""
 
     def __init__(self, mesos, activities, preceding=None, governing_id=1):
         self._mesos, self._activities = mesos, activities
         self._governing_id = governing_id
         self._preceding_macro, self._preceding_mesos = preceding or (None, [])
 
-    def get_governing_macrocycle(self):
-        return {"id": self._governing_id, "objective_id": 1}
-
-    def get_preceding_macrocycle(self, objective_id):
-        return self._preceding_macro
-
-    def get_mesocycles_for_macrocycle(self, macrocycle_id):
-        if self._preceding_macro and macrocycle_id == self._preceding_macro["id"]:
-            return self._preceding_mesos
-        return self._mesos
+    def get_mesocycle_timeline(self, start_date=None, end_date=None):
+        return sorted(self._preceding_mesos + self._mesos, key=lambda m: m["start_date"])
 
     def get_benchmark_results(self):
         return []

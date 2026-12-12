@@ -34,8 +34,7 @@ def build_timeline_payload(dbh) -> Dict[str, Any]:
     objectives = [o for o in dbh.get_objectives() if o["status"] != ARCHIVED]
     objectives.sort(key=lambda o: str(o["target_date"]))
 
-    macro = dbh.get_governing_macrocycle()
-    mesocycles = dbh.get_mesocycles_for_macrocycle(macro["id"]) if macro else []
+    mesocycles = dbh.get_mesocycle_timeline()
     cache = dbh.get_analysis_cache("long")
     inferred = (
         (cache.get("reconstruction") or {}).get("inferred_mesocycles", [])

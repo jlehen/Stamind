@@ -70,6 +70,7 @@ class AddColumnsTest(unittest.TestCase):
         conn.execute("ALTER TABLE prescribed_sets DROP COLUMN unit")
         conn.execute("ALTER TABLE prescribed_sets DROP COLUMN cue")
         conn.execute("ALTER TABLE prescribed_sets DROP COLUMN optional")
+        conn.execute("ALTER TABLE objectives DROP COLUMN archived_on")
         conn.execute("DELETE FROM schema_version")
         conn.execute(
             "INSERT INTO schema_version (version, applied_at) VALUES (20, '2026-09-26')"
@@ -84,12 +85,14 @@ class AddColumnsTest(unittest.TestCase):
         self.assertNotIn("constraints_seen", _columns(self.path, "strength_checks"))
         for col in ("unit", "cue", "optional"):
             self.assertNotIn(col, _columns(self.path, "prescribed_sets"))
+        self.assertNotIn("archived_on", _columns(self.path, "objectives"))
 
         self.assertEqual(migrate.add_columns(self.path),
                          ["workouts.short_name", "mesocycles.summary", "workouts.summary",
                           "mesocycles.deload_start", "mesocycles.strength_aim",
                           "strength_checks.constraints_seen", "prescribed_sets.unit",
-                          "prescribed_sets.cue", "prescribed_sets.optional"])
+                          "prescribed_sets.cue", "prescribed_sets.optional",
+                          "objectives.archived_on"])
         self.assertEqual(migrate.add_columns(self.path), [])
 
         self.assertEqual(_columns(self.path, "workouts").count("short_name"), 1)
@@ -98,6 +101,7 @@ class AddColumnsTest(unittest.TestCase):
         self.assertEqual(_columns(self.path, "strength_checks").count("constraints_seen"), 1)
         for col in ("unit", "cue", "optional"):
             self.assertEqual(_columns(self.path, "prescribed_sets").count(col), 1)
+        self.assertEqual(_columns(self.path, "objectives").count("archived_on"), 1)
 
     def test_the_migrated_database_takes_them(self):
         """The new code opens the migrated file, keeps the old rows, and writes and reads
@@ -175,6 +179,37 @@ class AddColumnsTest(unittest.TestCase):
         self.assertEqual(db.strength_constraints_for([1]), {1: ""})
         db.record_strength_check(1, "2026-07-02T00:00:00+00:00", "Tennis elbow")
         self.assertEqual(db.strength_constraints_for([1]), {1: "Tennis elbow"})
+
+    def test_backfill_archived_on_from_called_off_retrospectives(self):
+        """Backfills `objectives.archived_on` as `MAX(end_date) + 1 day` from `called_off`
+        retrospectives, leaves unbacked archived goals NULL, and is idempotent
+        (DESIGN_keep_past_plans.md §5.1)."""
+        migrate.add_columns(self.path)
+        db = Database(db_path=self.path)
+        backed = db.add_objective(title="Alpe du Zwift", target_date="2026-12-22",
+                                  sport_type="cycling")
+        unbacked = db.add_objective(title="Old Cancelled", target_date="2026-11-15",
+                                    sport_type="running")
+        active = db.add_objective(title="Ski Goal", target_date="2027-04-09",
+                                  sport_type="ski_touring")
+        db.update_objective(backed, status="archived", archived_on=None)
+        db.update_objective(unbacked, status="archived", archived_on=None)
+        db.add_retrospective(backed, "mesocycle", "Peak", "2026-11-30", "2026-12-08",
+                             "called_off", "Peak focus")
+        db.add_retrospective(backed, "plan", "Alpe du Zwift", "2026-10-01", "2026-12-08",
+                             "called_off", "Strategy")
+        # A finished retrospective on an unbacked archived goal must not trigger backfill.
+        db.add_retrospective(unbacked, "mesocycle", "Base", "2026-09-01", "2026-09-28",
+                             "finished", "Base focus")
+
+        self.assertEqual(migrate.backfill_archived_on(self.path), [(backed, "2026-12-09")])
+        self.assertEqual(db.get_objective(backed)["archived_on"], "2026-12-09")
+        self.assertIsNone(db.get_objective(unbacked)["archived_on"])
+        self.assertIsNone(db.get_objective(active)["archived_on"])
+
+        # Idempotent on a second run.
+        self.assertEqual(migrate.backfill_archived_on(self.path), [])
+        self.assertEqual(db.get_objective(backed)["archived_on"], "2026-12-09")
 
 
 if __name__ == "__main__":

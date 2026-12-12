@@ -7,7 +7,7 @@ The words are the terminal's, built by the functions it prints them with and nev
 `progress_file`, as `cli/progress.py` does, so no command loads the Garmin package at start.
 """
 from datetime import datetime
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from stamind.analytics.intensity import (
     PLANNING_COVERAGE_WEEKS, window_sport_stats, zone_rows, zone_weeks,
@@ -120,6 +120,19 @@ def _zones(dbh, weeks: List[Dict[str, Any]], today: str) -> List[Dict[str, Any]]
     return zones
 
 
+def _governing_plan(dbh) -> Optional[Dict[str, str]]:
+    """The governing goal's span across all of its kept timeline mesocycles, or None when no
+    governing plan exists (DESIGN_keep_past_plans.md §4.3)."""
+    governing = dbh.get_governing_macrocycle()
+    if not governing:
+        return None
+    version_ids = {v["id"] for v in dbh.get_macrocycle_versions(governing["objective_id"])}
+    kept = [m for m in dbh.get_mesocycle_timeline() if m["macrocycle_id"] in version_ids]
+    if not kept:
+        return None
+    return {"from": str(kept[0]["start_date"]), "to": str(kept[-1]["end_date"])}
+
+
 def progress_file(dbh, today: str, at: datetime) -> Dict[str, Any]:
     """The file's content (§4.1): exact numbers, the terminal's words."""
     from stamind import timeline_rows
@@ -136,5 +149,6 @@ def progress_file(dbh, today: str, at: datetime) -> Dict[str, Any]:
         "goals": [{"title": o["title"], "date": str(o["target_date"])}
                   for o in payload["objectives"]],
         "mesocycles": payload["meso_bands"],
+        "plan": _governing_plan(dbh),
         "zones": _zones(dbh, weeks, today),
     }

@@ -354,6 +354,38 @@ class BuildTest(FilesTestCase):
             calendar_page.calendar_url(cal, datetime(2026, 9, 30, 7, 2)).split("#c=")[1])
         self.assertEqual([m["n"] for m in index["meso"]], ["Summer", "Build", "Taper"])
         self.assertEqual(button["meso"], index["meso"])
+        self.assertNotIn("mo", button)
+        self.assertNotIn("mo", index)
+
+    def test_earlier_mesocycles_live_in_bucket_files_and_button_carries_offset(self):
+        """A past plan before month_start(window) stays in index and plan files with no `mo`,
+        while button snapshots slice to the window and carry `mo` so colour slots match
+        (DESIGN_keep_past_plans.md §4.1)."""
+        spring = test_db.add_objective(title="Spring 10k", target_date="2026-07-31",
+                                       sport_type="running")
+        test_db.save_macrocycle(
+            objective_id=spring, strategy="s", goals_hash="hs", constraints_hash="c",
+            mesocycles=[
+                {"name": "Spring Base", "start_date": "2026-06-01", "end_date": "2026-06-30",
+                 "focus": "Base"},
+                {"name": "Spring Peak", "start_date": "2026-07-01", "end_date": "2026-07-31",
+                 "focus": "Peak"},
+            ],
+        )
+        files = sync.build(test_db, TODAY)
+        index, plan = files[sync.INDEX], files[sync.PLAN]
+        start, end = calendar_page.window(TODAY)
+        cal = calendar_days.gather(test_db, start, end, TODAY)
+        button = calendar_page.unpack(
+            calendar_page.calendar_url(cal, datetime(2026, 9, 30, 7, 2)).split("#c=")[1])
+        self.assertEqual([m["n"] for m in index["meso"]],
+                         ["Spring Base", "Spring Peak", "Summer", "Build", "Taper"])
+        self.assertEqual([m["n"] for m in plan["meso"]],
+                         ["Spring Base", "Spring Peak", "Summer", "Build", "Taper"])
+        self.assertNotIn("mo", index)
+        self.assertNotIn("mo", plan)
+        self.assertEqual([m["n"] for m in button["meso"]], ["Summer", "Build", "Taper"])
+        self.assertEqual(button["mo"], 2)
 
     def test_a_schedule_that_ended_before_the_window_reaches_the_button_too(self):
         # 5 November: the window starts on 8 October, the last session was on 2 October.

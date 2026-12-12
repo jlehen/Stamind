@@ -310,6 +310,46 @@ test("the legend lists the mesocycles that touch the month shown", () => {
   assert.deepEqual(names({ year: 2026, month: 4 }), []);
 });
 
+test("mo offsets legend and strip indices, and withIndex clears mo for the full list", () => {
+  const sliced = {
+    ...button(),
+    mo: 4,
+    meso: [
+      { n: "Build", s: "2026-09-02", e: "2026-09-27", d: "2026-09-21" },
+      { n: "Taper", s: "2026-09-28", e: "2026-10-18" },
+    ],
+  };
+  assert.equal(logic.mesoIndex(sliced, "2026-09-15"), 4);
+  assert.equal(logic.mesoIndex(sliced, "2026-10-01"), 5);
+  assert.equal(logic.mesoIndex(sliced, "2026-10-20"), -1);
+  // deloadOn still resolves the mesocycle inside the sliced array when mo > 0.
+  assert.equal(logic.deloadOn(sliced, "2026-09-22").n, "Build");
+  assert.deepEqual(
+    logic.legendFor(sliced, { year: 2026, month: 8 }).map(({ meso, index }) => [index, meso.n]),
+    [[4, "Build"], [5, "Taper"]],
+  );
+  // The index file carries the full list with no `mo`; withIndex clears mo to 0 so slots match.
+  const full = {
+    v: 1, at: "2026-09-30T14:05", today: "2026-09-30", from: "2026-09-02", to: "2026-11-11",
+    first: "2026-05", last: "2026-11", goals: [], goal: null,
+    meso: [
+      { n: "M0", s: "2026-05-01", e: "2026-05-31" },
+      { n: "M1", s: "2026-06-01", e: "2026-06-30" },
+      { n: "M2", s: "2026-07-01", e: "2026-07-31" },
+      { n: "M3", s: "2026-08-01", e: "2026-09-01" },
+      ...sliced.meso,
+    ],
+  };
+  const merged = logic.withIndex(sliced, full);
+  assert.equal(merged.mo, 0);
+  assert.equal(logic.mesoIndex(merged, "2026-09-15"), 4);
+  assert.equal(logic.mesoIndex(merged, "2026-10-01"), 5);
+  assert.deepEqual(
+    logic.legendFor(merged, { year: 2026, month: 8 }).map(({ meso, index }) => [index, meso.n]),
+    [[3, "M3"], [4, "Build"], [5, "Taper"]],
+  );
+});
+
 // ---------------------------------------------------------------------------------------
 // Daily signals in the calendar (DESIGN_calendar_signals.md §3, §4, §5).
 // ---------------------------------------------------------------------------------------

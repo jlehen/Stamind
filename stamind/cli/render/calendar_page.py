@@ -312,6 +312,8 @@ def header(cal: Calendar, at: datetime) -> Dict[str, Any]:
         "meso": [meso_entry(m) for m in cal.mesocycles],
         "sig": list(cal.signal_metrics),
     }
+    if cal.meso_offset > 0:
+        payload["mo"] = cal.meso_offset
     if cal.schedule_end and cal.schedule_end <= cal.end:
         payload["end"] = cal.schedule_end
     return payload

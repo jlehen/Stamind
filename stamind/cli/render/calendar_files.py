@@ -187,7 +187,11 @@ def month_files(cal: Calendar) -> Dict[str, Dict[str, Any]]:
 
 def index_file(cal: Calendar, at: datetime, window_days: Tuple[str, str], first: str,
                last: str) -> Dict[str, Any]:
-    """The index file: the payload without its days, for the window, plus the first and
-    the last month that have a file (DESIGN_miniapp_storage.md §4)."""
-    return {**calendar_page.header(cal, at), "from": window_days[0], "to": window_days[1],
+    """The index file: the payload without its days, for the window, with the full mesocycle
+    timeline and the first and last month that have a file (DESIGN_miniapp_storage.md §4,
+    DESIGN_keep_past_plans.md §4.1)."""
+    head = calendar_page.header(cal, at)
+    head.pop("mo", None)
+    head["meso"] = [calendar_page.meso_entry(m) for m in cal.all_mesocycles]
+    return {**head, "from": window_days[0], "to": window_days[1],
             "first": first, "last": last}

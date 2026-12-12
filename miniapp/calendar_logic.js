@@ -273,23 +273,26 @@ export function weekNumbers(snapshot, week) {
 }
 
 export function legendFor(snapshot, month) {
-  // The mesocycles that touch the month shown, each with its place in the one list
-  // (storage §4).
+  // The mesocycles that touch the month shown, each with its place in the full list
+  // (`mo` offsets a window-sliced button snapshot, DESIGN_keep_past_plans.md §4.1).
   const first = isoDay(new Date(month.year, month.month, 1, 12));
   const last = isoDay(new Date(month.year, month.month + 1, 0, 12));
-  return (snapshot.meso || []).map((meso, index) => ({ meso, index }))
+  const offset = snapshot.mo || 0;
+  return (snapshot.meso || []).map((meso, index) => ({ meso, index: offset + index }))
     .filter(({ meso }) => meso.s <= last && first <= meso.e);
 }
 
 export function mesoIndex(snapshot, iso) {
-  // The strip's colour is the mesocycle's place in the one list (§4); -1 outside them all.
-  return (snapshot.meso || []).findIndex((meso) => meso.s <= iso && iso <= meso.e);
+  // The strip's colour is the mesocycle's place in the full list; -1 outside them all
+  // (DESIGN_keep_past_plans.md §4.1).
+  const index = (snapshot.meso || []).findIndex((meso) => meso.s <= iso && iso <= meso.e);
+  return index < 0 ? -1 : (snapshot.mo || 0) + index;
 }
 
 export function deloadOn(snapshot, iso) {
   // The mesocycle whose deload holds the day, from its `d` to its last day, or null
   // (DESIGN_deload_weeks.md §5.1, §11.2).
-  const meso = (snapshot.meso || [])[mesoIndex(snapshot, iso)];
+  const meso = (snapshot.meso || []).find((one) => one.s <= iso && iso <= one.e);
   return meso && meso.d && meso.d <= iso ? meso : null;
 }
 
@@ -607,9 +610,10 @@ function monthLoaded(snapshot, iso) {
 
 export function withIndex(data, index) {
   // The index file's fields replace the button's: today, the goals, the mesocycles, the
-  // last day of the schedule, and the months it has files for. The stamp keeps the later
-  // of the two times.
-  return { ...data, ...index, end: index.end, at: later(data.at, index.at) };
+  // last day of the schedule, and the months it has files for. The index holds the full
+  // mesocycle list, so `mo` clears to 0 (DESIGN_keep_past_plans.md §4.1). The stamp keeps
+  // the later of the two times.
+  return { ...data, ...index, mo: index.mo || 0, end: index.end, at: later(data.at, index.at) };
 }
 
 export function withMonthState(data, key, state) {

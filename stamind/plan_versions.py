@@ -332,18 +332,13 @@ def plan_lineage(
 
 def reported_mesocycles(dbh) -> List[Dict[str, Any]]:
     """The mesocycles time in zone is reported per mesocycle for, by `sm progress intensity
-    --mesocycles` and the Progress page: the governing plan's, and the previous goal's so
-    DESIGN_intensity_distribution.md §4.1's delta has a left-hand side.
+    --mesocycles` and the Progress page: the non-overlapping timeline across goals and kept
+    plan versions (DESIGN_keep_past_plans.md §4.3).
 
-    The preceding plan is the previous *goal's* — the one that governed the earlier dates —
-    never an earlier version of this goal's own, which was superseded before it was ever
-    trained (DESIGN_plan_rollback.md §6.1).
+    `delta_baseline` still breaks on `macrocycle_id` change, so a new plan or plan version
+    never prints a delta against an earlier one (DESIGN_intensity_distribution.md §4.1).
     """
-    governing = dbh.get_governing_macrocycle()
-    preceding = (
-        dbh.get_preceding_macrocycle(governing["objective_id"]) if governing else None
-    )
-    return plan_lineage(dbh, [preceding, governing])
+    return dbh.get_mesocycle_timeline()
 
 
 def delta_baseline(

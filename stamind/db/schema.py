@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 
 # Bump when the DDL below changes, so an existing database picks the change up once.
 # Reusing a number a previous commit already stamped is silent (ARCHITECTURE.md §5).
-SCHEMA_VERSION = 34
+SCHEMA_VERSION = 35
 
 # The append-only rule, as the database enforces it (DESIGN_workout_revisions.md §14).
 # `wipe_workouts` drops both triggers to clear the table and puts them back from here, so
@@ -69,7 +69,10 @@ class SchemaMixin:
                     sport_type TEXT NOT NULL,
                     description TEXT,
                     status TEXT DEFAULT 'active', -- 'active' | 'archived'; see below
-                    date_type TEXT NOT NULL DEFAULT 'event' -- 'event' | 'horizon'; see below
+                    date_type TEXT NOT NULL DEFAULT 'event', -- 'event' | 'horizon'; see below
+                    -- Local YYYY-MM-DD when called off; NULL while active
+                    -- (DESIGN_keep_past_plans.md §3).
+                    archived_on TEXT
                 )
             """)
 
