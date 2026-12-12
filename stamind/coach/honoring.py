@@ -1,15 +1,10 @@
-"""Whether the schedule reflects a constraint yet, and who may say that it does.
+"""Whether the schedule reflects a constraint yet, and who may say that it does
+(DESIGN_constraint_honoring.md).
 
-`constraints.honored_at` means: *a coach pass had this constraint in scope, with authority
-over every day of it still ahead* (DESIGN_constraint_honoring.md §2). Two rules follow
-from it and both live here rather than being restated at each site:
-
-* **who may stamp** — `workout adapt` and `workout generate` claim the column over two
-  different ranges (`covers`/`covered_ids`/`stamp`).
-* **whether the schedule is missing it** — `needs_a_pass`, asked by the `status` line,
-  `constraint list`/`show` and the add-time nudge. Hand-written copies of that rule are
-  how `constraint show` came to flag exactly the plan-shaping constraints the `status`
-  line deliberately skips.
+`constraints.honored_at` means a coach pass had the constraint in scope, with authority
+over every day of it still ahead (§2 there). Who may stamp it (`covers`, `covered_ids`,
+`stamp`) and whether the schedule misses it (`needs_a_pass`, for every surface) live here
+and nowhere else (§4 there).
 """
 from datetime import timedelta
 from typing import Any, Iterable, List, Optional, Tuple
@@ -21,12 +16,8 @@ from stamind.types import Constraint
 def constraint_window(
     start_date: str, end_date: str, today: str
 ) -> Optional[Tuple[str, str]]:
-    """The days of this constraint a future pass could still act on: its own dates,
-    clipped to TOMORROW — today belongs to `workout adapt`, which runs with the full
-    metrics picture.
-
-    None when the constraint ends today or earlier: only adapt's own day is left of it.
-    """
+    """The days of the constraint a future pass could still act on, from tomorrow (today is
+    `workout adapt`'s); None when it ends today or earlier (DESIGN_constraint_honoring.md §4)."""
     tomorrow = parse_date(today) + timedelta(days=1)
     if parse_date(end_date) < tomorrow:
         return None
@@ -34,15 +25,9 @@ def constraint_window(
 
 
 def needs_a_pass(db: Any, constraint: Constraint, today: str) -> bool:
-    """Whether the schedule is missing this constraint and something could still be done about
-    it (DESIGN_constraint_honoring.md §2).
-
-    Four terms, cheapest first. Already stamped and there is nothing to report. A
-    `replan = 1` constraint is built into the plan by `plan generate`, so it is unstamped
-    but not unhandled. A window with nothing left of it is adapt's day only. And a window
-    holding no sessions has nothing to reshuffle, so naming it would be a nudge the
-    athlete can act on in no way at all.
-    """
+    """Whether the schedule misses this constraint and something could still be done: not
+    stamped, not `replan = 1`, with days after today that hold a session
+    (DESIGN_constraint_honoring.md §4)."""
     if constraint.get('honored_at'):
         return False
     if constraint.get('replan'):
@@ -54,23 +39,14 @@ def needs_a_pass(db: Any, constraint: Constraint, today: str) -> bool:
 
 
 def constraints_needing_a_pass(db: Any, today: str) -> List[Constraint]:
-    """Every constraint the schedule does not reflect yet, oldest first.
-
-    The `status` count comes from this one call, so every screen that reports the gap
-    reports the same set.
-    """
+    """Every constraint the schedule does not reflect yet, oldest first: the one set every
+    screen reports."""
     return [c for c in db.get_constraints(start=today) if needs_a_pass(db, c, today)]
 
 
 def covers(constraint: Constraint, range_start: str, range_end: str) -> bool:
     """Whether a pass over `range_start..range_end` had authority over every day of
-    `constraint` still ahead of it.
-
-    Which reduces to: the constraint ENDS inside the range. Its start may sit before
-    `range_start` — no command has authority over days already behind it, so demanding the
-    literal whole window would leave any constraint already under way flagged forever. It
-    may not end before the range begins, or the pass never had it in scope at all.
-    """
+    `constraint` still ahead: it ends inside the range (DESIGN_constraint_honoring.md §2)."""
     return range_start <= constraint['end_date'] <= range_end
 
 

@@ -10,16 +10,9 @@ from stamind.sports import canonical_sport
 
 
 def replaces_source(entry: Dict[str, Any]) -> Optional[Tuple[str, str]]:
-    """The `(date, canonical sport)` an entry's `replaces` names, or None.
-
-    `replaces` is how the week planner says a session it wrote in one slot is the session
-    that was standing in another — moved to a different day, or given a different sport
-    (DESIGN_plan_change_continuity.md §4.5). Both `workout generate` and `workout adapt`
-    read it, so the reading lives here rather than in whichever resolver got it first.
-
-    None when the field is absent, or when it names the entry's own slot: that is an
-    ordinary in-place revision writing itself down twice.
-    """
+    """The `(date, canonical sport)` an entry's `replaces` names, the slot of the session it
+    moved or re-sported (DESIGN_plan_change_continuity.md §4.5). None when absent or naming
+    the entry's own slot."""
     replaces = entry.get('replaces')
     if not isinstance(replaces, dict) or not replaces.get('date'):
         return None
@@ -29,26 +22,18 @@ def replaces_source(entry: Dict[str, Any]) -> Optional[Tuple[str, str]]:
 
 
 def tests_first(entries: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """`entries` with every fitness test ahead of the rest, the order otherwise kept.
-
-    Sessions are keyed on (date, sport) and the first entry claims its slot, so a test wins
-    over any other session of its sport that day, in `workout generate` and `workout adapt`
-    alike (DESIGN_benchmark_workouts.md §4.1).
-    """
+    """`entries` with every fitness test first, the order otherwise kept, so a test claims its
+    slot (DESIGN_benchmark_workouts.md §4.1)."""
     return sorted(entries, key=lambda e: not e.get('benchmark_type'))
 
 
 def rest_in_place_of(
     source: Dict[str, Any], reason: str, fallback: str
 ) -> Dict[str, Any]:
-    """The rest day that takes over a date whose session is gone.
-
-    One builder for the two answers that empty a date: `workout generate` dropping a
-    session (DESIGN_plan_change_continuity.md §5.4) and `workout adapt` carrying one to
-    another day (DESIGN_workout_revisions.md §11). `reason` is the coach's own sentence
-    about the change, which the athlete reads on the day; `fallback` is what the day says
-    when the coach wrote no sentence.
-    """
+    """The rest day on a date whose session left, from `workout generate` dropping it
+    (DESIGN_plan_change_continuity.md §5.4) or `workout adapt` moving it
+    (DESIGN_workout_revisions.md §11). `reason` is the coach's sentence for the day,
+    `fallback` the text when it wrote none."""
     body = reason.strip() or fallback
     return {
         'date': source['date'],
@@ -65,12 +50,8 @@ def rest_in_place_of(
 def structure_revision(
     revised: List[Dict[str, Any]], reason: str
 ) -> List[Dict[str, Any]]:
-    """The row shape `workout_revision_apply` consumes, built from the model's response.
-
-    One builder for every revision the week planner proposes: the rules
-    about how a returned change becomes a row — the `modification_reason` fallback below
-    above all — are written once rather than copied into each propose method.
-    """
+    """The row shape `workout_revision_apply` reads, built from the week planner's revisions;
+    the one place the `modification_reason` fallback lives."""
     return [
         {
             'date': w['date'],
@@ -114,19 +95,11 @@ def structure_revision(
 
 
 def prescription_matches(proposed: Dict[str, Any], live: Dict[str, Any]) -> bool:
-    """Whether appending `proposed` over `live` would be suppressed as a no-op.
-
-    The §9 no-op rule lives in the write path (`db.workout_change.WorkoutChange._write`), so a
-    preview built from the week planner's answers would report a wording-only revision as a
-    change to the day. The proposal step asks this instead, against the standing rows it
-    already loaded (DESIGN_plan_change_continuity.md §4.5). It mirrors `append`'s merge:
-    a load field the proposal omits carries forward and is therefore not a change, while the
-    zone minutes are taken as given (DESIGN_endurance_steps.md §5).
-
-    Prose is compared on its words, not its spacing: a model that re-lists a session it is
-    holding wraps the same sentence differently often enough, and a proposal that only
-    re-wraps a line is not a change the athlete can see.
-    """
+    """Whether appending `proposed` over `live` would be suppressed as a no-op, so a preview
+    agrees with the write path (DESIGN_workout_revisions.md §9, DESIGN_plan_change_continuity.md
+    §4.5). Mirrors `append`'s merge: an omitted load field carries forward, the zone minutes
+    are taken as given (DESIGN_endurance_steps.md §5). Prose is compared on its words, since a
+    held session often comes back re-wrapped."""
     from stamind.analytics import intensity
 
     def _words(value: Any) -> str:
@@ -161,12 +134,8 @@ def prescription_matches(proposed: Dict[str, Any], live: Dict[str, Any]) -> bool
 
 
 def normalize_load_fields(workouts: List[Dict[str, Any]]) -> None:
-    """Rounds the model's load fields to the integers the plan columns store.
-
-    A JSON `24.0` is the same load as a stored `24`, but it renders `TSS24 -> TSS24.0`, so
-    an unchanged number reads as a change. Fixed here rather than in the prompt so
-    correctness does not rest on the model's formatting.
-    """
+    """Rounds the model's load fields to the integers the columns store, so a JSON `24.0` does
+    not read as a change from `24`."""
     for w in workouts:
         for field in ('duration_minutes', 'rpe', 'tss'):
             value = w.get(field)
@@ -175,12 +144,8 @@ def normalize_load_fields(workouts: List[Dict[str, Any]]) -> None:
 
 
 def held_slots(held: Sequence[Tuple[str, str]]) -> Dict[str, set]:
-    """`date -> {canonical sport}` for the sessions a revision holds rather than rewrites.
-
-    A held session appends nothing, but it is still spoken for: the displacement rule
-    below reads an unmentioned sport as one the week planner wants gone, so omitting it
-    here deletes it (§9.1).
-    """
+    """`date -> {canonical sport}` for the sessions a revision holds; omitting one would let the
+    displacement rule delete it (DESIGN_workout_revisions.md §9.1)."""
     by_date: Dict[str, set] = {}
     for date, sport in held:
         by_date.setdefault(date, set()).add(canonical_sport(sport))
@@ -191,26 +156,15 @@ def pair_revisions(
     proposals: List[Dict[str, Any]], existing: List[Dict[str, Any]],
     held: Sequence[Tuple[str, str]] = (),
 ) -> Tuple[Tuple[RevisionPair, ...], Tuple[Dict[str, Any], ...]]:
-    """Decides, per date, which planned session each proposal replaces.
+    """Pairs each proposed session with the planned one it replaces, per date, and returns
+    `(pairs, removals)`.
 
-    An in-place change matches its original by (date, canonical sport). A sport swap
-    carries a new sport_type and so has no same-sport original: on a proposed date, an
-    existing session whose canonical sport is not among that date's proposals is the one
-    being overridden, and is paired with that date's new-sport proposal.
-
-    A session the week planner MOVED says so itself, in `replaces_slot`, and is paired
-    with the session standing in the slot it names — which may be another date. That
-    session is then not overridden by whatever else lands on its own date: it left, and
-    saying otherwise would print the move as a cancellation and an arrival
-    (DESIGN_workout_revisions.md §11).
-
-    `held` names sessions the week planner kept as planned. They produce no pair — there is
-    nothing to show — but they count as proposed, so a date's other change cannot
-    displace them (§9.1).
-
-    Returns `(pairs, removals)`, where removals are overridden sessions left without a
-    replacement — plain deletions, which the preview must show so apply never drops a
-    session silently.
+    Same date and canonical sport is an in-place change; on a proposed date, a session whose
+    sport no proposal names is overridden by that date's new-sport proposal. A move pairs with
+    the session in the slot its `replaces_slot` names, and that session is then not overridden
+    by what lands on its own date (DESIGN_workout_revisions.md §11). `held` sessions make no
+    pair but count as proposed (§9.1 there). `removals` are overridden sessions left without a
+    replacement, which the preview must show.
     """
     proposed_by_date: Dict[str, List[Dict[str, Any]]] = {}
     for proposal in proposals:

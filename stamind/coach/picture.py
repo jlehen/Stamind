@@ -1,11 +1,6 @@
-"""The picture: what a `workout adapt` run saw, kept so the morning push can tell what is new
-(DESIGN_quiet_morning.md §3, §4).
-
-A run takes it where it reads its inputs, the proposal carries it, and the step that persists
-the run's outcome writes it to the `settings` row `adapt_last_seen`. The next morning the
-push takes a fresh one with the same function and compares the two: identifiers and hashes,
-never the sources' timestamps. Reads the database and the config only, and never a model.
-"""
+"""The picture: what a `workout adapt` run saw, as identifiers and hashes, kept in the
+`settings` row `adapt_last_seen` so the morning push can tell what is new
+(DESIGN_quiet_morning.md §3, §4). Reads the database and the config, never a model."""
 import hashlib
 import json
 from datetime import date, datetime

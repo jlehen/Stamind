@@ -1,10 +1,7 @@
-"""A run, a ride or a swim written as steps (DESIGN_endurance_steps.md).
-
-The week planner writes each running, cycling and swimming session as a list of steps. This
-module checks them (§4), works out the remainder and the seconds in each zone, prints the
-step block at the top of the description (§2, §5), and prints it again when a threshold
-changes (§6). The stored steps are as the week planner wrote them, "remainder" included.
-"""
+"""A run, a ride or a swim written as steps (DESIGN_endurance_steps.md): the check (§4), the
+remainder and the seconds per zone, the step block printed atop the description (§2, §5)
+and reprinted when a threshold changes (§6). The stored steps are as the week planner
+wrote them, "remainder" included."""
 from datetime import date
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
