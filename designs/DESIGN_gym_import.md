@@ -235,10 +235,10 @@ one unwrapped paragraph:
 
 ```text
 I am in a new gym and some equipment for this scheduled strength session may not be available.
-Suggest substitutions that keep the same training stimulus, respect my injuries and preferences,
-and fit the session's role in my plan. Answer with the whole session as I should do it, the
-exercises I keep included: its date on the first line, then one exercise per line, such as
-"Goblet squat 3x10 @ 24 kg". Put any explanation after the session.
+Suggest substitutions that keep the same training stimulus and fit the session's role in my
+plan. Answer with the whole session as I should do it, the exercises I keep included: its date
+on the first line, then one exercise per line, such as "Goblet squat 3x10 @ 24 kg". Put any
+explanation after the session, and keep the whole reply under 4 KB.
 ```
 
 The answer then holds three or more set counts and names its day, so a chat paste of it also

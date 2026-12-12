@@ -3,9 +3,9 @@
 **Status:** Implemented · **Date:** 2026-12-11 · **Branch:** `gym-llm-export`
 
 An export view in both the Gym Logger and Calendar Telegram Mini Apps that formats a scheduled
-strength session — together with its brief, training context, injuries, and preferences — as a
-ready-to-paste prompt for an external LLM when visiting a gym where some equipment is missing.
-Builds on `DESIGN_gym_logger.md`, `DESIGN_calendar_miniapp.md`, and `DESIGN_miniapp_storage.md`.
+strength session — together with its brief and training context — as a ready-to-paste prompt
+for an external LLM when visiting a gym where some equipment is missing. Builds on
+`DESIGN_gym_logger.md`, `DESIGN_calendar_miniapp.md`, and `DESIGN_miniapp_storage.md`.
 
 ---
 
@@ -14,7 +14,7 @@ Builds on `DESIGN_gym_logger.md`, `DESIGN_calendar_miniapp.md`, and `DESIGN_mini
 It is Tuesday. The athlete is travelling and walks into a new gym where there is no belt squat
 machine and the seated cable row is out of order. They want to paste the scheduled session into
 an external LLM (ChatGPT, Claude, Gemini) to brainstorm substitutions that preserve the
-training stimulus and respect their injuries and preferences.
+training stimulus and fit the plan.
 
 Today, neither Mini App gives a clean way to do this:
 
@@ -22,11 +22,11 @@ Today, neither Mini App gives a clean way to do this:
   which is built for the athlete's personal training notes (`DESIGN_gym_logger.md §1`). It
   copies straight to the clipboard with no selectable text box, drops the rep range (printing
   only the single initialised rep count), omits the session brief, per-exercise cues, optional
-  marks, mesocycle aim, goals, constraints, injuries, and preferences, and switches to ticked
-  sets only once a set is ticked.
+  marks, mesocycle aim, goals, and constraints, and switches to ticked sets only once a set is
+  ticked.
 - The Calendar (`miniapp/calendar.html`) shows a day's planned sessions as non-exportable
-  paragraphs inside `#day-sheet` alongside every other sport on that day, with no copy button,
-  no selectable text box, and no injury or preference context.
+  paragraphs inside `#day-sheet` alongside every other sport on that day, with no copy button
+  and no selectable text box.
 
 ---
 
@@ -43,7 +43,7 @@ These decisions are settled with the author:
 3. **Keep Export to Markdown untouched:** in the Gym Logger, add a separate button
    (**Export for LLM**) next to **Export to Markdown**, leaving **Export to Markdown** unchanged
    for personal training notes.
-4. **Prompt contents:** include all four of:
+4. **Prompt contents:** include all three of:
    - a short framing prompt at the top so pasting the whole text works as a ready-to-send
      prompt;
    - the scheduled session: date, title, duration, session brief, prescribed exercises with
@@ -51,9 +51,9 @@ These decisions are settled with the author:
      `(optional)` marks, per-exercise cues, and full session notes;
    - training context: upcoming goal, covering mesocycle with its `strength_aim`, deload dates
      when active, mesocycle focus (`summary` falling back to `focus`), and active constraints on
-     that day;
-   - chronic injuries and preferences from `user_profile` in `config.yaml`.
-   Recent working loads from the lift history (`strength` file) are deliberately omitted.
+     that day.
+   Chronic injuries, profile preferences, and recent working loads from the lift history
+   (`strength` file) are deliberately omitted.
 
 ---
 
@@ -142,10 +142,10 @@ omitted. Python is the single source of truth; neither Mini App formats the prom
 
 ```text
 I am in a new gym and some equipment for this scheduled strength session may not be available.
-Suggest substitutions that keep the same training stimulus, respect my injuries and preferences,
-and fit the session's role in my plan. Answer with the whole session as I should do it, the
-exercises I keep included: its date on the first line, then one exercise per line, such as
-"Goblet squat 3x10 @ 24 kg". Put any explanation after the session.
+Suggest substitutions that keep the same training stimulus and fit the session's role in my
+plan. Answer with the whole session as I should do it, the exercises I keep included: its date
+on the first line, then one exercise per line, such as "Goblet squat 3x10 @ 24 kg". Put any
+explanation after the session, and keep the whole reply under 4 KB.
 ```
 (Emitted as one unwrapped paragraph; the last two sentences were added by
 `DESIGN_gym_import.md §4.5` so the reply pastes cleanly into **Import from text** or chat.)
@@ -204,17 +204,6 @@ stable fingerprint in `page_files` (`DESIGN_miniapp_storage.md §6`).
   `day.constraints` provides). When non-empty, one bullet per constraint:
   `- Constraint: <title>` (plus ` — <description>` when non-empty).
 
-### 4.4 `## Injuries & preferences`
-
-Omitted as a whole when both fields are empty. Reads `chronic_injuries` and `preferences` from
-`profile` (`config.user_profile`) via a small local helper in `prescription.py` rather than
-importing `stamind.coach.formatting` (which imports from `prescription.py` and would create a
-circular import). The helper accepts either a string (stripped) or a list (converting non-`None`
-items with `str(...)`, stripping each, skipping blanks, and joining with `", "`):
-
-- `- Chronic injuries: <text>` (when non-empty)
-- `- Preferences: <text>` (when non-empty)
-
 ---
 
 ## 5. Data delivery
@@ -231,13 +220,10 @@ keyed by `(date, sport_canonical)`, so a day holds at most one live `strength_tr
 (the same reason `day["gym"]` is a single object). `day["llm"]` is therefore a single object,
 not a list.
 
-In `stamind/cli/render/calendar_files.py::month_files(cal, profile=None)`:
-- Add optional `profile: Optional[Dict[str, Any]] = None` (matching `plan_page.plan_file`'s
-  `docs=None` pattern so unit tests calling `month_files(cal)` never read the operator's live
-  `config.yaml`).
+In `stamind/cli/render/calendar_files.py::month_files(cal)`:
 - For each day in `cal.days` with `day.date >= cal.today`, call
   `prescription.day_llm_export([r["planned"] for r in day.results], day.date,
-  goals=cal.goals, mesocycles=cal.mesocycles, constraints=day.constraints, profile=profile)`.
+  goals=cal.goals, mesocycles=cal.mesocycles, constraints=day.constraints)`.
 - `day_llm_export` finds the day's live `strength_training` workout with `not
   workout.get("removed")`, `canonical_sport(str(workout.get("sport_type") or "")) ==
   "strength_training"`, and non-empty `prescribed_sets` (matching
@@ -248,13 +234,11 @@ In `stamind/cli/render/calendar_files.py::month_files(cal, profile=None)`:
   where `"r"` is `workout.get("revision_id")` (matching `logger.session_payload`'s `"r"`, never
   the lineage `workout["id"]`).
 - When non-`None`, store `entry["llm"] = exported` on that day in the month file.
-- `stamind/page_files/sync.py::build()` passes `config.user_profile` to
-  `calendar_files.month_files(months_cal, config.user_profile)`.
 
 Because each month file is zlib-compressed (level 9) before AES-GCM encryption, repeating the
-framing sentence and profile lines across ~8 gym days in one month adds negligible size.
-`VERSION` stays `1` on calendar files and `2` on gym logger payloads, so deploying `miniapp/`
-before `vm` pulls (or `vm` before Pages finishes) breaks nothing in either direction.
+framing sentence across ~8 gym days in one month adds negligible size. `VERSION` stays `1` on
+calendar files and `2` on gym logger payloads, so deploying `miniapp/` before `vm` pulls (or
+`vm` before Pages finishes) breaks nothing in either direction.
 
 ### 5.2 Gym Logger fetch
 
@@ -276,9 +260,8 @@ initialSession.r` with non-empty `text`, it stores `monthExport = llm.text` and 
   `calendar_days`).
 - `stamind/strength/logger.py` — `_notes(workout)` delegates to
   `prescription.notes_of(workout)[:NOTES_LIMIT]`.
-- `stamind/cli/render/calendar_files.py` — add `profile=None` on `month_files()` and attach
-  `entry["llm"]` for `day.date >= cal.today`.
-- `stamind/page_files/sync.py` — pass `config.user_profile` into `calendar_files.month_files`.
+- `stamind/cli/render/calendar_files.py` — attach `entry["llm"]` on `month_files()` for
+  `day.date >= cal.today`.
 - `miniapp/index.html` — `#export-llm` button (`hidden` initially) under `#export-md` in
   `.foot`.
 - `miniapp/app.js` — `loadMonthExport(initialSession)`, `exportForLlm()`, `{ prose, copyLabel }`
@@ -310,19 +293,17 @@ initialSession.r` with non-empty `text`, it stores `monthExport = llm.text` and 
     `[Title]` stripped, warm-up + working sets, rep ranges vs fixed reps, bodyweight, `s`/`m`
     units, `/side`, chains (`Kettlebell swing → goblet squat`), `(optional)`, cues, untrimmed
     notes, athlete notes, goal (event and horizon), mesocycle + `strength_aim` + deload +
-    summary/focus fallback, active constraints, chronic injuries & preferences (string, list,
-    whitespace/None items skipped), and omits empty sections.
+    summary/focus fallback, active constraints, and omits empty sections.
   - `day_llm_export` selects the day's live `strength_training` workout with `prescribed_sets`,
     returns `None` when none qualifies, writes `revision_id` (not lineage `id`) into `"r"`, and
     resolves the covering mesocycle and nearest non-archived goal on or after `day_date`.
 - `tests/test_calendar.py`:
-  - `month_files(cal, profile=...)` attaches `day["llm"]` (`{"r", "text"}`) only for
-    `day.date >= cal.today` when a strength session has `prescribed_sets`; past days,
-    non-strength days, and strength sessions without `prescribed_sets` omit `llm`.
+  - `month_files(cal)` attaches `day["llm"]` (`{"r", "text"}`) only for `day.date >= cal.today`
+    when a strength session has `prescribed_sets`; past days, non-strength days, and strength
+    sessions without `prescribed_sets` omit `llm`.
 - `tests/test_page_files.py`:
-  - `sync.build()` (with `config.data["user_profile"]` pinned via `patch.dict`) passes
-    `user_profile` into `month_files()` so published future month files carry injuries and
-    preferences and keep stable fingerprints across unchanged runs.
+  - `sync.build()` includes `day["llm"]` in published future month files and keeps stable
+    fingerprints across unchanged runs.
 - `tests/test_layering.py`:
   - Existing layering tests pass unchanged.
 - `miniapp/tests/sendData.test.mjs` (Playwright, 390×844 viewport):

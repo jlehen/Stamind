@@ -21,11 +21,11 @@ ATHLETE_WRITTEN_MARKER = "Written by the athlete:"
 # (DESIGN_gym_llm_export.md §4.1, DESIGN_gym_import.md §4.5).
 LLM_PROMPT_HEADER = (
     "I am in a new gym and some equipment for this scheduled strength session may not be "
-    "available. Suggest substitutions that keep the same training stimulus, respect my "
-    "injuries and preferences, and fit the session's role in my plan. Answer with the whole "
-    "session as I should do it, the exercises I keep included: its date on the first line, "
-    "then one exercise per line, such as \"Goblet squat 3x10 @ 24 kg\". Put any explanation "
-    "after the session."
+    "available. Suggest substitutions that keep the same training stimulus and fit the "
+    "session's role in my plan. Answer with the whole session as I should do it, the "
+    "exercises I keep included: its date on the first line, then one exercise per line, "
+    "such as \"Goblet squat 3x10 @ 24 kg\". Put any explanation after the session, and keep "
+    "the whole reply under 4 KB."
 )
 _WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
@@ -185,23 +185,12 @@ def _llm_exercise_line(
     return f"- {name} — {', '.join(entries)}{opt_tail}{cue_tail}"
 
 
-def _profile_text(value: Any) -> str:
-    """Formats a profile string or list without importing `coach.formatting` (circular)."""
-    if value is None:
-        return ""
-    if isinstance(value, list):
-        parts = [str(item).strip() for item in value if item is not None]
-        return ", ".join(part for part in parts if part)
-    return str(value).strip()
-
-
 def llm_export(
     workout: Dict[str, Any],
     *,
     goal: Optional[Dict[str, Any]] = None,
     mesocycle: Optional[Dict[str, Any]] = None,
     constraints: Sequence[Dict[str, Any]] = (),
-    profile: Optional[Dict[str, Any]] = None,
 ) -> str:
     """Formats a scheduled strength session as a prompt for an external LLM
     (DESIGN_gym_llm_export.md §4)."""
@@ -259,17 +248,6 @@ def llm_export(
     if context_bullets:
         sections.append("## Training context\n" + "\n".join(context_bullets))
 
-    profile = profile or {}
-    profile_bullets: List[str] = []
-    injuries = _profile_text(profile.get("chronic_injuries"))
-    if injuries:
-        profile_bullets.append(f"- Chronic injuries: {injuries}")
-    preferences = _profile_text(profile.get("preferences"))
-    if preferences:
-        profile_bullets.append(f"- Preferences: {preferences}")
-    if profile_bullets:
-        sections.append("## Injuries & preferences\n" + "\n".join(profile_bullets))
-
     return "\n\n".join(sections)
 
 
@@ -280,7 +258,6 @@ def day_llm_export(
     goals: Sequence[Dict[str, Any]] = (),
     mesocycles: Sequence[Dict[str, Any]] = (),
     constraints: Sequence[Dict[str, Any]] = (),
-    profile: Optional[Dict[str, Any]] = None,
 ) -> Optional[Dict[str, Any]]:
     """The day's scheduled strength session as `{"r", "text"}` for the calendar month file,
     or None when the day has none (DESIGN_gym_llm_export.md §5.1)."""
@@ -308,9 +285,7 @@ def day_llm_export(
     )
     return {
         "r": target.get("revision_id"),
-        "text": llm_export(
-            target, goal=goal, mesocycle=meso, constraints=constraints, profile=profile,
-        ),
+        "text": llm_export(target, goal=goal, mesocycle=meso, constraints=constraints),
     }
 
 

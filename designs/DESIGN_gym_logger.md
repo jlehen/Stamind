@@ -180,7 +180,7 @@ uses, with the text to select by hand.
 Under "Export to Markdown", when the encrypted month file carries a matching revision for the
 day (`day.llm`, hidden on past logs opened from the calendar), "Export for LLM" opens the same
 bottom sheet with a selectable read-only text box and a "Copy all" button holding the scheduled
-session, its brief, training context, injuries, and preferences to paste into an external LLM
+session, its brief, and training context to paste into an external LLM
 (DESIGN_gym_llm_export.md).
 
 A card's title is chips, one per movement. A tap on a chip boxes it with Replace, Remove and

@@ -135,9 +135,7 @@ def week_sheets(cal: Calendar) -> Dict[str, Dict[str, Any]]:
     return sheets
 
 
-def month_files(
-    cal: Calendar, profile: Optional[Dict[str, Any]] = None,
-) -> Dict[str, Dict[str, Any]]:
+def month_files(cal: Calendar) -> Dict[str, Dict[str, Any]]:
     """Each month `cal` spans as its file's content, by label: every day with its marks, its
     whole sheet, workout text included, its gym log, and `llm` on scheduled gym days from today
     onward (DESIGN_gym_llm_export.md §5.1); the numbers of every ended week touching the month
@@ -175,7 +173,7 @@ def month_files(
         if day.date >= cal.today:
             llm = prescription.day_llm_export(
                 [r["planned"] for r in day.results], day.date, goals=cal.goals,
-                mesocycles=cal.mesocycles, constraints=day.constraints, profile=profile,
+                mesocycles=cal.mesocycles, constraints=day.constraints,
             )
             if llm:
                 entry["llm"] = llm

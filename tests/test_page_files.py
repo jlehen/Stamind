@@ -689,21 +689,19 @@ class ButtonTest(FilesTestCase):
         use_storage(self, bucket_name=None)
         self.assertIsNone(status._page_files_line())
 
-    def test_sync_build_passes_user_profile_to_month_llm_export_with_stable_fingerprint(self):
+    def test_sync_build_includes_month_llm_export_with_stable_fingerprint(self):
         rows = [{"exercise": "SQUAT/BELT_SQUAT", "sets": 3, "reps_low": 4, "reps_high": 6,
                  "load_kg": 140.0}]
         save_workout(test_db, "2026-10-02", "strength_training", "Gym A",
                      description="[Gym A]\nBuild legs.", prescribed_sets=rows)
         gym = test_db.get_workout("2026-10-02", "strength_training")
-        profile = {"chronic_injuries": "medial meniscus", "preferences": "No barbell back squat"}
-        with patch.dict(config.data, {"user_profile": profile}):
-            first = sync.build(test_db, TODAY)
-            second = sync.build(test_db, TODAY)
+        first = sync.build(test_db, TODAY)
+        second = sync.build(test_db, TODAY)
         oct_file = first["calendar/2026-10"]
         llm = oct_file["days"]["2026-10-02"]["llm"]
         self.assertEqual(llm["r"], gym["revision_id"])
-        self.assertIn("- Chronic injuries: medial meniscus", llm["text"])
-        self.assertIn("- Preferences: No barbell back squat", llm["text"])
+        self.assertIn("- Squat: belt squat — 3×4–6 @ 140 kg", llm["text"])
+        self.assertNotIn("## Injuries & preferences", llm["text"])
         self.assertEqual(sync.fingerprint(first["calendar/2026-10"]),
                          sync.fingerprint(second["calendar/2026-10"]))
 

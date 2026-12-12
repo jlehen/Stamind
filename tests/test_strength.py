@@ -954,14 +954,13 @@ class LlmExportTest(unittest.TestCase):
             {"title": "Hotel gym", "description": "Dumbbells up to 24 kg only"},
             {"title": "Early flight", "description": ""},
         ]
-        profile = {
-            "chronic_injuries": ["right medial meniscus", None, "  ", "left ankle"],
-            "preferences": "  No barbell back squats.  ",
-        }
         text = prescription.llm_export(
-            workout, goal=goal, mesocycle=meso, constraints=constraints, profile=profile,
+            workout, goal=goal, mesocycle=meso, constraints=constraints,
         )
         self.assertTrue(text.startswith(prescription.LLM_PROMPT_HEADER))
+        self.assertIn("4 KB", prescription.LLM_PROMPT_HEADER)
+        self.assertNotIn("injuries", prescription.LLM_PROMPT_HEADER.lower())
+        self.assertNotIn("preferences", prescription.LLM_PROMPT_HEADER.lower())
         self.assertIn("## Session\n2027-01-04 (Mon) — Full Body A (60 min)", text)
         self.assertIn("### Brief\nMain lower-body build day before the weekend tour.", text)
         self.assertNotIn("[Full Body A]", text)
@@ -992,17 +991,15 @@ class LlmExportTest(unittest.TestCase):
         self.assertIn("- Mesocycle focus: Maintain peak leg strength while skiing.", text)
         self.assertIn("- Constraint: Hotel gym — Dumbbells up to 24 kg only", text)
         self.assertIn("- Constraint: Early flight", text)
-        self.assertIn("- Chronic injuries: right medial meniscus, left ankle", text)
-        self.assertIn("- Preferences: No barbell back squats.", text)
+        self.assertNotIn("## Injuries & preferences", text)
 
-        # Bare workout with no brief, notes, context, or profile omits optional sections.
+        # Bare workout with no brief, notes, or context omits optional sections.
         minimal = prescription.llm_export({
             "date": "2027-01-05", "title": "Quick lift", "description": "[Quick lift]",
             "prescribed_sets": [rows[2]],
         })
         self.assertIn("## Session\n2027-01-05 (Tue) — Quick lift\n", minimal)
-        for heading in ("### Brief", "### Session notes", "## Training context",
-                        "## Injuries & preferences"):
+        for heading in ("### Brief", "### Session notes", "## Training context"):
             self.assertNotIn(heading, minimal)
 
     def test_day_llm_export_uses_revision_id_and_resolves_goal_and_mesocycle(self):

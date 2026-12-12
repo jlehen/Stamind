@@ -231,16 +231,13 @@ class SnapshotTest(CalendarTestCase):
         # Revising today's gym separates revision_id from lineage id so r is genuinely checked.
         self.assertNotEqual(today_w["revision_id"], today_w["id"])
         cal = self.gather("2026-09-01", "2026-09-30")
-        days = calendar_files.month_files(
-            cal, profile={"chronic_injuries": "sore knee", "preferences": "No box jumps"},
-        )["calendar/2026-09"]["days"]
+        days = calendar_files.month_files(cal)["calendar/2026-09"]["days"]
         self.assertNotIn("llm", days["2026-09-21"])
         self.assertNotIn("llm", days["2026-09-26"])  # non-strength future day
         self.assertNotIn("llm", days["2026-09-29"])  # strength without prescribed_sets
         self.assertEqual(days[TODAY]["llm"]["r"], today_w["revision_id"])
         self.assertIn("- Squat: belt squat — 3×4–6 @ 140 kg", days[TODAY]["llm"]["text"])
-        self.assertIn("- Chronic injuries: sore knee", days[TODAY]["llm"]["text"])
-        self.assertIn("- Preferences: No box jumps", days[TODAY]["llm"]["text"])
+        self.assertNotIn("## Injuries & preferences", days[TODAY]["llm"]["text"])
         self.assertEqual(days["2026-09-28"]["llm"]["r"], future_w["revision_id"])
         self.assertIn("Future gym", days["2026-09-28"]["llm"]["text"])
 

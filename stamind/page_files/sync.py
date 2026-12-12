@@ -92,7 +92,7 @@ def build(dbh, today: str, every_month: bool = False) -> Dict[str, Dict[str, Any
     # (DESIGN_calendar_week_sheet.md §6).
     months_from = f"{first}-01" if every_month else month_start(window[0])
     months_cal = calendar_days.gather(dbh, week_start(months_from), month_end(window[1]), today)
-    files = calendar_files.month_files(months_cal, config.user_profile)
+    files = calendar_files.month_files(months_cal)
     at = clock.now()
     files[INDEX] = calendar_files.index_file(cal, at, window, first, window[1][:7])
     files[PLAN] = plan_page.plan_file(cal, at, plan_inputs.athlete_science_documents())
