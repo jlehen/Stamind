@@ -1,12 +1,7 @@
-"""The `proposal` kind of the athlete queue: what the week planner would change, saved until
-the athlete answers it (DESIGN_waiting_proposal.md §3, §4).
-
-Its wording, the three rules that put it out of date, what each answer does, how a proposal
-is saved and how the open one is found. The two kinds `workout generate --propose` saves
-are here too, since they share two of those rules: the weeks it would write, `schedule`, and
-the question it asks before it plans over sessions that stand, `replace_sessions`
-(DESIGN_long_runs_beside_chat.md §4). Nothing here sends: `cli/queue.py` does, and it
-imports the list of kinds these are in.
+"""The `proposal` queue kind, what the week planner would change saved until the athlete answers
+(DESIGN_waiting_proposal.md §3, §4), and `workout generate --propose`'s `schedule` and
+`replace_sessions`, which share two of its out-of-date rules (DESIGN_long_runs_beside_chat.md
+§4). Nothing here sends: `cli/queue.py` does, and it imports the list of kinds these are in.
 """
 import contextlib
 import io

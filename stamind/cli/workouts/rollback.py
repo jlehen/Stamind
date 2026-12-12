@@ -15,16 +15,9 @@ from stamind.cli.windows import resolve_window
 
 
 def _change_line(label: str, change: dict) -> str:
-    """One `workout batches` row: '<label>  <when>  <kind>  <n> workouts · <span>  plan …',
-    then what the change was, cut short.
-
-    Every change is listed, adapts and tweaks included, because every change is
-    undoable now (DESIGN_workout_revisions.md §10). A change that appended nothing — an
-    adapt that looked at the metrics and held — says so rather than being left out.
-
-    A rollback gets no description: its stored one names a change by an internal number
-    this list does not show. A change the athlete has not been told about says so
-    (DESIGN_change_heads_up.md §8)."""
+    """One `workout batches` row, '<label> <when> <kind> <n> revision(s) <span> plan …', then
+    what the change was, cut short. A rollback shows no description: it names a change by a
+    number this list does not show. An unsent change says so (DESIGN_change_heads_up.md §8)."""
     when = fmt_timestamp(change['created_at'])
     if change['held']:
         count = gray("(held) — nothing changed")

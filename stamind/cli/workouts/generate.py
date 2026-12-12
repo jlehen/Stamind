@@ -1,9 +1,7 @@
-"""`workout generate`: the week planner writes the sessions for a span of days.
-
-The span, the two confirmations that gate the model call and the write, and the preview the
-athlete reads before accepting it. `--strength-only` is its own flow, in `strength_only.py`.
-`--propose`, which the chat's "📅 Plan my next weeks" sends, asks nothing: it saves what it
-would write, and its questions, for a tap (DESIGN_long_runs_beside_chat.md §4).
+"""`workout generate`: the week planner writes the sessions for a span of days; here the span,
+the two confirmations before the model call and the write, and the preview. `--strength-only`
+is `strength_only.py`. `--propose` (the chat's "📅 Plan my next weeks") saves what it would write
+and its questions for a tap (DESIGN_long_runs_beside_chat.md §4).
 """
 import argparse
 from typing import List, Optional, Tuple
@@ -163,13 +161,10 @@ def _confirm_out_of_date_plans(
 
 
 def _resolve_span(args: argparse.Namespace) -> Optional[tuple[str, str]]:
-    """The days this run rebuilds: both ends of whatever `-d`/`-m`/`-M`/`-g` selected.
-
-    An unselected start is the day after the schedule stops (today once it has run out)
-    and an unselected end is the config horizon, so the span is always bounded
-    (DESIGN_cli_selectors.md §8). None when the selection is entirely behind us — a mesocycle
-    that has already run is history, and silently regenerating today instead is not what
-    was asked for — or when the plan is already covered to its last day."""
+    """The days this run rebuilds from `-d`/`-m`/`-M`/`-g`; an unselected start is the day after
+    the schedule stops, or today once it has run out, and an unselected end the config horizon
+    (DESIGN_cli_selectors.md §8). None for a selection wholly in the past, or a plan already
+    covered to its last day."""
     today = _today_str()
     start_date, end_date = resolve_window(args)
     if end_date and end_date < today:

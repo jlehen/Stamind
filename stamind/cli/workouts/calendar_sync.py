@@ -13,12 +13,8 @@ from stamind.gcal.reconcile import mark_adherence_range
 
 
 def warn_stale_before(start_date: str) -> None:
-    """Flags workouts left `stale` on days earlier than the window just pushed.
-
-    `workout push` defaults to today onward, so a row that went stale in the past —
-    realistically a push that failed while offline — has nothing that would ever
-    re-push it. Freshness is derived, not stored (see stamind.workout_state), so
-    the marker is durable; this just makes it visible outside the pushed range."""
+    """Warn about sessions still `stale` before the window just pushed: `workout push` starts
+    at today, so nothing else would push them again."""
     try:
         cutoff = shift(start_date, -1)
     except ValueError:
@@ -94,12 +90,8 @@ def run_workout_push(args: argparse.Namespace) -> None:
 
 
 def run_workout_prune_calendar(args: argparse.Namespace) -> None:
-    """Deletes workout events on the calendar that no local workout row references.
-
-    Ownership is read from the calendar side (the `source=stamind` tag), because the
-    orphans this cleans up are exactly the ones the database can no longer name — a
-    fresh DB or a restored backup.
-    """
+    """Delete the Calendar's workout events no session row references. Ownership is the event's
+    `source=stamind` tag: these orphans are the ones the database can no longer name."""
     start_date, end_date = resolve_window(args)
 
     try:

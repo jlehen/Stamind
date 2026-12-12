@@ -1,10 +1,7 @@
 """"Was that the session, cut short?", asked when the only activity paired with a session is
-far shorter than it (ARCHITECTURE.md §15, DESIGN_chat_questions.md §3).
-
-The data cannot tell a session cut short from a warm-up, so the athlete is asked, and the
-answer is stored once per activity and sport. A terminal asks on the spot, before the week
-planner is called. Every other run queues the question and goes on with the app's own
-pairing: the activity counts as the session, partly done.
+far shorter than it (ARCHITECTURE.md §15, DESIGN_chat_questions.md §3); the answer is stored
+once per activity and sport. A terminal asks before the week planner is called; every other
+run queues it and counts the activity as the session, partly done.
 """
 from typing import Any, Dict, List, Optional
 
