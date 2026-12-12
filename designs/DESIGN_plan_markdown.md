@@ -53,11 +53,11 @@ mixed bullet lists in plain text. Every surface displays them poorly:
   Web Dashboard share `miniapp/science_logic.js` and a new DOM builder `miniapp/md_dom.js`. Every
   DOM node is built with `document.createElement` and `textContent`, never `innerHTML`.
 - **Goal sheets carry macrocycle strategy on "Goals & plan" (D1).** The encrypted `plan` bucket
-  file attaches each goal's active macrocycle `summary` (`m`) and full `strategy` (`s`). Tapping
-  any goal (upcoming, completed, or called off) shows its **Plan strategy** rendered as Markdown.
-  The keyboard button URL (`plan_url`) stays untouched (zero extra bytes).
-- **Terminal CLI renders Markdown with ANSI styling (D2).** A zero-dependency module
-  (`stamind/markdown_cli.py`) renders the same Markdown subset with ANSI headings, bold, italic,
+  file attaches each goal's active macrocycle `strategy` (`s`). Tapping any goal (upcoming,
+  completed, or called off) shows its **Plan strategy** rendered as Markdown. The keyboard button
+  URL (`plan_url`) stays untouched (zero extra bytes).
+- **Terminal CLI renders Markdown with ANSI styling (D2).** A zero-dependency single-pass module
+  (`stamind/markdown_cli.py`) renders the plan Markdown subset with ANSI headings, bold, italic,
   inline code, indented lists, blockquotes, horizontal rules, and aligned tables on a TTY,
   degrading cleanly to structured plain text off-TTY or under `NO_COLOR`.
 
@@ -106,72 +106,69 @@ forward verbatim are both valid Markdown. No prompt section heading is added or 
   - `snapshot()` and `plan_url()` pass `with_strategy=False`, keeping Telegram's 2 KB button URL
     budget untouched.
   - `plan_file()` passes `with_strategy=True`. For each goal that has a macrocycle in
-    `cal.macrocycles`, emit `"m": summary` when `(macro.get("summary") or "").strip()` is
-    non-empty and `"s": strategy` when `(macro.get("strategy") or "").strip()` is non-empty
-    (unwrapped, matching mesocycle `"f"`).
-  - Neither `"m"` nor `"s"` collides with existing goal keys (`t`, `d`, `x`, `k`, `c`).
+    `cal.macrocycles`, emit `"s": strategy` when `(macro.get("strategy") or "").strip()` is
+    non-empty (unwrapped, matching mesocycle `"f"`). Do not emit macrocycle `summary` (`"m"`) on
+    goal rows: goals only load plan text from the bucket file where full `strategy` is already
+    present, so stacking a two-sentence summary above the strategy would repeat its opening
+    paragraph.
+  - `"s"` does not collide with existing goal keys (`t`, `d`, `x`, `k`, `c`).
 - `page_files/sync.py::after_command()` fingerprints the unstamped `plan` JSON, so any `plan
   generate` or `plan rollback` uploads the updated `plan` file automatically.
 
-### 4.2 Shared browser Markdown renderer (`miniapp/science_logic.js` + `miniapp/md_dom.js`)
+### 4.2 Shared browser Markdown DOM renderer (`miniapp/md_dom.js`)
 
-- **`miniapp/science_logic.js`:** Add pure export `stripMarkdown(text)` that walks
-  `parseMarkdown(text).blocks` (including nested lists recursively and fenced `code` blocks),
-  collects plain text, and collapses all whitespace (`\s+` → single space, trimmed) so single-line
-  excerpts never retain newlines.
 - **`miniapp/md_dom.js` (new):** Move `appendInline`, `renderList`, and `renderBlock` out of
-  `miniapp/plan.js` (lines 115–215) into one ES module importing `{ parseMarkdown, stripMarkdown }`
-  from `./science_logic.js?v=dev` (cache-busted at deploy by `.github/workflows/pages.yml`) and
-  re-exporting `parseMarkdown` and `stripMarkdown` so browser callers need only one module URL.
-  - `telegramOpenLink(tg)`: returns `(url) => tg.openLink(url)` when `tg && tg.platform &&
-    tg.platform !== "unknown" && typeof tg.openLink === "function"`, else `null`.
-  - `appendMarkdownBlocks(parent, blocks, { headingIds = false, onOpenLink = null } = {})`
-  - `renderMarkdown(text, { className = "md", headingIds = false, onOpenLink = null } = {})`
+  `miniapp/plan.js` (lines 115–215) into one browser-only ES module importing `{ parseMarkdown }`
+  from `./science_logic.js?v=dev` (cache-busted at deploy by `.github/workflows/pages.yml`).
+  `miniapp/science_logic.js` itself stays untouched, and `md_dom.js` re-exports nothing from it.
+  - Check `window.Telegram && window.Telegram.WebApp` once privately at module scope: when
+    `tg && tg.platform && tg.platform !== "unknown" && typeof tg.openLink === "function"`, external
+    `http(s)` links open via `tg.openLink(url)`; otherwise they open with `target="_blank"
+    rel="noopener"`.
+  - `appendMarkdownBlocks(parent, blocks, { headingIds = false } = {})` — appends pre-parsed
+    blocks (used by `plan.js::renderScience`, which already parses `state.parsed` for its section
+    list).
+  - `renderMarkdownInto(parent, text, { headingIds = false } = {})` — clears `parent`
+    (`replaceChildren()`), parses `text || ""`, and appends the resulting blocks directly into
+    `parent`.
+  - `renderMarkdown(text, { className = "md", headingIds = false } = {})` — creates `<div
+    class="${className}">` and populates it via `renderMarkdownInto`.
   - Builds DOM strictly with `document.createElement`, `document.createTextNode`, and
-    `textContent` — never `innerHTML`. External `http(s)` links call `onOpenLink(url)` when
-    provided, else open with `target="_blank" rel="noopener"`.
+    `textContent` — never `innerHTML`.
 
 ### 4.3 "Goals & plan" (`miniapp/plan_logic.js`, `plan.js`, `calendar.css`)
 
 - **`miniapp/plan_logic.js`:**
-  - `planRows(snapshot)` copies `strategySummary: goal.m || ""` and `strategy: goal.s || ""` onto
-    each goal row.
-  - `rowSheet(row)` returns structured fields separating plain lines from Markdown:
+  - `planRows(snapshot)` copies `strategy: goal.s || ""` onto each goal row.
+  - `rowSheet(row)` returns one flat shape for both mesocycles and goals: `{ title, lines,
+    markdown, markdownHeading }`:
     - Mesocycle: `{ title: row.name, lines: [row.span, row.summary].filter(Boolean),
-      markdown: row.long || "" }`.
-    - Goal: `{ title, lines: [row.text, row.description].filter(Boolean), section: row.strategy
-      ? { heading: "Plan strategy", summary: row.strategySummary || "", markdown: row.strategy }
-      : null }`.
+      markdown: row.long || "", markdownHeading: "" }`.
+    - Goal: `{ title, lines: [row.text, row.description].filter(Boolean),
+      markdown: row.strategy || "", markdownHeading: "Plan strategy" }`.
 - **`miniapp/plan.js`:**
-  - Compute `const onOpenLink = telegramOpenLink(tg);` once.
-  - `renderScience()` delegates to `md_dom.appendMarkdownBlocks(..., { headingIds: true,
-    onOpenLink })`, removing ~90 duplicated lines.
+  - Import `{ appendMarkdownBlocks, renderMarkdown }` from `./md_dom.js?v=dev` and remove the
+    now-unused `inTelegram` variable.
+  - `renderScience()` delegates to `appendMarkdownBlocks(article, state.parsed.blocks, {
+    headingIds: true })`, removing ~90 duplicated lines.
   - `openSheet(row)` renders `found.lines` as `<p class="line">`. When `(found.markdown ||
-    "").trim()` is non-empty, it appends `<hr class="sheet-divider">` (when preceded by lines) and
-    `renderMarkdown(found.markdown, { className: "md md-sheet", onOpenLink })`. When
-    `found.section` is present, it appends `<hr class="sheet-divider">`, `<h3 class="part">Plan
-    strategy</h3>`, an optional `<p class="line">` for `section.summary`, and
-    `renderMarkdown(section.markdown, { className: "md md-sheet", onOpenLink })`.
-  - Track the currently open row key in `state.openRow` (`{ kind, date, key: row.name ||
-    row.text }`, cleared when the sheet closes). When `renderPlan()` redraws after `storage.PLAN`
-    arrives and `!ui.sheet.hidden`, find the matching row in the new `planRows` list and call
-    `openSheet(match)` so a sheet opened before the bucket download finishes fills in its Markdown
-    `strategy` or `focus` in place.
+    "").trim()` is non-empty, it appends `<hr class="sheet-divider">` (when `found.lines.length`),
+    an optional `<h3 class="part">` (when `found.markdownHeading` is non-empty), and
+    `renderMarkdown(found.markdown, { className: "md md-sheet" })`.
 - **`miniapp/calendar.css`:** Add `.sheet-divider` and `.md-sheet` rules (tight vertical padding,
   zero top margin on first child, `var(--accent)` on `h3`, and `.md-sheet h1, .md-sheet h2`
   clamped to `15px` so stray `#` or `##` headings never outsize `.sheet-head h2`).
 
 ### 4.4 Progress Intensity sheet (`miniapp/progress.js`)
 
-- Import `{ renderMarkdown, telegramOpenLink }` from `./md_dom.js?v=dev` and compute `const
-  onOpenLink = telegramOpenLink(tg);`.
+- Import `{ renderMarkdown }` from `./md_dom.js?v=dev`.
 - In `showZoneMesocycles()`, pass `{ title: item.name, lines: [item.dates],
   markdown: item.focus || "" }` to `openSheet()`.
 - In `openSheet(sheet)`, render `sheet.lines` as `<p class="line">` and, when
   `(sheet.markdown || "").trim()` is non-empty, append `<hr class="sheet-divider">` and
-  `renderMarkdown(sheet.markdown, { className: "md md-sheet", onOpenLink })`. Retrospective
-  record cards (`recordCards`) omit `markdown` and render unchanged with no divider.
-  (`progress.html` already loads `calendar.css`.)
+  `renderMarkdown(sheet.markdown, { className: "md md-sheet" })`. Retrospective record cards
+  (`recordCards`) omit `markdown` and render unchanged with no divider. (`progress.html` already
+  loads `calendar.css`.)
 
 ---
 
@@ -187,21 +184,18 @@ forward verbatim are both valid Markdown. No prompt section heading is added or 
     class="md-body"></div>` (block elements like `<h3>`, `<ul>`, and `<table>` are invalid HTML
     inside `<p>`).
   - Add `md-body` to `<div class="cycle-details-focus md-body" id="cycle-details-focus"></div>`.
-  - Add one `<script type="module">` importing `{ appendMarkdownBlocks, parseMarkdown,
-    stripMarkdown }` from `/miniapp/md_dom.js` (single module URL — avoids evaluating
-    `science_logic.js` twice under mismatched `?v=dev` query strings) and exposing them on
-    `window.stamindMarkdown`. Module scripts execute deferred before `DOMContentLoaded`, when
-    `dashboard.js` calls `fetchStatus()`.
+  - Add one `<script type="module">` importing `{ renderMarkdownInto }` from `/miniapp/md_dom.js`
+    and exposing it on `window.stamindRenderMarkdownInto`. Module scripts execute deferred before
+    `DOMContentLoaded`, when `dashboard.js` calls `fetchStatus()`.
 - **`static/common.js`, `static/dashboard.js`, `static/plan.js`:**
-  - `common.js`: add `renderMarkdownInto(el, text)` (clears `el` and calls
-    `appendMarkdownBlocks(el, parseMarkdown(text).blocks)` directly into `el` — no nested `.md`
-    wrapper — falling back to `el.textContent = text || ""` if unavailable) and
-    `plainMarkdownExcerpt(text, maxLen)`.
+  - `common.js`: add `renderMarkdownInto(el, text)` calling `window.stamindRenderMarkdownInto(el,
+    text)` when loaded (rendering blocks directly inside `el`, no nested `.md` wrapper) and
+    falling back to `el.textContent = text || ""` if unavailable.
   - `dashboard.js`: render `data.macrocycle.strategy` into `#strategy-philosophy` with
     `renderMarkdownInto`.
   - `plan.js`: render `m.focus` into `#cycle-details-focus` with `renderMarkdownInto`. In
-    `loadPlanVersions()`, prefer `v.summary` when non-empty, else `plainMarkdownExcerpt(v.strategy,
-    90)`.
+    `loadPlanVersions()`, prefer plain `v.summary` over `v.strategy`:
+    `let excerpt = (v.summary || v.strategy || "").replace(/\s+/g, " ").trim();`.
 - **`static/style.css`:** Add `.md-body` rules matching the dark glass theme: explicitly set
   margins and padding on `p`, `ul`, `ol`, `li`, `h1`–`h6`, `blockquote`, `pre`, `hr`, `th`, and
   `td` (to counter the global `* { margin: 0; padding: 0 }` reset), explicitly reset
@@ -210,46 +204,42 @@ forward verbatim are both valid Markdown. No prompt section heading is added or 
 
 ---
 
-## 6. Terminal CLI and plan diff
+## 6. Terminal CLI, mesocycle report, and plan diff
 
 ### 6.1 `stamind/markdown_cli.py` (new)
 
-Pure standard library plus `stamind.text` (~180 lines, zero new dependencies, no database or
-network imports).
+Single-pass, line-by-line renderer (~110–140 lines) using only the Python standard library plus
+`stamind.text` (zero new dependencies, no database or network imports). Exports one public
+function:
 
 - **`render_markdown(text: str, width: Optional[int] = None, indent: str = "") -> str`:**
   `width=None` defaults to `default_wrap_width()` (matching `wrap_text`). Returns a string with no
-  trailing newline (matching `wrap_text` and `render_table`). Parses the same Markdown subset as
-  `miniapp/science_logic.js`:
+  trailing newline (matching `wrap_text` and `render_table`). Handles the Markdown constructs that
+  `plan generate` writes plus common block shapes:
   - Headings `#`–`######`: `#`–`###` in `bold(cyan(...))`, `####`–`######` in `bold(...)`.
-  - Inline spans: backslash escapes, `` `code` `` in `cyan`, `**bold**` in `bold`, `*italic*` and
-    word-boundary `_italic_` in ANSI italic (`colorize(..., "\033[3m")`), `[label](url)` as
-    `label (url)` with `cyan` URL (only `http(s)` URLs). Style inline runs after wrapping (or emit
-    balanced open/reset ANSI codes on each styled word) so every wrapped line closes every ANSI
-    code it opens and a `gray("│ ")` blockquote prefix never cancels an active bold, italic, or
-    code span.
-  - Paragraphs: wrapped to `content_width = max(20, width - len(indent))` via ANSI-aware wrapping
-    (`visible_len`).
-  - Nested unordered (`-`, `*`) and ordered (`1.`, `1)`) lists: bullets drawn as `• ` (nested by
-    2 spaces per level) with hanging indent on wrapped continuations.
-  - Blockquotes (`> ...`): prefixed with `gray("│ ")` and wrapped cleanly.
+  - Inline spans via simple regexes: `` `code` `` in `cyan` (matched before emphasis so `*` and
+    `_` inside code spans stay literal), `**bold**` in `bold`, `*italic*` and word-boundary
+    `_italic_` in ANSI italic (`colorize(..., "\033[3m")`). Inside each match, style every
+    space-separated word individually (`" ".join(style_fn(w) for w in inner.split(" "))`) so
+    `stamind.text._wrap_paragraph` wraps cleanly at any space while every line closes every ANSI
+    code it opens and a `gray("│ ")` blockquote prefix never cancels an active span.
+  - Paragraphs: wrapped to `content_width = max(20, width - len(indent))` via
+    `stamind.text._wrap_paragraph`.
+  - Unordered (`-`, `*`) and ordered (`1.`, `1)`) lists: use leading-space indent directly to set
+    the bullet prefix (`• ` or `1. `) and hanging wrap indent, with no recursive list tree.
+  - Blockquotes (`> ...`): wrapped at `max(20, content_width - 2)` and prefixed with
+    `indent + gray("│ ")`.
   - Horizontal rules (`---`, `***`, `___`): `gray("─" * min(40, content_width))`.
   - Fenced code blocks (` ``` `): indented and colored `gray`, lines kept verbatim.
   - GFM pipe tables: normalize every body row to `len(headers)` (pad missing cells with `""`, drop
     excess cells) and skip empty rows. Measure natural columnar width (`sum(widths) + 3 *
-    (len(widths) - 1)`). When it fits `content_width`, render via `stamind.text.render_table(
-    headers, rows, narrow=False)`. When it overflows `content_width`, render stacked records in
-    `markdown_cli` (first cell as bold heading, remaining `Header: value` pairs wrapped to
-    `content_width` with hanging indent) so wide cells still stay within `width`.
-  - Every non-blank output line is prefixed by `indent`. Prose, headings, list items, blockquotes,
-    and stacked table values wrap to `width` (measured by `visible_len`). Unbreakable single
-    tokens (such as long URLs) and verbatim fenced code lines may exceed `width`, matching
-    `stamind/text.py::_wrap_paragraph`. Off-TTY or under `NO_COLOR`, `stamind.text` strips ANSI
-    codes automatically while keeping headings, bullets, quotes, rules, and aligned tables
-    readable.
-- **`strip_markdown(text: str) -> str`:** Walks the parsed Markdown blocks (including nested lists
-  recursively and fenced `code` blocks), strips Markdown markers, and collapses all whitespace
-  (`\s+` → single space, trimmed) for single-line excerpts.
+    (len(widths) - 1)`), and call `stamind.text.render_table(headers, rows, narrow=not fits and
+    bool(rows))` directly.
+  - Every non-blank output line is prefixed by `indent`. Prose, headings, list items, and
+    blockquotes wrap to `width` (measured by `visible_len`). Unbreakable single tokens, verbatim
+    fenced code lines, and single wide cells inside `render_table(..., narrow=True)` may exceed
+    `width`. Off-TTY or under `NO_COLOR`, `stamind.text` strips ANSI codes automatically while
+    keeping headings, bullets, quotes, rules, and aligned tables readable.
 
 ### 6.2 CLI surfaces and mesocycle report updated
 
@@ -265,18 +255,17 @@ network imports).
 - **`stamind/cli/status.py`:** Under `Active Mesocycle`, render `active_meso['focus']` with
   `render_markdown(..., width=default_wrap_width(), indent="  ")` under `Cycle Focus:` (guarded
   with `if rendered:`).
-- **`stamind/cli/progress_zones.py`:** In `render_mesocycle_section()` (`sm progress intensity
-  --mesocycles`), pass `with_focus=False` to `mesocycle_report(...)`. Compute the wrapped header
-  length with `len(wrap_line(format_header(meso, today, with_focus=False), "", TABLE_WIDTH))` and,
-  when `(meso.get("focus") or "").strip()` is non-empty, insert `render_markdown(meso["focus"],
-  width=TABLE_WIDTH, indent="  ").splitlines()` right after those header lines (never after
-  `lines[0]` alone, since a long mesocycle name wraps onto two lines at 48 columns).
-- **`stamind/analytics/mesocycle_report.py`:** In `format_header()`, pass `focus` through
-  `strip_markdown()` so `wrap_line()`'s `.split()` collapses clean single-line text instead of raw
-  `###`, `**`, and `| --- |` table markers inside quotes (for both prompt callers and `sm plan
-  generate --show-llm-context`). Plain-text focuses are unchanged.
+- **`stamind/analytics/mesocycle_report.py`:** In `format_header()`, prefer the plain one-sentence
+  `summary` over full `focus`: `focus = (meso.get("summary") or "").strip() or (meso.get("focus")
+  or "").strip() or "unstated"`. Every new plan with Markdown `focus` writes a plain `summary` (at
+  most 90 characters), so `sm progress intensity --mesocycles` (which wraps to 48 columns) and
+  prompt headers stay clean and compact without touching `stamind/cli/progress_zones.py` or
+  importing `markdown_cli` into `analytics/`. Existing plans without `summary` and finished
+  retrospective records (`record['intent']`) fall back to `focus` unchanged. Every prompt caller
+  of `mesocycle_report` already receives full `focus` in its plan section.
 - **`stamind/cli/plans/versions.py`:** In `run_plan_versions()`, build the 70-character excerpt
-  from `v.get('summary')` when non-empty, else `strip_markdown(v.get('strategy') or "")`.
+  from plain `summary` first, falling back to `strategy`:
+  `excerpt = " ".join((v.get('summary') or v.get('strategy') or "").split())`.
 
 ### 6.3 Plan diff (`stamind/plan_versions.py`)
 
@@ -290,16 +279,19 @@ instead of gluing onto the next paragraph.
 ## 7. Not handled
 
 - **Existing plans in the database:** Left untouched; plain text already renders cleanly as
-  Markdown paragraphs and lists, and new `plan generate` runs will write Markdown.
-- **Unsupported Markdown constructs** (images, LaTeX math, footnotes, task checkboxes, raw HTML):
-  Rendered literally as text, matching `DESIGN_science_page.md` §5.
+  Markdown paragraphs and lists, and future `plan generate` runs will write Markdown.
+- **Unsupported Markdown constructs:** Images, LaTeX math, footnotes, task checkboxes, and raw
+  HTML render literally as text everywhere (`DESIGN_science_page.md` §5); on the Terminal CLI,
+  hyperlinks (`[label](url)`) and backslash escapes also render literally.
 - **Offline button URL (`plan_url`) macrocycle strategy:** Omitted from `#c=` to keep Telegram's
   2 KB budget untouched; full strategy arrives with the `plan` bucket file.
-- **Goal with `m` (summary) and empty `s` (strategy):** `macrocycles.strategy` is `TEXT NOT NULL`
-  (`stamind/db/schema.py`), so real plans always carry a strategy when a summary exists.
-- **`mesocycle_text` trailing metadata and `### THE MESOCYCLE ALREADY UNDER WAY`:** LLMs read
-  deload/strength sentences and Title Case `###` headings inside an ALL-CAPS `###` task section
-  reliably without reformatting; single-line plain focuses stay byte-identical.
+- **Tapping a row before the `plan` file finishes downloading:** An already-open sheet on
+  "Goals & plan" does not redraw in place when the bucket file arrives; closing and tapping the
+  row again shows the loaded strategy or focus.
+- **Malformed plans missing `summary`:** If the coach ever omits `summary` on a new Markdown plan
+  (or in a finished retrospective record whose `intent` holds Markdown), single-line excerpts (`sm
+  plan versions`, the Web Dashboard version list, and `mesocycle_report`'s quoted header) fall
+  back to `strategy` or `focus` as raw text rather than stripping Markdown.
 
 ---
 
@@ -309,18 +301,17 @@ instead of gluing onto the next paragraph.
 |---|---|
 | `stamind/coach/engine/planning.py` | Ask for Markdown (`###` headings, never `#`/`##`) on `strategy` and `mesocycles[].focus`; keep `summary` and `name` plain text. |
 | `stamind/calendar_days.py` | Add required `macrocycles` dict to `Calendar`, populated in `gather()` for active, completed, and called-off goals. |
-| `stamind/cli/render/plan_page.py` | Include goal macrocycle `m` (summary) and `s` (strategy) in `plan_file()` only (`with_strategy=True`), guarding `NULL` summaries. |
-| `miniapp/science_logic.js` | Export `stripMarkdown(text)`. |
-| `miniapp/md_dom.js` | New shared DOM Markdown renderer (`appendMarkdownBlocks`, `renderMarkdown`, `telegramOpenLink`, re-exporting `parseMarkdown`/`stripMarkdown`), extracted from `miniapp/plan.js`. |
-| `miniapp/plan_logic.js` | Carry `strategySummary` / `strategy` on goal rows; return structured `markdown` / `section` from `rowSheet()`. |
-| `miniapp/plan.js` | Reuse `md_dom.js` for Guidelines tab, mesocycle `focus` sheet, and goal `Plan strategy` sheet; refresh an open sheet when `storage.PLAN` arrives. |
-| `miniapp/progress.js` | Reuse `md_dom.js` (`renderMarkdown`, `telegramOpenLink`) to render mesocycle `focus` in the Intensity → By mesocycle sheet. |
+| `stamind/cli/render/plan_page.py` | Include goal macrocycle `s` (strategy) in `plan_file()` only (`with_strategy=True`). |
+| `miniapp/md_dom.js` | New shared browser DOM Markdown renderer (`appendMarkdownBlocks`, `renderMarkdownInto`, `renderMarkdown`), extracted from `miniapp/plan.js`, with internal Telegram `openLink` handling. |
+| `miniapp/plan_logic.js` | Copy `strategy` onto goal rows; return unified `{ title, lines, markdown, markdownHeading }` from `rowSheet()`. |
+| `miniapp/plan.js` | Reuse `md_dom.js` for Guidelines tab, mesocycle `focus` sheet, and goal `Plan strategy` sheet; remove unused `inTelegram`. |
+| `miniapp/progress.js` | Reuse `md_dom.js` (`renderMarkdown`) to render mesocycle `focus` in the Intensity → By mesocycle sheet. |
 | `miniapp/calendar.css` | Add `.md-sheet` (including clamped `h1`/`h2`) and `.sheet-divider` styles for bottom sheets. |
 | `stamind_web.py` | Add read-only `GET /miniapp/<filename>` allow-listing `science_logic.js` and `md_dom.js` with `mimetype="application/javascript"`. |
-| `static/index.html`, `common.js`, `dashboard.js`, `plan.js`, `style.css` | Render `#strategy-philosophy` (`<div>`) and `#cycle-details-focus` as Markdown via `/miniapp/md_dom.js`; clean version excerpts; counter global CSS reset and `.card h2`. |
-| `stamind/markdown_cli.py` | New zero-dependency ANSI Markdown renderer (with wrapped stacked narrow tables and per-line ANSI balancing) and `strip_markdown`. |
-| `stamind/cli/plans/show.py`, `generate.py`, `versions.py`, `cli/status.py`, `cli/progress_zones.py` | Render `strategy` and `focus` via `markdown_cli.render_markdown`; insert focus after wrapped header lines in `progress_zones.py`; clean `plan versions` excerpt. |
-| `stamind/analytics/mesocycle_report.py` | Strip Markdown in `format_header()` via `strip_markdown()`. |
+| `static/index.html`, `common.js`, `dashboard.js`, `plan.js`, `style.css` | Render `#strategy-philosophy` (`<div>`) and `#cycle-details-focus` as Markdown via `/miniapp/md_dom.js`; prefer `v.summary` for version excerpts; counter global CSS reset and `.card h2`. |
+| `stamind/markdown_cli.py` | New zero-dependency single-pass ANSI Markdown renderer (`render_markdown`) using `stamind.text` for wrapping and tables. |
+| `stamind/cli/plans/show.py`, `generate.py`, `versions.py`, `cli/status.py` | Render `strategy` and `focus` via `markdown_cli.render_markdown`; prefer `summary` in `plan versions`. |
+| `stamind/analytics/mesocycle_report.py` | Prefer plain `summary` over `focus` in `format_header()`. |
 | `stamind/plan_versions.py` | Line-aware `split_sentences` so Markdown headings and bullets diff cleanly. |
 | `docs/ARCHITECTURE.md`, `designs/DESIGN_miniapp_storage.md`, `designs/DESIGN_calendar_miniapp.md` | Document `markdown_cli.py`, `md_dom.js`, `GET /miniapp/<filename>`, and goal macrocycle strategy in `plan`. |
 
@@ -328,28 +319,26 @@ instead of gluing onto the next paragraph.
 
 ## 9. Tests
 
-- **Python (`tests/test_markdown_cli.py`, new):** Headings, paragraphs, nested lists with hanging
-  indents, inline bold/italic/code/escapes/links (keeping `snake_case`), per-line ANSI balancing
-  inside wrapped blockquotes, horizontal rules, fenced code, wide tables, ragged tables, wrapped
-  stacked narrow tables, `visible_len <= width`, TTY ANSI vs. non-TTY plain fallback, and
-  `strip_markdown` (including nested lists and fenced code).
+- **Python (`tests/test_markdown_cli.py`, new):** Headings, paragraphs, indented unordered and
+  ordered lists with hanging indents, inline bold/italic/code (keeping `snake_case` and code
+  containing `*`/`_` literal), per-line ANSI balancing inside wrapped blockquotes, horizontal
+  rules, fenced code, wide and narrow pipe tables (via `render_table`), ragged tables, `visible_len
+  <= width` on prose/lists/quotes/headings, and TTY ANSI vs. non-TTY plain fallback.
 - **Python (updated):**
-  - `tests/test_page_files.py`: `plan_file` carries goal `m` and `s` (upcoming, completed,
-    called-off, and `summary = NULL`); `plan_url` / `snapshot` omit them.
+  - `tests/test_page_files.py`: `plan_file` carries goal `s` (upcoming, completed, and called-off
+    goals with a plan; omitted when no plan); `plan_url` / `snapshot` omit `s`.
   - `tests/test_past_mesocycles.py`: split the `snap` vs. `pfile` assertion on the called-off
     "Alpe du Zwift" goal so `snap` omits `"s"` and `pfile` includes `"s": "strategy"`.
   - `tests/test_cli_plans.py`: `plan generate` prompt asks for Markdown (`###`, not `#`/`##`) and
-    plain summaries; `plan show -v`, `plan generate` preview, `plan versions`, and `plan diff` on
-    Markdown text.
-  - `tests/test_cli_progress_zones.py`: Markdown `focus` (including a long mesocycle name wrapping
-    onto two lines and a wide pipe table) renders under `TABLE_WIDTH = 48`; `format_header()`
-    strips Markdown cleanly.
+    plain summaries; `plan show -v`, `plan generate` preview, `plan versions` (preferring
+    `summary`), and `plan diff` on Markdown text.
+  - `tests/test_mesocycle_report.py`: `format_header()` prefers `summary` over `focus` and falls
+    back to `focus` when `summary` is absent.
   - `tests/test_web.py`: `GET /miniapp/science_logic.js` and `GET /miniapp/md_dom.js` return 200
     with JavaScript MIME type; other names return 404; `TestReadOnly` and `test_layering.py` pass.
-- **Node (`miniapp/tests/`):**
-  - `science.test.mjs`: tests for `stripMarkdown` (nested lists, tables, fenced code).
-  - `plan.test.mjs`: `planRows` and `rowSheet` return structured `markdown` for mesocycles and
-    `section` (`Plan strategy`) for goals (with and without a plan, including called-off goals).
+- **Node (`miniapp/tests/plan.test.mjs`):** `planRows` and `rowSheet` return unified `{ title,
+  lines, markdown, markdownHeading }` for mesocycles and goals (with and without a plan, including
+  called-off goals).
 
 ---
 
@@ -358,5 +347,5 @@ instead of gluing onto the next paragraph.
 | # | Topic | Decision | Why | Source | Date |
 |---|---|---|---|---|---|
 | D1 | Macrocycle strategy on Telegram's "Goals & plan" | Show each goal's macrocycle strategy (rendered as Markdown) inside its goal sheet, loaded from the `plan` bucket file | Supports upcoming, completed, and called-off goals cleanly without cluttering the timeline or adding bytes to the button URL | Author | 2026-12-12 |
-| D2 | Terminal CLI Markdown rendering | Zero-dependency ANSI Markdown renderer (`stamind/markdown_cli.py`) with clean non-TTY fallback | Styles headings, bold, code, lists, and tables on terminals without adding packages, and fixes `print_indented` stripping newlines | Author | 2026-12-12 |
+| D2 | Terminal CLI Markdown rendering | Zero-dependency single-pass ANSI Markdown renderer (`stamind/markdown_cli.py`) with clean non-TTY fallback | Styles headings, bold, code, lists, and tables on terminals without adding packages, and fixes `print_indented` stripping newlines | Author | 2026-12-12 |
 | D3 | Existing plans in the database | Leave as-is (no migration, no backfill script) | Plain text already renders cleanly as Markdown paragraphs and lists; future `plan generate` runs write Markdown | Author | 2026-12-12 |
