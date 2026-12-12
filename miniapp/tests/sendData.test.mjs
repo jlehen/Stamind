@@ -1608,7 +1608,7 @@ test("calendar List tab: no-files fallback, Done/Planned cards, chips, sets, and
 // Clickable mesocycle legend on the Calendar (DESIGN_calendar_clickable_meso.md §7).
 // ---------------------------------------------------------------------------------------
 
-test("calendar mesocycle legend: plain unpublished, published opens Goals & plan and Back",
+test("calendar mesocycle legend: unpublished, published Goals & plan sheet, Back, and fetch error",
      async (t) => {
   await onPhone(t, async (page, site) => {
     const meso = {
@@ -1653,6 +1653,7 @@ test("calendar mesocycle legend: plain unpublished, published opens Goals & plan
       docs: [{ name: "guide.md", body: "# Guide\n\nBody." }],
     });
 
+    let planResponse = { status: 200, body: planBody };
     await page.route("https://storage.googleapis.com/**", async (route) => {
       const url = route.request().url();
       if (url === indexUrl) {
@@ -1664,7 +1665,7 @@ test("calendar mesocycle legend: plain unpublished, published opens Goals & plan
         return;
       }
       if (url === planUrl) {
-        await route.fulfill({ status: 200, body: planBody });
+        await route.fulfill(planResponse);
         return;
       }
       await route.fulfill({ status: 404 });
@@ -1704,51 +1705,11 @@ test("calendar mesocycle legend: plain unpublished, published opens Goals & plan
     assert.match(await page.locator("#plan").textContent(), /strength holds/);
     await page.locator("#back").click();
     await page.waitForURL(/calendar\.html/);
-  });
-});
 
-test("calendar mesocycle link shows load error and keeps Back working when plan fetch fails",
-     async (t) => {
-  await onPhone(t, async (page, site) => {
-    const cal = {
-      v: 1, at: "2026-12-12T08:00", today: "2026-12-12",
-      from: "2026-12-01", to: "2027-01-10", goal: null, goals: [],
-      meso: [{ n: "Ski Base", s: "2026-12-09", e: "2027-01-03" }],
-      fit: ["2026-12-01", "2027-01-10"], days: {},
-    };
-    const keyParam = "IiDj40QCoCdJWU3MtQSdXiIUxAfdHa2tsSjfchSeSAg";
-    const files = storage.storageFromHash(`#k=${keyParam}&b=test-b&f=123`);
-    const indexUrl = storage.fileUrl(files, await storage.fileName(files.key, storage.INDEX));
-    const decUrl = storage.fileUrl(files, await storage.fileName(files.key, "calendar/2026-12"));
-    const planUrl = storage.fileUrl(files, await storage.fileName(files.key, storage.PLAN));
-    const indexBody = await sealFile(files.key, {
-      v: 1, at: "2026-12-12T08:15", today: "2026-12-12",
-      from: "2026-12-01", to: "2027-01-10", first: "2026-12", last: "2027-01",
-      goal: null, goals: [], meso: cal.meso,
-    });
-    const decBody = await sealFile(files.key, { v: 1, days: {} });
-
-    await page.route("https://storage.googleapis.com/**", async (route) => {
-      const url = route.request().url();
-      if (url === indexUrl) {
-        await route.fulfill({ status: 200, body: indexBody });
-        return;
-      }
-      if (url === decUrl) {
-        await route.fulfill({ status: 200, body: decBody });
-        return;
-      }
-      if (url === planUrl) {
-        await route.fulfill({ status: 500 });
-        return;
-      }
-      await route.fulfill({ status: 404 });
-    });
-
-    await page.goto(`${site}/calendar.html#c=${await packed(cal)}&${files.query}`,
-                    { waitUntil: "networkidle" });
+    // 3. Failed plan fetch shows the load error and keeps ‹ Calendar working.
+    planResponse = { status: 500 };
     await page.locator("#legend button.legend-meso").click();
-    await page.waitForURL(/plan\.html#m=2026-12-09&/);
+    await page.waitForURL(new RegExp(`plan\\.html#m=${meso.s}&`));
     await page.waitForFunction(
       () => document.getElementById("problem").textContent.includes("could not be loaded"),
     );
@@ -1757,7 +1718,6 @@ test("calendar mesocycle link shows load error and keeps Back working when plan 
     assert.equal(await page.locator("#plan-view").isVisible(), false);
     assert.equal(await page.locator("#row-sheet").isVisible(), false);
     assert.equal(await page.locator("#back").isVisible(), true);
-
     await page.locator("#back").click();
     await page.waitForURL(/calendar\.html/);
   });

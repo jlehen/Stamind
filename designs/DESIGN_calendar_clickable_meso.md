@@ -54,8 +54,7 @@ Under the grid, `renderLegend(month)` draws each mesocycle that touches December
 `<button type="button" class="legend-meso">` inside its `<li>`:
 
 - left: the mesocycle's coloured `.swatch` (`meso-<index % 6>`);
-- middle: `<name> · <start> – <end>` in a `flex: 1; min-width: 0` span so long names wrap cleanly
-  without shifting the swatch or chevron;
+- middle: `<name> · <start> – <end>`;
 - right: a muted `›` chevron using the existing `.list-chev` class (`aria-hidden="true"`).
 
 The `<li>` holding `.legend-meso` clears `.legend li`'s `4px 0` vertical padding so there are no
@@ -178,11 +177,11 @@ enforces non-overlapping spans (`DESIGN_keep_past_plans.md §2.2`), so start dat
   Calendar</button>` inside `.head-top`.
 - **`miniapp/plan.js`** — wire `#back` in `wire()`, support file-only startup (no `#c=`), show
   `"Loading…"` while fetching, and auto-scroll + open the sheet for `wantedMeso`.
-- **`miniapp/calendar.css`** — clear vertical padding on `.legend li:has(.legend-meso)`; style
-  `.legend-meso` as a full-width tap-sized (`min-height: var(--tap)`) transparent flex button with
-  a wrapping label span (`flex: 1; min-width: 0`) and the existing `.list-chev`; style `.back-btn`
-  as a tap-sized `var(--card)` pill in `.head-top` with `.back-btn:not([hidden]) + h1 {
-  text-align: left; }`.
+- **`miniapp/calendar.css`** — share `.legend li, .legend-meso, .plan-row` flex layout and clear
+  vertical padding on `.legend li:has(.legend-meso)`; style `.legend-meso` as a full-width
+  tap-sized (`min-height: var(--tap)`) transparent button with the existing `.list-chev`; style
+  `.back-btn` as a tap-sized `var(--card)` pill in `.head-top` with `.back-btn:not([hidden]) + h1
+  { text-align: left; }`.
 - **`designs/DESIGN_calendar_miniapp.md`** — brief amendment note under §1 / §3.7 pointing to this
   design.
 - **`docs/ARCHITECTURE.md`** — one-clause update in §17 noting Calendar legend mesocycles link into
