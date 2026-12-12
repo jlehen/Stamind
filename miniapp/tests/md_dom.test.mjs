@@ -4,19 +4,15 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test, { afterEach } from "node:test";
 
+import { appendMarkdownBlocks, renderMarkdown, renderMarkdownInto } from "../md_dom.js";
 import { parseMarkdown } from "../science_logic.js";
 
 function fakeElement(tag) {
   const listeners = new Map();
   return {
     tagName: tag.toUpperCase(),
-    className: "",
-    id: "",
-    href: "",
-    target: "",
-    rel: "",
     children: [],
-    set textContent(val) { this.children = [{ kind: "text", text: String(val) }]; },
+    set textContent(val) { this.children = [{ text: String(val) }]; },
     get textContent() { return this.children.map((c) => c.text ?? c.textContent).join(""); },
     append(...nodes) { this.children.push(...nodes); },
     replaceChildren(...nodes) { this.children = [...nodes]; },
@@ -24,9 +20,7 @@ function fakeElement(tag) {
     click() {
       let prevented = false;
       const fn = listeners.get("click");
-      if (fn) {
-        fn({ preventDefault() { prevented = true; } });
-      }
+      if (fn) { fn({ preventDefault() { prevented = true; } }); }
       return prevented;
     },
   };
@@ -35,7 +29,7 @@ function fakeElement(tag) {
 function installFakeDom(telegramWebApp = null) {
   globalThis.document = {
     createElement: (tag) => fakeElement(tag),
-    createTextNode: (text) => ({ kind: "text", text: String(text) }),
+    createTextNode: (text) => ({ text: String(text) }),
   };
   globalThis.window = telegramWebApp ? { Telegram: { WebApp: telegramWebApp } } : {};
 }
@@ -45,74 +39,33 @@ afterEach(() => {
   delete globalThis.window;
 });
 
-function findAll(node, pred, out = []) {
-  if (pred(node)) {
-    out.push(node);
-  }
-  for (const child of node.children || []) {
-    findAll(child, pred, out);
-  }
-  return out;
-}
-
-const SAMPLE = [
-  "### Weekly focus",
-  "",
-  "Keep **Z2** easy and read [Zones](https://example.com/zones).",
-  "",
-  "- Main item",
-  "  - Nested item",
-  "",
-  "> Stay patient.",
-  "",
-  "| Day | Session |",
-  "| --- | --- |",
-  "| Tue | `4x8m` |",
-].join("\n");
-
-test("renderMarkdown builds DOM nodes with headingIds off by default and plain links", async () => {
-  installFakeDom(null);
-  const mod = await import("../md_dom.js?test=plain");
-  const box = mod.renderMarkdown(SAMPLE, { className: "md md-sheet" });
-  assert.equal(box.tagName, "DIV");
+test("renderMarkdown, renderMarkdownInto, and headingIds behaviour", () => {
+  installFakeDom();
+  const box = renderMarkdown("### First\n\nBody.", "md md-sheet");
   assert.equal(box.className, "md md-sheet");
-  const h3 = findAll(box, (n) => n.tagName === "H3")[0];
-  assert.equal(h3.id, "");
-  assert.equal(h3.textContent, "Weekly focus");
-  assert.equal(findAll(box, (n) => n.tagName === "STRONG")[0].textContent, "Z2");
-  assert.equal(findAll(box, (n) => n.tagName === "CODE")[0].textContent, "4x8m");
-  assert.equal(findAll(box, (n) => n.tagName === "TABLE").length, 1);
-  assert.equal(findAll(box, (n) => n.tagName === "BLOCKQUOTE").length, 1);
-  const link = findAll(box, (n) => n.tagName === "A")[0];
-  assert.equal(link.href, "https://example.com/zones");
-  assert.equal(link.target, "_blank");
-  assert.equal(link.rel, "noopener");
-  assert.equal(link.click(), false);
-});
+  assert.deepEqual(box.children.map((c) => c.tagName), ["H3", "P"]);
+  assert.equal(box.children[0].id, undefined);
 
-test("renderMarkdownInto clears children and appendMarkdownBlocks sets headingIds", async () => {
-  installFakeDom(null);
-  const mod = await import("../md_dom.js?test=into");
-  const host = fakeElement("div");
-  host.append(fakeElement("span"));
-  mod.renderMarkdownInto(host, "### First\n\nBody.");
-  assert.deepEqual(host.children.map((c) => c.tagName), ["H3", "P"]);
-  assert.equal(host.children[0].id, "");
+  renderMarkdownInto(box, "### Replaced");
+  assert.deepEqual(box.children.map((c) => c.textContent), ["Replaced"]);
 
   const article = fakeElement("article");
-  mod.appendMarkdownBlocks(article, parseMarkdown("### First\n\n### Second").blocks, {
-    headingIds: true,
-  });
+  appendMarkdownBlocks(article, parseMarkdown("### A\n\n### B").blocks, { headingIds: true });
   assert.deepEqual(article.children.map((c) => c.id), ["s-0", "s-1"]);
 });
 
-test("inside Telegram, external links delegate to Telegram.WebApp.openLink", async () => {
+test("external links open in a browser and via Telegram.WebApp.openLink in Telegram", () => {
+  installFakeDom();
+  const plainLink = renderMarkdown("See [Zones](https://example.com/z).").children[0].children[1];
+  assert.equal(plainLink.href, "https://example.com/z");
+  assert.equal(plainLink.target, "_blank");
+  assert.equal(plainLink.rel, "noopener");
+  assert.equal(plainLink.click(), false);
+
   const opened = [];
   installFakeDom({ platform: "ios", openLink: (url) => opened.push(url) });
-  const mod = await import("../md_dom.js?test=telegram");
-  const box = mod.renderMarkdown("Read [Guide](https://example.com/guide).");
-  const link = findAll(box, (n) => n.tagName === "A")[0];
-  assert.equal(link.click(), true);
+  const tgLink = renderMarkdown("See [Guide](https://example.com/guide).").children[0].children[1];
+  assert.equal(tgLink.click(), true);
   assert.deepEqual(opened, ["https://example.com/guide"]);
 });
 

@@ -58,8 +58,8 @@ mixed bullet lists in plain text. Every surface displays them poorly:
   URL (`plan_url`) stays untouched (zero extra bytes).
 - **Terminal CLI renders Markdown with ANSI styling (D2).** A zero-dependency single-pass module
   (`stamind/markdown_cli.py`) renders the plan Markdown subset with ANSI headings, bold, italic,
-  inline code, indented lists, blockquotes, horizontal rules, and aligned tables on a TTY,
-  degrading cleanly to structured plain text off-TTY or under `NO_COLOR`.
+  inline code, indented lists, horizontal rules, and aligned tables on a TTY, degrading cleanly to
+  structured plain text off-TTY or under `NO_COLOR`.
 
 ---
 
@@ -121,18 +121,17 @@ forward verbatim are both valid Markdown. No prompt section heading is added or 
   `miniapp/plan.js` (lines 115–215) into one browser-only ES module importing `{ parseMarkdown }`
   from `./science_logic.js?v=dev` (cache-busted at deploy by `.github/workflows/pages.yml`).
   `miniapp/science_logic.js` itself stays untouched, and `md_dom.js` re-exports nothing from it.
-  - Check `window.Telegram && window.Telegram.WebApp` once privately at module scope: when
+  - Check `window.Telegram && window.Telegram.WebApp` on link click inside a private helper: when
     `tg && tg.platform && tg.platform !== "unknown" && typeof tg.openLink === "function"`, external
-    `http(s)` links open via `tg.openLink(url)`; otherwise they open with `target="_blank"
-    rel="noopener"`.
+    `http(s)` links open via `tg.openLink(url)` with `event.preventDefault()`; otherwise they open
+    with `target="_blank" rel="noopener"`.
   - `appendMarkdownBlocks(parent, blocks, { headingIds = false } = {})` — appends pre-parsed
     blocks (used by `plan.js::renderScience`, which already parses `state.parsed` for its section
     list).
-  - `renderMarkdownInto(parent, text, { headingIds = false } = {})` — clears `parent`
-    (`replaceChildren()`), parses `text || ""`, and appends the resulting blocks directly into
-    `parent`.
-  - `renderMarkdown(text, { className = "md", headingIds = false } = {})` — creates `<div
-    class="${className}">` and populates it via `renderMarkdownInto`.
+  - `renderMarkdownInto(parent, text)` — clears `parent` (`replaceChildren()`), parses `text || ""`,
+    and appends the resulting blocks directly into `parent`.
+  - `renderMarkdown(text, className = "md")` — creates `<div class="${className}">` and populates
+    it via `renderMarkdownInto`.
   - Builds DOM strictly with `document.createElement`, `document.createTextNode`, and
     `textContent` — never `innerHTML`.
 
@@ -154,9 +153,9 @@ forward verbatim are both valid Markdown. No prompt section heading is added or 
   - `openSheet(row)` renders `found.lines` as `<p class="line">`. When `(found.markdown ||
     "").trim()` is non-empty, it appends `<hr class="sheet-divider">` (when `found.lines.length`),
     an optional `<h3 class="part">` (when `found.markdownHeading` is non-empty), and
-    `renderMarkdown(found.markdown, { className: "md md-sheet" })`.
+    `renderMarkdown(found.markdown, "md md-sheet")`.
 - **`miniapp/calendar.css`:** Add `.sheet-divider` and `.md-sheet` rules (tight vertical padding,
-  zero top margin on first child, `var(--accent)` on `h3`, and `.md-sheet h1, .md-sheet h2`
+  zero top margin on first child, `var(--accent)` on `h1`–`h3`, and `.md-sheet h1, .md-sheet h2`
   clamped to `15px` so stray `#` or `##` headings never outsize `.sheet-head h2`).
 
 ### 4.4 Progress Intensity sheet (`miniapp/progress.js`)
@@ -166,9 +165,8 @@ forward verbatim are both valid Markdown. No prompt section heading is added or 
   markdown: item.focus || "" }` to `openSheet()`.
 - In `openSheet(sheet)`, render `sheet.lines` as `<p class="line">` and, when
   `(sheet.markdown || "").trim()` is non-empty, append `<hr class="sheet-divider">` and
-  `renderMarkdown(sheet.markdown, { className: "md md-sheet" })`. Retrospective record cards
-  (`recordCards`) omit `markdown` and render unchanged with no divider. (`progress.html` already
-  loads `calendar.css`.)
+  `renderMarkdown(sheet.markdown, "md md-sheet")`. Retrospective record cards (`recordCards`) omit
+  `markdown` and render unchanged with no divider. (`progress.html` already loads `calendar.css`.)
 
 ---
 
@@ -194,13 +192,13 @@ forward verbatim are both valid Markdown. No prompt section heading is added or 
   - `dashboard.js`: render `data.macrocycle.strategy` into `#strategy-philosophy` with
     `renderMarkdownInto`.
   - `plan.js`: render `m.focus` into `#cycle-details-focus` with `renderMarkdownInto`. In
-    `loadPlanVersions()`, prefer plain `v.summary` over `v.strategy`:
-    `let excerpt = (v.summary || v.strategy || "").replace(/\s+/g, " ").trim();`.
+    `loadPlanVersions()`, prefer plain `v.summary` (trimmed) over `v.strategy`:
+    `const rawExcerpt = (v.summary || "").trim() || v.strategy || "";`.
 - **`static/style.css`:** Add `.md-body` rules matching the dark glass theme: explicitly set
-  margins and padding on `p`, `ul`, `ol`, `li`, `h1`–`h6`, `blockquote`, `pre`, `hr`, `th`, and
-  `td` (to counter the global `* { margin: 0; padding: 0 }` reset), explicitly reset
-  `.card .md-body h2` (`display: block; border-bottom: none; padding-bottom: 0;`) and size
-  `h1`/`h2` at `h3` scale, and style inline `code` and scrollable `.md-table-wrap` tables.
+  margins and padding on `p`, `ul`, `ol`, `li`, `h1`–`h6`, `blockquote`, `hr`, `th`, and `td` (to
+  counter the global `* { margin: 0; padding: 0 }` reset), explicitly reset `.card .md-body h2`
+  (`display: block; border-bottom: none; padding-bottom: 0;`) and size `h1`/`h2` at `h3` scale,
+  share `.cli-guidance code, .md-body code`, and style scrollable `.md-table-wrap` tables.
 
 ---
 
@@ -225,25 +223,21 @@ Single-pass, line-by-line renderer using only the Python standard library plus `
     `bold`, and `*italic*`/`_italic_` in ANSI italic (`colorize(..., "\033[3m")`). Inside each
     match, style every non-empty space-separated word individually (`" ".join(style_fn(w) if w else
     "" for w in inner.split(" "))`) so `stamind.text._wrap_paragraph` wraps cleanly at any space
-    while every line closes every ANSI code it opens and a `gray("│ ")` blockquote prefix never
-    cancels an active span.
+    while every line closes every ANSI code it opens.
   - Paragraphs: wrapped to `content_width = max(20, width - len(indent))` via
     `stamind.text._wrap_paragraph`.
   - Unordered (`-`, `*`) and ordered (`1.`, `1)`) lists: use leading-space indent directly to set
     the bullet prefix (`• ` or `1. `) and hanging wrap indent, with no recursive list tree.
-  - Blockquotes (`> ...`): wrapped at `max(20, content_width - 2)` and prefixed with
-    `indent + gray("│ ")`.
   - Horizontal rules (`---`, `***`, `___`): `gray("─" * min(40, content_width))`.
-  - Fenced code blocks (` ``` `): indented and colored `gray`, lines kept verbatim.
   - GFM pipe tables: normalize every body row to `len(headers)` (pad missing cells with `""`, drop
     excess cells) and skip empty rows. Style inline spans in each header and body cell before
     measuring natural columnar width (`sum(widths) + 3 * (len(widths) - 1)` using `visible_len`),
     and call `stamind.text.render_table(headers, rows, narrow=not fits and bool(rows))` directly.
-  - Every non-blank output line is prefixed by `indent`. Prose, headings, list items, and
-    blockquotes wrap to `width` (measured by `visible_len`). Unbreakable single tokens, verbatim
-    fenced code lines, and single wide cells inside `render_table(..., narrow=True)` may exceed
-    `width`. Off-TTY or under `NO_COLOR`, `stamind.text` strips ANSI codes automatically while
-    keeping headings, bullets, quotes, rules, and aligned tables readable.
+  - Every non-blank output line is prefixed by `indent`. Prose, headings, and list items wrap to
+    `width` (measured by `visible_len`). Unbreakable single tokens and single wide cells inside
+    `render_table(..., narrow=True)` may exceed `width`. Off-TTY or under `NO_COLOR`,
+    `stamind.text` strips ANSI codes automatically while keeping headings, bullets, rules, and
+    aligned tables readable.
 
 ### 6.2 CLI surfaces and mesocycle report updated
 
@@ -271,8 +265,8 @@ Single-pass, line-by-line renderer using only the Python standard library plus `
   `retrospective_writer`) already receive full `focus` in their plan or mesocycle section; `plan
   generate --fresh` intentionally withholds the previous plan.
 - **`stamind/cli/plans/versions.py`:** In `run_plan_versions()`, build the 70-character excerpt
-  from plain `summary` first, falling back to `strategy`:
-  `excerpt = " ".join((v.get('summary') or v.get('strategy') or "").split())`.
+  from plain `summary` (trimmed) first, falling back to `strategy`:
+  `excerpt = " ".join(((v.get('summary') or "").strip() or v.get('strategy') or "").split())`.
 
 ### 6.3 Plan diff (`stamind/plan_versions.py`)
 
@@ -289,7 +283,8 @@ instead of gluing onto the next paragraph.
   Markdown paragraphs and lists, and future `plan generate` runs will write Markdown.
 - **Unsupported Markdown constructs:** Images, LaTeX math, footnotes, task checkboxes, and raw
   HTML render literally as text everywhere (`DESIGN_science_page.md` §5); on the Terminal CLI,
-  hyperlinks (`[label](url)`) and backslash escapes also render literally.
+  hyperlinks (`[label](url)`), backslash escapes, blockquotes, and fenced code blocks also render
+  as wrapped text.
 - **Offline button URL (`plan_url`) macrocycle strategy:** Omitted from `#c=` to keep Telegram's
   2 KB budget untouched; full strategy arrives with the `plan` bucket file.
 - **Tapping a row before the `plan` file finishes downloading:** An already-open sheet on
@@ -328,24 +323,24 @@ instead of gluing onto the next paragraph.
 
 - **Python (`tests/test_markdown_cli.py`, new):** Headings, paragraphs, indented unordered and
   ordered lists with hanging indents, inline bold/italic/code (keeping `snake_case` and code
-  containing `*`/`_` literal), per-line ANSI balancing inside wrapped blockquotes, horizontal
-  rules, fenced code, wide and narrow pipe tables (via `render_table`), ragged tables, `visible_len
-  <= width` on prose/lists/quotes/headings, and TTY ANSI vs. non-TTY plain fallback.
+  containing `*`/`_` literal), horizontal rules, wide and narrow pipe tables (via `render_table`),
+  ragged tables, `visible_len <= width` on prose/lists/headings, per-line ANSI balancing, and TTY
+  ANSI vs. non-TTY plain fallback.
 - **Python (updated):**
   - `tests/test_page_files.py`: `plan_file` carries goal `s` (upcoming, completed, and called-off
     goals with a plan; omitted when no plan); `plan_url` / `snapshot` omit `s`.
   - `tests/test_past_mesocycles.py`: split the `snap` vs. `pfile` assertion on the called-off
     "Alpe du Zwift" goal so `snap` omits `"s"` and `pfile` includes `"s": "strategy"`.
-  - `tests/test_cli_plans.py`: `plan generate` prompt asks for Markdown (`###`, not `#`/`##`) and
-    plain summaries; `plan show -v`, `plan generate` preview, `plan versions` (preferring
-    `summary`), and `plan diff` on Markdown text.
+  - `tests/test_cli_plans.py`: `plan show -v`, `plan generate` preview, `plan versions`
+    (preferring trimmed `summary`), `status`, and `plan diff` on Markdown text.
   - `tests/test_mesocycle_report.py`: `format_header()` prefers `summary` over `focus` and falls
     back to `focus` when `summary` is absent.
   - `tests/test_web.py`: `GET /miniapp/science_logic.js` and `GET /miniapp/md_dom.js` return 200
     with JavaScript MIME type; other names return 404; `TestReadOnly` and `test_layering.py` pass.
-- **Node (`miniapp/tests/plan.test.mjs`):** `planRows` and `rowSheet` return unified `{ title,
-  lines, markdown, markdownHeading }` for mesocycles and goals (with and without a plan, including
-  called-off goals).
+- **Node (`miniapp/tests/plan.test.mjs`, `miniapp/tests/md_dom.test.mjs`):** `planRows` and
+  `rowSheet` return unified `{ title, lines, markdown, markdownHeading }` for mesocycles and goals
+  (with and without a plan, including called-off goals); `md_dom.test.mjs` verifies DOM rendering,
+  `headingIds`, Telegram `openLink`, and zero `innerHTML`.
 
 ---
 

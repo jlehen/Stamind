@@ -55,7 +55,7 @@ function openSheet(row) {
     if (found.markdownHeading) {
       ui.sheetBody.append(element("h3", "part", found.markdownHeading));
     }
-    ui.sheetBody.append(renderMarkdown(found.markdown, { className: "md md-sheet" }));
+    ui.sheetBody.append(renderMarkdown(found.markdown, "md md-sheet"));
   }
   ui.sheet.hidden = false;
 }

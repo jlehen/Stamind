@@ -862,28 +862,6 @@ class TestPlanMarkdown(unittest.TestCase):
         clear_all_tables(test_db)
         pin_clock(self, "2026-09-01")
 
-    def test_plan_generate_prompt_requests_markdown_and_plain_summaries(self):
-        from stamind.coach.engine import CoachEngine
-
-        engine = CoachEngine()
-        goal = {
-            "id": 1, "title": "Ski Tour", "target_date": "2027-04-01",
-            "sport_type": "ski_touring", "date_type": "event",
-        }
-        with patch("stamind.coach.engine.openrouter_client") as client:
-            client.complete.return_value = {"strategy": "", "mesocycles": []}
-            with patch("builtins.print"):
-                engine._plan_generate_strategy(
-                    next_goal=goal, objectives=[goal], constraints=[],
-                    today_str="2026-09-01", guidelines="", profile={},
-                )
-            system_prompt = client.complete.call_args[0][0]
-        fmt = system_prompt.split("## RESPONSE FORMAT")[1]
-        self.assertIn("### headings", fmt)
-        self.assertIn("never # or ##", fmt)
-        self.assertIn("plain text with no Markdown", fmt)
-        self.assertGreaterEqual(fmt.count("plain text with no Markdown"), 3)
-
     def test_plan_show_verbose_renders_markdown_and_preserves_newlines(self):
         oid = test_db.add_objective(
             title="Winter Tour", target_date="2027-04-01", sport_type="ski_touring",

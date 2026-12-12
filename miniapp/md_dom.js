@@ -3,12 +3,16 @@
 // pure parser in `science_logic.js`. "?v=dev" becomes the commit at deploy.
 import { parseMarkdown } from "./science_logic.js?v=dev";
 
-const tg = typeof window !== "undefined" && window.Telegram && window.Telegram.WebApp
-  ? window.Telegram.WebApp : null;
-// `telegram-web-app.js` loads in a plain browser too, and there it reports platform "unknown".
-const openExternal = (
-  tg && tg.platform && tg.platform !== "unknown" && typeof tg.openLink === "function"
-) ? (url) => tg.openLink(url) : null;
+function openExternal(url) {
+  // `telegram-web-app.js` loads in a plain browser too, and there it reports platform "unknown".
+  const tg = typeof window !== "undefined" && window.Telegram && window.Telegram.WebApp
+    ? window.Telegram.WebApp : null;
+  if (tg && tg.platform && tg.platform !== "unknown" && typeof tg.openLink === "function") {
+    tg.openLink(url);
+    return true;
+  }
+  return false;
+}
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -37,12 +41,11 @@ function appendInline(parent, tokens) {
       a.target = "_blank";
       a.rel = "noopener";
       appendInline(a, tok.children);
-      if (openExternal) {
-        a.addEventListener("click", (event) => {
+      a.addEventListener("click", (event) => {
+        if (openExternal(tok.url)) {
           event.preventDefault();
-          openExternal(tok.url);
-        });
-      }
+        }
+      });
       parent.append(a);
       continue;
     }
@@ -131,14 +134,13 @@ export function appendMarkdownBlocks(parent, blocks, { headingIds = false } = {}
   }
 }
 
-export function renderMarkdownInto(parent, text, { headingIds = false } = {}) {
+export function renderMarkdownInto(parent, text) {
   parent.replaceChildren();
-  const { blocks } = parseMarkdown(text || "");
-  appendMarkdownBlocks(parent, blocks, { headingIds });
+  appendMarkdownBlocks(parent, parseMarkdown(text || "").blocks);
 }
 
-export function renderMarkdown(text, { className = "md", headingIds = false } = {}) {
+export function renderMarkdown(text, className = "md") {
   const box = element("div", className);
-  renderMarkdownInto(box, text, { headingIds });
+  renderMarkdownInto(box, text);
   return box;
 }

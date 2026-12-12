@@ -242,7 +242,7 @@ function openSheet(sheet) {
     if (sheet.lines.length) {
       ui.sheetBody.append(element("hr", "sheet-divider"));
     }
-    ui.sheetBody.append(renderMarkdown(sheet.markdown, { className: "md md-sheet" }));
+    ui.sheetBody.append(renderMarkdown(sheet.markdown, "md md-sheet"));
   }
   ui.sheet.hidden = false;
 }

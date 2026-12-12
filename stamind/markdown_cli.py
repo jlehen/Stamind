@@ -2,7 +2,7 @@
 
 Zero external dependencies: uses only the Python standard library plus `stamind.text` for
 wrapping, ANSI colour, and tables. Off-TTY or under `NO_COLOR`, `stamind.text` strips ANSI
-escapes automatically while preserving headings, bullets, quotes, rules, and aligned tables.
+escapes automatically while preserving headings, bullets, rules, and aligned tables.
 """
 import re
 from typing import List, Optional, Tuple
@@ -13,8 +13,6 @@ from stamind.text import (
 
 _HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)(?:\s+#+)?\s*$")
 _HR_RE = re.compile(r"^\s*(?:---+|\*\*\*+|___+)\s*$")
-_FENCE_RE = re.compile(r"^\s*```")
-_QUOTE_RE = re.compile(r"^\s*>\s?(.*)$")
 _UL_RE = re.compile(r"^(\s*)[-*]\s+(.*)$")
 _OL_RE = re.compile(r"^(\s*)(\d+)[.)]\s+(.*)$")
 _TABLE_SEP_RE = re.compile(r"^\s*\|?\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)+\|?\s*$")
@@ -74,44 +72,11 @@ def _list_match(line: str) -> Optional[Tuple[str, str, str]]:
 def _is_block_start(lines: List[str], i: int) -> bool:
     line = lines[i]
     return bool(
-        _FENCE_RE.match(line)
-        or _HEADING_RE.match(line)
+        _HEADING_RE.match(line)
         or _HR_RE.match(line)
-        or _QUOTE_RE.match(line)
         or _is_table_start(lines, i)
         or _list_match(line)
     )
-
-
-def _render_quote(
-    lines: List[str], i: int, content_width: int, indent: str
-) -> Tuple[List[str], int]:
-    paragraphs: List[List[str]] = []
-    current: List[str] = []
-    while i < len(lines):
-        quoted = _QUOTE_RE.match(lines[i])
-        if not quoted:
-            break
-        text = quoted.group(1).strip()
-        if not text:
-            if current:
-                paragraphs.append(current)
-                current = []
-        else:
-            current.append(text)
-        i += 1
-    if current:
-        paragraphs.append(current)
-    quote_width = max(20, content_width - 2)
-    bar = indent + gray("│ ")
-    out: List[str] = []
-    for p_idx, para in enumerate(paragraphs):
-        if p_idx:
-            out.append(indent + gray("│"))
-        styled = _style_inline(" ".join(para))
-        for wrapped in _wrap_paragraph(styled, quote_width, ""):
-            out.append(bar + wrapped)
-    return out, i
 
 
 def _render_table_block(
@@ -180,17 +145,6 @@ def render_markdown(text: str, width: Optional[int] = None, indent: str = "") ->
         if not line.strip():
             i += 1
             continue
-        if _FENCE_RE.match(line):
-            code_lines: List[str] = []
-            i += 1
-            while i < len(lines) and not _FENCE_RE.match(lines[i]):
-                code_lines.append(indent + gray(lines[i]) if lines[i].strip() else "")
-                i += 1
-            if i < len(lines):
-                i += 1
-            if code_lines:
-                blocks.append(code_lines)
-            continue
         heading = _HEADING_RE.match(line)
         if heading:
             level = len(heading.group(1))
@@ -203,11 +157,6 @@ def render_markdown(text: str, width: Optional[int] = None, indent: str = "") ->
         if _HR_RE.match(line):
             blocks.append([indent + gray("─" * min(40, content_width))])
             i += 1
-            continue
-        if _QUOTE_RE.match(line):
-            block, i = _render_quote(lines, i, content_width, indent)
-            if block:
-                blocks.append(block)
             continue
         if _is_table_start(lines, i):
             block, i = _render_table_block(lines, i, content_width, indent)

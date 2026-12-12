@@ -1348,13 +1348,7 @@ button.week-cell {
   line-height: 1.45;
 }
 
-.md-sheet h1, .md-sheet h2 {
-  margin: 12px 0 4px;
-  font-size: 15px;
-  font-weight: 650;
-}
-
-.md-sheet h3 {
+.md-sheet h1, .md-sheet h2, .md-sheet h3 {
   margin: 12px 0 4px;
   font-size: 15px;
   font-weight: 650;
@@ -1364,7 +1358,6 @@ button.week-cell {
 .md-sheet h4, .md-sheet h5, .md-sheet h6 {
   margin: 10px 0 4px;
   font-size: 14px;
-  font-weight: 650;
 }
 
 .md-sheet > :first-child {

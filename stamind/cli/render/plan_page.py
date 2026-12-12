@@ -33,32 +33,24 @@ def _meso_rows(mesocycles: List[Dict[str, Any]], with_focus: bool = False) -> Li
     return rows
 
 
-def _goal_strategy(cal: Calendar, goal_id: int) -> str:
-    macro = cal.macrocycles.get(goal_id)
-    if not macro:
-        return ""
-    return (macro.get("strategy") or "").strip()
-
-
 def _goal_rows(cal: Calendar, with_strategy: bool = False) -> List[Dict[str, Any]]:
-    goals: List[Dict[str, Any]] = []
+    entries = []
     for g in cal.goals:
         row: Dict[str, Any] = {"t": simple_goal_line(g, cal.today), "d": str(g["target_date"])}
-        if (g.get("description") or "").strip():
-            row["x"] = g["description"].strip()
         if goal_state(g, cal.today) == GOAL_COMPLETED:
             row["k"] = 1
-        if with_strategy:
-            strategy = _goal_strategy(cal, g["id"])
-            if strategy:
-                row["s"] = strategy
-        goals.append(row)
+        entries.append((g, row))
     for g, ended_date in cal.called_off_goals:
-        row = {"t": simple_called_off_goal_line(g, ended_date), "d": ended_date, "c": 1}
-        if (g.get("description") or "").strip():
-            row["x"] = g["description"].strip()
+        entries.append((g, {"t": simple_called_off_goal_line(g, ended_date),
+                            "d": ended_date, "c": 1}))
+    goals: List[Dict[str, Any]] = []
+    for g, row in entries:
+        desc = (g.get("description") or "").strip()
+        if desc:
+            row["x"] = desc
         if with_strategy:
-            strategy = _goal_strategy(cal, g["id"])
+            macro = cal.macrocycles.get(g["id"])
+            strategy = (macro.get("strategy") or "").strip() if macro else ""
             if strategy:
                 row["s"] = strategy
         goals.append(row)

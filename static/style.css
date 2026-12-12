@@ -1338,7 +1338,7 @@ header {
     font-size: 0.8rem;
     color: var(--text-secondary);
 }
-.cli-guidance code {
+.cli-guidance code, .md-body code {
     background: rgba(0,0,0,0.35);
     padding: 0.1rem 0.35rem;
     border-radius: 5px;
@@ -1553,22 +1553,10 @@ header {
 .bm-main { margin-bottom: 0.15rem; }
 
 /* --- MARKDOWN PLAN PROSE (DESIGN_plan_markdown.md §5) --- */
-.md-body {
-    overflow-wrap: break-word;
-}
-.md-body p {
-    margin: 0.45rem 0;
-}
-.md-body ul, .md-body ol {
-    margin: 0.45rem 0;
-    padding-left: 1.35rem;
-}
-.md-body li {
-    margin: 0.25rem 0;
-}
-.md-body li > ul, .md-body li > ol {
-    margin: 0.2rem 0;
-}
+.md-body { overflow-wrap: break-word; }
+.md-body p { margin: 0.45rem 0; }
+.md-body ul, .md-body ol { margin: 0.45rem 0; padding-left: 1.35rem; }
+.md-body li { margin: 0.25rem 0; }
 .md-body h1, .md-body h2, .md-body h3, .md-body h4, .md-body h5, .md-body h6 {
     font-family: var(--font-heading);
     font-size: 0.92rem;
@@ -1577,25 +1565,11 @@ header {
     color: var(--accent-cyan);
     margin: 0.85rem 0 0.35rem;
 }
-.card .md-body h2 {
-    display: block;
-    border-bottom: none;
-    padding-bottom: 0;
-}
-.md-body h4, .md-body h5, .md-body h6 {
-    font-size: 0.86rem;
-    color: var(--text-primary);
-}
-.md-body > :first-child {
-    margin-top: 0;
-}
-.md-body > :last-child {
-    margin-bottom: 0;
-}
-.md-body strong {
-    color: var(--text-primary);
-    font-weight: 600;
-}
+.card .md-body h2 { display: block; border-bottom: none; padding-bottom: 0; }
+.md-body h4, .md-body h5, .md-body h6 { font-size: 0.86rem; color: var(--text-primary); }
+.md-body > :first-child, .md-body blockquote > :first-child { margin-top: 0; }
+.md-body > :last-child, .md-body blockquote > :last-child { margin-bottom: 0; }
+.md-body strong { color: var(--text-primary); font-weight: 600; }
 .md-body blockquote {
     margin: 0.6rem 0;
     padding: 0.45rem 0.75rem;
@@ -1603,69 +1577,32 @@ header {
     background: rgba(255, 255, 255, 0.03);
     border-radius: 0 8px 8px 0;
 }
-.md-body blockquote p:first-child {
-    margin-top: 0;
-}
-.md-body blockquote p:last-child {
-    margin-bottom: 0;
-}
-.md-body hr {
-    margin: 0.75rem 0;
-    border: 0;
-    border-top: 1px solid var(--card-border);
-}
-.md-body code {
-    background: rgba(0, 0, 0, 0.35);
-    padding: 0.1rem 0.35rem;
-    border-radius: 5px;
-    color: var(--accent-cyan);
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: 0.8rem;
-}
-.md-body pre {
-    margin: 0.6rem 0;
-    padding: 0.65rem 0.8rem;
-    overflow-x: auto;
-    border-radius: 8px;
-    background: rgba(0, 0, 0, 0.35);
-    border: 1px solid var(--card-border);
-}
-.md-body pre code {
-    padding: 0;
-    background: none;
-    color: var(--text-primary);
-}
-.md-body a {
-    color: var(--accent-cyan);
-}
-.md-body .md-table-wrap {
+.md-body hr { margin: 0.75rem 0; border: 0; border-top: 1px solid var(--card-border); }
+.md-body a { color: var(--accent-cyan); }
+.md-table-wrap {
     margin: 0.6rem 0;
     overflow-x: auto;
     border: 1px solid var(--card-border);
     border-radius: 8px;
 }
-.md-body .md-table-wrap table {
+.md-table-wrap table {
     width: 100%;
     border-collapse: collapse;
     font-size: 0.8rem;
     line-height: 1.35;
 }
-.md-body .md-table-wrap th, .md-body .md-table-wrap td {
+.md-table-wrap th, .md-table-wrap td {
     padding: 0.4rem 0.6rem;
     border-bottom: 1px solid rgba(255, 255, 255, 0.06);
     border-right: 1px solid rgba(255, 255, 255, 0.05);
     text-align: left;
     vertical-align: top;
 }
-.md-body .md-table-wrap th {
+.md-table-wrap th {
     background: rgba(255, 255, 255, 0.04);
     color: var(--text-primary);
     font-weight: 600;
     white-space: nowrap;
 }
-.md-body .md-table-wrap tr:last-child td {
-    border-bottom: none;
-}
-.md-body .md-table-wrap th:last-child, .md-body .md-table-wrap td:last-child {
-    border-right: none;
-}
+.md-table-wrap tr:last-child td { border-bottom: none; }
+.md-table-wrap th:last-child, .md-table-wrap td:last-child { border-right: none; }
