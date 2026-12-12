@@ -45,8 +45,9 @@ A thin coloured strip runs along the bottom of every cell. Its colour says which
 the day belongs to, and a deload day's strip is dashed (DESIGN_deload_weeks.md §5.1). Under the
 grid, a legend gives each colour its mesocycle's name and dates, and a deload its own row.
 
-She taps Tuesday. A sheet slides up with three parts, each made of lines the bot already
-writes in the chat:
+She taps Tuesday. A sheet slides up with left and right arrows beside the date to step to the
+day before or after (crossing months and loading their files as needed), and three parts, each
+made of lines the bot already writes in the chat:
 
 - **Planned:** the session's line, as "📅 Today" writes it: "🏃 2026-09-22 Tue: Easy run
   — 50 min". Not the full workout text, which does not fit in a button (§8). Under it, a

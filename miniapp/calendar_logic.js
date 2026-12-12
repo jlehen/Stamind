@@ -436,6 +436,21 @@ export function addDays(iso, days) {
   return isoDay(date);
 }
 
+// Shown on an empty day reached via the day-sheet arrows outside Telegram.
+export const EMPTY_DAY = "Nothing on this day.";
+
+export function adjacentDay(months, iso, delta) {
+  // The day `delta` away if it falls inside the reachable months, else null.
+  if (!months.length) {
+    return null;
+  }
+  const first = `${monthKey(months[0])}-01`;
+  const lastMonth = months[months.length - 1];
+  const last = isoDay(new Date(lastMonth.year, lastMonth.month + 1, 0, 12));
+  const target = addDays(iso, delta);
+  return first <= target && target <= last ? target : null;
+}
+
 export function spanDays(start, end) {
   return Math.round((utcDayMs(end) - utcDayMs(start)) / 86400000) + 1;
 }

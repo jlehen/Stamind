@@ -535,6 +535,23 @@ h1 {
   font-size: 22px;
 }
 
+/* Day-view date stepper: arrows hug the short date on the left, keeping ✕ isolated on the
+   right so browsing forward never mis-taps Close. */
+.sheet-head.day-nav .nav {
+  flex: none;
+}
+
+.sheet-head.day-nav h2 {
+  flex: none;
+  min-width: 72px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.sheet-head.day-nav .close {
+  margin-left: auto;
+}
+
 .part {
   margin: 14px 0 4px;
   font-size: 13px;

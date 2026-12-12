@@ -25,7 +25,10 @@ const ui = {
   legendHead: document.getElementById("legend-head"),
   problem: document.getElementById("problem"),
   sheet: document.getElementById("day-sheet"),
+  sheetHead: document.querySelector("#day-sheet .sheet-head"),
   sheetBack: document.getElementById("sheet-back"),
+  dayPrev: document.getElementById("day-prev"),
+  dayNext: document.getElementById("day-next"),
   sheetBox: document.querySelector("#day-sheet .sheet-box"),
   sheetTitle: document.getElementById("sheet-title"),
   sheetBody: document.getElementById("sheet-body"),
@@ -207,6 +210,9 @@ async function loadIndex() {
   shown = logic.monthOf(months, `${logic.monthKey(month)}-01`);
   renderHead();
   renderMonth();
+  if (openDay) {
+    openSheet(openDay, fromWeek, { allowEmpty: true });
+  }
 }
 
 function loadMonth(month) {
@@ -239,7 +245,7 @@ async function fetchMonth(month, key) {
     renderMonth();
   }
   if (openDay && openDay.slice(0, 7) === key) {
-    openSheet(openDay, fromWeek);
+    openSheet(openDay, fromWeek, { allowEmpty: true });
   }
 }
 
@@ -279,13 +285,41 @@ function closeSheet() {
   ui.sheet.hidden = true;
 }
 
-function openSheet(iso, week = null) {
+function setDayNav(iso) {
+  const show = Boolean(iso);
+  ui.sheetHead.classList.toggle("day-nav", show);
+  ui.dayPrev.hidden = !show;
+  ui.dayNext.hidden = !show;
+  if (!show) {
+    return;
+  }
+  ui.dayPrev.disabled = !logic.adjacentDay(months, iso, -1);
+  ui.dayNext.disabled = !logic.adjacentDay(months, iso, 1);
+}
+
+function stepDay(delta) {
+  if (!openDay) {
+    return;
+  }
+  const target = logic.adjacentDay(months, openDay, delta);
+  if (!target) {
+    return;
+  }
+  const targetMonth = logic.monthOf(months, target);
+  if (!fromWeek && targetMonth !== shown) {
+    shown = targetMonth;
+    renderMonth();
+  }
+  if (files) {
+    loadMonth(months[targetMonth]);
+  }
+  openSheet(target, fromWeek, { allowEmpty: true });
+}
+
+function openSheet(iso, week = null, { allowEmpty = false } = {}) {
   // The day's sheet; `week` is the Monday of the week whose card opened it.
   const found = logic.sheetFor(snapshot, iso);
-  if (!found && !inTelegram) {
-    if (openDay === iso) {
-      closeSheet();
-    }
+  if (!found && !inTelegram && !allowEmpty) {
     return;
   }
   openDay = iso;
@@ -293,10 +327,18 @@ function openSheet(iso, week = null) {
   showingWeek = false;
   ui.sheetBack.hidden = true;
   ui.sheetBack.onclick = null;
+  setDayNav(iso);
   ui.sheetTitle.textContent = logic.shortDay(iso);
   ui.sheetBody.replaceChildren();
-  if (found && found.missing) {
-    ui.sheetBody.append(element("p", "sheet-note", found.missing));
+  const date = logic.parseDay(iso);
+  const status = logic.monthNote(snapshot, {
+    year: date.getFullYear(), month: date.getMonth(),
+  });
+  const note = status || (found && found.missing);
+  if (note) {
+    ui.sheetBody.append(element("p", "sheet-note", note));
+  } else if (!found && !inTelegram) {
+    ui.sheetBody.append(element("p", "sheet-note", logic.EMPTY_DAY));
   }
   const signals = (found && found.signals) || [];
   let signalsShown = false;
@@ -369,8 +411,9 @@ function fallbackCopy(box, btn) {
 function openExportSheet(iso, llm) {
   // Show the scheduled gym prompt in place inside `#day-sheet` (DESIGN_gym_llm_export.md §3.2).
   openDay = null;
+  setDayNav(null);
   ui.sheetBack.hidden = false;
-  ui.sheetBack.onclick = () => openSheet(iso, fromWeek);
+  ui.sheetBack.onclick = () => openSheet(iso, fromWeek, { allowEmpty: true });
   ui.sheetTitle.textContent = `Export for LLM · ${logic.shortDay(iso)}`;
   ui.sheetBody.replaceChildren();
   ui.sheetBody.append(element("p", "sheet-note",
@@ -403,10 +446,11 @@ function signalField(labelText, input) {
 function openSignalForm(iso, existing) {
   // Add or edit a daily signal in place inside `#day-sheet` (DESIGN_calendar_signals.md §3.3).
   openDay = null;
+  setDayNav(null);
   const editing = Boolean(existing);
   let metric = editing ? existing.m : "";
   ui.sheetBack.hidden = false;
-  ui.sheetBack.onclick = () => openSheet(iso, fromWeek);
+  ui.sheetBack.onclick = () => openSheet(iso, fromWeek, { allowEmpty: true });
   ui.sheetTitle.textContent = editing
     ? `${logic.signalEmoji(existing.m)} ${logic.metricTitle(existing.m)} · ${logic.shortDay(iso)}`
     : `Add signal · ${logic.shortDay(iso)}`;
@@ -559,6 +603,7 @@ function openWeek(monday) {
   openDay = null;
   fromWeek = monday;
   showingWeek = true;
+  setDayNav(null);
   ui.sheetBack.hidden = true;
   ui.sheetBack.onclick = null;
   ui.sheetTitle.textContent = week.title;
@@ -672,6 +717,8 @@ function turn(step) {
 function wire() {
   ui.prev.addEventListener("click", () => turn(-1));
   ui.next.addEventListener("click", () => turn(1));
+  ui.dayPrev.addEventListener("click", () => stepDay(-1));
+  ui.dayNext.addEventListener("click", () => stepDay(1));
   ui.sheetClose.addEventListener("click", closeSheet);
   ui.sheet.addEventListener("click", (event) => {
     if (event.target === ui.sheet) {

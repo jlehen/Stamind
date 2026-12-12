@@ -488,3 +488,22 @@ test("no sheet, no button: a week no file brought, or still ahead", () => {
   assert.equal(logic.weekSheet(button(), "2026-09-28"), null);
   assert.equal(logic.weekSheet({ sheets: { "2026-12-07": UNDER_WAY } }, "2026-12-14"), null);
 });
+
+test("adjacentDay steps across days, months, years, and leap days inside reachable months", () => {
+  const autumn = [{ year: 2026, month: 8 }, { year: 2026, month: 9 }];
+  assert.equal(logic.adjacentDay(autumn, "2026-09-15", -1), "2026-09-14");
+  assert.equal(logic.adjacentDay(autumn, "2026-09-15", 1), "2026-09-16");
+  assert.equal(logic.adjacentDay(autumn, "2026-09-30", 1), "2026-10-01");
+  assert.equal(logic.adjacentDay(autumn, "2026-10-01", -1), "2026-09-30");
+  assert.equal(logic.adjacentDay(autumn, "2026-09-01", -1), null);
+  assert.equal(logic.adjacentDay(autumn, "2026-10-31", 1), null);
+  assert.equal(logic.adjacentDay([], "2026-09-15", 1), null);
+
+  const rollover = [{ year: 2026, month: 11 }, { year: 2027, month: 0 }];
+  assert.equal(logic.adjacentDay(rollover, "2026-12-31", 1), "2027-01-01");
+  assert.equal(logic.adjacentDay(rollover, "2027-01-01", -1), "2026-12-31");
+
+  const leap = [{ year: 2028, month: 1 }];
+  assert.equal(logic.adjacentDay(leap, "2028-02-28", 1), "2028-02-29");
+  assert.equal(logic.adjacentDay(leap, "2028-02-29", 1), null);
+});

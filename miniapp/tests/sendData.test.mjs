@@ -920,3 +920,244 @@ test("calendar day sheet Export gym for LLM: in-place text box, Copy all, Back, 
     assert.equal(await page.locator("#sheet-back").isVisible(), false);
   });
 });
+
+test("calendar day sheet arrows step day by day, respect bounds, and hide in sub-views",
+     async (t) => {
+  await onPhone(t, async (page, site) => {
+    const cal = {
+      v: 1,
+      at: "2026-12-11T08:00",
+      today: "2026-12-11",
+      from: "2026-12-01",
+      to: "2026-12-31",
+      goal: null,
+      goals: [],
+      meso: [],
+      sig: ["alcohol"],
+      fit: ["2026-12-01", "2026-12-31"],
+      days: {
+        "2026-12-10": {
+          x: [{ i: "🏃", g: "ok" }], u: [], c: 0,
+          sheet: [["Planned", ["🏃 Easy run — 40 min"]]],
+        },
+        "2026-12-12": {
+          x: [{ i: "🏋️" }], u: [], c: 0,
+          sheet: [["Planned", ["🏋️ Scheduled gym"]]],
+          llm: { r: 727, text: LLM_PROMPT_TEXT },
+        },
+      },
+    };
+    await page.goto(`${site}/calendar.html#c=${await packed(cal)}`,
+                    { waitUntil: "networkidle" });
+
+    // Open 10 Dec and step forward through 11 Dec (empty) to 12 Dec.
+    await page.locator(".cell:has(.num:text-is('10'))").click();
+    assert.equal(await page.locator("#sheet-title").textContent(), "10 Dec");
+    assert.equal(await page.locator("#day-prev").isVisible(), true);
+    assert.equal(await page.locator("#day-next").isVisible(), true);
+    assert.equal(await page.locator("#day-prev").isDisabled(), false);
+    assert.equal(await page.locator("#day-next").isDisabled(), false);
+    assert.match(await page.locator("#sheet-body").textContent(), /Easy run/);
+
+    await page.locator("#day-next").click();
+    assert.equal(await page.locator("#sheet-title").textContent(), "11 Dec");
+    assert.equal(await page.getByRole("button", { name: "📌 Add a signal" }).count(), 1);
+
+    await page.locator("#day-next").click();
+    assert.equal(await page.locator("#sheet-title").textContent(), "12 Dec");
+    assert.match(await page.locator("#sheet-body").textContent(), /Scheduled gym/);
+
+    // Sub-views hide day arrows and Back restores them.
+    await page.getByRole("button", { name: "📋 Export gym for LLM" }).click();
+    assert.equal(await page.locator("#day-prev").isVisible(), false);
+    assert.equal(await page.locator("#day-next").isVisible(), false);
+    await page.locator("#sheet-back").click();
+    assert.equal(await page.locator("#day-prev").isVisible(), true);
+    assert.equal(await page.locator("#day-next").isVisible(), true);
+
+    await page.getByRole("button", { name: "📌 Add a signal" }).click();
+    assert.equal(await page.locator("#day-prev").isVisible(), false);
+    assert.equal(await page.locator("#day-next").isVisible(), false);
+    await page.locator("#sheet-back").click();
+    assert.equal(await page.locator("#day-prev").isVisible(), true);
+    assert.equal(await page.locator("#day-next").isVisible(), true);
+
+    // Step backward to 11 Dec, then check first and last reachable day bounds.
+    await page.locator("#day-prev").click();
+    assert.equal(await page.locator("#sheet-title").textContent(), "11 Dec");
+    await page.locator("#sheet-close").click();
+
+    await page.locator(".cell:has(.num:text-is('1'))").click();
+    assert.equal(await page.locator("#day-prev").isDisabled(), true);
+    assert.equal(await page.locator("#day-next").isDisabled(), false);
+    await page.locator("#sheet-close").click();
+
+    await page.locator(".cell:has(.num:text-is('31'))").click();
+    assert.equal(await page.locator("#day-prev").isDisabled(), false);
+    assert.equal(await page.locator("#day-next").isDisabled(), true);
+  });
+});
+
+test("calendar day arrows cross months with bucket loading and return to week sheet",
+     async (t) => {
+  await onPhone(t, async (page, site) => {
+    const keyParam = "IiDj40QCoCdJWU3MtQSdXiIUxAfdHa2tsSjfchSeSAg";
+    const files = storage.storageFromHash(`#k=${keyParam}&b=test-b&f=123`);
+    const indexUrl = storage.fileUrl(files, await storage.fileName(files.key, storage.INDEX));
+    const novUrl = storage.fileUrl(files, await storage.fileName(files.key, "calendar/2026-11"));
+    const decUrl = storage.fileUrl(files, await storage.fileName(files.key, "calendar/2026-12"));
+
+    const indexBody = await sealFile(files.key, {
+      v: 1, at: "2026-12-11T09:00", today: "2026-12-11",
+      from: "2026-12-01", to: "2026-12-31", first: "2026-11", last: "2026-12",
+      goal: null, goals: [], meso: [], sig: ["alcohol"],
+    });
+    const novBody = await sealFile(files.key, {
+      v: 1,
+      days: {
+        "2026-11-30": {
+          x: [{ i: "🚴", g: "ok" }], u: [], c: 0,
+          sheet: [["Planned", ["🚴 November endurance ride — 60 min"]]],
+        },
+      },
+    });
+    const decBody = await sealFile(files.key, {
+      v: 1,
+      days: {
+        "2026-12-01": {
+          x: [{ i: "🏃", g: "ok" }], u: [], c: 0,
+          sheet: [["Planned", ["🏃 December tempo run — 45 min"]]],
+        },
+      },
+      sheets: {
+        "2026-11-30": {
+          grade: [],
+          days: [
+            ["2026-11-30", [{ i: "🚴", t: "Endurance ride", w: "As asked", g: "ok" }]],
+            ["2026-12-01", [{ i: "🏃", t: "Tempo run", w: "As asked", g: "ok" }]],
+          ],
+        },
+      },
+    });
+
+    let releaseIndex;
+    const holdIndex = new Promise((resolve) => { releaseIndex = resolve; });
+    let releaseNov;
+    const holdNov = new Promise((resolve) => { releaseNov = resolve; });
+
+    await page.route("https://storage.googleapis.com/**", async (route) => {
+      const url = route.request().url();
+      if (url === indexUrl) {
+        await holdIndex;
+        await route.fulfill({ status: 200, body: indexBody });
+        return;
+      }
+      if (url === novUrl) {
+        await holdNov;
+        await route.fulfill({ status: 200, body: novBody });
+        return;
+      }
+      if (url === decUrl) {
+        await route.fulfill({ status: 200, body: decBody });
+        return;
+      }
+      await route.fulfill({ status: 404 });
+    });
+
+    const cal = {
+      v: 1, at: "2026-12-11T08:00", today: "2026-12-11",
+      from: "2026-12-01", to: "2026-12-31", goal: null, goals: [], meso: [],
+      sig: ["alcohol"], fit: ["2026-12-01", "2026-12-31"], days: {},
+    };
+    const hash = `#c=${await packed(cal)}&k=${keyParam}&b=test-b&f=123`;
+    await page.goto(`${site}/calendar.html${hash}`, { waitUntil: "domcontentloaded" });
+    await page.waitForSelector(".cell:has(.num:text-is('1'))");
+
+    // Before calendar/index arrives, 1 Dec is at the left edge so #day-prev is disabled.
+    await page.locator(".cell:has(.num:text-is('1'))").click();
+    assert.equal(await page.locator("#day-prev").isDisabled(), true);
+
+    // Once calendar/index widens reachable months back to November, #day-prev enables.
+    releaseIndex();
+    await page.waitForFunction(() => !document.getElementById("day-prev").disabled);
+
+    // Stepping left crosses into November, turns the grid, shows Loading…, then fills in.
+    await page.locator("#day-prev").click();
+    assert.equal(await page.locator("#sheet-title").textContent(), "30 Nov");
+    assert.equal(await page.locator("#title").textContent(), "November 2026");
+    assert.match(await page.locator("#sheet-body .sheet-note").textContent(), /Loading/);
+
+    releaseNov();
+    await page.waitForFunction(
+      () => document.getElementById("sheet-body").textContent.includes("November endurance ride"),
+    );
+    assert.equal(await page.locator("#sheet-body .sheet-note").count(), 0);
+
+    // Closing lands on November; switch back to December and test week-sheet navigation.
+    await page.locator("#sheet-close").click();
+    assert.equal(await page.locator("#title").textContent(), "November 2026");
+    await page.locator("#next").click();
+    assert.equal(await page.locator("#title").textContent(), "December 2026");
+
+    await page.locator("button.week-cell").first().click();
+    assert.equal(await page.locator("#sheet-title").textContent(), "Week of 30 Nov");
+    assert.equal(await page.locator("#day-prev").isVisible(), false);
+    assert.equal(await page.locator("#day-next").isVisible(), false);
+
+    // Open 1 Dec from the week sheet, step to 30 Nov (December grid stays put), ✕ returns to week.
+    await page.locator(".day-card").nth(1).click();
+    assert.equal(await page.locator("#sheet-title").textContent(), "1 Dec");
+    assert.equal(await page.locator("#day-prev").isVisible(), true);
+    await page.locator("#day-prev").click();
+    assert.equal(await page.locator("#sheet-title").textContent(), "30 Nov");
+    assert.equal(await page.locator("#title").textContent(), "December 2026");
+
+    await page.locator("#sheet-close").click();
+    assert.equal(await page.locator("#sheet-title").textContent(), "Week of 30 Nov");
+    assert.equal(await page.locator("#day-prev").isVisible(), false);
+  });
+});
+
+test("calendar day arrows step across empty days outside Telegram without closing", async (t) => {
+  const engine = await browser();
+  if (!engine) {
+    t.skip("playwright or chromium is missing");
+    return;
+  }
+  const port = await freePort();
+  const server = await servePage(port);
+  try {
+    const page = await (await engine.newContext({ viewport: { width: 390, height: 844 } }))
+      .newPage();
+    await page.route("**/telegram-web-app.js", (route) => route.abort());
+    const cal = {
+      v: 1, at: "2026-12-11T08:00", today: "2026-12-11",
+      from: "2026-12-01", to: "2026-12-31", goal: null, goals: [], meso: [],
+      fit: ["2026-12-01", "2026-12-31"],
+      days: {
+        "2026-12-10": { x: [{ i: "🏃", g: "ok" }], sheet: [["Planned", ["🏃 Run"]]] },
+        "2026-12-12": { x: [{ i: "🚴" }], sheet: [["Planned", ["🚴 Ride"]]] },
+      },
+    };
+    await page.goto(`http://127.0.0.1:${port}/calendar.html#c=${await packed(cal)}`,
+                    { waitUntil: "networkidle" });
+
+    // Tapping an empty cell in a plain browser still does not open the sheet.
+    await page.locator(".cell:has(.num:text-is('11'))").click();
+    assert.equal(await page.locator("#day-sheet").isVisible(), false);
+
+    // Stepping from 10 Dec through empty 11 Dec reaches 12 Dec cleanly.
+    await page.locator(".cell:has(.num:text-is('10'))").click();
+    assert.equal(await page.locator("#day-sheet").isVisible(), true);
+    await page.locator("#day-next").click();
+    assert.equal(await page.locator("#sheet-title").textContent(), "11 Dec");
+    assert.equal(await page.locator("#sheet-body .sheet-note").textContent(),
+                 "Nothing on this day.");
+    await page.locator("#day-next").click();
+    assert.equal(await page.locator("#sheet-title").textContent(), "12 Dec");
+    assert.match(await page.locator("#sheet-body").textContent(), /Ride/);
+  } finally {
+    await engine.close();
+    server.kill();
+  }
+});
