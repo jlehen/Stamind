@@ -580,10 +580,9 @@ busy timeout `BUSY_TIMEOUT_SECONDS` (`db/base.py` says why).
 `_init_db` creates every table at `SCHEMA_VERSION` (`db/schema.py`) and stamps it in a
 `schema_version` table; later starts do nothing, so `sm --help` performs no I/O. It is
 **CREATE TABLE IF NOT EXISTS only**, no in-place migrations (one-off scripts by policy,
-AGENTS.md); clearing the stamp rebuilds a missing table. One exception: version 36 also
-deletes the queue rows of the removed kinds `sets_final` and `set_names`, which the queue can
-no longer read. Bump `SCHEMA_VERSION` on any DDL change: reusing a stamped number is silent,
-and `test_db_lifecycle.py` fingerprints the schema and fails on an unbumped one.
+AGENTS.md); clearing the stamp rebuilds a missing table. Bump `SCHEMA_VERSION` on any DDL
+change: reusing a stamped number is silent, and `test_db_lifecycle.py` fingerprints the
+schema and fails on an unbumped one.
 
 `db.transaction()` runs several writes as one connection and one commit, rolling the lot
 back on an exception; methods called inside it join it.
@@ -685,10 +684,6 @@ nothing, because an adapt that looked at the metrics and held is a real event.
 | `note`          | TEXT       | The coach's one line to the athlete about this change. A `generate` writes it only when something they would notice changed (DESIGN_plan_change_continuity.md §6.3); an `adapt` that changed something stores its reason here too; a `rollback` writes its own line about what it undid. NULL on everything else (DESIGN_change_heads_up.md §6). |
 | `told_at`       | TEXT       | UTC ISO, when the athlete was told about this change: stamped as it is written when they watched the run, else by `bot changes`. A change is **waiting** when it has a `note`, no `told_at`, and still stands (DESIGN_change_heads_up.md §6). |
 | `commitment_end`| TEXT       | Last day of the commitment window in force when this ran, so a removal is judged by the window it was written under rather than by the one standing when the Calendar sync happens to run (§5.2). |
-
-The two live databases also carry a dead `sleep_seen` column, left by the once-a-morning
-skip the picture replaced; the schema is CREATE-only and cannot drop it
-(DESIGN_quiet_morning.md §7).
 
 ### workout_calendar_state
 

@@ -7,9 +7,9 @@ athlete's data was changed.
 This report names two companions: `ledger.md` and the files under `raw/`. Both live in
 `~/stamind_review/`, outside the repository.
 
-**Status on 12 December.** Everything below is done, ruled or moved, on the branch of the
-worktree `code-review-2026-10`. Nothing is on `main` yet. The branch was rebased onto `main` at
-`1a24627` on 12 December.
+**Status on 12 December.** Everything below is done, ruled or moved. The branch of the worktree
+`code-review-2026-10` was rebased onto `main` at `1a24627`, landed as `7cc4df0`, pushed and
+deployed on 12 December.
 
 - **Section 6:** every bug is fixed or gone. Fixing them turned up bugs 13 to 17, which are
   fixed too.
@@ -22,17 +22,15 @@ worktree `code-review-2026-10`. Nothing is on `main` yet. The branch was rebased
   what became of it.
 - **Section 7:** the long docstrings are trimmed, package by package.
 
-After landing, five steps are left by hand:
+The five steps left by hand after landing were all done on 12 December, each database and
+config file backed up first:
 
-1. Run `scripts/migrate_stand_down_stamp.py` once on the `main` instance (bug 17).
-2. Schema 36 applies itself when each instance next opens its database. It deletes the queued
-   questions of the two removed kinds. (Schema 35 is `main`'s, for past plans.)
-3. Once both databases are stamped 36, delete the `DELETE` in `_init_db` that schema 36 added.
-4. Delete `telegram.ui` and `telegram.miniapp_url` from the live `config.yaml` files. Nothing
-   reads them.
-5. On each live database, take a backup, then run
-   `ALTER TABLE completed_activities DROP COLUMN sets_final_at`. The code no longer has the
-   column, and nothing reads it. It needs SQLite 3.35 or later.
+1. `scripts/migrate_stand_down_stamp.py` stamped two stand-downs on the `main` instance (bug 17).
+2. Both databases are stamped 36. Neither held a queued question of the two removed kinds.
+3. The `DELETE` that schema 36 added to `_init_db` is gone.
+4. `telegram.ui` and `telegram.miniapp_url` are gone from both live config files.
+5. `completed_activities.sets_final_at` is dropped from both databases. So is
+   `workout_changes.sleep_seen`, dead since 18 October.
 
 A finding that is done says so where it is listed.
 

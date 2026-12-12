@@ -45,7 +45,7 @@ class SchemaMixin:
 
     def _init_db(self) -> None:
         """Creates every table at SCHEMA_VERSION, then does nothing on later starts. CREATE-only
-        (ARCHITECTURE.md §5); version 36 also deletes the queue rows of two removed kinds."""
+        (ARCHITECTURE.md §5)."""
         with self._get_connection() as conn:
             if self._schema_version(conn) >= SCHEMA_VERSION:
                 return
@@ -607,14 +607,6 @@ class SchemaMixin:
                     FOREIGN KEY (objective_id) REFERENCES objectives(id) ON DELETE CASCADE
                 )
             """)
-
-            # One-off for version 36: the kinds `sets_final` and `set_names` are gone, and a
-            # row of either would break the queue walks and `queue list --closed`
-            # (DESIGN_strength_tracking.md §6).
-            # Delete it once both live databases are stamped 36.
-            cursor.execute(
-                "DELETE FROM athlete_queue WHERE kind IN ('sets_final', 'set_names')"
-            )
 
             self._stamp_schema_version(conn, SCHEMA_VERSION)
             conn.commit()

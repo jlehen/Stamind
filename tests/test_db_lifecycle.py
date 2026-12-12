@@ -5,7 +5,6 @@ import shutil
 import sqlite3
 import tempfile
 import unittest
-from datetime import datetime, timezone
 
 from tests.helpers import bind_test_db, clear_all_tables, unstamp_schema
 from tests import test_db_path
@@ -85,21 +84,6 @@ class TestSchemaStamping(unittest.TestCase):
             "the schema changed without a matching SCHEMA_VERSION bump — existing "
             "databases would skip the migration",
         )
-
-    def test_version_36_deletes_the_rows_of_the_two_removed_strength_kinds(self):
-        """A database stamped 35 may hold a `sets_final` or `set_names` row, which no queue
-        walk can read any more; every other row stays."""
-        db = Database(db_path=self.path)
-        now = datetime(2026, 12, 11, 8, 0, tzinfo=timezone.utc)
-        for kind in ("sets_final", "set_names", "proposal"):
-            db.queue_item(kind, "s", {"answers": []}, now)
-        with db._get_connection() as conn:
-            conn.execute("DELETE FROM schema_version WHERE version = 36")
-            conn.commit()
-        Database(db_path=self.path)
-        with db._get_connection() as conn:
-            kinds = [r[0] for r in conn.execute("SELECT kind FROM athlete_queue")]
-        self.assertEqual(kinds, ["proposal"])
 
     def test_clearing_the_stamp_reruns_them(self):
         db = Database(db_path=self.path)

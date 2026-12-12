@@ -236,7 +236,8 @@ The picture is JSON in one settings row; its lists are compared as sets.
   databases keep it as a dead column nothing reads or writes, because the schema is
   CREATE-only and cannot drop one. The INSERT in `db/workout_change.py` stops naming it.
   The schema stamp moves to 28 because the CREATE text changed; a live database re-runs
-  the `CREATE IF NOT EXISTS` statements once, which changes nothing in it.
+  the `CREATE IF NOT EXISTS` statements once, which changes nothing in it. Amended
+  2026-12-12: the dead column was dropped by hand from both live databases.
 
 ## 8. Not handled
 
