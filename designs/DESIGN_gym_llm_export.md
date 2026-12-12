@@ -143,9 +143,12 @@ omitted. Python is the single source of truth; neither Mini App formats the prom
 ```text
 I am in a new gym and some equipment for this scheduled strength session may not be available.
 Suggest substitutions that keep the same training stimulus, respect my injuries and preferences,
-and fit the session's role in my plan.
+and fit the session's role in my plan. Answer with the whole session as I should do it, the
+exercises I keep included: its date on the first line, then one exercise per line, such as
+"Goblet squat 3x10 @ 24 kg". Put any explanation after the session.
 ```
-(Emitted as one unwrapped paragraph.)
+(Emitted as one unwrapped paragraph; the last two sentences were added by
+`DESIGN_gym_import.md §4.5` so the reply pastes cleanly into **Import from text** or chat.)
 
 ### 4.2 `## Session`
 

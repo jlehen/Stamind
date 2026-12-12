@@ -1,6 +1,6 @@
 # Design: Import a Gym Workout from Text in the Gym Logger
 
-**Status:** Draft · **Date:** 2026-12-12 · **Branch:** `gym-import`
+**Status:** Implemented · **Date:** 2026-12-12 · **Branch:** `gym-import`
 
 An **Import from text** button in the Gym Logger Telegram Mini App (`miniapp/index.html`) that
 lets the athlete paste a workout right inside the logger and replace that day's gym session
