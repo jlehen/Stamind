@@ -108,6 +108,12 @@ const OPENED_EDITING = "Send again replaces the log the bot holds. A change you 
   + "lost when the page closes.";
 const SESSION_CHANGED = "Your session changed since you started. Start over loads the new one; "
   + "Undo brings these cards back.";
+const IMPORT_PLACEHOLDER = [
+  "Goblet squat 1x8 @ 20, 3x8-10 @ 32 kg — 2 RIR",
+  "Pull up 3x6",
+  "Plank 2x45 s (optional)",
+  "Superset the first two.",
+].join("\n");
 // What the search sheet is for: "swap" (the card's Replace) or "insert" the card at
 // `searchIndex`, or "add" one; "replace" the movement `searchPart` of that card, or "chain" a
 // pick after it.
@@ -986,9 +992,10 @@ function exportForLlm() {
 
 // Import a replacement workout from text (DESIGN_gym_import.md §3.1, §4.1).
 function openImport() {
-  ui.importNote.textContent = `Paste a workout to replace `
-    + `${logic.formatDay(initialSession.d)}'s session. Stamind will read it in chat and ask `
-    + "before replacing.";
+  ui.importNote.textContent = `Paste the whole session for `
+    + `${logic.formatDay(initialSession.d)} (kept exercises included). Include sets and reps; `
+    + "kg, cues, and notes are optional. Stamind asks in chat before replacing.";
+  ui.importInput.placeholder = IMPORT_PLACEHOLDER;
   ui.importInput.value = "";
   refreshImport();
   ui.importSheet.hidden = false;

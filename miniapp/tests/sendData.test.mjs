@@ -1216,9 +1216,10 @@ test("gym logger Import from text sheet: validation, sendData payload, and MainB
     assert.equal(await page.evaluate(() => window.__mainButton), false);
     assert.equal(
       await page.locator("#import-note").textContent(),
-      "Paste a workout to replace Tue Dec 15's session. Stamind will read it in chat and ask "
-      + "before replacing.",
+      "Paste the whole session for Tue Dec 15 (kept exercises included). Include sets and reps; "
+      + "kg, cues, and notes are optional. Stamind asks in chat before replacing.",
     );
+    assert.match(await page.locator("#import-input").getAttribute("placeholder"), /Goblet squat/);
     assert.equal(await page.locator("#import-send").isDisabled(), true);
     assert.equal(await page.locator("#import-error").isVisible(), false);
 

@@ -72,10 +72,12 @@ LLM** in `.foot` sits a full-width button, **Import from text** (`#import-text`)
 
 1. The athlete taps **Import from text**. A bottom sheet (`#import-sheet`) opens with:
    - title **Import from text**,
-   - note `"Paste a workout to replace Tue Dec 12's session. Stamind will read it in chat and ask
-     before replacing."` (using `logic.formatDay(initialSession.d)`),
-   - an editable `<textarea class="output prose" id="import-input">` with placeholder
-     `"Paste a workout with sets and reps…"`, and
+   - note `"Paste the whole session for Tue Dec 12 (kept exercises included). Include sets and
+     reps; kg, cues, and notes are optional. Stamind asks in chat before replacing."` (using
+     `logic.formatDay(initialSession.d)`),
+   - an editable `<textarea class="output prose" id="import-input">` with a four-line example
+     placeholder showing a ramp, a cue, a bodyweight line, a timed optional line, and a session
+     note, and
    - a primary button **Import** (`#import-send`), disabled while the box is empty or over
      Telegram's 4,096-byte `sendData` limit.
 2. Telegram's bottom button (`MainButton`, **Finish**) hides while `#import-sheet` is open, as
@@ -345,10 +347,10 @@ None of these is ruled yet.
    past log opened from the calendar, locked or after **✏️ Edit** (§3.2).
 3. The button stays after **Finish**. An import then gets `strength write`'s "already done"
    refusal. The alternative is to hide the button once the session is finished.
-4. The sheet's words (§3.1): the note `"Paste a workout to replace Tue Dec 12's session.
-   Stamind will read it in chat and ask before replacing."`, the placeholder `"Paste a workout
-   with sets and reps…"`, and the too-long line `"Too long for Telegram (4,312 of 4,096 bytes).
-   Trim extra notes, or paste it straight in chat."`
+4. The sheet's words (§3.1): the note `"Paste the whole session for Tue Dec 12 (kept exercises
+   included). Include sets and reps; kg, cues, and notes are optional. Stamind asks in chat
+   before replacing."`, the four-line example placeholder, and the too-long line `"Too long for
+   Telegram (4,312 of 4,096 bytes). Trim extra notes, or paste it straight in chat."`
 5. The bot's line for a broken import message: `"Could not read that workout — try again from
    the gym logger."` (§4.3).
 6. The changed-session line's words, and that it hides once the cards are finished (§3.3).
