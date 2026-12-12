@@ -884,6 +884,16 @@ h1 {
   font-size: 13px;
 }
 
+/* LLM export text box: proportional font and fixed viewport height so Copy all stays in reach
+   (DESIGN_gym_llm_export.md §3.1). */
+.output.prose {
+  height: 42vh;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.45;
+  resize: none;
+}
+
 /* ----- a 320px phone: the same page, its buttons and gaps drawn smaller ----- */
 
 @media (max-width: 349px) {

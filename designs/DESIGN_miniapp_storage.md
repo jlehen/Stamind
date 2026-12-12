@@ -91,7 +91,7 @@ uploaded, and the buttons' addresses are the ones of today.
 
 | File | Label | What it holds | Built |
 |---|---|---|---|
-| A month file | `calendar/2026-09` | The days of that month: each day's cell, its sheet, workout text included, and its gym log when it has one. Then the numbers and the sheet of every begun week that touches the month, so a week across two months is in both files (amended 2026-12-11, DESIGN_calendar_week_sheet.md §6). On a day that is over, a session's text is its short line, or nothing when it has none (amended 2026-10-21, DESIGN_short_messages.md §4, D6). | After every command, for the months the window touches. Older months by `sm data publish` only (§9). |
+| A month file | `calendar/2026-09` | The days of that month: each day's cell, its sheet, workout text included, its gym log when it has one, and `llm` (`{"r", "text"}`) on scheduled gym days from today onward (added 2026-12-11, DESIGN_gym_llm_export.md §5.1). Then the numbers and the sheet of every begun week that touches the month, so a week across two months is in both files (amended 2026-12-11, DESIGN_calendar_week_sheet.md §6). On a day that is over, a session's text is its short line, or nothing when it has none (amended 2026-10-21, DESIGN_short_messages.md §4, D6). | After every command, for the months the window touches. Older months by `sm data publish` only (§9). |
 | The index file | `calendar/index` | Today's date, the stamp, the goals, the mesocycles, the last day of the schedule, and the first and last month that have a file. | After every command. |
 | The plan file | `plan` | What the "Goals & plan" button carries, plus each mesocycle's whole long text, and the athlete's `science/` documents as `docs` when present (amended 2026-12-10, DESIGN_science_page.md §4.2). | After every command. |
 | The proposal file | `proposal` | The newest proposal saved, whatever its answer, with its number: what the details page shows (added 2026-10-21, DESIGN_short_messages.md §6.2). | After every command, and before a "Tell me more" button is sent. |
@@ -104,8 +104,11 @@ under the same name, so a page always finds the newest content under the name it
 **The shape.** A month file is `{"v": 1, "weeks": {…}, "sheets": {…}, "days": {…}}`, with each
 day exactly as the button's data writes it (DESIGN_calendar_miniapp.md §5), and every day's
 sheet present. A day that has a gym log also carries `gym`, the log beside the session it was
-written against, which the day's sheet opens in the gym logger (DESIGN_gym_logger.md §8). The
-index file is the button's data without `days` and without `fit`, plus `first` and `last`,
+written against, which the day's sheet opens in the gym logger (DESIGN_gym_logger.md §8). A day
+from today onward with a scheduled strength session carries `llm` (`{"r", "text"}`), the prompt
+both the Calendar and Gym Logger show for external LLM brainstorming (DESIGN_gym_llm_export.md
+§5). The index file is the button's data without `days` and without `fit`, plus `first` and
+`last`,
 two months written as `"2025-03"`. The plan file is the plan button's data, where each
 mesocycle also carries its long text.
 

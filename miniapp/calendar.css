@@ -75,7 +75,7 @@ body {
   -webkit-text-size-adjust: 100%;
 }
 
-button {
+button, textarea {
   font: inherit;
   color: inherit;
 }
@@ -568,6 +568,21 @@ h1 {
 .sheet-note {
   font-size: 14px;
   color: var(--hint);
+}
+
+/* Scheduled gym LLM export text box (DESIGN_gym_llm_export.md §3.2). */
+.export-text {
+  width: 100%;
+  height: 42vh;
+  margin: 8px 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.45;
+  resize: none;
 }
 
 /* ----- daily signal rows and form (DESIGN_calendar_signals.md §3) ----- */

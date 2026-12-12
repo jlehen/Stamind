@@ -19,7 +19,7 @@ from stamind import athlete_queue, runtime, settings
 from stamind.cli.render.session_lines import simple_compare_lines
 from stamind.garmin import sync
 from stamind.sentinels import QUEUE_SENTINEL
-from stamind.strength import questions, sets, vocabulary
+from stamind.strength import prescription, questions, sets, vocabulary
 
 if os.path.exists(TEST_DB_PATH):
     os.remove(TEST_DB_PATH)
@@ -879,6 +879,170 @@ class MorningPushTest(_StrengthCase):
                       "name.", item["text"])
         self.assertEqual([b["label"] for b in item["buttons"]],
                          ["Yes, final", "No, leave it unnamed", "🕐 Not now"])
+
+
+class LlmExportTest(unittest.TestCase):
+    """Scheduled strength session LLM export (DESIGN_gym_llm_export.md §4, §5.1)."""
+
+    def _rows(self):
+        return [
+            {"exercise": "SQUAT/BELT_SQUAT", "sets": 1, "reps_low": 5, "reps_high": 5,
+             "load_kg": 120.0},
+            {"exercise": "SQUAT/BELT_SQUAT", "sets": 3, "reps_low": 4, "reps_high": 6,
+             "load_kg": 140.0, "cue": "2–3 RIR; bar speed slows"},
+            {"exercise": "PULL_UP/PULL_UP", "sets": 3, "reps_low": 6, "reps_high": 8,
+             "load_kg": None},
+            {"exercise": "SQUAT/BODY_WEIGHT_WALL_SQUAT", "sets": 2, "reps_low": 30,
+             "reps_high": 45, "load_kg": None, "unit": "s", "cue": "hard burn; ~90°"},
+            {"exercise": "CARRY/SUITCASE_CARRY", "sets": 2, "reps_low": 30, "reps_high": 40,
+             "load_kg": 36.0, "unit": "m"},
+            {"exercise": "HIP_RAISE/KETTLEBELL_SWING>SQUAT/GOBLET_SQUAT", "sets": 3,
+             "reps_low": 5, "reps_high": 6, "load_kg": 20.0},
+            {"exercise": "ROW/FACE_PULL", "sets": 2, "reps_low": 12, "reps_high": 15,
+             "load_kg": 20.0, "optional": 1},
+        ]
+
+    def test_notes_of_returns_untrimmed_notes_and_handles_missing_seams(self):
+        rows = self._rows()[:2]
+        long_note = "Pair belt squat with bench.\n" + ("Keep bar speed crisp. " * 50).strip()
+        desc = prescription.render_description("[Lift]\nHeavy day.", rows, long_note)
+        self.assertEqual(
+            prescription.notes_of({"description": desc, "prescribed_sets": rows}),
+            long_note,
+        )
+        self.assertEqual(prescription.notes_of({"description": None, "prescribed_sets": rows}), "")
+        self.assertEqual(prescription.notes_of({"description": "", "prescribed_sets": rows}), "")
+        self.assertEqual(
+            prescription.notes_of({"description": "Only a brief.", "prescribed_sets": rows}), "",
+        )
+        # Fewer body lines than exercise lines returns "" without raising.
+        short = {"description": "Brief\n\nOne line", "prescribed_sets": self._rows()}
+        self.assertEqual(prescription.notes_of(short), "")
+
+    def test_llm_export_formats_all_sections_and_omits_empty_ones(self):
+        rows = self._rows()
+        desc = prescription.render_description(
+            "[Full Body A]\nMain lower-body build day before the weekend tour.",
+            rows,
+            "Pair the belt squat with pull-ups.\nRest 90 s between paired sets.",
+        )
+        workout = {
+            "id": 420,
+            "revision_id": 1160,
+            "date": "2027-01-04",
+            "sport_type": "strength_training",
+            "title": "Full Body A",
+            "duration_minutes": 60,
+            "description": desc,
+            "prescribed_sets": rows,
+            "athlete_notes": [
+                {"sent_at": "2027-01-03T19:00:00Z", "text": "  Left knee felt tight  "},
+                {"sent_at": "2027-01-03T19:05:00Z", "text": "   "},
+            ],
+        }
+        goal = {"title": "Winter Ski Camp", "target_date": "2027-01-20", "date_type": "horizon"}
+        meso = {
+            "name": "Pre-Winter Build",
+            "start_date": "2027-01-04",
+            "end_date": "2027-01-31",
+            "strength_aim": "hold",
+            "deload_start": "2027-01-04",
+            "summary": "",
+            "focus": "Maintain peak leg strength while skiing.",
+        }
+        constraints = [
+            {"title": "Hotel gym", "description": "Dumbbells up to 24 kg only"},
+            {"title": "Early flight", "description": ""},
+        ]
+        profile = {
+            "chronic_injuries": ["right medial meniscus", None, "  ", "left ankle"],
+            "preferences": "  No barbell back squats.  ",
+        }
+        text = prescription.llm_export(
+            workout, goal=goal, mesocycle=meso, constraints=constraints, profile=profile,
+        )
+        self.assertTrue(text.startswith(prescription.LLM_PROMPT_HEADER))
+        self.assertIn("## Session\n2027-01-04 (Mon) — Full Body A (60 min)", text)
+        self.assertIn("### Brief\nMain lower-body build day before the weekend tour.", text)
+        self.assertNotIn("[Full Body A]", text)
+        self.assertIn(
+            "- Squat: belt squat — 1×5 @ 120 kg (warm-up), 3×4–6 @ 140 kg — "
+            "2–3 RIR; bar speed slows",
+            text,
+        )
+        self.assertIn("- Pull up — 3×6–8 (bodyweight)", text)
+        self.assertIn(
+            "- Squat: body weight wall squat — 2×30–45s (bodyweight) — hard burn; ~90°",
+            text,
+        )
+        self.assertIn("- Carry: suitcase carry — 2×30–40m/side @ 36 kg", text)
+        self.assertIn("- Kettlebell swing → goblet squat — 3×5–6 @ 20 kg", text)
+        self.assertIn("- Row: face pull — 2×12–15 @ 20 kg (optional)", text)
+        self.assertIn(
+            "### Session notes\nPair the belt squat with pull-ups.\n"
+            "Rest 90 s between paired sets.\nAthlete note: Left knee felt tight",
+            text,
+        )
+        self.assertIn("- Goal: Winter Ski Camp (2027-01-20), training horizon", text)
+        self.assertIn(
+            "- Mesocycle: Pre-Winter Build (2027-01-04 to 2027-01-31) — strength aim: hold",
+            text,
+        )
+        self.assertIn("- Deload week: 2027-01-04 to 2027-01-31", text)
+        self.assertIn("- Mesocycle focus: Maintain peak leg strength while skiing.", text)
+        self.assertIn("- Constraint: Hotel gym — Dumbbells up to 24 kg only", text)
+        self.assertIn("- Constraint: Early flight", text)
+        self.assertIn("- Chronic injuries: right medial meniscus, left ankle", text)
+        self.assertIn("- Preferences: No barbell back squats.", text)
+
+        # Bare workout with no brief, notes, context, or profile omits optional sections.
+        minimal = prescription.llm_export({
+            "date": "2027-01-05", "title": "Quick lift", "description": "[Quick lift]",
+            "prescribed_sets": [rows[2]],
+        })
+        self.assertIn("## Session\n2027-01-05 (Tue) — Quick lift\n", minimal)
+        for heading in ("### Brief", "### Session notes", "## Training context",
+                        "## Injuries & preferences"):
+            self.assertNotIn(heading, minimal)
+
+    def test_day_llm_export_uses_revision_id_and_resolves_goal_and_mesocycle(self):
+        rows = self._rows()[:2]
+        run = {"id": 1, "revision_id": 10, "date": "2027-01-04", "sport_type": "running",
+               "title": "Easy run", "prescribed_sets": []}
+        removed_gym = {"id": 2, "revision_id": 20, "date": "2027-01-04",
+                       "sport_type": "strength_training", "title": "Old", "removed": True,
+                       "prescribed_sets": rows}
+        unwritten_gym = {"id": 3, "revision_id": 30, "date": "2027-01-04",
+                         "sport_type": "strength_training", "title": "Brief only",
+                         "prescribed_sets": []}
+        live_gym = {"id": 420, "revision_id": 1160, "date": "2027-01-04",
+                    "sport_type": "strength_training", "title": "Gym A",
+                    "description": "[Gym A]\nBuild.", "prescribed_sets": rows}
+        goals = [
+            {"title": "Archived earlier", "target_date": "2027-01-06", "status": "archived"},
+            {"title": "Later goal", "target_date": "2027-03-01", "status": "active"},
+            {"title": "Next goal", "target_date": "2027-01-10", "status": "active"},
+            {"title": "Past goal", "target_date": "2026-12-20", "status": "active"},
+        ]
+        mesos = [
+            {"name": "Prep", "start_date": "2027-01-01", "end_date": "2027-01-31",
+             "summary": "Short summary.", "focus": "Long focus."},
+        ]
+        self.assertIsNone(
+            prescription.day_llm_export([run, removed_gym, unwritten_gym], "2027-01-04"),
+        )
+        result = prescription.day_llm_export(
+            [run, removed_gym, unwritten_gym, live_gym], "2027-01-04",
+            goals=goals, mesocycles=mesos,
+        )
+        self.assertIsNotNone(result)
+        self.assertEqual(result["r"], 1160)
+        self.assertIn("- Goal: Next goal (2027-01-10)", result["text"])
+        self.assertNotIn("Archived earlier", result["text"])
+        self.assertIn("- Mesocycle: Prep (2027-01-01 to 2027-01-31) — strength aim: build",
+                      result["text"])
+        self.assertIn("- Mesocycle focus: Short summary.", result["text"])
+        self.assertNotIn("Long focus.", result["text"])
 
 
 if __name__ == "__main__":
