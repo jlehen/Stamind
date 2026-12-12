@@ -54,9 +54,13 @@ Under the grid, `renderLegend(month)` draws each mesocycle that touches December
 `<button type="button" class="legend-meso">` inside its `<li>`:
 
 - left: the mesocycle's coloured `.swatch` (`meso-<index % 6>`);
-- middle: `<name> · <start> – <end>`, wrapping cleanly if long;
+- middle: `<name> · <start> – <end>` in a `flex: 1; min-width: 0` span so long names wrap cleanly
+  without shifting the swatch or chevron;
 - right: a muted `›` chevron (`aria-hidden="true"`), matching the List tab's `.list-chev` and the
   day sheet's `.sig-row-chevron`.
+
+The `<li>` holding `.legend-meso` clears `.legend li`'s `4px 0` vertical padding so there are no
+untappable gaps above or below the button and the swatch stays flush with the deload `<li>` below.
 
 A deload legend row (`Deload · 4 Jan – 10 Jan`) stays a plain non-clickable `<li>`, matching
 **🎯 Goals & plan**, where deload rows cannot be tapped (`DESIGN_deload_weeks.md §11.1`).
@@ -79,7 +83,8 @@ window.location.href = "./plan.html#m=2026-12-09..2027-01-10&k=<key>&b=<bucket>&
 1. `plan.js` reads the target mesocycle (`m=2026-12-09..2027-01-10`) and the storage parameters
    (`k`, `b`, `f`) from `window.location.hash`. Because `m=` is present, it reveals
    `<button class="back-btn" id="back" type="button">‹ Calendar</button>` in `.head-top`, wired to
-   `window.history.back()`.
+   `window.history.back()`. When `.back-btn` is visible, `h1` left-aligns beside it so the title
+   does not shift off-centre and fits comfortably even on a 320px screen.
 2. There is no `#c=` button snapshot in the address. Instead of failing immediately, `plan.js`
    accepts starting from `files` alone (just like `progress.html` and `details.html`). While
    `storage.fetchFile(files, storage.PLAN)` is in flight, it displays `"Loading…"` in `#problem`
@@ -171,29 +176,39 @@ and emojis, and stays valid whether the Calendar currently holds the window-slic
   - Fetch `storage.PLAN` when `files` is present. On failure: if `snapshot` was already drawn,
     keep it silently (as today); if `!snapshot`, call
     `fail("The plan could not be loaded. Go back and tap again in a moment.")`.
-  - On success: compute `at = snapshot ? calendar.later(snapshot.at, file.at) : file.at`, unhide
-    `ui.planView`, hide `ui.problem`, draw `renderPlan({ ...file, at })`, enable Guidelines if
-    `file.docs` is non-empty, and if `target` is set, find the matching row, scroll its button
-    into view (`scrollIntoView({ block: "center" })`), and call `openSheet(match)`.
-- Note: if `snapshot` is present AND `m=` were somehow also present without `files`, `findMesoRow`
-  is only needed once the plan data is rendered; running it after the `plan` file loads (or after
-  snapshot render when `!files`) is clean and single-shot.
+  - On success: compute `at = snapshot ? calendar.later(snapshot.at, file.at) : file.at`, set
+    `ui.stamp.textContent = calendar.stamp(at)`, unhide `ui.planView`, hide `ui.problem`, draw
+    `renderPlan({ ...file, at })`, enable Guidelines if `file.docs` is non-empty, and if `target`
+    is set, find the matching row, scroll its button into view (`scrollIntoView({ block: "center"
+    })`), and call `openSheet(match)`.
 
 ---
 
 ## 5. Touch points
 
-| File | Change |
-|---|---|
-| `miniapp/storage.js` | Add `storageParams(hash)`. |
-| `miniapp/calendar_logic.js` | Add `planMesoAddress(params, meso)`. |
-| `miniapp/calendar.js` | Cache `const storageQuery = storage.storageParams(window.location.hash)` on startup; in `renderLegend`, render each mesocycle row as a `<button class="legend-meso">` with `›` when `storageQuery` is present, navigating via `window.location.href`. |
-| `miniapp/plan_logic.js` | Add `end: meso.e` to meso rows in `planRows`; add `wantedMeso(hash)` and `findMesoRow(rows, target)`. |
-| `miniapp/plan.html` | Add `<button class="back-btn" id="back" type="button" hidden>‹ Calendar</button>` inside `.head-top`. |
-| `miniapp/plan.js` | Wire `#back`, support file-only startup (no `#c=`), show `"Loading…"` while fetching, and auto-scroll + open the sheet for `wantedMeso`. |
-| `miniapp/calendar.css` | Style `.legend-meso` (full-width tap-friendly button, swatch + text + right `›` chevron, aligned with non-clickable legend rows) and `.back-btn` in `.head-top`. |
-| `designs/DESIGN_calendar_miniapp.md` | Brief amendment note under §1 / §3.7 pointing to this design. |
-| `docs/ARCHITECTURE.md` | One-clause update in §17 noting Calendar legend mesocycles link into `plan.html`. |
+- **`miniapp/storage.js`** — add `storageParams(hash)`.
+- **`miniapp/calendar_logic.js`** — add `planMesoAddress(params, meso)`.
+- **`miniapp/calendar.js`** — store `let storageQuery = null` alongside `files` and set
+  `storageQuery = storage.storageParams(window.location.hash)` in `start()`; in `renderLegend`,
+  render each mesocycle row as `<button type="button" class="legend-meso">` with `›` when
+  `storageQuery` is present, navigating via `window.location.href`.
+- **`miniapp/plan_logic.js`** — add `end: meso.e` to meso rows in `planRows`; add
+  `wantedMeso(hash)` and `findMesoRow(rows, target)`.
+- **`miniapp/plan.html`** — add `<button class="back-btn" id="back" type="button" hidden>‹
+  Calendar</button>` inside `.head-top`.
+- **`miniapp/plan.js`** — wire `#back`, support file-only startup (no `#c=`), show `"Loading…"`
+  while fetching, and auto-scroll + open the sheet for `wantedMeso`.
+- **`miniapp/calendar.css`** — clear vertical padding on `.legend li:has(.legend-meso)`, style
+  `.legend-meso` (`display: flex; align-items: center; gap: 8px; width: 100%; min-height:
+  var(--tap); padding: 6px 0; border: 0; background: transparent; text-align: left;`) with a
+  wrapping label span (`flex: 1; min-width: 0`) and muted `›` chevron (`flex: none; color:
+  var(--hint); font-size: 18px; line-height: 1`), and style `.back-btn` (`flex: none; min-height:
+  var(--tap); padding: 0 10px; border: 0; border-radius: 10px; background: var(--card); font-size:
+  14px; white-space: nowrap`) with `.back-btn:not([hidden]) + h1 { text-align: left; }`.
+- **`designs/DESIGN_calendar_miniapp.md`** — brief amendment note under §1 / §3.7 pointing to this
+  design.
+- **`docs/ARCHITECTURE.md`** — one-clause update in §17 noting Calendar legend mesocycles link into
+  `plan.html`.
 
 No Python files change.
 
@@ -210,6 +225,8 @@ No Python files change.
   mesocycle legend becomes clickable.
 - **Unpublished (button-only) Calendar:** without bucket storage parameters (`k`, `b`, `f`),
   `plan.html` cannot load the `plan` file, so legend rows stay non-clickable.
+- **Both `#c=` and `m=` in one URL:** neither the bot nor the Calendar creates such an address;
+  `m=` is applied after `storage.PLAN` loads.
 - **Two mesocycles with identical start and end dates:** impossible on a periodized timeline;
   `findMesoRow` takes the first match.
 
