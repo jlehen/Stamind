@@ -1,15 +1,11 @@
-"""`workout compare`: what was planned beside what Garmin recorded, day by day. The weeks
-are `sm progress weeks` (DESIGN_progress_page.md §6).
-
-The pairing itself is `analytics/compare.py`, which this command, the dashboard's compare
-tab and the Calendar's verdict stamping all read; this file only asks it for a window and
-draws the answer.
+"""`workout compare`: what was planned beside what Garmin recorded, day by day; the pairing is
+`analytics/compare.py`. The weeks are `sm progress weeks` (DESIGN_progress_page.md §6).
 """
 import argparse
 from typing import Optional
 from stamind import runtime
 from stamind.analytics.adherence import (
-    MINOR, MISSED, PARTIAL, REST_VIOLATION, UNPLANNED, classify_adherence, unplanned_kind,
+    MINOR, MISSED, PARTIAL, REST_VIOLATION, UNPLANNED, unplanned_kind,
 )
 from stamind.analytics.compare import adherence_window, compare_days, format_actual
 from stamind.config import config
@@ -91,10 +87,7 @@ def print_workout_compare(
             w = r['planned']
             act = r['completed']
             is_rest = w['sport_type'] == 'rest'
-            verdict = classify_adherence(
-                w, act, config.minor_activity_load_threshold, pending=r.get('pending', False)
-            )
-            if verdict['status'] in (MISSED, PARTIAL, REST_VIOLATION):
+            if r['status'] in (MISSED, PARTIAL, REST_VIOLATION):
                 discrepancies += 1
 
             if is_rest:
@@ -126,7 +119,7 @@ def print_workout_compare(
                 print(f"  ACTUAL:     {gray('(not yet — still ahead today)')}")
             elif not is_rest:
                 print(f"  ACTUAL:     {red('(none — missed)')}")
-            for reason in verdict['reasons']:
+            for reason in r['reasons']:
                 notice(f"  Discrepancy: {reason}")
 
         for act in unplanned:

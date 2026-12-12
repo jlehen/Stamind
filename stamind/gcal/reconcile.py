@@ -1,25 +1,12 @@
-"""Making Google Calendar agree with the workouts log (DESIGN_workout_revisions.md §8).
-
-Two passes live here. The first pushes and tears down events so the Calendar shows
-the sessions the log holds. The second, at the bottom, stamps the adherence verdict
-onto the events of days already behind us — the same idea one step later, once the
-activity that answered a session is known.
-
-The event lifecycle used to piggyback on archival: archiving a plan cleared the event
-handles and the service tore the events down, and a restore re-pushed. An append-only
-table has no such hook, and nothing may creep into the append primitive to replace it — a
-Calendar call inside the write path would put network I/O in a transaction and fail
-workout writes on push errors.
-
-Instead every change ends with one pass over the lineages it touched, after commit. The
-`workout_change` handle schedules it, so the only way to write workouts already schedules
-the reconcile; `runtime._build_db` is what attaches this module to the database handle.
+"""Making Google Calendar agree with the workouts log (DESIGN_workout_revisions.md §8; a bare §N
+is DESIGN_plan_change_continuity.md's). `reconcile` pushes and tears down events after each
+change commits, called by the `workout_change` handle once `runtime._build_db` attaches it; the
+bottom pass stamps the adherence verdict onto past days' events.
 """
 from contextlib import contextmanager
 from typing import Any, Dict, Iterator, List, Optional, Sequence, Tuple
 
 from stamind import runtime
-from stamind.analytics.adherence import classify_adherence
 from stamind.analytics.compare import adherence_window, format_actual
 from stamind.workout_state import adherence_signature, calendar_status
 from stamind.clock import fmt_date, today_str as _today_str
@@ -39,8 +26,8 @@ _suppressed: bool = False
 @contextmanager
 def no_calendar_sync() -> Iterator[None]:
     """Makes the pass a no-op for the writes inside it, leaving them `[STALE]` for the next
-    `workout push` (§8). No command reaches it; it is how a test writes fixture state
-    without the write path reconciling it first."""
+    `workout push` (DESIGN_workout_revisions.md §8). No command reaches it; it is how a test
+    writes fixture state without the write path reconciling it first."""
     global _suppressed
     was, _suppressed = _suppressed, True
     try:
@@ -61,15 +48,8 @@ def verbose_events() -> Iterator[None]:
 
 
 def reconcile(db, lineage_ids: Sequence[int]) -> None:
-    """Pushes, moves or tears down the Calendar events of the given lineages.
-
-    Keyed on each lineage's newest revision, not on a slot: a move leaves the session
-    with a void where it left and a copy where it landed, and the copy must speak for the
-    lineage or this would delete an event it should move (§8).
-
-    Decided first and executed second, so one batch of Calendar round-trips renders as one
-    summary line and a bar rather than a page of per-event chatter.
-    """
+    """Pushes, moves or tears down the events of the given lineages, decided per lineage by
+    `_plan` first, so the batch shows as one bar and one summary line."""
     if _suppressed:
         return
     pushes, teardowns = _plan(db, lineage_ids)
@@ -102,13 +82,8 @@ def _framing(total: int) -> Iterator[Progress]:
 
 
 def leaves_trace(head: Dict[str, Any]) -> bool:
-    """Whether a void keeps its Calendar event, retitled, rather than the event being
-    torn down (DESIGN_plan_change_continuity.md §5.2).
-
-    A day the athlete was counting on does not disappear: it is marked, with a reason.
-    Which days those are is the void's own two clauses — the athlete decided it, or it
-    fell inside the commitment window the change that removed it ran under.
-    """
+    """Whether a void keeps its event, retitled: the athlete decided it, or its date fell in the
+    commitment window of the change that wrote it (DESIGN_plan_change_continuity.md §5.2)."""
     if head["change_kind"] in ATHLETE_VOID_KINDS:
         return True
     commitment_end = head.get("commitment_end")
@@ -118,12 +93,8 @@ def leaves_trace(head: Dict[str, Any]) -> bool:
 def _plan(
     db, lineage_ids: Sequence[int]
 ) -> Tuple[List[Dict[str, Any]], List[Tuple[int, Optional[str]]]]:
-    """What each lineage needs: a push, a teardown, or nothing.
-
-    Read from the lineage's newest revision rather than from its slot: a void covered by
-    a new session in the same slot is never the slot's live row, and a marker written and
-    then covered in one run would be torn down the instant it was written (§5.2).
-    """
+    """`(pushes, teardowns)` for the lineages, read from each one's newest revision, not its
+    slot, so a covered void keeps its marker (§5.2)."""
     pushes: List[Dict[str, Any]] = []
     teardowns: List[Tuple[int, Optional[str]]] = []
     for lineage_id in lineage_ids:
@@ -184,17 +155,10 @@ def _tear_down(db, syncer, lineage_id: int, event_id: Optional[str]) -> None:
 def mark_adherence_from_results(
     matching_results: List[Dict[str, Any]], today_str: Optional[str] = None
 ) -> int:
-    """Stamps the adherence verdict onto past and same-day planned workout Calendar
-    events (title tag + 'Adherence' header). Future events are always skipped.
-    Today's event is skipped only when no activity was matched — marking an
-    unmatched today's session would falsely read as missed. Workouts without an
-    existing Calendar event are skipped, as is any event already carrying this
-    exact verdict over unchanged content (matched via `adherence_pushed_signature`), so
-    re-running compare over a settled range issues no redundant Calendar writes.
-    Best-effort per event: a Calendar failure degrades to a warning. Returns the
-    number of events actually (re)marked; the caller owns any summary line."""
+    """Stamps each verdict (title tag, "Adherence" header) onto its session's existing event,
+    up to today, today only once an activity matched it, skipping an event that already carries
+    it (`adherence_pushed_signature`). A failure is a warning. Returns the events marked."""
     today_str = today_str or _today_str()
-    threshold = config.minor_activity_load_threshold
     marked = 0
     for r in matching_results:
         w = r['planned']
@@ -207,13 +171,8 @@ def mark_adherence_from_results(
             continue
         if r['date'] == today_str and not r['completed']:
             continue
-        verdict = classify_adherence(w, r['completed'], threshold)
         actual = format_actual(r['completed']) if r['completed'] else None
-        adherence = {
-            "status": verdict["status"],
-            "actual": actual,
-            "reasons": verdict["reasons"],
-        }
+        adherence = {"status": r['status'], "actual": actual, "reasons": r['reasons']}
         # Skip a no-op Calendar write: if the event already carries this exact
         # verdict over unchanged content, re-pushing would just re-issue an
         # identical update. Re-running compare over a settled past range is the
@@ -223,8 +182,6 @@ def mark_adherence_from_results(
             continue
         try:
             runtime.calendar_syncer.sync_workout(w, adherence=adherence)
-            if w.get('id') is not None:
-                runtime.db.mark_workout_adherence_pushed(w['id'], signature)
             marked += 1
         except Exception as e:
             warn(f"could not mark {fmt_date(w['date'])} on Calendar: {e}")

@@ -15,6 +15,7 @@ import os
 import shutil
 import tempfile
 import unittest
+from dataclasses import asdict
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
@@ -40,6 +41,13 @@ test_db = Database(db_path=TEST_DB_PATH)
 rebind_test_db(test_db)
 
 from stamind.coach.service import coach_service
+
+
+def _system_prompt(objectives):
+    """The system prompt `workout generate` and `workout adapt` build from the shared
+    context, with no constraint and no task."""
+    context = coach_service._coach_context([], objectives=objectives)
+    return coach_service.engine._build_system_prompt(**asdict(context))
 
 
 def _generate_workouts(**kwargs):
@@ -94,7 +102,7 @@ class TestPlanGeneratePrompt(unittest.TestCase):
         )
 
         objs = test_db.get_objectives(status="active")
-        prompt = coach_service._get_coach_system_prompt(objs, [])
+        prompt = _system_prompt(objs)
 
         self.assertIn("Run long and slow", prompt)
         self.assertIn("Base Building (2026-06-01 to 2026-06-28): Zone 2 runs", prompt)
@@ -137,7 +145,8 @@ class TestPlanGeneratePrompt(unittest.TestCase):
             description="limited training time", replan=1,
         )
 
-        coach_service.replan(force=False)
+        coach_service.plan_generate(force=False)
+        coach_service.workout_generate()
 
         self.assertEqual(mock_client.complete.call_count, 2)
         system_prompt = mock_client.complete.call_args_list[0][0][0]
@@ -175,7 +184,7 @@ class TestPlanGeneratePrompt(unittest.TestCase):
             },
         }
         with patch.dict(stamind.config.config.data, {"user_profile": test_profile}):
-            prompt = coach_service._get_coach_system_prompt([], [])
+            prompt = _system_prompt([])
             self.assertIn("Jane Doe", prompt)
             self.assertIn("Birth Year: 1990", prompt)
             self.assertIn("Tendency for runner's knee.", prompt)
@@ -195,7 +204,7 @@ class TestPlanGeneratePrompt(unittest.TestCase):
             "weekly_target_hours": 8.0,
         }
         with patch.dict(stamind.config.config.data, {"user_profile": test_profile}):
-            prompt = coach_service._get_coach_system_prompt([], [])
+            prompt = _system_prompt([])
             self.assertIn("no day-by-day schedule configured", prompt)
             self.assertIn("No day-by-day availability schedule is configured", prompt)
             self.assertNotIn("Adhere to the day-by-day weekly availability schedule", prompt)

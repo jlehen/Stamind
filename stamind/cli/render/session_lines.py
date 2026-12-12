@@ -1,12 +1,7 @@
-"""The companion voice on a day and what was trained in it
-(DESIGN_bot_simple_frontend.md §6).
-
-Pure functions over rows: one session as a line, a day, proposed weeks, a compare, and
-the words for a date — "today", "tomorrow", "Thu 28 Aug". `bot morning` calls them
-directly, never through a renderer (DESIGN_render_persona.md §3), which is why they are
-a module and not methods.
-
-`plan_lines.py` is the other half of the voice, and borrows the date words from here."""
+"""The companion voice on a day and what was trained in it (DESIGN_bot_simple_frontend.md §6):
+pure functions over rows, from one session's line to the words for a date ("today", "Thu 28
+Aug"). `bot morning` calls them directly, never through a renderer, so they are functions, not
+methods (DESIGN_render_persona.md §3)."""
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
@@ -82,20 +77,11 @@ def simple_day_lines(
     verdicts: Optional[Dict[int, Dict[str, Any]]] = None, descriptions: bool = True,
     wrap: bool = True, short: bool = False, fall_back: bool = True,
 ) -> List[str]:
-    """Simple rendering of one day's schedule: session line(s) plus the wrapped
-    description (the week planner's actual prescription), or the one-line rest message.
-    Any empty day gets the rest line, whatever the reason it is empty
-    (DESIGN_bot_simple_frontend.md §10).
-
-    `verdicts` is `adherence_verdicts`' map; a session already trained gets the done
-    line, and every other verdict renders as it did before (§6 tone rule).
-    `descriptions=False` keeps the session lines only, for the calendar's day sheet
-    (DESIGN_calendar_miniapp.md §5). `wrap=False` keeps the description and the athlete's
-    notes as stored, for the pages' files, which the browser wraps
-    (DESIGN_miniapp_storage.md §4). `short` puts the session's short line in place of its
-    description, the chat's day where the pages are published; without `fall_back` a
-    session with no short line shows nothing, a day that is over on the Calendar
-    (DESIGN_short_messages.md §4)."""
+    """One day for the companion: session lines and wrapped descriptions, or the rest line for
+    any empty day (DESIGN_bot_simple_frontend.md §10). `verdicts` gives a trained session the
+    done line; `descriptions=False` keeps the session lines only; `wrap=False` keeps text as
+    stored, for the pages; `short` puts the short line in place of the description, and without
+    `fall_back` a session with none shows nothing (DESIGN_short_messages.md §4)."""
     if not workouts:
         return [REST_DAY_LINE]
     day_word = "Today" if date_str == _today_str() else fmt_date(date_str)

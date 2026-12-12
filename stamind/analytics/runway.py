@@ -1,10 +1,6 @@
-"""When the schedule runs out, as a fact the surfaces word themselves.
-
-`plan_end` is the last day the sessions cover, `plan_gap` how far short of the next goal
-the periodization stops, and `runway` the single end-of-schedule answer `sm status`,
-`workout adapt` and the morning push all dispatch on (DESIGN_runway_nudge.md §2/§3).
-The detector is here and every wording is in `cli/runway.py`, so two surfaces cannot
-disagree about the morning the plan runs out.
+"""When the schedule runs out, as facts the surfaces word themselves: `plan_end`, `plan_gap`
+and `runway`, the one end-of-schedule answer `sm status`, `workout adapt` and the morning push
+dispatch on (DESIGN_runway_nudge.md §2, §3). Every wording is in `cli/runway.py`.
 """
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -12,24 +8,13 @@ from stamind.clock import days_between, parse_date
 
 
 def plan_dates(workouts: List[Dict[str, Any]]) -> List[str]:
-    """Every date the schedule covers: the non-removed workouts, planned rest rows
-    included (DESIGN_progress_timeline.md §3 'Plan end', DESIGN_runway_nudge.md §2).
-
-    `plan_end`, `progression._series_start` and `timeline.assemble_timeline` each built
-    this list themselves, so "covered" had three definitions that only happened to
-    agree."""
+    """Every date the schedule covers, planned rest rows included (DESIGN_runway_nudge.md §2)."""
     return [w["date"] for w in workouts if not w.get("removed")]
 
 
 def plan_end(workouts: List[Dict[str, Any]]) -> Optional[str]:
-    """The last date the schedule covers: the last non-removed workout, planned rest rows
-    included (DESIGN_progress_timeline.md §3 'Plan end', DESIGN_runway_nudge.md §2). The
-    projection runs exactly to here and stops — no zero-fill ghost line past it. None when
-    there are no non-removed workouts at all.
-
-    No margin and no guessing at a quiet tail: the coverage invariant of
-    DESIGN_runway_nudge.md §2.1 makes every date of a generated span carry a row, so the
-    last covered date is read straight off them."""
+    """The last of `plan_dates`, None without one; no margin, since every date of a generated
+    span carries a row (DESIGN_runway_nudge.md §2.1)."""
     dates = plan_dates(workouts)
     return max(dates) if dates else None
 
@@ -37,14 +22,9 @@ def plan_end(workouts: List[Dict[str, Any]]) -> Optional[str]:
 def plan_gap(
     objectives: List[Dict[str, Any]], plan_end_date: Optional[str]
 ) -> Optional[Tuple[Dict[str, Any], int]]:
-    """The next active objective the plan doesn't yet reach, and how many whole weeks
-    short of it the plan ends (§3), as `(objective, weeks_before)` — or None when there
-    is no plan or every active objective is already reached.
-
-    The single source of the plan-gap derivation: `assemble_timeline` puts it on the
-    payload as the structured `plan_gap` field and each surface words it itself (§6.0).
-    Computing it once here keeps the two surfaces from diverging on *when* the gap fires
-    or *by how much* — the CODE_REVIEW #5 class of drift."""
+    """`(objective, weeks_before)`: the next goal not called off that the plan ends before, and
+    by how many whole weeks; None without a plan or such a goal. The one derivation each surface
+    words itself (DESIGN_progress_timeline.md §3 'Plan end', §6.0)."""
     if plan_end_date is None:
         return None
     # Not-called-off is the only status question here: the `target_date > plan_end_date`
@@ -78,19 +58,10 @@ def runway(
     today: str,
     warning_days: int,
 ) -> Optional[Dict[str, Any]]:
-    """The end-of-schedule fact, or None when nothing fires (DESIGN_runway_nudge.md §2).
-
-    Pure over rows the caller fetched, following `plan_gap`'s contract: every surface
-    words the same structured answer itself, so `status`, `workout adapt` and the morning
-    push cannot diverge on *when* the schedule runs out or on which command fixes it (§3).
-
-    `mesocycles` belong to the plan the current workouts implement, whichever
-    goal it was drawn for. `warning_days` is `config.runway_warning_days`; it bounds both
-    the run-up and the passed-state window (§7).
-
-    Returns `{last_covered_date, days_left, kind, plan_end}`, plus `next_mesocycle` on a
-    mesocycle cliff and `objective`/`weeks_before` on a plan cliff with a goal beyond it.
-    `days_left` is negative once the cliff is behind the athlete."""
+    """`{last_covered_date, days_left, kind, plan_end}`, plus `next_mesocycle` or `objective`
+    and `weeks_before` by kind, or None when nothing fires (DESIGN_runway_nudge.md §2).
+    `days_left` is negative once the end is behind. `mesocycles` are the plan the sessions
+    implement; `warning_days` bounds the days before and after the end (§7)."""
     last_covered = plan_end(workouts)
     ends = [str(m["end_date"]) for m in mesocycles if m.get("end_date")]
     if last_covered is None or not ends:

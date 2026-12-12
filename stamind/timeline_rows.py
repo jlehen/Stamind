@@ -1,12 +1,6 @@
-"""The one row-fetching path behind the progress timeline (DESIGN_progress_timeline.md
-§5/§6). Both the CLI handler (`sm progress`) and the web endpoint
-(`GET /api/timeline.png`) call `build_timeline_payload`, so the two surfaces fetch
-the same rows and assemble the same §6.0 payload — the fix for the rev-4 divergence
-where each caller assembled its own and the copies drifted (CODE_REVIEW finding #5).
-
-Payload assembly itself lives in `analytics/timeline.py` (pure, row-in);
-this module is only the thin db-reads-plus-config-plumbing wrapper around it, kept
-separate so the pure functions stay db-free and testable.
+"""The one row fetch behind the progress timeline (DESIGN_progress_timeline.md §5, §6):
+every surface calls `build_timeline_payload`. The payload is assembled by
+`analytics/timeline.py`, which opens no database.
 """
 from typing import Any, Dict
 
@@ -20,9 +14,8 @@ from stamind.clock import today_str
 
 def build_timeline_payload(dbh) -> Dict[str, Any]:
     """Reads every row the timeline needs from `dbh` and returns the assembled §6.0
-    payload (unclipped — the renderer windows it). `dbh` is passed explicitly so the
-    CLI's rebindable db and the web's singleton both resolve against the same handle
-    the rest of their command used."""
+    payload (unclipped — the renderer windows it). `dbh` is passed explicitly so it
+    resolves against the same handle the rest of the command used."""
     today = today_str()
     activities = dbh.get_completed_activities()
     # A week that has ended is planned from its written week (DESIGN_week_as_written.md §4).

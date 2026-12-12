@@ -73,7 +73,7 @@ class TestAdaptEasing(unittest.TestCase):
         """Rewriting only the description is a real change the week planner makes deliberately —
         the athlete reads it — so it is applied, not suppressed. And it is cheap: `_eased`
         counts a revision only when duration or TSS FELL, so a reworded session never
-        renders the `ALREADY EASED` tag that raises the bar for the next adapt (§9.1)."""
+        renders the easing tag that raises the bar for the next adapt (§9.1)."""
         with patch.dict(stamind.config.config.data, {
             "user_profile": {"lthr": 165, "max_hr": 185},
             "coach": {
@@ -143,7 +143,7 @@ class TestAdaptEasing(unittest.TestCase):
             test_db.save_metric_cache("2026-06-03", 50, 60, 80, 20, None, None, None)
             seen = service.workout_adapt("2026-06-03")
             service.workout_revision_record_no_change(seen)
-            tweak = service.workout_tweak("Make Friday easy.", today_str="2026-06-03")
+            tweak = service.workout_adapt("2026-06-03", message="Make Friday easy.", tweak=True)
         self.assertIsNone(blind.seen["night"])
         self.assertEqual(seen.seen["night"], "2026-06-03")
         self.assertEqual(seen.seen["date"], "2026-06-03")

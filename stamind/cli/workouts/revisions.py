@@ -1,7 +1,5 @@
-"""Previewing an in-place revision before it is applied.
-
-The expert table lives here; the companion prose form of the same proposal is
-`render/proposal_lines.simple_revision_lines`, which reuses the wording-diff helpers below
+"""The expert preview of an in-place revision. The companion's prose form,
+`render/proposal_lines.simple_revision_lines`, reuses the wording-diff helpers here
 (DESIGN_render_persona.md §7).
 """
 import difflib
@@ -45,12 +43,8 @@ def _stats(w: dict) -> str:
 
 
 def rewritten_text_only(proposal: dict, original: dict) -> bool:
-    """True when the prescription the table can SHOW is identical and only the text moved.
-
-    Its columns are title and load, so a session the week planner revised in words alone renders
-    as `X | X | 85m/RPE7/TSS84 -> 85m/RPE7/TSS84` and reads as a change made for no
-    reason. Those are the rows the diff below exists for
-    (DESIGN_workout_revisions.md §9.1)."""
+    """True when only the description changed, which the table's title and load columns cannot
+    show (DESIGN_workout_revisions.md §9.1)."""
     if not original:
         return False
     if proposal.get('title') != original.get('title') or _stats(proposal) != _stats(original):
@@ -218,12 +212,8 @@ def wording_group_lines(
 
 
 def _original_label(pair: RevisionPair) -> str:
-    """The Original column: the session this proposal stands in for, and the day it stood
-    on when that is not the day it lands on.
-
-    The Date column shows only where a moved session ends up, so without the source date
-    the row reads as a session appearing from nowhere (DESIGN_workout_revisions.md §11).
-    """
+    """The Original column: the session this one stands in for, with its old day when it moved,
+    since the Date column shows only the new one (DESIGN_workout_revisions.md §11)."""
     existing = pair.original
     if not existing:
         return "[None]"
@@ -233,12 +223,8 @@ def _original_label(pair: RevisionPair) -> str:
 
 
 def _print_wording_changes(proposal: RevisionProposal) -> None:
-    """Shows what a revision changed when the table's columns cannot.
-
-    The athlete reads the description, so revising it is a real adaptation — the week planner
-    makes them deliberately, e.g. rewriting a pacing cue to reference the session just
-    executed. Printed rather than merely flagged: a preview that says a session changed
-    but not how is what makes an honest text revision look like a bug (§9.1)."""
+    """Print the description changes the table cannot show, not just flag them
+    (DESIGN_workout_revisions.md §9.1)."""
     reworded = [
         (pair.proposal, pair.original) for pair in proposal.pairs
         if rewritten_text_only(pair.proposal, pair.original)
@@ -254,13 +240,9 @@ def _print_wording_changes(proposal: RevisionProposal) -> None:
 
 
 def print_revision_preview(proposal: RevisionProposal, heading: str) -> None:
-    """Renders a revision as the expert table, plus the wording diff its columns cannot
-    show.
-
-    Everything drawn comes off the proposal — the range it evaluated and the sessions it
-    saw — so the preview cannot disagree with what apply will do. Drawing only: the
-    caller asks the question, through `runtime.prompt` (DESIGN_render_persona.md §4).
-    """
+    """Draw a revision as the expert table plus the wording diff, all from the proposal, so the
+    preview cannot disagree with the apply. The caller asks the question
+    (DESIGN_render_persona.md §4)."""
     print(bold(yellow(f"\n{heading}")))
     headers = ["Date", "Sport", "Original Workout", "Proposed Workout", "Duration/RPE/TSS"]
     rows = []

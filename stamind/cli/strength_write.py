@@ -1,11 +1,7 @@
 """`strength write`: replace a gym session with one the athlete typed or pasted
-(DESIGN_typed_strength_session.md).
-
-Never imports `cli/queue.py` (the queue imports this kind; `queue_kind.py` docstring) and keeps
-`openrouter` and `strength.planner` deferred inside the functions that call them
-(ARCHITECTURE.md §14).
+(DESIGN_typed_strength_session.md). Never imports `cli/queue.py`, which imports this kind, and
+imports `strength.planner` only inside the functions that call it (ARCHITECTURE.md §14).
 """
-import argparse
 import itertools
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -13,7 +9,7 @@ from stamind import clock, runtime
 from stamind.chat.routing import COACH_RUN
 from stamind.cli.bot import hand_off
 from stamind.cli.bot.extraction import (
-    CAPTURE_ROLE, NEVER_FILL_RULE, capture_call, dated_context, use_fast_model, valid_date,
+    CAPTURE_ROLE, NEVER_FILL_RULE, capture_call, dated_context, valid_date,
 )
 from stamind.clock import days_between, fmt_day, parse_date, today_str
 from stamind.output import notice
@@ -221,9 +217,7 @@ def _write_revision(
     names = ", ".join(dict.fromkeys(_short_name(row["exercise"]) for row in written_rows))
     brief = f"{prescription.ATHLETE_WRITTEN_MARKER} {names}. {BRIEF_TAIL}"
     note = change_note or f"{_day_label(day, today_str())}'s gym session is now: {names}."
-    with runtime.db.workout_change(
-        kind="tweak", summary=note, macrocycle_id=workout.get("macrocycle_id"), note=note,
-    ) as change:
+    with runtime.db.workout_change(kind="tweak", summary=note, note=note) as change:
         appended = change.append(
             date=day, sport_type=workout["sport_type"], title=workout["title"],
             short_name=workout.get("short_name"), summary=f"Your own session: {names}.",
@@ -314,33 +308,19 @@ def _nothing_written(line: str, text: str, day: Optional[str] = None) -> None:
     notice(line)
 
 
-def _read_message(text: str, today: str, llm_model: Optional[str]) -> Optional[dict]:
-    """Runs the reading call on the fast model unless `--llm-model` pinned one (§3).
-
-    Resets the client model afterwards so a terminal `planner.fill_loads` (or the next REPL
-    command) uses the thinking model.
-    """
-    from stamind.openrouter import openrouter_client
-
-    pinned_fast = use_fast_model(argparse.Namespace(llm_model=llm_model))
+def _read_message(text: str, today: str) -> Optional[dict]:
+    """Runs the reading call; `capture_call` puts it on the fast model (§3)."""
     prompt = READ_PROMPT.format(dated=dated_context(today), names="\n".join(vocabulary.keys()))
-    try:
-        return capture_call(prompt, text, LABEL)
-    finally:
-        if pinned_fast:
-            openrouter_client.reset_model()
+    return capture_call(prompt, text, LABEL)
 
 
-def write_session(
-    text: str, auto: bool = False, llm_model: Optional[str] = None,
-    date: Optional[str] = None,
-) -> None:
+def write_session(text: str, auto: bool = False, date: Optional[str] = None) -> None:
     """Reads `text`, validates it, fills loads from history, and queues or confirms the write."""
     if not text:
         notice("Write the session after " + cmd("strength write") + ".")
         return
     today = today_str()
-    data = _read_message(text, today, llm_model)
+    data = _read_message(text, today)
     if not isinstance(data, dict):
         _nothing_written("I could not read that session right now.", text)
         return

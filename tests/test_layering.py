@@ -40,8 +40,8 @@ class TestAnalyticsIsPure(unittest.TestCase):
     """`stamind/analytics/` is training maths over rows it is handed.
 
     Importing any of it must not pull in the storage layer. The rule is what lets the
-    coach, the CLI and the web app share one load model without three of them paying for
-    a database package they are not using.
+    coach, the CLI and the bot share one load model without each of them paying for a
+    database package it is not using.
 
     A module here may still take a database handle as an argument — `adherence_window`
     does. It is being handed one that someone else built; that is not the same as
@@ -60,36 +60,6 @@ class TestAnalyticsIsPure(unittest.TestCase):
             offenders, {},
             "these analytics modules load the storage layer; take the rows as an "
             f"argument instead of importing stamind.db: {offenders}",
-        )
-
-
-class TestTheWebAppIsAReader(unittest.TestCase):
-    """`stamind_web` serves the dashboard and writes nothing.
-
-    That is a claim about capability, not about intent: a reader that has imported the
-    coach service or the Calendar client is one call away from writing, and an operator
-    reading the dashboard has not asked for either. It also means the web process needs
-    no service-account credentials and no OpenRouter key to start.
-
-    This replaced a grep over the web file's own text, which kept passing while the
-    import happened one module deeper — `cli/workouts/_helpers` reached the CLI package,
-    and the CLI package reached everything.
-    """
-
-    FORBIDDEN = (
-        "stamind.cli",              # a front-end; the web app is another one
-        "stamind.coach",            # the model call and everything it orchestrates
-        "stamind.openrouter",       # the model client itself
-        "stamind.gcal",             # writes events, and reads the credentials file
-        "googleapiclient",
-    )
-
-    def test_importing_the_web_app_loads_no_writer(self):
-        loaded = _modules_loaded_by("import stamind_web", self.FORBIDDEN)
-        self.assertEqual(
-            loaded, [],
-            "the web app is read-only, so importing it must not load these; follow the "
-            f"chain from stamind_web's own imports: {loaded}",
         )
 
 

@@ -1,8 +1,6 @@
-"""`sm calendar`'s month grid, in expert marks (DESIGN_calendar_miniapp.md §7).
-
-The terminal's words for the list of days the calendar page is also built on
-(`stamind/calendar_days.py`); the cell's icon and label follow the page's rules (§3.1), its
-marks the page's colour and corner (DESIGN_calendar_as_written.md §4).
+"""`sm calendar`'s month grid in expert marks (DESIGN_calendar_miniapp.md §7), from the list of
+days the calendar page uses (`stamind/calendar_days.py`): icon and label as the page draws them
+(§3.1), the marks as its colour and corner (DESIGN_calendar_as_written.md §4).
 """
 import calendar as month_calendar
 import unicodedata

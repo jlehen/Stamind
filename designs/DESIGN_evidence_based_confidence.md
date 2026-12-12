@@ -137,9 +137,10 @@ learning_confidence_thresholds:   # distinct net supporting weeks to reach each 
 
 A loader reads these with the defaults above as fallback (tentative is always ≥1,
 retirement always ≤0 — not knobs); `config_template_full.yaml` carries the section, at these
-defaults, next to `learning_staleness_days`. Tuning the map re-levels learnings on the next
-recompute without a migration — `db.recompute_all_confidence()` is the entry point that
-re-derives every learning from its basis on demand.
+defaults, next to `learning_staleness_days`. Tuning the map needs no migration: a learning
+re-levels the next time a reflect or a bootstrap touches its basis. (A
+`db.recompute_all_confidence()` that re-levelled every learning at once had no caller and was
+removed on 2026-12-11.)
 
 The LLM no longer sets confidence. It does the one thing it is positioned to do —
 **attribute observations to the weeks of training it is looking at** — and the app
@@ -206,7 +207,9 @@ non-writer (§6 *AS BUILT*), so the value survives only as a vestige in the sche
 comment. `'manual'` was added instead, for `db.add_learning(text, sports, confidence)` —
 a hand-added learning seeds a synthetic supporting basis sized to sustain the confidence
 it was created with, so the first recompute does not demote it for lack of evidence. It
-is the per-row analogue of the §9 grandfather migration.
+is the per-row analogue of the §9 grandfather migration. Amended 2026-12-11: nothing in the
+app called it, so it moved to the test seed `tests/helpers.add_learning`, which writes
+`'reflect'`; nothing writes `'manual'` now.
 
 `coach_learnings` changes:
 - `confidence` — still present, but now **derived/written by the app** from the
@@ -322,7 +325,8 @@ The three human actions and their effects are:
 > call the same `db.demote_learning`/`db.keep_learning`, so a proposal can be resolved
 > either at the end of a run or at any later moment. `learnings show <id>` additionally
 > renders the per-week evidence basis (supporting/contradicting, each with its `source`)
-> — the audit view §1 asks for but never specified.
+> — the audit view §1 asks for but never specified. Amended 2026-12-11: `learnings wipe` is
+> removed, cut after the October code review: unused.
 >
 > At the same time the per-learning proposal line moved **out of** `status`. `status` now
 > prints only a one-line roll-up:

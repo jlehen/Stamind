@@ -1,9 +1,6 @@
-"""The athlete's voice, on top of the expert one (DESIGN_render_persona.md §2, §3).
-
-`CompanionRenderer` extends `ExpertRenderer`, so the set of methods it overrides IS the
-list of surfaces companion mode has opted into; anything it does not override falls back
-to the expert form. Each override is the *when* — which line builder in
-`session_lines.py` or `plan_lines.py` says this, and with what."""
+"""The athlete's voice, on top of the expert one (DESIGN_render_persona.md §2, §3). The methods
+`CompanionRenderer` overrides are the surfaces companion mode opted into, each choosing the
+line builder that says it; the rest fall back to the expert form."""
 from typing import Any, Dict, List, Optional, Tuple
 
 from stamind import runtime, signals
@@ -55,12 +52,8 @@ def _whose_day(day: str, today: str) -> str:
 
 
 class CompanionRenderer(ExpertRenderer):
-    """The athlete's voice: prose, day words, no IDs, no commands they cannot type.
-
-    Overrides only what it words differently; everything else falls through to the
-    expert form, which is what makes that fallback structural rather than a discipline
-    (DESIGN_bot_simple_frontend.md §6). Tone rule: lead with what is next, state gaps as
-    neutral facts after the lead, never open with a miss."""
+    """The athlete's voice: prose, day words, no IDs, no commands they cannot type, and never
+    opening with a miss (DESIGN_bot_simple_frontend.md §6)."""
 
     # -- workout adapt --
 
@@ -71,17 +64,8 @@ class CompanionRenderer(ExpertRenderer):
     def adapt_strength_update(self, proposal: RevisionProposal) -> None:
         self.adapt_reason(strength_update_text(proposal))
 
-    def adapt_no_change(self) -> None:
-        print(green("\nAll clear — the plan stands as it is. 💪"))
-
-    def tweak_no_change(self) -> None:
-        print("\nSo I left your week as it is.")
-
     def adapt_confirm_words(self) -> Tuple[str, str]:
         return "Here's what I'd change:", "Shall I make these changes?"
-
-    def adapt_discarded(self) -> None:
-        print("\nOkay — nothing changed.")
 
     def adapt_applied(self) -> None:
         print(green("Done — your week is updated. 💪"))
@@ -101,9 +85,6 @@ class CompanionRenderer(ExpertRenderer):
             f"You wrote: “{text.strip()}”\n"
             f"Which of {_whose_day(day, today)} sessions was that about?"
         )
-
-    def session_note_not_kept(self) -> None:
-        print("Okay — I won't keep it with a session.")
 
     # -- confirming a note's candidates --
     # The companion's main felt surface once notes stop riding the coach: she says
@@ -135,17 +116,13 @@ class CompanionRenderer(ExpertRenderer):
     ) -> None:
         print(green("Noted — I'll work around that 👍"))
 
-    def constraint_candidate_discarded(self) -> None:
-        print("Okay — I won't note that one.")
-
     def constraints_open_ended(self, titles: List[str], text: str) -> None:
         """One forwardable message: her words are quoted so a Telegram forward carries
         the preference to the operator without retyping (§12.3, 2026-09-16)."""
         print(wrap_text(simple_preference_words(text)))
 
     def constraint_plan_shaping(self, constraint_id: int, impact: Dict[str, Any]) -> None:
-        """The same fact, without the commands: the question whether to adjust the week
-        follows this capture, and `plan generate` is operator work the athlete cannot run
+        """The same fact without the commands: `plan generate` is operator work
         (DESIGN_bot_simple_frontend.md §12.10)."""
         print(wrap_text(simple_plan_shaping_line(impact)))
 
@@ -178,9 +155,6 @@ class CompanionRenderer(ExpertRenderer):
         self, metric: str, days: int, start: str, end: str, today: str
     ) -> None:
         print(green("Logged — thanks for telling me 👍"))
-
-    def signal_candidate_discarded(self) -> None:
-        print("Okay — I won't log that one.")
 
     def signal_not_logged(self, metric: str) -> None:
         print("Hmm — that didn't save. Tell me again in a bit?")
@@ -308,9 +282,7 @@ class CompanionRenderer(ExpertRenderer):
         return None
 
     def constraint_honor_hint(self, constraint_id: int) -> None:
-        """Draws nothing: every route it names — `workout generate`, `plan generate` —
-        is operator work the athlete cannot run (§12.9). The same shape as
-        `runway_hint`, and for the same reason."""
+        """Draws nothing: its routes are operator work (DESIGN_bot_simple_frontend.md §12.9)."""
 
     # -- settings --
 
@@ -327,9 +299,6 @@ class CompanionRenderer(ExpertRenderer):
         session: Optional[dict], note: Optional[str],
     ) -> str:
         return simple_benchmark_question(kind, value, prev, date, session, note, _today_str())
-
-    def benchmark_not_recorded(self) -> None:
-        print("Okay — nothing written down.")
 
     def benchmark_recorded(self, row: dict, prev: Optional[dict]) -> None:
         print(green("Written down 💪"))

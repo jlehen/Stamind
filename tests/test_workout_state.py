@@ -93,7 +93,7 @@ class TestCalendarState(unittest.TestCase):
             date="2026-07-01", sport_type="running", title="Run", description="easy",
         )
         self._push(wid)
-        before = self.db.get_workout_revision(self._row(wid)["revision_id"])
+        before = self.db.get_lineage_revisions(wid)[-1]
         with self.db.workout_change(kind="tweak") as change:
             change.void(date="2026-07-01", sport_type="running", reason="Sick")
         # Cancelled sessions are excluded from default reads; fetch by id.

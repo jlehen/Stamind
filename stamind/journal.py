@@ -1,17 +1,8 @@
-"""The run journal: an operational record of what the app did, beside what it printed.
-
-See DESIGN_logging.md. One JSON object per line in ``logs/runs/YYYY-MM-DD.jsonl``, and
-one ``run.start``/``run.end`` pair bracketing every command (§3).
-
-Two properties hold this module together, and both are load-bearing:
-
-* **It never raises** (§4.3). A command must not die because its log could not be
-  written, so every write is wrapped and a failure warns at most once per process.
-* **It asks the database for nothing** (§4). The day in the file name and every ``ts``
-  come from the system clock in UTC, never from ``stamind.clock``: resolving the
-  athlete's zone opens and migrates the database, which would happen on ``sm help`` and
-  inside the one code path whose job is to survive the database being unreachable. The
-  athlete's day comes back at display time, in ``cli/journal/``.
+"""The run journal (DESIGN_logging.md): one JSON object per line in
+``logs/runs/YYYY-MM-DD.jsonl``, a ``run.start``/``run.end`` pair around every command (§3).
+It never raises, and warns at most once per process (§4.3). It asks the database for
+nothing: the file's day and every ``ts`` are UTC from the system clock, never
+``stamind.clock`` (§4).
 """
 import json
 import os
@@ -50,8 +41,8 @@ _TRACEBACK_TAIL_BYTES = 3072
 _ELISION = "\n  ... [elided] ...\n"
 _CUT = "…[cut]"
 
-# The run id a record carries when there is no open run — the web app's error-only
-# records (§13), and anything written before the bracket opens.
+# The run id a record carries when there is no open run — the bot's own records, and
+# anything written before the bracket opens.
 NO_RUN = "-"
 
 _DAY_FILE = re.compile(r"^(\d{4}-\d{2}-\d{2})\.jsonl$")
@@ -178,11 +169,8 @@ def note(msg: str, lvl: str = "info", **d: Any) -> None:
 
 
 def debug(ev: str, msg: str = "", **d: Any) -> None:
-    """What must not reach the athlete but must not be forgotten either — the tier the
-    ten ``except Exception: pass`` sites belong to (§2.2, §5.5).
-
-    Off unless ``logging.level`` is ``debug``: these records are noise until the day
-    they are not."""
+    """What must not reach the athlete but must not be forgotten either, such as a
+    swallowed exception (§2.2, §5.5). Written only when ``logging.level`` is ``debug``."""
     record(ev, msg, lvl="debug", **d)
 
 
@@ -223,13 +211,8 @@ def _next_seq(run: Optional[Run]) -> int:
 
 
 def _append(rec: Dict[str, Any], moment: datetime) -> None:
-    """One record, one line, one ``os.write`` on an O_APPEND descriptor.
-
-    On Linux that single call is atomic against other appenders — the offset lookup and
-    the write happen under the inode lock — so three surfaces share the file with no
-    lock of our own. Nothing is buffered in user space, because Python's buffered writer
-    can split a long string across several write() calls, which is exactly how two
-    processes interleave inside one line (§4.3)."""
+    """One record, one line, one unbuffered ``os.write`` on an O_APPEND descriptor, which
+    is atomic against the other processes appending (§4.3)."""
     global _warned
     try:
         line = _bound(rec).encode("utf-8")
@@ -345,19 +328,9 @@ def start_run(
     argv, source: Optional[str] = None, parent: Optional[str] = None,
     defer: bool = False,
 ) -> str:
-    """Opens a run and writes its ``run.start``. Returns the new run id.
-
-    The parent is the run enclosing this one in this process (`sm shell` running a typed
-    line), falling back to the id the spawning process passed down in
-    STAMIND_PARENT_RUN — which is how the bot's morning push and the subprocess it
-    launched read as one story (§3).
-
-    ``defer`` holds the ``run.start`` until the parse names the run, so a line that
-    never became a command can be dropped without a trace (§3). Only the CLI passes it.
-
-    The model is deliberately absent: reading it builds the database, and the
-    ``--llm-model`` override has not been applied yet. It belongs on ``llm.call``, the
-    only place it is ever actually true."""
+    """Opens a run and writes its ``run.start``; returns the new run id. The parent is the
+    enclosing run in this process, else STAMIND_PARENT_RUN. ``defer`` holds the
+    ``run.start`` until the parse names the run. The model is left off on purpose (§3)."""
     argv = [str(a) for a in argv]
     run = Run(
         id=secrets.token_hex(4),
@@ -380,15 +353,8 @@ def start_run(
 
 
 def name_run(command: str, subcommand: Optional[str] = None) -> None:
-    """Records which command the parsed argv turned out to be (§7.1), and writes a
-    deferred ``run.start``.
-
-    ``run.start`` keeps what the athlete typed, which may be any unambiguous prefix
-    (DESIGN_cli_noargs.md §d); this is the canonical name `journal` filters and groups on.
-    It lands on ``run.end`` because that is the first record written after the parse.
-
-    A deferred ``run.start`` is written here too — the parse has succeeded and nothing has
-    happened yet, which is what keeps §3's `?` row honest."""
+    """Records the canonical command the parsed argv named, which ``run.end`` carries
+    (§7.1), and writes a deferred ``run.start`` (§3)."""
     run = current()
     if run is None:
         return
@@ -438,12 +404,9 @@ def drop_run() -> None:
 
 
 def child_env(env: Dict[str, str], source: str) -> Dict[str, str]:
-    """Stamps a subprocess's environment with this run as its parent and the source that
-    describes the child (§3). Mutates and returns `env`.
-
-    Both keys are set authoritatively: `env` is usually a copy of `os.environ`, which may
-    already carry the values *this* process was launched with, and a stale parent is
-    worse than none."""
+    """Stamps a subprocess's environment with this run as its parent and with `source`
+    (§3); mutates and returns `env`. Both keys are overwritten, since a copy of
+    `os.environ` may carry this process's own stale values."""
     run_id = current_id()
     if run_id:
         env["STAMIND_PARENT_RUN"] = run_id
@@ -466,12 +429,8 @@ def reset() -> None:
 def iter_records(
     start_day: Optional[date] = None, end_day: Optional[date] = None
 ) -> Iterator[Dict[str, Any]]:
-    """Every record in the day files covering [start_day, end_day], oldest first.
-
-    The window is widened by a day at each end: the caller filters on the athlete's
-    local timestamps, and a local day straddles two UTC files (§4). A line that is not
-    valid JSON is skipped — that one rule covers a torn line from a power cut, a
-    truncated tail, and a file someone edited by hand (§4.3)."""
+    """Every record in the day files covering [start_day, end_day] widened by a day each
+    side (§4), oldest first; a line that is not valid JSON is skipped (§4.3)."""
     for path in day_paths(start_day, end_day):
         try:
             with open(path, "r", encoding="utf-8", errors="replace") as handle:
@@ -513,14 +472,9 @@ def llm_durations(
     label: str, command: str, model: Optional[str] = None, *, days: int = 30,
     limit: int = 20,
 ) -> List[int]:
-    """The durations in ms of the most recent successful ``llm.call`` records matching
-    `label`, made by a run of `command` (and on `model`, when given), newest first.
-
-    This is what lets a command say how long it is about to take
-    (DESIGN_output_verbosity.md §8.3). Day files are read newest-first and the scan stops
-    at `limit` samples, so the usual answer costs one file read rather than the whole
-    retention window. Failed calls are skipped: a call that died on a timeout says
-    nothing about how long a working one takes."""
+    """The durations in ms of the newest successful ``llm.call`` records matching `label`,
+    made by a run of `command` (and on `model`, when given), newest first; the scan stops at
+    `limit` samples (DESIGN_output_verbosity.md §8.3)."""
     today = _utc_now().date()
     found: List[int] = []
     for path in reversed(day_paths(today - timedelta(days=days), today)):

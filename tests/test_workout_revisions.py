@@ -26,10 +26,8 @@ from stamind.db import Database
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 DB_DIR = ROOT / "stamind/db"
 
-# The one name allowed to write `workouts` outside the append path: the `data wipe` reset,
-# which is a reset rather than a write path to convert (§14). The one-off rebuild is
-# exempt by living in `scripts/`, outside the directory this glob walks.
-EXEMPT_FUNCTIONS = ("wipe_workouts",)
+# The one-off scripts and the tests' reset write `workouts` outside the append path; they
+# are exempt by living outside the directory this glob walks (§14).
 
 # Where reads of the raw table are legitimate: the three modules the append path is cut
 # into, which own the slot lookup every append starts from and the history surfaces. Keyed
@@ -68,8 +66,6 @@ class TestWorkoutsTableIsAppendOnly(unittest.TestCase):
         for path in sorted(DB_DIR.glob("*.py")):
             tree = ast.parse(path.read_text())
             for fn in _functions(tree):
-                if fn.name in EXEMPT_FUNCTIONS:
-                    continue
                 sql = _sql_strings(fn)
                 if "delete from workouts" in sql:
                     offenders.append(f"{path.name}:{fn.name} deletes from workouts")
@@ -109,7 +105,7 @@ class TestWorkoutsTableIsAppendOnly(unittest.TestCase):
                 continue
             tree = ast.parse(path.read_text())
             for fn in _functions(tree):
-                if fn.name in EXEMPT_FUNCTIONS + READ_EXEMPT_FUNCTIONS:
+                if fn.name in READ_EXEMPT_FUNCTIONS:
                     continue
                 if "from workouts" in _sql_strings(fn):
                     offenders.append(f"{path.name}:{fn.name} selects from workouts")
@@ -197,28 +193,31 @@ class TestRevisionBehaviour(unittest.TestCase):
         return self.db.get_workout_changes()[0]["id"]
 
     def _revisions(self):
-        return self.db.get_plan_revisions()
+        return self.db.get_slot_history()[0]
 
     def test_an_adapt_undone_by_rollback_stops_counting(self):
         """The `restored_from` jump: an adapt rolled back a minute later must not leave
-        the guard shouting ALREADY EASED at a session running at full prescription (§7)."""
+        the easing tag on a session running at full prescription (§7)."""
         self._generate(("2026-09-01", "cycling", "Long ride", 90))
         with self.db.workout_change(kind="adapt", summary="HRV down") as change:
             change.append(date="2026-09-01", sport_type="cycling", title="Long ride",
                           description="65 min", duration_minutes=65, tss=65,
                           reason="Eased")
         adapt_change = self.db.get_workout_changes()[0]["id"]
-        self.assertEqual(
-            self.db.get_workout("2026-09-01", "cycling")["adaptation_count"], 1
-        )
+        eased = self.db.get_workout("2026-09-01", "cycling")
+        self.assertEqual(eased["adaptation_count"], 1)
+        self.assertIn("eased once", format_planned_workouts_detailed(
+            [eased], eval_date="2026-09-01"
+        ))
 
         self.db.rollback_to_change(adapt_change, "2026-09-01")
 
         back = self.db.get_workout("2026-09-01", "cycling")
         self.assertEqual(back["duration_minutes"], 90)
         self.assertEqual(back["adaptation_count"], 0)
-        self.assertEqual(format_planned_workouts_detailed([back], eval_date="2026-09-01")
-                         .count("ALREADY EASED"), 0)
+        self.assertNotIn("eased", format_planned_workouts_detailed(
+            [back], eval_date="2026-09-01"
+        ))
 
     def test_rollback_is_point_in_time(self):
         """Undoing a change reverts it AND everything after it. Undoing one change in
@@ -282,7 +281,7 @@ class TestRevisionBehaviour(unittest.TestCase):
     def test_restoring_leaves_the_revision_it_replaced_in_the_chain(self):
         self._generate(("2026-09-01", "cycling", "Long ride", 90))
         session = self.db.get_workout("2026-09-01", "cycling")
-        before = self.db.get_workout_revision(session["revision_id"])
+        before = self.db.get_lineage_revisions(session["id"])[-1]
         with self.db.workout_change(kind="tweak") as change:
             change.void(date="2026-09-01", sport_type="cycling", reason="ill")
         with self.db.workout_change(kind="rollback") as change:
@@ -437,11 +436,11 @@ class TestShortName(unittest.TestCase):
 
     def test_a_short_name_alone_is_not_a_change(self):
         self._write("generate", "Easy run", 45, short_name="Easy")
-        before = len(self.db.get_plan_revisions())
+        before = len(self.db.get_slot_history()[0])
 
         self._write("adapt", "Easy run", 45, short_name="Z2")
 
-        self.assertEqual(len(self.db.get_plan_revisions()), before)
+        self.assertEqual(len(self.db.get_slot_history()[0]), before)
         self.assertEqual(self._live()["short_name"], "Easy")
 
     def test_rollback_brings_the_short_name_back(self):
@@ -454,7 +453,7 @@ class TestShortName(unittest.TestCase):
 
     def test_a_void_and_its_restore_keep_the_short_name(self):
         self._write("generate", "Long run", 120, short_name="Long")
-        before = self.db.get_workout_revision(self._live()["revision_id"])
+        before = self.db.get_lineage_revisions(self._live()["id"])[-1]
         with self.db.workout_change(kind="tweak") as change:
             change.void(date="2026-09-01", sport_type="running", reason="ill")
         with self.db.workout_change(kind="rollback") as change:
@@ -481,11 +480,11 @@ class TestShortLine(unittest.TestCase):
 
     def test_a_short_line_alone_is_not_a_change(self):
         self._write_line("generate", "Easy run", 45, summary="Easy 45 min, chatty pace.")
-        before = len(self.db.get_plan_revisions())
+        before = len(self.db.get_slot_history()[0])
 
         self._write_line("adapt", "Easy run", 45, summary="45 easy minutes.")
 
-        self.assertEqual(len(self.db.get_plan_revisions()), before)
+        self.assertEqual(len(self.db.get_slot_history()[0]), before)
         self.assertEqual(self._live()["summary"], "Easy 45 min, chatty pace.")
 
     def test_rollback_brings_the_short_line_back(self):

@@ -1,12 +1,10 @@
-"""`data bootstrap`, `data reflect` and `data show-analysis`: what the model made of the
-past training.
-
-Bootstrap reads the whole backlog once, reflect reads what has happened since the last
-watermark, and show-analysis prints the reconstruction either of them stored, without
-calling the model again (DESIGN_backward_evaluation.md).
+"""`data bootstrap` (the whole backlog once), `data reflect` (since the last watermark) and
+`data show-analysis` (what either stored, without the model): what the model made of past
+training (DESIGN_backward_evaluation.md).
 """
 import argparse
 from stamind import athlete_queue, runtime
+from stamind.clock import local_day
 from stamind.text import (
     bold, cmd, cyan, format_labeled_paragraph, format_labeled_text, gray, green, magenta,
     red, wrap_text, yellow,
@@ -74,7 +72,7 @@ def run_data_show_analysis(args: argparse.Namespace) -> None:
         return
 
     window = f"{cached.get('window_start')} to {cached.get('window_end')}"
-    computed = (cached.get("created_at") or "")[:10]
+    computed = local_day(cached["created_at"])
     print()
     print(gray(wrap_text(f"From {cmd(source)} · window {window} · computed {computed}")))
     _render_analysis_report(cached["reconstruction"], inspect_only=False)

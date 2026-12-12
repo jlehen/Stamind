@@ -1,12 +1,7 @@
-"""Shared helpers used across the CLI command modules.
-
-The companion-voice line builders used to live here too; they moved to `cli/render/`
-with the rest of that voice (DESIGN_render_persona.md §7). The strength comparison's
-companion lines stayed, because `bot strength_ingest` prints them and a command module never
-imports `cli/render/`.
+"""Renderers several CLI command modules share. The strength comparison's companion lines
+stay here: `bot strength_ingest` prints them, and a command module never imports `cli/render/`.
 """
 import textwrap
-from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 from stamind import cycle_records, runtime
 from stamind.config import config
@@ -15,19 +10,17 @@ from stamind.text import (
     wrap_text, yellow,
 )
 from stamind.output import notice
-from stamind.clock import days_between, fmt_date, fmt_day, today_date, today_str as _today_str
+from stamind.clock import (
+    days_between, fmt_date, fmt_day, local_day, parse_date, shift, today_date,
+    today_str as _today_str,
+)
 from stamind.strength import comparison, prescription, sets, vocabulary
 
 
 def print_strength_notes(proposal) -> None:
-    """What the strength planner could not do, under every preview that shows its work
-    (DESIGN_strength_tracking.md §9).
-
-    Two things: the exercises its output checks dropped, each naming the day and the name
-    Stamind does not know, and the one sentence for a morning it could not recheck the
-    kilograms at all. Shared by `workout generate`'s preview, `workout adapt`'s and the
-    companion's, which is why it lives here rather than in whichever one printed it first.
-    """
+    """Print what the strength planner could not do, under each preview that shows its work:
+    the exercises its checks dropped, and the line for a morning it could not recheck the loads
+    (DESIGN_strength_tracking.md §9)."""
     for line in getattr(proposal, 'strength_dropped', ()):
         notice(line)
     if getattr(proposal, 'strength_notice', None):
@@ -137,9 +130,7 @@ def ensure_recent_data(
         return
     end_date = end_date or _today_str()
     history_days = config.metrics_lookback_days
-    start_date = (
-        datetime.strptime(end_date, "%Y-%m-%d").date() - timedelta(days=history_days - 1)
-    ).strftime("%Y-%m-%d")
+    start_date = shift(end_date, 1 - history_days)
     runtime.garmin.ensure_data(start_date, end_date, force=force_pull)
 
     today = _today_str()
@@ -156,15 +147,9 @@ def ensure_recent_data(
 
 
 def constraint_line(c: Dict[str, Any], needs_a_pass: bool = False) -> str:
-    """One-line rendering of a constraint, for `constraint list`/`show`/`add` and `status`.
-
-    Here rather than in `cli/constraints.py` because `status` also draws it, and its own
-    hand-rolled copy had already drifted (DESIGN_constraint_honoring.md §4).
-
-    `needs_a_pass` is `coach/honoring.py`'s answer, passed in rather than re-derived: this
-    stays a renderer, and the one place that decides which tier owns a constraint stays the
-    one place. Deciding it here is how the tag came to contradict the sweep (§8).
-    """
+    """One line for a constraint, in `constraint list`/`show`/`add` and `status`. `needs_a_pass`
+    is `coach/honoring.py`'s answer, passed in: deciding it here made the tag contradict the
+    other surfaces once (DESIGN_constraint_honoring.md §4)."""
     tags = ("no training" if c.get('rest') else "advisory") + (
         " · plan-shaping" if c.get('replan') else ""
     )
@@ -179,12 +164,8 @@ def constraint_line(c: Dict[str, Any], needs_a_pass: bool = False) -> str:
 
 
 def report_unhonored(constraints: List[Dict[str, Any]]) -> None:
-    """Names the constraints a rollback just un-honored (§8).
-
-    The restored plan predates those honorings, so it cannot reflect them. Said after the
-    fact, not before the `y`: the cost of the flag being cleared is one nudge and a cheap
-    re-pass, which is not worth complicating a confirm over.
-    """
+    """Name the constraints a rollback just un-honored, after the "y", never before
+    (DESIGN_constraint_honoring.md §2)."""
     if not constraints:
         return
     names = ", ".join(f"[{c['id']}] {c['title']}" for c in constraints)
@@ -306,8 +287,7 @@ def print_no_plan_yet(goal: dict) -> None:
 
 
 def deload_span(mesocycle: Dict[str, Any]) -> str:
-    """'🔋 Deload Mon 2 Nov to Sun 8 Nov', the one string the terminal and the chat print for
-    a mesocycle's deload (DESIGN_deload_weeks.md §11.2)."""
+    """A mesocycle's deload, '🔋 Deload Mon 2 Nov to Sun 8 Nov' (DESIGN_deload_weeks.md §11.2)."""
     return f"🔋 Deload {fmt_day(mesocycle['deload_start'])} to {fmt_day(mesocycle['end_date'])}"
 
 
@@ -360,8 +340,8 @@ def print_mesocycle_head(span: Dict[str, Any], id_label: str, width: int) -> str
     retrospective record: anything with a name and two dates. Shared by `plan show` and
     `plan retrospective`. Returns the indent the entry's other lines align to."""
     today = today_date()
-    start = datetime.strptime(span['start_date'], "%Y-%m-%d").date()
-    end = datetime.strptime(span['end_date'], "%Y-%m-%d").date()
+    start = parse_date(span['start_date'])
+    end = parse_date(span['end_date'])
     total_days = max(1, (end - start).days + 1)
 
     # The bar shares its line with the day counter, so it has to shrink on a
@@ -417,7 +397,7 @@ def print_feedback_notes(notes: List[dict], width: int, indent: str = "") -> Non
     shared by the listing, `plan show` and `plan diff` (DESIGN_plan_feedback.md §4)."""
     for n in notes:
         filing = n.get('mesocycle_name') or 'plan-level'
-        date = str(n.get('created_at') or '')[:10]
+        date = local_day(n['created_at'])
         print_hanging(
             f"{indent}{gray('[' + str(n['id']) + ']')} {cyan(fmt_date(date))} "
             f"· {magenta(filing)} · ",
@@ -426,12 +406,8 @@ def print_feedback_notes(notes: List[dict], width: int, indent: str = "") -> Non
 
 
 def add_feedback_note(macro: dict, text: str, meso: Optional[dict] = None) -> None:
-    """Appends one note to the plan's log and echoes it (DESIGN_plan_feedback.md §4).
-
-    Here rather than in `cli/plans/feedback.py` because `plan generate --feedback` files a
-    note too, and `plan feedback --replan` runs `plan generate`: each command file holding
-    the other's helper is the import cycle AGENTS.md says to move the shared code out of.
-    """
+    """Append one note to the plan's log and echo it, for `plan feedback` and `plan generate
+    --feedback` (DESIGN_plan_feedback.md §4)."""
     note_id = runtime.db.add_plan_feedback(macro['id'], text, meso['id'] if meso else None)
     filing = f"filed: {meso['name']}" if meso else "plan-level"
     print(green(f"Noted [id {note_id}, {filing}]: ") + f"\"{text}\"")

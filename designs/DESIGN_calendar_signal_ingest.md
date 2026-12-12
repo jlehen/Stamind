@@ -272,6 +272,10 @@ syncer is fixed: wipe, then pull. Note that such events were *ingested*, not
 rejected — a missing `metric` lands as `'signal'` (§4) — so the wipe is what
 clears them, not the ingest path.
 
+Amended 2026-12-11: `data wipe` is removed, cut after the October code review: unused. The
+recovery above is now done by hand: delete the `daily_signals` rows and the
+`calendar_signals` row of `sync_state`, then pull.
+
 ---
 
 ## 7. Coach consumption — qualitative now, quantitative later

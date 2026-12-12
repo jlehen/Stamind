@@ -2,7 +2,7 @@
 
 Split into pure-math (compute_pmc / warm-up / ramp / color), formatting
 (format_metrics_history + status/CSV None handling), and a couple of DB integration
-checks (recompute upsert, COALESCE preservation, wipe-then-recompute).
+checks (recompute upsert, COALESCE preservation).
 """
 import os
 import unittest
@@ -320,7 +320,7 @@ class TestWarmingNote(unittest.TestCase):
 
 
 # ==============================================================================
-# DB integration — recompute upsert, COALESCE, wipe-then-recompute
+# DB integration — recompute upsert, COALESCE
 # ==============================================================================
 
 class TestPMCIntegration(_DBBackedTest):
@@ -388,26 +388,6 @@ class TestPMCIntegration(_DBBackedTest):
             with unittest.mock.patch.dict(garmin.config.data, {"garmin": {key: 0}}):
                 with self.assertRaises(ValueError):
                     getattr(garmin.config, key)
-
-    def test_wipe_then_recompute_clears_load_through_the_gap(self):
-        base = date(2026, 3, 1)
-        for i in range(60):
-            d = (base + timedelta(days=i)).isoformat()
-            test_db.save_metric_cache(date=d, rhr=50, hrv=70, sleep_score=80, stress=20)
-            self._add_activity(f"a{i}", d, 70.0)
-        garmin.recompute_derived()
-        later = (base + timedelta(days=59)).isoformat()
-        ctl_before = next(m for m in test_db.get_metrics_cache() if m["date"] == later)["ctl"]
-
-        # Wipe an early activity range, then recompute (the command-layer contract).
-        wipe_end = (base + timedelta(days=20)).isoformat()
-        test_db.wipe_garmin_data(start=base.isoformat(), end=wipe_end)
-        garmin.recompute_derived()
-
-        row = next((m for m in test_db.get_metrics_cache() if m["date"] == later), None)
-        self.assertIsNotNone(row)
-        # Deleted early load no longer inflates CTL on a later surviving day.
-        self.assertLess(row["ctl"], ctl_before)
 
 
 class TestWeekSummary(unittest.TestCase):

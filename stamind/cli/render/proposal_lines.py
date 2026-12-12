@@ -1,9 +1,6 @@
-"""A proposal in the companion's words (DESIGN_short_messages.md §3, §6.2): the long text the
-terminal, the week planner and an unpublished chat read, the short text a published chat
-reads above "Shall I make these changes?", and what the details page shows of it.
-
-Pure functions over a `RevisionProposal`, like `session_lines.py` whose session lines they
-are built from."""
+"""A proposal in the companion's words (DESIGN_short_messages.md §3, §6.2): the long text, the
+short text a published chat reads above "Shall I make these changes?", and what the details
+page shows. Pure functions over a `RevisionProposal`, built on `session_lines.py`."""
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -49,7 +46,7 @@ def _simple_was_clause(pw: dict, existing: Optional[dict], today: str) -> str:
         # The same session, on a new day. Said before anything else the clause could
         # say about it, because a session moved unchanged would otherwise read as
         # "new" on one day and vanish from the other.
-        day = "today" if existing['date'] == today else simple_date_word(existing['date'])
+        day = simple_day_word(existing['date'], today)
         return f"moved from {day}"
     if rewritten_text_only(pw, existing):
         return "same session, wording updated"
@@ -292,12 +289,8 @@ def _page_changes(pw: dict, existing: dict) -> List[List[Dict[str, Any]]]:
 
 
 def page_content(proposal: RevisionProposal) -> Dict[str, Any]:
-    """What the details page shows of the proposal (§6.2): the summary, then one card per
-    changed session in date order. A card is its line, its own reason, the changed passages
-    when only its text changed, its whole new text, shown open when there is no passage to
-    read first, and the whole text of what it replaces or drops. The first card of a day
-    opens with that day's lines in the chat, and a changed day with no card of its own gets
-    a card of those lines alone (D18)."""
+    """What the details page shows of the proposal: the summary, then one card per changed
+    session in date order (§6.2, D18)."""
     today = _today_str()
     cards = []
     for pair in proposal.pairs:

@@ -1,9 +1,6 @@
-"""`sm progress weeks` and `sm progress mesocycles`: each week that has ended against its
-sessions as written, and the mesocycles' records (DESIGN_progress_page.md §6).
-
-The week grade is `analytics/written_week.py` (DESIGN_week_as_written.md); a record prints
-through `cli/common.py:print_retrospective`, as `plan retrospective` prints one goal's, in the
-order `cycle_records.records_newest_first` gives the Progress page's file too."""
+"""`sm progress weeks` and `sm progress mesocycles`: each ended week against its sessions as
+written (`analytics/written_week.py`), and the mesocycles' records, newest first, printed as
+`plan retrospective` prints one goal's (DESIGN_progress_page.md §6)."""
 import argparse
 from typing import Any, Dict, Optional
 

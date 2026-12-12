@@ -193,25 +193,28 @@ A goal has three states, but only one of them is stored:
 **Archiving is not deleting, and the difference is the point.**
 
 `goal rm ID` and `goal edit ID --status archived` are two names for one action: they
-*call the goal off*. That stands down every upcoming session the goal's plan versions
-generated — one void revision per session (§6), under a single `stand-down` change — and
-keeps the plan, its versions and its feedback log completely intact. Past sessions stay
-put: a cancelled race does not un-train the work already done. The stood-down sessions
-keep their Calendar events, retitled `[Deleted]`, because a stand-down is the athlete's
-decision and the Calendar says so.
+*call the goal off*. That stands down every upcoming session the goal owns — one void
+revision per session (§6), under a single `stand-down` change — and keeps the plan, its
+versions and its feedback log completely intact. Past sessions stay put: a cancelled race
+does not un-train the work already done. The stood-down sessions keep their Calendar
+events, retitled `[Deleted]`, because a stand-down is the athlete's decision and the
+Calendar says so.
 
-`goal edit ID --status active` reinstates it: every lineage whose live revision is still
-that stand-down void gets a copy of the session the void ended, floored at today, and
-the copies are re-pushed. A goal reinstated months later recovers only the sessions still
-ahead. A slot that `workout generate`, `workout adapt` or `workout tweak` wrote to in the
-meantime no longer shows the stand-down void, so it is left alone — something else owns
-it now.
+`goal edit ID --status active` reinstates it: every lineage whose live revision is still a
+void of that goal's own `stand-down` change gets a copy of the session the void ended,
+floored at today, and the copies are re-pushed. A goal reinstated months later recovers only the
+sessions still ahead. A slot that `workout generate`, `workout adapt` or `workout tweak`
+wrote to in the meantime no longer shows the stand-down void, so it is left alone —
+something else owns it now.
 
-The sweep is scoped by `macrocycle_id`, not by date, and it covers **every** plan version
-the goal owns, superseded ones included, because a superseded version can still own live
-sessions. A date-only sweep would also displace a *neighbouring* goal's sessions in the
-same window. Sessions with no `macrocycle_id` (rows that predate the tag) belong to no
-version, so they are reported rather than swept (`DESIGN_backward_evaluation.md §14`).
+A session belongs to the goal whose plan is in force on its date; a called-off goal's
+plan claims no day. On a day no plan covers, it belongs to the goal whose plan wrote it,
+read from its `macrocycle_id`, which may name a superseded version. The tag alone would be
+wrong: a session `workout generate` wrote past the end of one goal's plan keeps that goal's
+tag after the next goal's plan covers its day. A sweep of every day from today would
+displace a *neighbouring* goal's sessions. A session on no plan's day with no
+`macrocycle_id` belongs to no goal, so it is reported rather than swept
+(`DESIGN_backward_evaluation.md §14.3`).
 
 ### Invariants
 
@@ -246,7 +249,6 @@ one by accident:
 | `goal list` | The goals that matter — upcoming and completed. `-a/--all` adds the ones called off. |
 | `goal rm ID` | Calls the goal off — the same thing as `--status archived`, under the verb people reach for. Reversible, so it does not ask. |
 | `goal rm ID --purge` | **Destructive.** Deletes the goal and cascades to every plan version, mesocycle and feedback note. Prints that inventory plus the number of upcoming sessions it would strand, then asks (`-y` skips). For a goal entered by mistake. |
-| `goal wipe` | Delete all goals. |
 
 ---
 
@@ -320,7 +322,7 @@ keyed on the edit it was asked about, so the same edit is asked about once
                     │  kept, with its mesocycles and its notes  │
                     └───────────────────────────────────────┘
                                         │
-                                        │ plan rm / goal rm --purge / plan wipe
+                                        │ plan rm / goal rm --purge
                                         ▼
                                      deleted
 ```
@@ -333,9 +335,9 @@ transaction. There is no moment with zero or two active versions.
 
 **Rollback is a flip, not a copy.** `plan rollback` calls `set_active_macrocycle` on
 the older row: every other active version of that goal is superseded and the target is
-promoted. Then it undoes every workout change made after that version's newest write,
-so the sessions match the plan again (§6 "Undo"). The version that was active a moment
-ago is now superseded, and can itself be rolled back to.
+promoted. Then it undoes every workout change made since the plan that replaced it first
+wrote sessions, so the sessions match the plan again (§6 "Undo"). The version that was
+active a moment ago is now superseded, and can itself be rolled back to.
 
 **Deletion is rare and total.** `plan rm` deletes *every* version the goal has, active
 and superseded, and their mesocycles and notes go with them by cascade. `plan generate`
@@ -440,9 +442,9 @@ These are easy to confuse, so they are named apart. The second and the third are
 | `plan keep` | Keep a stale plan: record the current inputs against the active version, so the flag clears with no strategy call (above). |
 | `plan versions` | Every kept version for a goal, active and superseded, with IDs and dates. |
 | `plan diff [A] [B]` | Compare two versions: strategy prose, attached feedback, mesocycles added/removed/renamed/re-dated, snapshot deltas. |
-| `plan rollback` | Make a superseded version active again, and put the workouts back the way they were when it last wrote. `-M` names a version other than the previous one. |
+| `plan rollback` | Make a superseded version active again, and undo every workout change made since the plan that replaced it first wrote sessions. `-M` names a version other than the previous one. |
 | `plan feedback` | Append a note to the append-only log for the next version. `-m` files it to one mesocycle. `--rm ID` deletes one. `--replan` runs `plan generate` straight away. Bare `plan feedback` lists what is pending. |
-| `plan rm` / `plan wipe` | Delete every version of one goal's plan / every plan. |
+| `plan rm` | Delete every version of one goal's plan. |
 
 What `plan generate` reads before it calls the model: the science guidelines, the athlete
 profile, every upcoming goal, every active constraint, a 15-day training and metrics
@@ -600,7 +602,7 @@ recently created plan wins — so no two commands name different mesocycles for 
 |---|---|
 | `get_covering_mesocycle(date)` | **Strict.** The active mesocycle containing that date, or `None`. |
 | `get_active_mesocycle(date)` | **Lenient.** Covering mesocycle → first mesocycle ending in the future → the absolute first mesocycle. |
-| `get_periodization_ids_for_date(date)` | `(objective_id, macrocycle_id, mesocycle_id)` from `get_mesocycle_timeline`, for stamping a session or calendar event with the plan version that governed that date (`DESIGN_keep_past_plans.md §4.4`). |
+| `get_periodization_ids_for_date(date, goal_id=None)` | `(objective_id, macrocycle_id, mesocycle_id)` from `get_mesocycle_timeline`, for stamping a session or calendar event with the plan version that governed that date (`DESIGN_keep_past_plans.md §4.4`); with `goal_id`, which goal owns the day when that goal is called off (its own plan kept, DESIGN_backward_evaluation.md §14.3). |
 
 ### The mesocycle boundary is a firewall
 
@@ -766,7 +768,7 @@ that differs from the live one only in its short name is not written
 | `void` | 1 ⇔ this slot holds **no session** as of this revision. The way a cancellation, a departure and a dropped day are all recorded. |
 | `reason` | Why *this session* changed — or, on a void, why it went. |
 | `restored_from` | Set when the revision is a copy of an earlier one, put back by a `rollback` or a `reinstate` change. |
-| `macrocycle_id` | The plan version that wrote this revision. |
+| `macrocycle_id` | The plan version whose `workout generate` last wrote the session. An adapt, a tweak or a removal carries it forward unchanged, so it can name an older version than the one in force when this revision was written. A session an adapt adds takes the version in force on its date. |
 | `created_at` | When the *session* first entered the plan, carried across its lineage. Distinct from `date` and from the change's own timestamp. |
 
 **The change row** (`workout_changes`) — one per command invocation that wrote sessions:
@@ -776,7 +778,7 @@ that differs from the live one only in its short name is not written
 | `kind` | One of six words, fixed at write time: `generate`, `adapt`, `tweak`, `rollback`, `stand-down`, `reinstate`. A `tweak` is a change the athlete asked for (`DESIGN_workout_tweak.md §3.3`). |
 | `summary` | Why the whole batch was written. |
 | `created_at` | When the command ran. |
-| `macrocycle_id` | The plan version in force when it ran. Context for `workout batches`, distinct from the tag on each revision. |
+| `macrocycle_id` | Written by a `stand-down` alone: the called-off goal's plan version, what reinstate finds its voids by. Distinct from the tag on each revision. |
 | `note` | The coach's one line to the athlete about this change. NULL when there is nothing the athlete would notice. |
 | `told_at` | When the athlete was told. Stamped as the change is written when they watched the run, else when the bot sends the line (`DESIGN_change_heads_up.md §6`). |
 | `commitment_end` | The last day of the commitment window (§7) a `workout generate` ran under. It decides whether a void that run wrote keeps its Calendar event (below). |
@@ -937,8 +939,6 @@ one writer forgets, the enum is lying with no way to tell.
 1. **The log is append-only.** Two SQL triggers refuse every `UPDATE` and every `DELETE`
    on `workouts`, with one exception: seeding a first revision's `lineage_id` to its own
    id, which cannot be known until the insert assigns it. There is no other way in.
-   `workout wipe` is a reset, not a write: it lifts the triggers, empties the log together
-   with its changes and everything keyed to a session, and puts the triggers back.
 2. **At most one *live* session per (date, canonical sport)** — by construction, not by a
    lookup: the live row is the highest `id` in the slot, and there is exactly one. The
    slot key is the **canonical** sport, so a revision spelled `strength` and one spelled
@@ -957,7 +957,7 @@ one writer forgets, the enum is lying with no way to tell.
    it reads stale without any writer remembering to reset a flag.
 6. **`macrocycle_id` is a tag, not a foreign key.** No cascade. See §9.7.
 7. **Nothing is written by a `propose` method.** `workout_generate` returns a
-   `GenerateProposal`; `workout_adapt`, `workout_tweak` and `workout_generate_strength`
+   `GenerateProposal`; `workout_adapt` (`workout tweak` too) and `workout_generate_strength`
    return a `RevisionProposal`; only the matching `*_apply` writes. This is enforced
    structurally: `tests/test_service_invariants.py` parses the source and fails any method
    returning a `*Proposal` that calls a database write, any proposal-taking method that
@@ -976,7 +976,7 @@ wrote, the revision that was live there just before N is copied forward (stamped
 `restored_from`); a slot that held nothing before N gets a void. It never reaches into
 the past: appending a copy into a slot already trained would silently make it the live
 session for a day that is done. `plan rollback` is the same primitive, run from the
-change after the restored version's newest write.
+first `generate` or `rollback` change written after the restored version was superseded.
 
 ### Operations
 
@@ -992,7 +992,6 @@ change after the restored version's newest write.
 | `workout notify` | Companion mode only. Lists the changes whose `note` the athlete has not been sent yet, and asks the bot to send them. `--all` and `--sent` list the lines without sending. |
 | `workout push` | Sync to Google Calendar. Only stale rows unless `-f`. |
 | `workout prune-calendar` | Delete Calendar events no local row references. |
-| `workout wipe` | Delete all: the revisions, their changes, and everything keyed to a session. |
 
 ---
 
@@ -1057,7 +1056,7 @@ spelling out:
   rest day was skipped — which is what lets the runway detector tell the two apart.
 - **Each session is tagged with the plan version governing its date**, so a span that
   runs from one goal's last mesocycle into the next goal's first produces sessions from two
-  macrocycles, and rollback accounting keys off that tag.
+  macrocycles. A day past the last mesocycle takes the plan that governed the start.
 - **It warns when the plan runs out before the span does**, naming `plan generate` as the
   fix.
 
@@ -1206,8 +1205,8 @@ They only change when `workout generate` runs again.
 ./sm plan rollback
 ```
 
-Version 1 becomes active again. Every workout change made after version 1's newest write
-is undone: for each slot those changes touched, the revision that was live before them is
+Version 1 becomes active again. Every workout change made since version 2 first wrote
+sessions is undone: for each slot those changes touched, the revision that was live before them is
 copied forward (stamped `restored_from`), never earlier than today, and the Calendar
 follows. Version 1's feedback notes are pending once more.
 
@@ -1217,8 +1216,8 @@ follows. Version 1's feedback notes are pending once more.
 ./sm goal rm 3
 ```
 
-The goal is called off. One `stand-down` change voids every upcoming session tagged with
-any of its plan versions; their Calendar events stay, retitled `[Deleted]`. The plan, both
+The goal is called off. One `stand-down` change voids every upcoming session on the days
+its plan covers; their Calendar events stay, retitled `[Deleted]`. The plan, both
 its versions and the notes are untouched. If the race is back on next month,
 `goal edit 3 --status active` copies the stood-down sessions back — the ones still ahead —
 and re-pushes them.
@@ -1295,10 +1294,10 @@ macrocycle is inserted. **Workouts are untouched** — they still carry the old 
 ### 9.6 A goal is called off and later reinstated
 
 `goal rm ID` and `goal edit ID --status archived` are two names for this one action.
-It stands down the upcoming sessions of *that goal's* plan versions (one `stand-down`
-change, one void per session) and retitles their Calendar events. The plan, its versions
-and its feedback survive intact. Past sessions stay. Reinstating copies the stood-down
-sessions back, floored at today, and re-pushes them.
+It stands down the upcoming sessions *that goal* owns (one `stand-down` change, one void
+per session) and retitles their Calendar events. The plan, its versions and its feedback
+survive intact. Past sessions stay. Reinstating copies the stood-down sessions back,
+floored at today, and re-pushes them.
 
 ### 9.7 A goal is purged
 
@@ -1342,7 +1341,7 @@ the progress timeline still labels the weeks just trained.
 | 8 | Adapt may not write past the end of the current mesocycle | Read bound + write-side filter |
 | 9 | A pass may stamp `honored_at` only for a constraint whose whole remaining window it wrote | `honoring.covered_ids`, decided at proposal time, stamped at apply |
 | 10 | At most one live workout per (date, canonical sport) | By construction: the live row is the highest `id` in the slot (`live_workouts`) |
-| 11 | `workouts` is append-only — no row is ever updated or deleted, short of `workout wipe` resetting the whole log | Two SQL triggers, `RAISE(ABORT)` |
+| 11 | `workouts` is append-only — no row is ever updated or deleted | Two SQL triggers, `RAISE(ABORT)` |
 | 12 | A session's identity is its `lineage_id`, and it survives both edits and date moves | `WorkoutChange._lineage_for`; the adaptation tally walks it |
 | 13 | A `propose` method never writes; an apply method always records the pass | `tests/test_service_invariants.py` (source-level) |
 | 14 | Workout state is derived from orthogonal axes, never a stored enum | The change `kind`, the lineage tally, `workout_calendar_state` |
@@ -1369,8 +1368,8 @@ Worth knowing, because each of these is a decision rather than an oversight:
   Everything quantitative is derived downstream from the sessions.
 - **Workouts pointing at a real macrocycle.** No foreign key, so no cascade, so a purged
   goal strands its sessions — reported at `goal rm --purge` time rather than prevented.
-  Calling a goal off does not have this problem: it sweeps the sessions by plan version
-  before archiving anything.
+  Calling a goal off does not have this problem: it sweeps the sessions the goal owns
+  before archiving anything (`DESIGN_backward_evaluation.md §14.3`).
 - **The gap between plans.** `get_active_mesocycle` snaps from "one day left" to "the whole
   next mesocycle" across a calendar gap rather than tapering. Within one plan such a gap no
   longer exists (invariant 16); one can still open between two goals' plans. Both features

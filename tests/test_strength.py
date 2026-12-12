@@ -1,6 +1,6 @@
 """Strength tracking, phase 1 (DESIGN_strength_tracking.md): reading and freezing a
-session's sets, the two naming questions, the three `strength` commands, and the sets under
-the activity line. The exercise table itself is checked in `test_exercise_table.py`."""
+session's sets, the three `strength` commands, and the sets under the activity line. The
+exercise table itself is checked in `test_exercise_table.py`."""
 import json
 import os
 import unittest
@@ -16,10 +16,11 @@ from stamind.db import Database
 import stamind_cli  # noqa: F401 — the CLI binds its handles at import, before the rebind
 
 from stamind import athlete_queue, runtime, settings
+from stamind.cli import strength as strength_cli
 from stamind.cli.render.session_lines import simple_compare_lines
 from stamind.garmin import sync
 from stamind.sentinels import QUEUE_SENTINEL
-from stamind.strength import prescription, questions, sets, vocabulary
+from stamind.strength import prescription, sets, vocabulary
 
 if os.path.exists(TEST_DB_PATH):
     os.remove(TEST_DB_PATH)
@@ -144,15 +145,6 @@ class _StrengthCase(unittest.TestCase):
     def read(self):
         return sets.read_new_activities(self.garmin)
 
-    def answer_final(self, activity_id="tue"):
-        """Reads the sessions and answers "yes, final" to the question about one of them."""
-        self.read()
-        [item] = [i for i in test_db.waiting_queue_items() if i["subject"] == activity_id]
-        return athlete_queue.act(item, "a1")
-
-    def names_asked(self):
-        return [i for i in test_db.waiting_queue_items() if i["kind"] == sets.SET_NAMES]
-
 
 class ParseSetsTest(unittest.TestCase):
     def test_a_set_is_stored_in_kilograms_beside_its_rest(self):
@@ -220,10 +212,16 @@ class ParseSetsTest(unittest.TestCase):
             lift("SQUAT", "LEG_PRESS", kg=140), unnamed(10, 60), unnamed(10, 60), unnamed(8, 60),
             unnamed(12, 30), lift("SQUAT", "LEG_PRESS", kg=140), unnamed(12, 30),
         ))
-        found = sets.unnamed_groups(rows)
+        found = [group for group in sets.groups(rows) if group.exercise is None]
         self.assertEqual([(b.first, b.last, b.load_kg) for b in found],
                          [(2, 4, 60.0), (5, 5, 30.0), (7, 7, 30.0)])
-        self.assertEqual(found[0].reps, [10, 10, 8])
+
+    def test_an_unnamed_line_says_0_kg_and_no_weight_entered(self):
+        rows, _ = sets.parse_sets(garmin_sets(unnamed(12, 0), unnamed(15, None)))
+        self.assertEqual(
+            [strength_cli._line_label(line) for line in sets.exercise_lines(rows)],
+            ["set 1: 12 reps @ 0 kg, unnamed", "set 2: 15 reps, no weight entered, unnamed"],
+        )
 
 
 class ReadingTest(_StrengthCase):
@@ -246,108 +244,34 @@ class ReadingTest(_StrengthCase):
                                                  lift("PULL_UP", "LAT_PULLDOWN")))
         self.read()
         self.assertTrue(self.row("tue")["sets_read_at"])
-        self.assertTrue(self.row("tue")["sets_final_at"])
         self.assertEqual(len(test_db.get_exercise_sets("tue")), 4)
         self.assertEqual(test_db.waiting_queue_items(), [])
 
-    def test_a_recent_session_with_unnamed_sets_asks_whether_they_are_final(self):
+    def test_unnamed_sets_and_guesses_are_frozen_at_once_and_ask_nothing(self):
+        """No gym log: the sets are frozen as Garmin recorded them, and a guess counts for
+        nothing until the athlete names it with `strength name` (§6)."""
         self.activity("tue", payload=garmin_sets(
-            lift("SQUAT", "BELT_SQUAT"), unnamed(10, 60), unnamed(10, 60), unnamed(12, 30),
+            lift("SQUAT", "BELT_SQUAT"), guess("DEADLIFT", "BARBELL_DEADLIFT", 12, 16),
+            unnamed(10, 60),
         ))
         self.read()
         self.assertTrue(self.row("tue")["sets_read_at"])
-        self.assertIsNone(self.row("tue")["sets_final_at"])
-        [item] = test_db.waiting_queue_items()
-        self.assertEqual((item["kind"], item["subject"]), (sets.SETS_FINAL, "tue"))
-        self.assertEqual(
-            athlete_queue.wording(item),
-            "Tue Sep 15 18:10 gym session: the watch couldn't name 2 groups "
-            "(sets 2–3, 4). Are the sets in Garmin final?",
-        )
-        self.assertEqual(
-            athlete_queue.wording(item, companion=True),
-            "Tuesday's 18:10 gym session has 2 groups of sets the watch couldn't name. "
-            "Are the sets in Garmin final?",
-        )
-
-    def test_a_recent_activity_the_watch_guessed_is_not_final_on_its_own(self):
-        """September 3, 20:45: two guesses stand in an evening where nothing weighed more
-        than 16 kg, so the activity waits for the athlete rather than freezing (§6)."""
-        self.activity("tue", payload=garmin_sets(
-            lift("SQUAT", "BELT_SQUAT"),
-            guess("DEADLIFT", "BARBELL_DEADLIFT", 12, 16),
-            guess("LATERAL_RAISE", "LATERAL_RAISE", 12, 16),
-        ))
-        self.read()
-        self.assertIsNone(self.row("tue")["sets_final_at"])
-        [item] = test_db.waiting_queue_items()
-        self.assertEqual(
-            athlete_queue.wording(item),
-            "Tue Sep 15 18:10 gym session: the watch guessed 2 exercises "
-            "(deadlift: barbell deadlift, lateral raise). Are the sets in Garmin final?",
-        )
-        self.assertEqual(
-            athlete_queue.wording(item, companion=True),
-            "Tuesday's 18:10 gym session has 2 exercises the watch only guessed. "
-            "Are the sets in Garmin final?",
-        )
-        self.assertEqual(athlete_queue.drop_label(item),
-                         "no, leave it — the watch's names won't count")
-
-    def test_both_halves_of_the_question_when_the_watch_guessed_and_gave_up(self):
-        self.activity("tue", payload=garmin_sets(
-            guess("DEADLIFT", "BARBELL_DEADLIFT", 12, 16), unnamed(10, 60),
-        ))
-        self.read()
-        [item] = test_db.waiting_queue_items()
-        self.assertEqual(
-            athlete_queue.wording(item),
-            "Tue Sep 15 18:10 gym session: the watch guessed 1 exercise "
-            "(deadlift: barbell deadlift) and couldn't name 1 group (set 2). "
-            "Are the sets in Garmin final?",
-        )
-        self.assertEqual(
-            athlete_queue.wording(item, companion=True),
-            "Tuesday's 18:10 gym session has 1 exercise the watch only guessed and "
-            "1 group of sets it couldn't name. Are the sets in Garmin final?",
-        )
-
-    def test_a_guess_counts_for_nothing_until_the_athlete_looks_at_it(self):
-        self.activity("tue", payload=garmin_sets(guess("SQUAT", "BELT_SQUAT", 5, 140)))
-        self.read()
-        self.assertEqual(sets.recent_exercises(), [])
-
-    def test_yes_final_makes_the_guesses_still_standing_the_athletes(self):
-        self.activity("tue", payload=garmin_sets(
-            guess("DEADLIFT", "BARBELL_DEADLIFT", 12, 16), unnamed(10, 60),
-        ))
-        self.answer_final()
-        named = [(row["exercise"], row["named_by"])
-                 for row in test_db.get_exercise_sets("tue") if row["set_type"] == "active"]
-        self.assertEqual(named, [("DEADLIFT/BARBELL_DEADLIFT", "athlete"), (None, None)])
-        self.assertEqual(sets.recent_exercises(), ["DEADLIFT/BARBELL_DEADLIFT"])
-
-    def test_the_drop_leaves_the_guesses_guesses(self):
-        self.activity("tue", payload=garmin_sets(guess("SQUAT", "BELT_SQUAT", 5, 140)))
-        self.read()
-        [item] = test_db.waiting_queue_items()
-        athlete_queue.act(item, athlete_queue.DROP)
-        self.assertEqual([row["named_by"] for row in test_db.get_exercise_sets("tue")
-                          if row["set_type"] == "active"], ["watch"])
-        self.assertEqual(sets.recent_exercises(), [])
-        self.assertTrue(self.row("tue")["sets_final_at"])
-
-    def test_an_old_session_is_frozen_as_read_and_asks_nothing(self):
-        self.activity("old", day="2026-09-02", payload=garmin_sets(unnamed()))
-        self.read()
-        self.assertTrue(self.row("old")["sets_final_at"])
         self.assertEqual(test_db.waiting_queue_items(), [])
+        self.assertEqual(sets.recent_exercises(), ["SQUAT/BELT_SQUAT"])
+
+    def test_the_recent_exercises_are_those_done_on_the_most_days_first(self):
+        self.activity("sat", day="2026-09-12", payload=garmin_sets(lift("ROW", "SEATED_CABLE_ROW")))
+        self.activity("sun", day="2026-09-13", payload=garmin_sets(lift("ROW", "SEATED_CABLE_ROW")))
+        self.activity("mon", day="2026-09-14", payload=garmin_sets(
+            lift("SQUAT", "LEG_PRESS"), lift("ROW", "SEATED_CABLE_ROW")))
+        self.read()
+        self.assertEqual(sets.recent_exercises(), ["ROW/SEATED_CABLE_ROW", "SQUAT/LEG_PRESS"])
 
     def test_an_activity_that_returns_no_sets_is_not_a_session(self):
         self.activity("tue")
         self.read()
         self.assertEqual(test_db.get_exercise_sets("tue"), [])
-        self.assertTrue(self.row("tue")["sets_final_at"])
+        self.assertTrue(self.row("tue")["sets_read_at"])
         self.assertEqual(sets.activity_lines(self.row("tue")), [])
 
     def test_sets_are_read_once(self):
@@ -393,137 +317,7 @@ class ReadingTest(_StrengthCase):
         with patch.object(sync, "connect", return_value=client), patch("builtins.print"):
             sync.pull(TUESDAY, TUESDAY, metrics=False, advance_watermark=False)
         self.assertEqual(client.calls, ["tue"])
-        self.assertTrue(self.row("tue")["sets_final_at"])
-
-
-class SetsFinalTest(_StrengthCase):
-    def setUp(self):
-        super().setUp()
-        self.activity("tue", payload=garmin_sets(
-            lift("SQUAT", "BELT_SQUAT"), unnamed(10, 60), unnamed(10, 60), unnamed(12, 30),
-        ))
-        self.read()
-        [self.item] = test_db.waiting_queue_items()
-
-    def test_yes_final_reads_again_freezes_and_asks_the_names_still_missing(self):
-        """She named the 30 kg group in Connect after the first read: the answer brings it in."""
-        self.garmin.payloads["tue"] = garmin_sets(
-            lift("SQUAT", "BELT_SQUAT"), unnamed(10, 60), unnamed(10, 60),
-            lift("ROW", "SEATED_CABLE_ROW", 12, 30),
-        )
-        line = athlete_queue.act(self.item, "a1")
-        self.assertEqual(line, "Sets read again and frozen. 1 group still without a name: "
-                               "I'll ask about it next time.")
-        self.assertEqual(test_db.get_queue_item(self.item["id"])["outcome"],
-                         athlete_queue.ANSWERED)
-        final_at = self.row("tue")["sets_final_at"]
-        self.assertTrue(final_at)
-        [names] = self.names_asked()
-        self.assertEqual(names["subject"], f"tue:{final_at}:2-3")
-        self.assertEqual(athlete_queue.wording(names),
-                         "Tue Sep 15 18:10 gym session, sets 2–3: 10, 10 reps @ 60 kg. "
-                         "What was it?")
-
-    def test_garmin_out_of_reach_leaves_the_question_waiting(self):
-        self.garmin.down = True
-        line = athlete_queue.act(self.item, "a1")
-        self.assertIn("nothing changed", line)
-        self.assertIsNone(test_db.get_queue_item(self.item["id"])["closed_at"])
-        self.assertIsNone(self.row("tue")["sets_final_at"])
-
-    def test_leave_it_unnamed_asks_no_names(self):
-        athlete_queue.act(self.item, athlete_queue.DROP)
-        self.assertEqual(test_db.waiting_queue_items(), [])
-        self.assertEqual(self.garmin.calls, ["tue"])
-
-    def test_a_discard_settles_it(self):
-        run_cli(["strength", "discard", TUESDAY])
-        self.assertEqual(athlete_queue.line(), [])
-        self.assertEqual(test_db.get_queue_item(self.item["id"])["outcome"], athlete_queue.STALE)
-
-    def test_the_activity_going_settles_it(self):
-        test_db.prune_completed_activities(TUESDAY, TUESDAY, [])
-        self.assertEqual(athlete_queue.line(), [])
-
-
-class SetNamesTest(_StrengthCase):
-    def setUp(self):
-        super().setUp()
-        self.activity("sat", day="2026-09-12", payload=garmin_sets(
-            lift("ROW", "SEATED_CABLE_ROW")))
-        self.activity("sun", day="2026-09-13", payload=garmin_sets(
-            lift("ROW", "SEATED_CABLE_ROW")))
-        self.activity("mon", day="2026-09-14", payload=garmin_sets(
-            lift("SQUAT", "LEG_PRESS"), lift("ROW", "SEATED_CABLE_ROW")))
-        self.activity("tue", payload=garmin_sets(
-            unnamed(10, 60), unnamed(8, 60), lift("SQUAT", "LEG_PRESS", kg=140), unnamed(12, 0),
-            unnamed(15, None),
-        ))
-        self.answer_final()
-        self.group, self.warm_up, self.no_weight = self.names_asked()
-
-    def test_the_question_shows_the_whole_block(self):
-        self.assertEqual(athlete_queue.wording(self.group),
-                         "Tue Sep 15 18:10 gym session, sets 1–2: 10, 8 reps @ 60 kg. "
-                         "What was it?")
-        self.assertEqual(athlete_queue.wording(self.group, companion=True),
-                         "Tuesday's 18:10 gym session, sets 1–2: 10, 8 reps at 60 kg. "
-                         "What was it?")
-        self.assertIn("set 4: 12 reps @ 0 kg", athlete_queue.wording(self.warm_up))
-        self.assertIn("set 5: 15 reps, no weight entered", athlete_queue.wording(self.no_weight))
-
-    def test_the_answers_are_the_recent_exercises_done_most_often_first(self):
-        self.assertEqual([a["label"] for a in athlete_queue.answers(self.group)],
-                         ["row: seated cable row", "squat: leg press", "something else…"])
-
-    def test_an_answer_shows_the_words_and_carries_the_key_to_store(self):
-        """DESIGN_exercise_table.md §8."""
-        self.assertEqual([a.get("exercise") for a in athlete_queue.answers(self.group)],
-                         ["ROW/SEATED_CABLE_ROW", "SQUAT/LEG_PRESS", None])
-
-    def test_an_answer_names_every_set_of_the_block(self):
-        line = athlete_queue.act(self.group, "a2")
-        self.assertEqual(line, "Named sets 1–2: squat: leg press.")
-        named = [(row["exercise"], row["named_by"]) for row in test_db.get_exercise_sets("tue")
-                 if row["seq"] in self.group["payload"]["seqs"]]
-        self.assertEqual(named, [("SQUAT/LEG_PRESS", "athlete")] * 2)
-
-    def test_something_else_names_the_block_with_the_proposal_she_picks(self):
-        runtime.prompt = _Prompt(picks=["FLYE/PEC_DECK"])
-        with patch.object(questions, "propose",
-                          return_value=["FLYE/PEC_DECK", "SUSPENSION/CHEST_FLY"]):
-            line = athlete_queue.act(self.group, "a3", text="butterfly machine")
-        self.assertEqual(line, "Named sets 1–2: flye: pec deck.")
-        self.assertEqual(runtime.prompt.shown[0][1],
-                         ["flye: pec deck", "suspension: chest fly", "none of these"])
-        self.assertEqual(test_db.get_exercise_sets("tue")[0]["exercise"], "FLYE/PEC_DECK")
-
-    def test_none_of_the_proposals_leaves_the_question_waiting(self):
-        runtime.prompt = _Prompt(picks=[questions.NONE_OF_THESE])
-        with patch.object(questions, "propose", return_value=["FLYE/PEC_DECK"]):
-            athlete_queue.act(self.group, "a3", text="butterfly machine")
-        with patch.object(questions, "propose", return_value=[]):
-            line = athlete_queue.act(self.group, "a3", text="zzz")
-        self.assertIn("Nothing named", line)
-        self.assertIsNone(test_db.get_queue_item(self.group["id"])["closed_at"])
-        self.assertIsNone(test_db.get_exercise_sets("tue")[0]["exercise"])
-
-    def test_a_proposal_is_only_ever_a_key_of_the_table(self):
-        """The model is shown keys and answers keys. A name the table lacks is left out, and
-        a weighted twin is taken as the key of its class (DESIGN_exercise_table.md §7)."""
-        with patch("stamind.openrouter.openrouter_client.complete",
-                   return_value={"names": ["flye/pec_deck", "LEG_CURL/NORDIC_CURL", 7,
-                                           "FLYE/PEC_DECK", "PULL_UP/WEIGHTED_PULL_UP",
-                                           "SQUAT/LEG_PRESS", "SUSPENSION/CHEST_FLY"]}
-                   ) as complete:
-            self.assertEqual(questions.propose("butterfly machine"),
-                             ["FLYE/PEC_DECK", "PULL_UP/PULL_UP", "SQUAT/LEG_PRESS"])
-        listed = complete.call_args[0][0].split("## EXERCISE NAMES\n")[1].split("\n\n")[0]
-        self.assertEqual(listed.split("\n"), vocabulary.keys())
-
-    def test_a_name_given_another_way_settles_the_question(self):
-        test_db.name_exercise_sets("tue", self.group["payload"]["seqs"][:1], "SQUAT/LEG_PRESS")
-        self.assertNotIn(self.group["id"], [i["id"] for i in athlete_queue.line()])
+        self.assertTrue(self.row("tue")["sets_read_at"])
 
 
 class CommandsTest(_StrengthCase):
@@ -552,9 +346,39 @@ class CommandsTest(_StrengthCase):
             "sets 3–4: 10, 10 reps @ 60 kg, unnamed",
             "none, I am done",
         ])
-        # Naming by hand declares the sets final, so "are they final?" is settled.
-        self.assertTrue(self.row("tue")["sets_final_at"])
-        self.assertEqual(athlete_queue.line(), [])
+
+    def test_something_else_names_the_line_with_the_proposal_picked(self):
+        self.activity("tue", payload=garmin_sets(unnamed(10, 60), unnamed(8, 60)))
+        self.read()
+        runtime.prompt = _Prompt(picks=["1", "other", "FLYE/PEC_DECK"], typed="butterfly")
+        with patch.object(strength_cli, "_propose",
+                          return_value=["FLYE/PEC_DECK", "SUSPENSION/CHEST_FLY"]):
+            _, out, _ = run_cli(["strength", "name", TUESDAY])
+        self.assertIn("Named sets 1–2: flye: pec deck.", out)
+        self.assertEqual(runtime.prompt.shown[2][1],
+                         ["flye: pec deck", "suspension: chest fly", "none of these"])
+
+    def test_none_of_the_proposals_names_nothing(self):
+        self.activity("tue", payload=garmin_sets(unnamed(10, 60)))
+        self.read()
+        runtime.prompt = _Prompt(picks=["1", "other", strength_cli.NONE], typed="zzz")
+        with patch.object(strength_cli, "_propose", return_value=["FLYE/PEC_DECK"]):
+            _, out, _ = run_cli(["strength", "name", TUESDAY])
+        self.assertIn("Nothing named.", out)
+        self.assertIsNone(test_db.get_exercise_sets("tue")[0]["exercise"])
+
+    def test_a_proposal_is_only_ever_a_key_of_the_table(self):
+        """The model is shown keys and answers keys. A name the table lacks is left out, and
+        a weighted twin is taken as the key of its class (DESIGN_exercise_table.md §7)."""
+        with patch("stamind.openrouter.openrouter_client.complete",
+                   return_value={"names": ["flye/pec_deck", "LEG_CURL/NORDIC_CURL", 7,
+                                           "FLYE/PEC_DECK", "PULL_UP/WEIGHTED_PULL_UP",
+                                           "SQUAT/LEG_PRESS", "SUSPENSION/CHEST_FLY"]}
+                   ) as complete:
+            self.assertEqual(strength_cli._propose("butterfly machine"),
+                             ["FLYE/PEC_DECK", "PULL_UP/PULL_UP", "SQUAT/LEG_PRESS"])
+        listed = complete.call_args[0][0].split("## EXERCISE NAMES\n")[1].split("\n\n")[0]
+        self.assertEqual(listed.split("\n"), vocabulary.keys())
 
     def test_name_reaches_an_exercise_that_alternates_with_another_in_one_pick(self):
         self.activity("tue", payload=garmin_sets(
@@ -588,7 +412,6 @@ class CommandsTest(_StrengthCase):
         self.read()
         runtime.prompt = _Prompt()
         run_cli(["strength", "name", TUESDAY])
-        self.assertIsNone(self.row("tue")["sets_final_at"])
         self.assertEqual([row["named_by"] for row in test_db.get_exercise_sets("tue")
                           if row["set_type"] == "active"], ["watch"])
 
@@ -609,20 +432,18 @@ class CommandsTest(_StrengthCase):
         self.assertEqual([row["named_by"] for row in test_db.get_exercise_sets("tue")
                           if row["set_type"] == "active"], ["athlete"])
 
-    def test_reset_reads_again_and_asks_anew(self):
+    def test_reset_reads_again_and_drops_the_names_given(self):
         self.activity("tue", payload=garmin_sets(unnamed(10, 60), unnamed(12, 30)))
-        self.answer_final()
-        first, _ = self.names_asked()
-        athlete_queue.act(first, "a1")
-        self.now = WEDNESDAY_8AM.replace(hour=9)
+        self.read()
+        test_db.name_exercise_sets("tue", [1], "SQUAT/LEG_PRESS")
         code, out, _ = run_cli(["strength", "reset", TUESDAY])
         self.assertEqual(code, 0)
-        self.assertIn("2 groups without a name", " ".join(out.split()))
+        flat = " ".join(out.split())
+        self.assertIn("2 groups without a name", flat)
+        self.assertIn(f"strength name {TUESDAY}", flat)
         self.assertEqual([row["exercise"] for row in test_db.get_exercise_sets("tue")
                           if row["set_type"] == "active"], [None, None])
-        subjects = [item["subject"] for item in athlete_queue.line()]
-        final_at = self.row("tue")["sets_final_at"]
-        self.assertEqual(subjects, [f"tue:{final_at}:1-1", f"tue:{final_at}:2-2"])
+        self.assertEqual(athlete_queue.line(), [])
 
     def test_reset_refuses_a_day_before_the_first_day(self):
         self.activity("aug", day="2026-08-20")
@@ -855,7 +676,7 @@ class LogTest(_StrengthCase):
 
 
 class MorningPushTest(_StrengthCase):
-    """The push reads new sets before its walk, so the question comes with it (§11)."""
+    """The push reads new sets before its walk (§11)."""
 
     def setUp(self):
         super().setUp()
@@ -868,17 +689,14 @@ class MorningPushTest(_StrengthCase):
         self.addCleanup(env.stop)
         test_db.set_setting("push_adapt_first", "off")
 
-    def test_the_question_about_yesterdays_sets_follows_the_briefing(self):
+    def test_the_push_reads_yesterdays_sets_and_asks_nothing(self):
         save_workout(test_db, "2026-09-16", "running", "Easy run", description="40 min.",
                      duration_minutes=40)
         self.activity("tue", payload=garmin_sets(lift("SQUAT", "BELT_SQUAT"), unnamed()))
         code, out, _ = run_cli(["bot", "morning"])
         self.assertEqual(code, 0)
-        [item] = queue_lines(out)
-        self.assertIn("Tuesday's 18:10 gym session has 1 group of sets the watch couldn't "
-                      "name.", item["text"])
-        self.assertEqual([b["label"] for b in item["buttons"]],
-                         ["Yes, final", "No, leave it unnamed", "🕐 Not now"])
+        self.assertTrue(self.row("tue")["sets_read_at"])
+        self.assertEqual(queue_lines(out), [])
 
 
 class LlmExportTest(unittest.TestCase):

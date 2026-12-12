@@ -209,19 +209,6 @@ def run_learning_keep(args: argparse.Namespace) -> None:
     runtime.render.learning_kept(runtime.db.get_learning(args.id))
 
 
-def run_learning_wipe(args: argparse.Namespace) -> None:
-    """Wipes all coach learnings from the database after confirmation."""
-    if not args.yes:
-        if not runtime.prompt.confirm(
-            "Are you sure you want to wipe all coach learnings?", danger=True
-        ):
-            print("Wipe cancelled.")
-            return
-
-    runtime.db.wipe_learnings()
-    print(green("All coach learnings wiped successfully."))
-
-
 def add_learnings_parser(subparsers):
     # learnings command & subparsers
     learnings_parser = subparsers.add_parser(
@@ -302,11 +289,5 @@ def add_learnings_parser(subparsers):
     )
     ln_keep.set_defaults(func=run_learning_keep)
     ln_keep.add_argument("id", type=int, help="Learning ID to keep")
-
-    # learnings wipe
-    ln_wipe = learnings_subparsers.add_parser(
-        "wipe", advanced=True, help="Wipe all coach learnings")
-    ln_wipe.set_defaults(func=run_learning_wipe)
-    ln_wipe.add_argument("-y", "--yes", action="store_true", help="Skip confirmation prompt")
 
     return learnings_parser

@@ -1,17 +1,13 @@
-"""One selector grammar for every filtering command (DESIGN_cli_selectors.md).
-
-`-d/--date`, `-m/--mesocycle`, `-M/--macrocycle` and `-g/--goal` all take the same
-`A..B` range spelling, and this file is the spelling: what an atom may be, what a range
-parses to, and how a command registers the flags. Turning whichever flags were given
-into one (start_date, end_date) pair needs the database, so it is `cli/windows.py`.
+"""The one `A..B` selector grammar of `-d`, `-m`, `-M` and `-g` (DESIGN_cli_selectors.md): what
+an atom may be, what a range parses to, how a command registers the flags. Turning the flags
+into dates needs the database, so it is `cli/windows.py`.
 """
 import argparse
 import re
 from dataclasses import dataclass
-from datetime import datetime, timedelta
 from typing import Optional
 
-from stamind.clock import fmt_span, today_date as _today_date, today_str as _today_str
+from stamind.clock import fmt_span, parse_date, shift, today_str as _today_str
 
 
 SEP = ".."
@@ -63,15 +59,13 @@ def _parse_date_atom(raw: str) -> str:
         return _today_str()
     if _ISO_RE.match(atom):
         try:
-            datetime.strptime(atom, "%Y-%m-%d")
+            parse_date(atom)
         except ValueError:
             raise SelectorError(f"'{raw}' is not a real date (YYYY-MM-DD).")
         return atom
     match = OFFSET_RE.match(atom)
     if match and match.group(1):
-        return (
-            _today_date() + timedelta(days=offset_days(*match.groups()))
-        ).strftime("%Y-%m-%d")
+        return shift(_today_str(), offset_days(*match.groups()))
     if match:
         raise SelectorError(
             f"'{raw}' needs a sign to be an endpoint: '-{atom}' for {atom} ago, "
@@ -165,18 +159,9 @@ def _mesocycle_listing(mesocycles: list) -> str:
 
 
 def resolve_meso_atom(atom, mesocycles: list) -> dict:
-    """The ONE mesocycle an atom names, resolved against the mesocycles given — one plan's,
-    or several plans' in date order (DESIGN_plan_feedback.md §5).
-
-    A bare integer is a mesocycle ID, a date atom is the mesocycle covering that day, and
-    anything else is a case-insensitive infix of a mesocycle name that must match exactly
-    one. `CURRENT` (a bare `-m`) is the mesocycle covering today. Where two plans cover the
-    same day, the first one given wins. Raises `SelectorError` listing the mesocycles when
-    nothing — or more than one thing — matches.
-
-    Single-target on purpose: range spellings are refused, because a note files to one
-    mesocycle. The range grammar can lift this the day a command wants `-m climb` as a
-    filter (DESIGN_cli_selectors.md §1)."""
+    """The one mesocycle an atom names among `mesocycles` (one plan's, or several in date
+    order): an ID, a date, or a name infix; a range is refused (DESIGN_plan_feedback.md §5).
+    Where two plans cover the day, the first given wins. Raises `SelectorError` with the list."""
     if not mesocycles:
         raise SelectorError("This plan has no mesocycles to file a note against.")
     listing = _mesocycle_listing(mesocycles)
@@ -246,16 +231,10 @@ def add_selector_args(
     parser, *, date=True, meso=False, macro=False, goal=False, sport=False,
     direction="backward", default=None, span_days=7, group=None, generates=False,
 ):
-    """Registers this command's selector flags and records how it fills the gaps.
-
-    ``direction`` and ``default`` are the command's own policy, read back by
-    ``resolve_window``: ``forward`` plans (an open end stays open), ``backward`` reviews
-    history (an open end is today), ``none`` sweeps everything it is not told to spare.
-    ``default`` is a selector string used only when no dimension is given at all.
-    ``group`` puts the flags in a mutually exclusive group while the policy still rides on
-    the parser (`workout generate`, where the span is one choice among several).
-    ``generates`` says the same flags name the span the command WRITES rather than a
-    filter it reads (§8), so the help says so."""
+    """Register this command's selector flags and record its policy for `resolve_window`:
+    `direction`, and `default`, used only when no flag is given (DESIGN_cli_selectors.md §3).
+    `group`: a mutually exclusive group, the policy still on the parser; `generates`: the help
+    says the flags name the span the command writes (§8)."""
     target = group if group is not None else parser
     lead = "Generate" if generates else "Restrict to"
     if date:

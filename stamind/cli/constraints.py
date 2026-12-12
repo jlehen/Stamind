@@ -1,18 +1,13 @@
-"""Handlers for the `constraint` command (DESIGN_constraints.md). A constraint is anything
-the athlete asks the coach to work around, at any horizon: hard availability,
-capacity/intensity caps, soft preferences, or big disruptions. It replaces `lifeevent` and
-gives `workout adapt --message` a typed home to land in.
-
-Plan-invalidation is never an authoring-time category: after `add`/`edit`,
-`cli/constraints_plan.py` proposes a human-confirmed replan when the constraint is big enough
-(§7).
+"""Handlers for the `constraint` command (DESIGN_constraints.md): what the athlete asks the coach
+to work around, from one date to another. Whether one reshapes the plan is asked after `add` or
+`edit`, in `cli/constraints_plan.py` (§7).
 """
 import argparse
 import sys
 from stamind import runtime
 from stamind.text import bold, cmd, cyan, dim, format_labeled_paragraph, gray, green, red
 from stamind.output import notice
-from stamind.clock import fmt_date, shift, today_str as _today_str
+from stamind.clock import fmt_date, local_day, shift, today_str as _today_str
 from stamind.cli.selectors import add_selector_args, parse_single_date
 from stamind.cli.windows import has_selector, resolve_window
 from stamind.cli.common import constraint_line
@@ -164,7 +159,7 @@ def run_constraint_show(args: argparse.Namespace) -> None:
     # scope, which is not the same as the plan having changed.
     if constraint.get('honored_at'):
         print(gray(f"  Coach pass: covered it on "
-                   f"{fmt_date(str(constraint['honored_at'])[:10])}."))
+                   f"{fmt_date(local_day(constraint['honored_at']))}."))
     elif needs_a_pass:
         notice("  Coach pass: none yet — run "
                + cmd("workout generate") + " to build it into the schedule.")
@@ -191,18 +186,6 @@ def run_constraint_rm(args: argparse.Namespace) -> None:
     runtime.render.constraint_ended(
         args.id, constraint['title'], yesterday, constraint['end_date']
     )
-
-
-def run_constraint_wipe(args: argparse.Namespace) -> None:
-    """Wipes all constraints after confirmation."""
-    if not args.yes:
-        if not runtime.prompt.confirm(
-            "Are you sure you want to wipe all constraints?", danger=True
-        ):
-            print("Wipe cancelled.")
-            return
-    runtime.db.wipe_constraints()
-    print(green("All constraints wiped successfully."))
 
 
 def add_constraint_parser(subparsers):
@@ -322,12 +305,5 @@ def add_constraint_parser(subparsers):
     cons_rm.add_argument("id", type=int, help="Constraint ID to remove")
     cons_rm.add_argument("--purge", action="store_true",
                          help="Delete the constraint for good, its past days included")
-
-    # constraint wipe
-    cons_wipe = constraint_subparsers.add_parser(
-        "wipe", advanced=True, help="Wipe all constraints")
-    cons_wipe.set_defaults(func=run_constraint_wipe)
-    cons_wipe.add_argument("-y", "--yes", action="store_true",
-                           help="Skip confirmation prompt")
 
     return constraint_parser

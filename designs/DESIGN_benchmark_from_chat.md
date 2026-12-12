@@ -111,6 +111,8 @@ morning-after question finds the result the next morning and closes without a wo
 typed answer the capture cannot use still raises `NotApplied`, and the morning-after question
 is asked again at once. On the terminal nothing changes.
 
+Amended 2026-12-11: the question has one wording, §1's, in `sm queue answer` too.
+
 ## 5. Guardrails
 
 The model names an intent, fills typed fields, and may name a listed session; the CLI parses the
@@ -132,6 +134,9 @@ only the answer the item was queued with, on that item.
 | `stamind/athlete_queue.py`, `stamind/cli/bot/views.py` | the kind in `KINDS`; `bot morning` queues the question |
 | `docs/ARCHITECTURE.md`, `DESIGN_bot_simple_frontend.md` §12.8, `DESIGN_benchmark_workouts.md` §5.3 | the intent row; the auto-link Phase 3 wanted now arrives through the question |
 | `tests/test_cli_bot_capture.py`, `tests/test_athlete_queue.py` | one test per outcome above; `RouterTablesTest` picks up the new row on its own |
+
+Amended 2026-12-11: `benchmark_not_recorded` left the renderer; a "no" prints "Okay — nothing
+written down." on a terminal too.
 
 ## 7. Not handled
 

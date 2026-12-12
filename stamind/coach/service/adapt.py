@@ -1,16 +1,9 @@
 """`workout adapt` and `workout tweak`: what today changes about the days ahead.
 
-It is Wednesday morning. HRV is down and yesterday's ride never happened. `workout adapt`
-reads the metrics and the activities over a rolling window, shows the week planner the
-sessions it may rewrite, and comes back with a proposal that has written nothing.
-`workout tweak` is the same call driven by a sentence the athlete typed, narrowed to the
-days that sentence names.
-
-Writing the proposal is `revision_apply.py`, and the rules its sessions pass on the way
-out are `guards.py`. It is one mixin of :class:`CoachService` — see
-coach/service/__init__.py.
+Both return a proposal that has written nothing; `workout tweak` narrows the job to the
+days the athlete's sentence names (DESIGN_workout_tweak.md). Writing the proposal is
+`revision_apply.py`, and the rules its sessions pass on the way out are `guards.py`.
 """
-from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 from stamind.config import config
@@ -20,7 +13,7 @@ from stamind.analytics.adherence import (
 from stamind.sports import canonical_sport
 from stamind import signals
 from stamind.text import cmd
-from stamind.clock import fmt_date, shift, today_str as _today_str
+from stamind.clock import fmt_date, parse_date, shift, today_str as _today_str
 from stamind.coach.formatting import format_baseline
 from stamind.coach import honoring, picture
 from stamind.coach.proposals import RevisionProposal
@@ -50,40 +43,18 @@ def _outside_tweak_reach(days: Sequence[str], range_end: str) -> str:
 class AdaptMixin:
     @staticmethod
     def _is_keep_marker(proposal: Dict[str, Any]) -> bool:
-        """True for `{"date", "sport_type", "keep": true}` — hold this session, don't
-        rewrite it. Carries no prescription, so it cannot drift into a spurious
-        adaptation the way a verbatim re-list does (DESIGN_workout_revisions.md §9.1)."""
+        """True for a `{"date", "sport_type", "keep": true}` entry: hold this session as it
+        stands (DESIGN_workout_revisions.md §9.1)."""
         return bool(proposal.get('keep'))
 
     def _revision_is_change(self, proposal: Dict[str, Any]) -> bool:
-        """True unless `proposal` prescribes exactly what the live session already does.
-
-        Backstops the adaptation prompt's "return only changed sessions" rule: a verbatim
-        (or cosmetic-only) re-list of an unchanged session is treated as a no-op so it is
-        not re-stamped as adapted or re-synced. A proposal on a date with no current
-        session is always a real change.
-
-        Asks `prescription_matches`, the §9 no-op rule the preview already uses. Its own
-        copy compared five fields and so could not see a change to the intensity target or
-        the benchmark flag, which the write path and the preview both count.
-        """
+        """True unless `proposal` prescribes what the live session already does
+        (`prescription_matches`, DESIGN_workout_revisions.md §9); a date with no live session is
+        always a change."""
         live = self._db.get_workout(proposal['date'], proposal['sport_type'])
         if not live:
             return True
         return not prescription_matches(proposal, live)
-
-    def workout_tweak(
-        self, message: str, tweak_dates: Sequence[str] = (),
-        today_str: Optional[str] = None, open_proposal: Optional[str] = None,
-        open_dates: Sequence[str] = (),
-    ) -> RevisionProposal:
-        """Changes the days a request is about: `workout adapt`'s path with a narrower job
-        (DESIGN_workout_tweak.md §3.2). Empty `tweak_dates` lets the week planner read the
-        days off the message."""
-        return self.workout_adapt(
-            today_str, message=message, tweak=True, tweak_dates=tweak_dates,
-            open_proposal=open_proposal, open_dates=open_dates,
-        )
 
     @staticmethod
     def _tweak_days(
@@ -125,31 +96,25 @@ class AdaptMixin:
         open_proposal: Optional[str] = None, open_dates: Sequence[str] = (),
         skip_week_planner: bool = False,
     ) -> RevisionProposal:
-        """Evaluates metrics/activities over a rolling window and adapts mesocycle if needed.
+        """Asks the week planner what the metrics and activities up to `target_date_str` change in
+        the days ahead, and returns a `RevisionProposal`. Writes nothing; raises when no
+        mesocycle covers the date.
 
-        `message` is an optional free-text note from the athlete, passed to the SAME LLM
-        call as advisory intent for today (DESIGN_constraints.md §8 — no separate
-        classification pass). That one call may also extract constraint candidates
-        from the note; they come back as the third element, raw and UNCONFIRMED — the
-        caller must confirm each with the athlete (echo + y/N) before persisting it via
-        `capture_message_constraint`, per the two-confirmation flow. Nothing here creates
-        a constraint row or triggers a plan regen on its own.
-
-        `tweak` narrows the job to the days a request is about; see `workout_tweak`.
-        `open_proposal` is the proposal the athlete has not answered, as the week planner is
-        shown it, and `open_dates` the days it changes: the answer replaces it
-        (DESIGN_waiting_proposal.md §6.2). `skip_week_planner` takes "no change" unasked, on
-        the morning whose only news is the strength planner's work (DESIGN_quiet_morning.md §2).
+        `message` is the athlete's note, read by the same call, which may return constraint and
+        signal candidates: unconfirmed, so the caller asks before saving any
+        (DESIGN_constraints.md §8). `tweak` makes it `workout tweak`, narrowed to `tweak_dates` or
+        the days the week planner reads off the message (DESIGN_workout_tweak.md §3.2).
+        `open_proposal` is the unanswered proposal as the week planner is shown it, `open_dates`
+        the days it changes, which the answer replaces (DESIGN_waiting_proposal.md §6.2).
+        `skip_week_planner` takes "no change" unasked (DESIGN_quiet_morning.md §2).
         """
         if not target_date_str:
             target_date_str = _today_str()
 
-        target_date_obj = datetime.strptime(target_date_str, "%Y-%m-%d").date()
-
         # Fetch metrics history window
         history_days = config.metrics_lookback_days
-        start_date_obj = target_date_obj - timedelta(days=history_days - 1)
-        start_date_str = start_date_obj.strftime("%Y-%m-%d")
+        start_date_str = shift(target_date_str, 1 - history_days)
+        start_date_obj = parse_date(start_date_str)
 
         metrics = self._db.get_metrics_cache(
             start_date=start_date_str, end_date=target_date_str
@@ -163,7 +128,7 @@ class AdaptMixin:
         # training fatigue and avoid cutting load on a non-training artifact. Recovery
         # lags the signal by a day, so reach one day before the metrics window to cover
         # the first morning's preceding-day signal.
-        signal_start_str = (start_date_obj - timedelta(days=1)).strftime("%Y-%m-%d")
+        signal_start_str = shift(start_date_str, -1)
         daily_signals = self._db.get_daily_signals(
             start_date=signal_start_str, end_date=target_date_str
         )
@@ -183,8 +148,7 @@ class AdaptMixin:
         # (DESIGN_workout_tweak.md §3.2).
         range_end = active_meso['end_date']
         if tweak:
-            week_ahead = target_date_obj + timedelta(days=TWEAK_REACH_DAYS)
-            range_end = max(range_end, week_ahead.strftime("%Y-%m-%d"))
+            range_end = max(range_end, shift(target_date_str, TWEAK_REACH_DAYS))
         outside = sorted(
             day for day in tweak_dates
             if not target_date_str <= day <= range_end
@@ -239,7 +203,7 @@ class AdaptMixin:
             minor_activity_load_threshold=config.minor_activity_load_threshold,
             covered_ranges=covered_ranges,
             pending_from=target_date_str,
-            rejected_matches=self._rejected_matches(),
+            rejected_matches=self._db.get_rejected_matches(),
         )
 
         # What each planned session actually got, and which of them are history the LLM
@@ -248,9 +212,7 @@ class AdaptMixin:
         # "adapts" a finished session (typically restating it to match the actual ride),
         # which is meaningless and, on apply, rewrites a past calendar event — and a
         # session abandoned after its warm-up is not finished (ARCHITECTURE.md §15).
-        performed = performed_sessions(
-            matching_results, target_date_str, config.minor_activity_load_threshold
-        )
+        performed = performed_sessions(matching_results, target_date_str)
         completed_keys = {key for key, p in performed.items() if p.locked}
 
         objectives = self._db.upcoming_objectives()
@@ -264,7 +226,6 @@ class AdaptMixin:
                     next_goal = obj
                     break
         if not next_goal and objectives:
-            objectives.sort(key=lambda x: str(x['target_date']))
             next_goal = objectives[0]
 
         # Active constraints overlapping the adaptation window (target date → mesocycle
@@ -358,6 +319,9 @@ class AdaptMixin:
         normalize_load_fields(adapted)
 
         adapted = self._keep_inside(adapted, target_date_str, range_end)
+        # Cut before every later pass, so the preview and the write keep the same session of
+        # a date and sport (DESIGN_benchmark_workouts.md §4.1).
+        adapted = self._one_per_slot(adapted)
 
         # Drop any proposal that targets an already-completed session — those are locked
         # history (see completed_keys above). This is the load-bearing guard: it holds even
@@ -474,8 +438,10 @@ class AdaptMixin:
             reason_key='modification_reason', held=held, short_list=True, nearest=nearest,
         )
         if strength is not None:
+            # Before `strength.added` joins: only the week planner's rows say a date is
+            # written for (DESIGN_strength_tracking.md §9).
+            held.extend(self._hold_around(strength.held_dates, window_workouts, structured))
             structured.extend(strength.added)
-            held.extend(self._hold_around(strength.held_dates, window_workouts))
             # When only the strength planner changed something, its sentences are what the
             # morning briefing prints, in place of "No adaptation needed." (§9).
             if strength.reasons and not week_planner_changed:

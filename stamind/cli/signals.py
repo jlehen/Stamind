@@ -1,10 +1,6 @@
-"""Handlers for the `signal` command: first-party authoring of daily signals
-(DESIGN_signal_authoring.md).
-
-Stamind writes the same tagged `source=<signal_tag>` all-day events the
-external syncer produces, then mirrors them into `daily_signals` locally so they
-show up before the next `data pull`. Removal deletes the calendar event too, so a
-full re-pull (`data wipe --calendar`) can't resurrect it.
+"""Handlers for the `signal` command: daily signals the athlete writes
+(DESIGN_signal_authoring.md). Each is a tagged all-day Calendar event, copied into
+`daily_signals` at once; removal deletes the event too, so a re-pull cannot bring it back.
 """
 import argparse
 import sys

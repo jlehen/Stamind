@@ -1,6 +1,6 @@
 import json
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import timezone
 from typing import (
     Any,
     Dict,
@@ -12,6 +12,7 @@ from typing import (
     Tuple,
 )
 
+from stamind import clock
 from stamind.heads_up import undone_note
 from stamind.prompt import athlete_watching
 from stamind.types import Constraint, Workout
@@ -55,11 +56,8 @@ def _same_prescription(row: Dict[str, Any], live: Dict[str, Any]) -> bool:
     return all(row.get(f) == live[f] for f in PRESCRIPTION_FIELDS)
 
 class WorkoutChange:
-    """One command's worth of appends, all under a single `workout_changes` row (§6).
-
-    The handle is the enforcement, not a convenience: a writer cannot append a revision
-    without a change row, because `append` is the only door in, and cannot forget the
-    Calendar reconcile, because the handle schedules it on close (§8).
+    """One command's appends under one `workout_changes` row (DESIGN_workout_revisions.md §6; a
+    bare §N here is that doc's): `append` is the only way in, and closing runs the §8 reconcile.
     """
 
     def __init__(self, db, conn, change_id: int, kind: str, created_at: str) -> None:
@@ -145,14 +143,9 @@ class WorkoutChange:
         live: Optional[Dict[str, Any]],
         prescribed: Optional[Sequence[Dict[str, Any]]] = None,
     ) -> Optional[int]:
-        """Inserts one revision, or returns None when §9 suppresses it as a no-op.
-
-        `prescribed` are the strength planner's exercises for this revision. A suppressed
-        no-op writes none of them either, and the live row's sets stand — which is always
-        right, because the description is rendered from them, so different kilograms make a
-        different description (DESIGN_strength_tracking.md §9). Only a light mark, or a cue or
-        optional mark placed on other rows of one exercise, can differ under the same
-        description, and then the live row's marks stand."""
+        """Inserts one revision with the strength planner's `prescribed` sets; returns None when
+        §9 suppresses it as a no-op, and the live row's sets stand (DESIGN_strength_tracking.md
+        §9). Only a light, cue or optional mark can differ under the same description."""
         if live is not None and live["lineage_id"] is not None:
             self.touched_lineages.add(live["lineage_id"])
         if lineage_id is not None:
@@ -197,26 +190,14 @@ class WorkoutChange:
         prescribed_sets: Optional[Sequence[Dict[str, Any]]] = None,
         steps: Optional[Sequence[Dict[str, Any]]] = None,
     ) -> Optional[int]:
-        """Appends one revision of the session in `(date, sport_type)`.
-
-        The new revision is the slot's live one merged with what is supplied here (§6
-        step 2), so a partial re-save cannot read an omission as a deletion: `title`,
-        `description`, `short_name`, `summary`, `steps` and the zone minutes worked out from
-        them are always taken as given, every other field carries forward when omitted
-        (DESIGN_calendar_miniapp.md §3.6, DESIGN_endurance_steps.md §5).
-        `clear_benchmark` is the one way to blank `benchmark_type` in place, for an
-        adaptation that replaces a test with something that is no longer that test
-        (DESIGN_benchmark_workouts.md §4.2).
-        `lineage_id` names the session explicitly, which is what a moved session's
-        destination needs (§4).
-
-        `prescribed_sets` are the strength planner's exercises for this revision
-        (DESIGN_strength_tracking.md §9). Omitted, a revision that CONTINUES the session in
-        the slot keeps the ones it already had, the way every other field carries forward;
-        one that starts a new lineage is given them or has none.
-
-        Returns the new revision's id, or None when §9 suppressed it as a no-op.
-        """
+        """Appends a revision of the session in `(date, sport_type)` and returns its id. It returns
+        None instead when the revision prescribes exactly what the live one does (§9). A revision
+        that continues the slot's session keeps every field left out here, and its prescribed sets
+        too (DESIGN_strength_tracking.md §9). Title, description, short name, summary, steps and
+        zone minutes are always taken as given (§6 step 2, DESIGN_calendar_miniapp.md §3.6,
+        DESIGN_endurance_steps.md §5). `lineage_id` names the session, which a moved session's
+        new day needs (§4). `clear_benchmark` blanks `benchmark_type`
+        (DESIGN_benchmark_workouts.md §4.2)."""
         sport_canonical = canonical_sport(sport_type)
         live = self.live_revision(date, sport_canonical)
         joined = self._lineage_for(live, lineage_id)
@@ -267,12 +248,8 @@ class WorkoutChange:
     def void(
         self, *, date: str, sport_type: str, reason: Optional[str] = None
     ) -> Optional[int]:
-        """Appends a revision saying this slot now holds no session (§3).
-
-        A void carries the lineage of the session it ends — the removed or departing one,
-        never a fresh one: it is the last chapter of a lineage, not a first (§4). Returns
-        None when the slot is already empty or already void.
-        """
+        """Appends a void that ends the slot's live session, in that session's lineage (§3, §4);
+        None when the slot is empty or already void."""
         sport_canonical = canonical_sport(sport_type)
         live = self.live_revision(date, sport_canonical)
         if live is None or live["void"]:
@@ -287,16 +264,9 @@ class WorkoutChange:
         self, revision: Dict[str, Any], reason: Optional[str] = None,
         description: Optional[str] = None,
     ) -> Optional[int]:
-        """Appends a copy of an earlier revision, stamped `restored_from`.
-
-        Restore is a duplicate rather than an un-flag: the copy gets a new, higher id and
-        becomes live by the same rule as everything else, so there is no second mechanism
-        (§5). The stamp is what lets the adaptation tally skip the span this undid (§7).
-
-        The copy carries the restored revision's prescribed sets, or the kilograms in its
-        text would have no rows behind them (DESIGN_strength_tracking.md §9). A
-        `description` replaces the copy's text: a `reprint` (DESIGN_endurance_steps.md §6).
-        """
+        """Appends a copy of an earlier revision and its prescribed sets, stamped `restored_from`
+        (§5, §7; DESIGN_strength_tracking.md §9). A `description` replaces the copy's text, for a
+        `reprint` (DESIGN_endurance_steps.md §6)."""
         row = {k: revision[k] for k in REVISION_COLUMNS}
         row["restored_from"] = revision["id"]
         if reason is not None:
@@ -310,12 +280,8 @@ class WorkoutChange:
 
 
 class WorkoutChangeMixin:
-    """The only way to write a session, and the one way to undo one.
-
-    `workout_change` opens the handle; `rollback_to_change` is the undo primitive every
-    rollback command reduces to. Reading what these wrote is `db/workouts.py` and
-    `db/workout_history.py` (DESIGN_workout_revisions.md §6).
-    """
+    """The only way to write a session (`workout_change`) and to undo one (`rollback_to_change`);
+    `db/workouts.py` and `db/workout_history.py` read them (DESIGN_workout_revisions.md §6)."""
 
     @contextmanager
     def workout_change(
@@ -323,25 +289,20 @@ class WorkoutChangeMixin:
         macrocycle_id: Optional[int] = None, note: Optional[str] = None,
         commitment_end: Optional[str] = None,
     ) -> Iterator[WorkoutChange]:
-        """Opens the single write path onto `workouts` (§6).
-
-        One `workout_changes` row per command invocation, written even when the pass
-        appends nothing — an adapt that looked at the metrics and held is a real event
-        (§3). Everything inside shares one transaction; the §8 Calendar reconcile runs
-        over the lineages the change touched once that transaction has committed.
-
-        `note` is the coach's line to the athlete about this change and `commitment_end`
-        the last day of the window in force while it ran
-        (DESIGN_plan_change_continuity.md §6.3, §5.2). A change the athlete watched is
-        told as it is written (DESIGN_change_heads_up.md §6).
-
-        It holds the week lock, so it waits while a run of the week planner looks at the
-        week (DESIGN_long_runs_beside_chat.md §3).
-        """
+        """Opens the one write path onto `workouts` (§6). It writes one `workout_changes` row,
+        even when nothing is appended (§3). Everything inside runs in one transaction, under the
+        week lock (DESIGN_long_runs_beside_chat.md §3). After the commit, the §8 Calendar
+        reconcile runs. `note` is the coach's line about the change
+        (DESIGN_plan_change_continuity.md §6.3). `commitment_end` is the last day of the window in
+        force while it ran (DESIGN_plan_change_continuity.md §5.2). The change is stamped as told
+        when the athlete is watching (DESIGN_change_heads_up.md §6). Only a `stand-down` passes
+        `macrocycle_id` (DESIGN_backward_evaluation.md §14.3)."""
         if kind not in CHANGE_KINDS:
             raise ValueError(f"unknown workout change kind: {kind!r}")
         with self.week_lock():
-            created_at = datetime.now(timezone.utc).isoformat()
+            # The clock a plan version's supersede time is read off, so `plan show` can
+            # place a change before or after it (DESIGN_plan_rollback.md §7).
+            created_at = clock.now().astimezone(timezone.utc).isoformat()
             told_at = created_at if athlete_watching() else None
             change: Optional[WorkoutChange] = None
             with self.transaction() as conn:
@@ -377,24 +338,11 @@ class WorkoutChangeMixin:
     def rollback_to_change(
         self, change_id: int, from_date: str, summary: Optional[str] = None
     ) -> Tuple[List[Workout], List[Constraint]]:
-        """Point-in-time undo: reverts change N and every change after it (§10).
-
-        Worked per SLOT rather than per lineage, because a change can end a lineage by
-        appending over it — a move landing on a slot another session held — and the session
-        to bring back is then the slot's previous occupant, whose own lineage the change
-        never touched. For every slot N or a later change wrote, the revision live there
-        just before N is copied forward, stamped `restored_from`; a slot that held nothing
-        before N gets a void.
-
-        The date floor is the same rule `archive_future_workouts` had: appending a copy
-        into a past slot would silently make it the live session for a day already
-        trained (DESIGN_plan_rollback.md §9).
-
-        The rollback's `note` tells the athlete what was undone, quoting the changes they
-        were told about (DESIGN_change_heads_up.md §6).
-
-        Returns `(restored sessions, constraints un-honored by the restore)`.
-        """
+        """Undoes change N and every later one from `from_date` on (§10, DESIGN_plan_rollback.md
+        §9): each slot they wrote gets what was live there before N, or a void. Per slot, not per
+        lineage: a move onto a held slot ends its lineage, and the session to bring back is the
+        previous occupant, untouched by N. Its note quotes the undone changes the athlete was told
+        (DESIGN_change_heads_up.md §6). Returns `(restored sessions, constraints un-honored)`."""
         target = self.get_change(change_id)
         if target is None:
             raise ValueError(f"No workout change #{change_id}.")

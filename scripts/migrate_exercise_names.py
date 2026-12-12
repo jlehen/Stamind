@@ -5,9 +5,9 @@ what is stored under the name that stopped being a key to the key of its line (Â
 
 It rewrites three places: `exercise_sets.exercise`, `prescribed_sets.exercise`, and the `n`
 of every entry in `gym_logs.payload`. It leaves `workouts.description` alone, and a stored
-log's `v`. Before anything it stops while a "what was this?" question or a proposal waits
-in the queue. It prints every stored old name with the key it becomes, writes nothing while
-one of them is not settled, and otherwise writes after a yes. A second run changes nothing.
+log's `v`. Before anything it stops while a proposal waits in the queue. It prints every
+stored old name with the key it becomes, writes nothing while one of them is not settled, and
+otherwise writes after a yes. A second run changes nothing.
 
 It operates on the instance named by `STAMIND_CONFIG`, or on the default config when that
 variable is unset. Run it once per athlete, from the repository root, with the bots stopped
@@ -34,7 +34,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from stamind.cli.workouts.proposal import KIND as PROPOSAL  # noqa: E402
 from stamind.config import CONFIG_PATH, config  # noqa: E402
 from stamind.strength import vocabulary  # noqa: E402
-from stamind.strength.sets import SET_NAMES, fmt_kg  # noqa: E402
+from stamind.strength.sets import fmt_kg  # noqa: E402
 
 MIGRATION_PATH = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "exercise_name_migration.tsv"
@@ -110,11 +110,11 @@ def new_key(
 
 
 def waiting_items(conn: sqlite3.Connection) -> List[sqlite3.Row]:
-    """The "what was this?" questions and the proposals still waiting in the queue."""
+    """The proposals still waiting in the queue."""
     return conn.execute(
         "SELECT id, kind, queued_at FROM athlete_queue "
-        "WHERE closed_at IS NULL AND kind IN (?, ?) ORDER BY id",
-        (SET_NAMES, PROPOSAL),
+        "WHERE closed_at IS NULL AND kind = ? ORDER BY id",
+        (PROPOSAL,),
     ).fetchall()
 
 

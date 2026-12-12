@@ -1,11 +1,8 @@
-"""One list of days, the facts the calendar page and `sm calendar` both show
-(DESIGN_calendar_miniapp.md §4).
-
-`gather` reads the database for a range of dates and returns one `Day` per date, plus the
-mesocycles and goals around them. It holds no text: each view words these facts in its own
-voice (§5, §7). It writes nothing and never pulls from Garmin; a caller that wants fresh
-grades pulls first, as `sm calendar` does. Each day is also held against what `workout
-generate` wrote for it (DESIGN_calendar_as_written.md §2).
+"""One list of days, the facts the calendar page and `sm calendar` both show, with no text
+(DESIGN_calendar_miniapp.md §4). `gather` reads the database and returns a `Calendar` of
+`Day`s, each also held against what `workout generate` wrote (DESIGN_calendar_as_written.md
+§2). It writes nothing and never pulls from Garmin: a caller that wants fresh grades pulls
+first, as `sm calendar` does.
 """
 from typing import Any, Dict, List, NamedTuple, Optional, Set, Tuple
 
@@ -110,10 +107,10 @@ def _fill(
         return None if sport == "rest" else dict(row)
     if carries_gym_log(row["completed"]):
         return dict(row)
-    status = classify_adherence(
+    verdict = classify_adherence(
         written, row["completed"], threshold, pending=row.get("pending", False)
-    )["status"]
-    return {**row, "planned": written, "status": status}
+    )
+    return {**row, "planned": written, **verdict}
 
 
 def _dropped(session: WrittenSession, standing: Set[str]) -> bool:
@@ -175,9 +172,7 @@ def gather(dbh, start: str, end: str, today: str) -> Calendar:
         results, unplanned = by_date.get(day, ([], []))
         graded = []
         for r in results:
-            row = {**r, "status": classify_adherence(
-                r["planned"], r["completed"], threshold, pending=r.get("pending", False)
-            )["status"]}
+            row = dict(r)
             session = by_now.get(r["planned"]["revision_id"])
             if session is None:
                 changed_days.add(day)

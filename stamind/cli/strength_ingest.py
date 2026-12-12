@@ -1,9 +1,6 @@
-"""`bot strength_ingest`: the gym log the Mini App sent, stored as an activity's sets
-(DESIGN_gym_logger.md §5).
-
-The rows land exactly where Garmin's own would, every set named by the athlete, so the
-strength history, the strength planner's habit count and `workout compare` read them
-unchanged. The next pull then hands them to Garmin's activity for that day (§5).
+"""`bot strength_ingest`: the gym log the Mini App sent, stored as an activity's sets where
+Garmin's would land, so every reader takes them unchanged; the next pull hands them to that
+day's Garmin activity (DESIGN_gym_logger.md §5).
 """
 import argparse
 from datetime import datetime, timedelta
@@ -122,8 +119,7 @@ def run_strength_ingest(args: argparse.Namespace) -> None:
         activity_id = runtime.db.upsert_logged_activity(
             log.date, f"{log.date} {log.start}:00", _duration_sec(log)
         )
-    now = clock.now()
-    runtime.db.store_exercise_sets(activity_id, _set_rows(log), now, now)
+    runtime.db.store_exercise_sets(activity_id, _set_rows(log), clock.now())
     runtime.db.save_gym_log(activity_id, log.revision_id, text)
     if log.revision_id is not None and workout is None:
         notice("The session this log was written against is gone, so the summary cannot "

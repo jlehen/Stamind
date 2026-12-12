@@ -1,12 +1,8 @@
-"""What the bot does when the athlete taps a button.
-
-Every inline button in the chat comes back through `on_callback`, which reads the
-namespace the tap's callback data opens with and hands it on: `q:` is a queued item's
-answer, `ui:` is a SM-BUTTONS offer, and a bare `nonce:id:answer` is the answer to the
-prompt a running command is parked on. The three namespaces share one Telegram channel, so
-each decoder rejects the other two — a stale tap must never turn into an action meant for
-something else (DESIGN_bot_stop_button.md §7, DESIGN_athlete_queue.md §6.2,
-DESIGN_bot_simple_frontend.md §4.4).
+"""What the bot does when the athlete taps a button. `on_callback` reads the namespace the
+callback data opens with: `q:` a queued item's answer, `ui:` a SM-BUTTONS offer, a bare
+`nonce:id:answer` the answer to a parked prompt. Each decoder rejects the other two, so a
+stale tap never acts on something else (DESIGN_bot_stop_button.md §7,
+DESIGN_athlete_queue.md §6.2, DESIGN_bot_simple_frontend.md §4.4).
 """
 import functools
 import shlex
@@ -46,6 +42,15 @@ def _keyboard_or_none(rows: list):
     if not rows:
         return None
     return telegram_api.inline_keyboard(rows)
+
+
+async def _set_buttons(query, keyboard, failed: str) -> None:
+    """Swaps the tapped message's buttons for `keyboard`, None dropping them; when Telegram
+    refuses, journals `failed` and goes on."""
+    try:
+        await query.edit_message_reply_markup(reply_markup=keyboard)
+    except Exception as exc:
+        journal.debug("bot.event", f"{failed}: {exc}")
 
 
 def tap_long_run(item_id: str, action: str) -> Optional[str]:
@@ -95,10 +100,7 @@ class CallbacksMixin:
         # becomes of the offer (DESIGN_waiting_proposal.md §5).
         answers = answers_kept(_keyboard_rows(query.message))
         if decoded is None or current is None or decoded[0] != current[0]:
-            try:  # replaced by a newer row: drop the dead buttons
-                await query.edit_message_reply_markup(reply_markup=_keyboard_or_none(answers))
-            except Exception as exc:
-                journal.debug("bot.event", f"stale buttons not dropped: {exc}")
+            await _set_buttons(query, _keyboard_or_none(answers), "stale buttons not dropped")
             # One live row per chat, so any newer row — the morning push included —
             # retires this one. Saying so matters: the message behind a retired offer
             # was already consumed by the capture, so silence loses it twice (§12.3).
@@ -113,10 +115,7 @@ class CallbacksMixin:
             keyboard = telegram_api.inline_keyboard(
                 answers + ui_menu_rows(menu, token, path)
             )
-            try:
-                await query.edit_message_reply_markup(reply_markup=keyboard)
-            except Exception as exc:
-                journal.debug("bot.event", f"sub-menu not swapped in: {exc}")
+            await _set_buttons(query, keyboard, "sub-menu not swapped in")
             return
         utterance = action.get("send")
         if utterance and self.sessions.get(chat_id) is not None:
@@ -136,10 +135,7 @@ class CallbacksMixin:
         if held == COACH_ASKED:
             return
         self._log(chat_id, "  ", f"ui tap: {action.get('label')}")
-        try:  # a decided row is spent: drop the buttons
-            await query.edit_message_reply_markup(reply_markup=_keyboard_or_none(answers))
-        except Exception as exc:
-            journal.debug("bot.event", f"spent buttons not dropped: {exc}")
+        await _set_buttons(query, _keyboard_or_none(answers), "spent buttons not dropped")
         self.ui_actions.pop(chat_id, None)
         if not utterance:
             ack = action.get("ack")
@@ -153,25 +149,17 @@ class CallbacksMixin:
         await self._start_command(chat_id, argv)
 
     async def _handle_queue_callback(self, query, chat_id: int, data: str) -> None:
-        """A tap on a queued item's button (DESIGN_athlete_queue.md §6.2). "Not now" swaps
-        in the two later choices; any other tap leaves the choice under the item's text
-        and runs `bot queue`, which checks the item and sends the next one. The chat's live
-        SM-BUTTONS row is not touched, unless it was sent under this item: then it goes
-        with the item's buttons (DESIGN_waiting_proposal.md §5).
-
-        A tap on an answer that starts a long run runs beside the chat, and is kept while
-        another long run is alive (DESIGN_long_runs_beside_chat.md §6, §7). A typed answer
-        takes the same path, from `_answer_typed` (§14.2)."""
+        """A tap on a queued item's button (DESIGN_athlete_queue.md §6.2): "Not now" swaps in
+        the two later choices; any other runs `_run_queue_answer`, as a typed answer does
+        (§14.2). The live SM-BUTTONS row goes only when it was sent under this item
+        (DESIGN_waiting_proposal.md §5)."""
         decoded = decode_queue_callback(data)
         if decoded is None:
             return
         item_id, action = decoded
         if action == QUEUE_NOT_NOW:
             keyboard = telegram_api.inline_keyboard(queue_later_rows(item_id))
-            try:
-                await query.edit_message_reply_markup(reply_markup=keyboard)
-            except Exception as exc:
-                journal.debug("bot.event", f"later choices not swapped in: {exc}")
+            await _set_buttons(query, keyboard, "later choices not swapped in")
             return
         rows = _keyboard_rows(query.message)
         await self._run_queue_answer(chat_id, item_id, action, AnsweredMessage(
@@ -259,10 +247,8 @@ class CallbacksMixin:
         fut = session.answer_future if session else None
         if (session is None or awaiting is None
                 or awaiting.get("id") != pid or fut is None or fut.done()):
-            try:  # stale tap (session replaced/expired): drop the dead buttons
-                await query.edit_message_reply_markup(reply_markup=None)
-            except Exception as exc:
-                journal.debug("bot.event", f"expired prompt buttons not dropped: {exc}")
+            # A stale tap: the session was replaced or expired.
+            await _set_buttons(query, None, "expired prompt buttons not dropped")
             return
 
         if awaiting.get("type") == "confirm":

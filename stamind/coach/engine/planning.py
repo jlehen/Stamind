@@ -1,6 +1,6 @@
-from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 from stamind.types import Objective, Constraint
+from stamind.clock import days_between
 from stamind.coach.formatting import mesocycle_text
 from stamind.text import cyan, wrap_text
 from stamind.output import step
@@ -10,13 +10,8 @@ import stamind.coach.engine as _eng
 def _previous_strategy_section(
     previous_plan: Optional[Tuple[str, List[Dict[str, Any]]]]
 ) -> Optional[str]:
-    """The plan being replaced, as the prompt section that carries it.
-
-    Built here because every other `## …` section of every prompt is built here: a
-    section assembled in the service is one the prompt-structure rules do not reach
-    (designs/DESIGN_prompt_structure.md). The service hands over the strategy and its
-    mesocycles; the wording of the section is the engine's.
-    """
+    """The plan being replaced, as its prompt section; built in the engine so the
+    prompt-structure rules reach it (DESIGN_prompt_structure.md)."""
     if not previous_plan:
         return None
     strategy, mesocycles = previous_plan
@@ -57,19 +52,14 @@ class PlanStrategyMixin:
         changed_inputs: Optional[str] = None,
         anchor_history: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Queries LLM to determine the overall macrocycle strategy and mesocycles.
+        """Asks the model for the macrocycle strategy and mesocycles, from the plan start to the
+        goal however far out (ARCHITECTURE.md §10).
 
-        The plan always runs from the start date to the goal, however far out that is: how
-        a long horizon gets structured is a question for the science guidelines, not for a
-        duration threshold in the app.
-
-        Builds its own system prompt rather than calling `_build_system_prompt`: that one
-        states the ACTIVE strategy and mesocycles as settled fact, which is the very thing this
-        call produces (DESIGN_backward_evaluation.md §10.1).
-
-        `changed_inputs` is the staleness reason and its diff, when this run is answering
-        one: the model may open the strategy text with a paragraph saying what moved
-        (DESIGN_plan_change_continuity.md §6.2)."""
+        It builds its own system prompt, since `_build_system_prompt` states the active strategy
+        as settled fact (DESIGN_backward_evaluation.md §10.1). `changed_inputs` is the staleness
+        reason and its diff; the strategy text may open with a paragraph saying what moved
+        (DESIGN_plan_change_continuity.md §6.2).
+        """
         plan_start = plan_start_str or today_str
         # The date-as-event framing is structural — repeated in the task, the response
         # format, and the user message — so a horizon goal has to branch it here; prose
@@ -106,10 +96,7 @@ The last mesocycle must end on or around the goal date ({next_goal['target_date'
         # (DESIGN_mesocycle_progress.md §7).
         if current_mesocycle:
             meso = current_mesocycle
-            trained_days = (
-                datetime.strptime(today_str, "%Y-%m-%d").date()
-                - datetime.strptime(meso['start_date'], "%Y-%m-%d").date()
-            ).days
+            trained_days = days_between(meso['start_date'], today_str)
             if meso.get('deload_start'):
                 deload_line = f"Deload: from {meso['deload_start']}"
             else:
@@ -327,14 +314,8 @@ You MUST respond with a JSON object containing:
         self, change_reason: str, diff_text: str, strategy: str,
         mesocycles: List[Dict[str, Any]],
     ) -> Dict[str, Any]:
-        """The verdict call: asks the thinking model whether a changed input would have altered
-        the periodization — the DESIGN_plan_staleness.md §2 test, applied by the model that
-        would do the rebuilding rather than by the athlete alone (§10).
-
-        A small call on purpose: the rubric, the diff, and the plan as it stands. No
-        science file, no history — the question is structural, and a model told to look
-        for a reason to regenerate will find one, so the rubric demands the concrete
-        change it would make and treats "cannot name one" as keep."""
+        """Asks the thinking model whether a changed input would have altered the periodization,
+        shown only the rubric, the diff and the plan (DESIGN_plan_staleness.md §2, §10)."""
         mesocycle_lines = "\n".join(f"- {mesocycle_text(m)}" for m in mesocycles)
         system_prompt = """You are an endurance coach reviewing a periodization plan you built earlier.
 

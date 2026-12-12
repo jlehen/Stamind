@@ -4,14 +4,9 @@ from stamind.types import Constraint
 
 
 class ConstraintsMixin:
-    """Constraints CRUD (DESIGN_constraints.md §5).
-
-    A constraint is anything the athlete asks the coach to work around, at any
-    horizon. Deterministic code reads `start_date`/`end_date` (window queries),
-    `rest` (the one enforced edge — a full no-training window, §6) and `replan`
-    (plan snapshot/hash); `title`/`description` are advisory prose for display and
-    the LLM.
-    """
+    """Constraints CRUD (DESIGN_constraints.md §5). Code reads only the dates, `rest` (the one
+    enforced edge, §6) and `replan`; `title` and `description` are prose for the athlete and
+    the model."""
 
     def add_constraint(
         self, title: str, start_date: str, end_date: str,
@@ -35,12 +30,8 @@ class ConstraintsMixin:
     def get_constraints(
         self, start: Optional[str] = None, end: Optional[str] = None
     ) -> List[Constraint]:
-        """Fetches constraints overlapping a window, oldest first.
-
-        `start=None` means no lower bound; `end=None` means no upper bound (the `plan
-        generate` form: every constraint still active on or after `start`). With both
-        set, returns the constraints overlapping the inclusive `[start, end]` range.
-        """
+        """The constraints overlapping the inclusive window, oldest first; a None bound is open
+        (`plan generate` passes no `end`)."""
         with self._get_connection() as conn:
             cursor = conn.cursor()
             if start is None and end is None:
@@ -72,16 +63,9 @@ class ConstraintsMixin:
     def clear_honored_after(
         self, changed_at: str, from_date: str
     ) -> List[Constraint]:
-        """Un-honors the constraints a plan restored to the moment `changed_at` cannot
-        reflect, and returns them so the caller can say which (§8).
-
-        A constraint with `honored_at > changed_at` was honored into a plan NEWER than the
-        one coming back. Deliberately not re-honored by a roll forward: a false
-        "unhonored" costs a nudge and a cheap re-pass, a false "honored" hides a real gap.
-        `changed_at` is the `created_at` of the change being undone — the key moved with
-        the batch, from the timestamp stamped on dying rows to the one on the change that
-        created them (DESIGN_workout_revisions.md §10).
-        """
+        """Clears `honored_at` on the constraints ending from `from_date` on that were honored
+        after `changed_at`, the `created_at` of the change being undone, and returns them
+        (DESIGN_constraint_honoring.md §2, DESIGN_workout_revisions.md §10)."""
         with self._get_connection() as conn:
             cursor = conn.cursor()
             cursor.execute(

@@ -5,7 +5,6 @@ resolves; this file only renders it and parses the command line.
 """
 import argparse
 import sys
-from datetime import datetime, timezone
 
 from stamind import clock, llm_models, settings
 from stamind.text import bold, cmd, cyan, dim, green, pad_visible, red, visible_len, yellow
@@ -15,9 +14,8 @@ from stamind.clock import fmt_timestamp
 
 def _since(iso_utc: str) -> str:
     """Compact 'today'/'Nd ago' for a UTC ISO instant, or '' if unparseable."""
-    try:
-        delta = datetime.now(timezone.utc) - datetime.fromisoformat(iso_utc)
-    except (ValueError, TypeError):
+    delta = clock.age(iso_utc)
+    if delta is None:
         return ""
     days = delta.days
     if days < 0:

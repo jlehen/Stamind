@@ -567,7 +567,7 @@ before and after the full list is brought in, which leaves two LOADS REFUSED sec
 ask.
 
 **The naming question.** The model call that proposes names for what the athlete typed
-(`strength/questions.py`) is given the key of every class and answers with keys, checked as the
+(`cli/strength.py`) is given the key of every class and answers with keys, checked as the
 strength planner's are. The buttons show the words. Its list goes from 32 kB to 46 kB.
 
 **The week planner** writes no exercise into a brief and is given no list. Unchanged.
@@ -651,6 +651,9 @@ A missed question is answered through "something else…" or left unnamed, since
 answers have no key. A waiting "are
 the sets final?" question is left alone: its names are only shown, and "yes, final" reads the
 sets from Garmin again.
+
+Amended 2026-12-11: both strength questions are removed, cut after the October code review:
+unused. The script now stops only on a waiting proposal.
 
 **It changes a value only while that value is still an old name.** Old names are lower case and
 keys are upper case, so a second run changes nothing. A name whose line was merged into another

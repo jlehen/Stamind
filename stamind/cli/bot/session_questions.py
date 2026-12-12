@@ -2,20 +2,19 @@
 it gave, whether a short activity was the session cut short, and a reminder to enter an RPE.
 The morning message and the Garmin check both end on it.
 """
-from datetime import datetime, timedelta
-
 from stamind import rpe_reminder, runtime
 from stamind.analytics.compare import adherence_verdicts
 from stamind.cli.bot import test_result
 from stamind.cli.render.session_lines import SIMPLE_DONE_STATUSES
 from stamind.cli.workouts import cut_short
+from stamind.clock import shift
 from stamind.output import step
 
 def _ask_about_tests(today: str) -> None:
     """Queues the test-result question for each planned test of the past seven days and
     today that was done or partly done and has no result in the logbook
     (DESIGN_benchmark_from_chat.md §4). A failure must not sink the push."""
-    start = (datetime.strptime(today, "%Y-%m-%d") - timedelta(days=7)).strftime("%Y-%m-%d")
+    start = shift(today, -7)
     try:
         tests = [w for w in runtime.db.get_workouts(start_date=start, end_date=today)
                  if w.get("benchmark_type")]

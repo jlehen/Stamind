@@ -5,6 +5,7 @@
 // at deploy.
 import { stamp } from "./calendar_logic.js?v=dev";
 import { renderMarkdown } from "./md_dom.js?v=dev";
+import { element } from "./dom.js?v=dev";
 import * as logic from "./progress_logic.js?v=dev";
 import * as storage from "./storage.js?v=dev";
 import * as lines from "./strength_lines.js?v=dev";
@@ -34,17 +35,6 @@ const state = { file: null, tab: logic.FIRST_TAB, span: logic.FIRST_SPAN,
 // The calendar's strip colours, numbered along the file's list of mesocycles.
 const STRIPS = 6;
 const SVG = "http://www.w3.org/2000/svg";
-
-function element(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) {
-    node.className = className;
-  }
-  if (text !== undefined) {
-    node.textContent = text;
-  }
-  return node;
-}
 
 function shape(tag, attributes, text) {
   const node = document.createElementNS(SVG, tag);

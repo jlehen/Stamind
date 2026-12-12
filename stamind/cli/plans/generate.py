@@ -47,14 +47,9 @@ def _goals_in_range(rng) -> Optional[list]:
 
 
 def _plan_targets(args: argparse.Namespace) -> Optional[list]:
-    """The goals `plan generate` plans for, chronologically, each paired with the day its
-    own plan window opens.
-
-    `-g` reads as the shared range grammar does (DESIGN_cli_selectors.md §9): one goal
-    named plans that goal alone, a range plans every goal it covers — `-g ..2` is
-    "everything through goal 2", which is one strategy call per goal falling in it. The
-    no-flag default is `(None, None)`: the service picks the next goal itself. None when
-    the selection resolves to nothing, with the reason already printed."""
+    """The goals `plan generate` plans for, in date order, each with the day its plan window
+    opens; one goal or every goal of a `-g` range (DESIGN_cli_selectors.md §9). Without `-g`,
+    `[(None, None)]`: the service picks the next goal. None, the reason printed, for no goal."""
     rng = getattr(args, "goal_range", None)
     if rng is None:
         return [(None, None)]
@@ -126,11 +121,8 @@ def _plan_banner(title: str, width: int) -> Tuple[str, str]:
 
 
 def print_prior_training_review(text: str, width: int) -> None:
-    """Shows the planned-vs-actual review that goes to the model as prompt context.
-
-    Printed verbatim: the review now carries column-aligned zone tables already wrapped
-    to their own width, and re-wrapping would shred the alignment
-    (DESIGN_intensity_distribution.md §6)."""
+    """Show the planned-vs-actual review the model reads, verbatim: its zone tables are
+    already wrapped, and wrapping again would break the columns."""
     head, rule = _plan_banner("PRIOR TRAINING REVIEW (planned vs actual)", width)
     print(cyan(bold(f"\n{head}")))
     print(text)
@@ -171,12 +163,9 @@ def print_new_strategy(
 
 
 def print_plan_generate_preview(proposal: dict) -> None:
-    """The expert `plan generate` preview: the review the coach was shown, when the
-    athlete asked to see it, then the strategy they are being asked to apply.
-
-    It used to print from inside the coach service, which left the one command whose
-    whole output is a preview with no persona seam — `workout generate`'s preview has
-    gone through the renderer since DESIGN_render_persona.md §5."""
+    """The `plan generate` preview: the review the coach was shown, when the athlete
+    asked to see it, then the strategy they are being asked to apply. One voice: the chat
+    never runs `plan generate` (DESIGN_render_persona.md §4, method granularity)."""
     width = default_wrap_width()
     if proposal.get('prior_training_review'):
         print_prior_training_review(proposal['prior_training_review'], width)
@@ -270,7 +259,6 @@ def _generate_one_plan(
             target_goals = [o for o in objectives if o['id'] == goal_id]
             next_goal = target_goals[0] if target_goals else None
         else:
-            objectives.sort(key=lambda x: str(x['target_date']))
             next_goal = objectives[0]
             # Name the defaulted goal so a bare `plan generate` isn't silent
             # about which objective it planned for (DESIGN_cli_noargs.md §b).
@@ -316,7 +304,7 @@ def _generate_one_plan(
         notice(proposal['strategy'])
         return
 
-    runtime.render.plan_generate_preview(proposal)
+    print_plan_generate_preview(proposal)
 
     if getattr(args, 'auto', False):
         apply = True

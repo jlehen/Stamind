@@ -1,11 +1,6 @@
-"""A strength session's description, built from its prescribed sets
-(DESIGN_strength_tracking.md §9).
-
-The kilograms the athlete reads and the kilograms stored as data cannot disagree, because
-both are rendered from the same rows. The blank line after the brief is the seam: above it
-the week planner's words, below them the session, and the week planner is shown only what
-is above, so it never meets a kilogram and never copies one into a revision.
-"""
+"""A strength session's description, built from its prescribed sets so the kilograms read
+and the kilograms stored cannot disagree (DESIGN_strength_tracking.md §9). The blank line
+after the brief is the seam: the week planner is shown only what is above it."""
 from datetime import date as date_type
 from typing import Any, Dict, List, Optional, Sequence, Set
 
@@ -111,9 +106,8 @@ def render_description(brief: str, rows: Sequence[Dict[str, Any]], notes: str) -
 
 
 def rebrief(description: Optional[str], brief: str) -> str:
-    """The same session under a new brief. The rows did not change, so everything below the
-    seam still stands and only the words above it are replaced — which is what a session the
-    week planner revised while its kilograms held gets (§9)."""
+    """The same session under a new brief, the lines below the seam kept: a session the week
+    planner revised while its kilograms held (§9)."""
     body = body_of(description)
     return f"{brief.strip()}\n\n{body}" if body else brief.strip()
 

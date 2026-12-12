@@ -4,13 +4,14 @@ from typing import List
 
 from stamind import plan_versions, runtime
 from stamind.analytics.load import planned_load
+from stamind.analytics.zone_tables import fmt_duration
 from stamind.markdown_cli import render_markdown
 from stamind.text import (
     bold, cmd, cyan, default_wrap_width, format_labeled_paragraph, gray, green, magenta, red,
     wrap_text, yellow,
 )
 from stamind.output import notice
-from stamind.clock import fmt_date
+from stamind.clock import fmt_date, local_day
 from stamind.cli import staleness
 from stamind.cli.common import (
     deload_line, print_feedback_notes, print_hanging, print_indented, print_mesocycle_head,
@@ -38,51 +39,26 @@ def _print_plan_feedback(macrocycle: dict, width: int) -> None:
 
 
 def _print_constraint_entry(e: dict, width: int) -> None:
-    """One constraint line under a "Constraints considered" heading.
-
-    Snapshots are historical JSON, so tolerate three shapes: the current one (a `rest`
-    flag), the pre-rev-6 constraint (binding/sport/type), and the original lifeevent
-    (event_type/impact_description). Read whichever is present.
-    """
-    if 'rest' in e:
-        enforcement = "no training" if e.get('rest') else "advisory"
-    else:
-        enforcement = e.get('binding') or ''
-    label = e.get('type') or e.get('event_type') or ''
-    sport = e.get('sport')
-    tags = " ".join(
-        t for t in (
-            label,
-            enforcement,
-            (f"[{sport}]" if sport else ""),
-        ) if t
-    )
+    """One constraint line under a "Constraints considered" heading."""
     pad = print_hanging(
         f"  - [Constraint ID: {e.get('id')}] ", e.get('title', ''), width, cyan
     )
     print_segments(
         pad,
         [
-            tags,
+            "no training" if e.get('rest') else "advisory",
             f"{cyan(fmt_date(e.get('start_date')))} -> "
             f"{cyan(fmt_date(e.get('end_date')))}",
         ],
         width,
     )
-    detail = e.get('description') or e.get('impact_description')
-    if detail:
-        print_indented(detail, pad, width, gray)
+    if e.get('description'):
+        print_indented(e['description'], pad, width, gray)
 
 
 def _print_considered_inputs(macrocycle: dict) -> None:
     """Prints the goals, constraints and threshold anchors the plan was generated from."""
     goals, events, all_events, thresholds = plan_versions.input_snapshots(macrocycle)
-    if goals is None and events is None and thresholds is None:
-        print(gray("Inputs considered: not recorded (plan predates input snapshots)."))
-        print()
-        return
-
-    goals, events = goals or [], events or []
     width = default_wrap_width()
 
     print(bold("Goals considered:"))
@@ -127,35 +103,35 @@ def _print_considered_inputs(macrocycle: dict) -> None:
 
     # The effective threshold anchors the plan prescribed against; drift past
     # `coach.threshold_replan_pct` is what makes it stale (ARCHITECTURE §5, macrocycles).
-    if thresholds is not None:
-        print(bold("Thresholds considered:"))
-        if thresholds:
-            for key in sorted(thresholds):
-                print(f"  - {key}: {cyan(f'{thresholds[key]:g}')}")
-        else:
-            print(f"  {gray('None recorded')}")
+    print(bold("Thresholds considered:"))
+    if thresholds:
+        for key in sorted(thresholds):
+            print(f"  - {key}: {cyan(f'{thresholds[key]:g}')}")
+    else:
+        print(f"  {gray('None recorded')}")
     print()
 
 
-def _fmt_duration(minutes: float) -> str:
-    """'8h20' / '45min' for the total duration of a mesocycle's workouts."""
-    if minutes >= 60:
-        return f"{int(minutes // 60)}h{int(minutes % 60):02d}"
-    return f"{int(minutes)}min"
-
-
-def _plan_workouts(macrocycle: dict) -> List[dict]:
-    """Every revision the given plan version appended, live or since superseded.
-
-    History rather than plan, so it reads the raw revisions instead of the live view: the
-    question is what this version scheduled, including what a later one displaced
-    (DESIGN_workout_revisions.md §5). Revisions carry the `macrocycle_id` of the version
-    that created them; a database wholly predating that column has none, so its rows are
-    matched on dates alone."""
-    rows = runtime.db.get_plan_revisions()
-    if any(w.get('macrocycle_id') is not None for w in rows):
-        return [w for w in rows if w.get('macrocycle_id') == macrocycle['id']]
-    return rows
+def _plan_workouts(macrocycle: dict, mesocycles: List[dict]) -> List[dict]:
+    """The sessions scheduled in the plan's dates, rest days aside, as they stood at this
+    version's end: now while it is active, else when it was superseded
+    (DESIGN_plan_rollback.md §7)."""
+    if not mesocycles:
+        return []
+    versions, _ = runtime.db.get_slot_history(
+        min(m['start_date'] for m in mesocycles), max(m['end_date'] for m in mesocycles)
+    )
+    end = macrocycle.get('superseded_at')
+    newest = {}
+    # Oldest first, so the newest revision of each slot wins.
+    for v in versions:
+        if end is not None and v['change_created_at'] > end:
+            continue
+        newest[(v['date'], v['sport_canonical'])] = v
+    return sorted(
+        (v for v in newest.values() if not v['void'] and v['sport_canonical'] != 'rest'),
+        key=lambda v: v['date'],
+    )
 
 
 def _print_mesocycle_workouts(
@@ -164,24 +140,22 @@ def _print_mesocycle_workouts(
     """Summarises (and with `detail`, lists) the workouts falling inside a mesocycle."""
     inside = [w for w in workouts if meso['start_date'] <= w['date'] <= meso['end_date']]
     if not inside:
-        print(pad + gray("no workouts generated"))
+        print(pad + gray("no workouts scheduled"))
         return
     minutes = sum(w.get('duration_minutes') or 0 for w in inside)
     load = sum(planned_load(w) for w in inside)
     print(pad + gray(
-        f"{len(inside)} workouts · {_fmt_duration(minutes)} · load {load:.0f}"
+        f"{len(inside)} workout{'s' if len(inside) != 1 else ''} · "
+        f"{fmt_duration(int(minutes) * 60, 'min')} · load {load:.0f}"
     ))
     if not detail:
         return
     for w in inside:
-        tail = [f"{w.get('duration_minutes') or 0:.0f}min", f"load {planned_load(w):.0f}"]
-        if not w.get('live'):
-            tail.append("superseded")
-        elif w.get('void'):
-            tail.append("cancelled")
         print_hanging(
             f"{pad}  {cyan(fmt_date(w['date']))} ",
-            f"[{w['sport_type']}] {w.get('title') or ''} ({' · '.join(tail)})", width, gray,
+            f"[{w['sport_type']}] {w.get('title') or ''} "
+            f"({w.get('duration_minutes') or 0:.0f}min · load {planned_load(w):.0f})",
+            width, gray,
         )
 
 
@@ -239,15 +213,15 @@ def print_plan(next_goal: dict, macrocycle: dict, args: argparse.Namespace) -> N
     mesocycles = runtime.db.get_mesocycles_for_macrocycle(macrocycle['id'])
     show_workouts = getattr(args, 'workouts', False)
     verbose = getattr(args, 'verbose', 0)
-    workouts = _plan_workouts(macrocycle)
+    workouts = _plan_workouts(macrocycle, mesocycles)
     retrospectives = runtime.db.get_retrospectives(next_goal['id']) if verbose > 1 else []
 
     is_superseded = macrocycle.get('status') == 'superseded'
     if is_superseded:
-        superseded_on = str(macrocycle.get('superseded_at', ''))[:10]
+        superseded_at = macrocycle.get('superseded_at')
         header = (
             f"=== SUPERSEDED MACROCYCLE STRATEGY [Macrocycle ID: {macrocycle['id']}]"
-            + (f" superseded {fmt_date(superseded_on)}" if superseded_on else "")
+            + (f" superseded {fmt_date(local_day(superseded_at))}" if superseded_at else "")
             + " ==="
         )
         print(bold(yellow("\n" + header)))

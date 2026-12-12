@@ -1,11 +1,6 @@
 """The write step: a due retrospective record gets its numbers, its lines and its sentence
-(DESIGN_cycle_retrospective.md §5).
-
-Which records exist and when one is due is `stamind/cycle_records.py`; the writer's prompt
-is `coach/engine/retrospective.py`.
-
-It is one mixin of :class:`CoachService` — see coach/service/__init__.py.
-"""
+(DESIGN_cycle_retrospective.md §5). Which records exist and when one is due is
+`stamind/cycle_records.py`; the writer's prompt is `coach/engine/retrospective.py`."""
 from collections import Counter
 from typing import Any, Dict, List, Optional
 

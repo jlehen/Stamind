@@ -1,28 +1,22 @@
-"""Workout CLI: push / wipe / prune-calendar, the commands that keep Google Calendar in step
+"""Workout CLI: push and prune-calendar, the commands that keep Google Calendar in step
 with the database."""
 import argparse
 import sys
-from datetime import datetime, timedelta
 from stamind import runtime
 from stamind.workout_state import calendar_status
 from stamind.text import cmd, cyan, dim, green, red
-from stamind.output import notice, step
-from stamind.clock import fmt_date, fmt_span, today_str as _today_str
+from stamind.output import notice, step, warn
+from stamind.clock import fmt_date, fmt_span, shift, today_str as _today_str
 from stamind.cli.windows import resolve_window
 from stamind.gcal.event import event_day
+from stamind.gcal.reconcile import mark_adherence_range
 
 
 def warn_stale_before(start_date: str) -> None:
-    """Flags workouts left `stale` on days earlier than the window just pushed.
-
-    `workout push` defaults to today onward, so a row that went stale in the past —
-    realistically a push that failed while offline — has nothing that would ever
-    re-push it. Freshness is derived, not stored (see stamind.workout_state), so
-    the marker is durable; this just makes it visible outside the pushed range."""
+    """Warn about sessions still `stale` before the window just pushed: `workout push` starts
+    at today, so nothing else would push them again."""
     try:
-        cutoff = (
-            datetime.strptime(start_date, "%Y-%m-%d") - timedelta(days=1)
-        ).strftime("%Y-%m-%d")
+        cutoff = shift(start_date, -1)
     except ValueError:
         return
     earlier = runtime.db.get_workouts(end_date=cutoff, include_removed=True)
@@ -76,44 +70,28 @@ def run_workout_push(args: argparse.Namespace) -> None:
         return
 
     step(f"Syncing {len(to_push)} workouts to Google Calendar...")
+    pushed = False
     try:
         runtime.calendar_syncer.sync_multiple(to_push)
         print(green("Google Calendar synchronization completed."))
+        pushed = True
     except Exception as e:
         notice(f"Error syncing to Google Calendar: {e}", red)
+    # The push wrote each event without its planned-versus-done mark, so the past days get
+    # it back now (DESIGN_workout_revisions.md §8).
+    if pushed and start_date <= today_str:
+        try:
+            marked = mark_adherence_range(start_date, min(end_date or today_str, today_str))
+            if marked:
+                print(green(f"Marked {marked} past Calendar event(s) with adherence."))
+        except Exception as e:
+            warn(f"adherence Calendar marking skipped: {e}")
     warn_stale_before(start_date)
 
 
-def run_workout_wipe(args: argparse.Namespace) -> None:
-    """Wipes all workouts from the database and Google Calendar after confirmation."""
-    if not args.yes:
-        if not runtime.prompt.confirm(
-            "Are you sure you want to wipe all workouts "
-            "(including Google Calendar events)?", danger=True
-        ):
-            print("Wipe cancelled.")
-            return
-
-    workouts = runtime.db.get_workouts(include_removed=True)
-    synced_workouts = [w for w in workouts if w.get('google_event_id')]
-    if synced_workouts:
-        step(f"Deleting {len(synced_workouts)} events from Google Calendar...")
-        for w in synced_workouts:
-            ge_id = w['google_event_id']
-            if ge_id:
-                runtime.calendar_syncer.delete_event(ge_id)
-
-    runtime.db.wipe_workouts()
-    print(green("All workouts wiped successfully."))
-
-
 def run_workout_prune_calendar(args: argparse.Namespace) -> None:
-    """Deletes workout events on the calendar that no local workout row references.
-
-    Ownership is read from the calendar side (the `source=stamind` tag), because the
-    orphans this cleans up are exactly the ones the database can no longer name — a
-    fresh DB, a restored backup, or a wipe that never reached Calendar.
-    """
+    """Delete the Calendar's workout events no session row references. Ownership is the event's
+    `source=stamind` tag: these orphans are the ones the database can no longer name."""
     start_date, end_date = resolve_window(args)
 
     try:

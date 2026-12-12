@@ -1,9 +1,6 @@
-"""How the queue's items are shown and sent (DESIGN_athlete_queue.md §5, §6.2, §13.2).
-
-`stamind/athlete_queue.py` holds the kinds, the line and the actions; this file shows them:
-the terminal's lists, and an item as a chat message with its buttons, sent one at a time.
-Every command that queues a question sends it from here. The `queue` and `bot queue`
-commands are in `cli/queue_commands.py`.
+"""How the queue's items are shown and sent: the terminal's lists, and an item as a chat message
+with its buttons, one at a time (DESIGN_athlete_queue.md §5, §6.2, §13.2). Every command that
+queues a question sends it from here.
 """
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -173,12 +170,10 @@ def send_item(item: Dict[str, Any], left: int) -> None:
 
 
 def send_alone(item: Dict[str, Any], offer: Sequence[dict] = ()) -> None:
-    """Sends a stand-alone item and records the send: its wording as ordinary text, then a
-    message of its own that asks and carries the answers (DESIGN_waiting_proposal.md §3).
-    A proposal with a page is one message instead, its short text above the question and
-    "Tell me more" under its answers (DESIGN_short_messages.md §3, §5). `offer` is the
-    morning message's buttons, drawn under the answers (§5). On a terminal the text is
-    followed by the command that answers it."""
+    """Send a stand-alone item and record the send: its wording, then a message that asks
+    (DESIGN_waiting_proposal.md §3); a proposal with a page is one message
+    (DESIGN_short_messages.md §3, §5). `offer`: the morning message's buttons. A terminal
+    prints the command that answers it instead."""
     if not is_json_frontend():
         print(athlete_queue.wording(item))
         notice(f"Saved as #{item['id']}. Answer it with "

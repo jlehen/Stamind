@@ -1,17 +1,9 @@
-"""Turning the candidates a free-text note produced into rows — the questions asked
-before anything is stored.
-
-Two inboxes read the same message for the same two candidate kinds: `workout adapt -m`,
-where extraction rides the coaching call, and `bot capture note`, where it is the whole
-job (DESIGN_bot_simple_frontend.md §12.3). A terminal asks on the spot, through the
-confirms below, the signal ladder included (§12.10). A run started from the chat queues
-each question and ends, and a tap answers it (DESIGN_waiting_proposal.md §6.3). Nothing
-here writes before a `yes`: the service's `capture_message_*` do, in both cases.
-
-A third question is queued the same way: which of the day's sessions the note is about,
-when the week planner could not tell (DESIGN_session_notes.md §3).
-"""
-from datetime import datetime, timedelta
+"""The questions that turn a note's candidate constraints and signals into rows, and the one
+asking which session a note is about (DESIGN_session_notes.md §3), for `workout adapt -m` and
+`bot capture note` (DESIGN_bot_simple_frontend.md §12.3). Nothing is stored before a "yes". A
+terminal asks on the spot; a chat run queues each question and ends (DESIGN_waiting_proposal.md
+§6.3)."""
+from datetime import timedelta
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from stamind import clock, runtime, signals
@@ -31,6 +23,9 @@ CANNOT_TRAIN = {'label': "yes, no training", 'trains': "The athlete cannot train
 CAN_TRAIN = {'label': "yes, I can train", 'trains': "The athlete can train during it."}
 DONT_ADD = "no, don't add it"
 NOT_ABOUT_A_SESSION = "not about a session"
+# What a "no" prints, on a terminal and in the chat alike.
+CONSTRAINT_NOT_NOTED = "Okay — I won't note that one."
+SIGNAL_NOT_LOGGED = "Okay — I won't log that one."
 
 
 def _span(candidate: Dict[str, Any], start_key: str, default_date: str) -> Tuple[str, str]:
@@ -50,9 +45,8 @@ def _stated_value(candidate: Dict[str, Any]) -> Optional[float]:
 
 
 def open_ended(candidate: Dict[str, Any]) -> bool:
-    """A preference with no time bound — "never two workouts in a day" — which the extraction
-    marks rather than dates. It has no home in the constraints table
-    (DESIGN_bot_simple_frontend.md §12.3, 2026-09-16)."""
+    """A preference with no end date ("never two workouts in a day"), never a constraint row
+    (DESIGN_bot_simple_frontend.md §12.3)."""
     return bool(candidate.get('open_ended')) and bool((candidate.get('title') or '').strip())
 
 
@@ -138,12 +132,8 @@ def _categories(candidate: Dict[str, Any]) -> Tuple[str, Optional[str], bool]:
 def confirm_new_constraints(
     candidates: Sequence[Dict[str, Any]], date_str: str, text: str = ""
 ) -> List[int]:
-    """Asks about each constraint the note produced and stores the confirmed ones
-    (DESIGN_constraints.md §8 two-confirmation flow, step 1).
-
-    Returns the ids created. Declining discards the extraction — on the adapt path the
-    note has already informed that run's adaptation regardless, since the same LLM call
-    produced both."""
+    """Ask about each constraint the note produced, store the confirmed ones and return their
+    ids (DESIGN_constraints.md §8, step 1)."""
     captured: List[int] = []
     for candidate in _dated(candidates, date_str):
         start, end = _span(candidate, 'start_date', date_str)
@@ -151,7 +141,7 @@ def confirm_new_constraints(
             candidate['title'].strip(), start, end, date_str,
             no_end_days=candidate.get('no_end_days'),
         )):
-            runtime.render.constraint_candidate_discarded()
+            print(CONSTRAINT_NOT_NOTED)
             continue
         cid = _store_constraint(candidate, date_str)
         if cid is not None:
@@ -161,14 +151,9 @@ def confirm_new_constraints(
 
 
 def confirm_new_signals(candidates: Sequence[Dict[str, Any]], date_str: str) -> int:
-    """Asks about each daily signal the note produced, then writes the confirmed ones
-    (DESIGN_signal_extraction.md §2). Returns how many were logged.
-
-    A category close to one already in use is offered as a ladder of two y/N questions —
-    the existing category first, the coined one second — so the reflexive `y` lands on
-    reuse and coining a category takes a deliberate second answer (§6). Declining both
-    logs nothing.
-    """
+    """Ask about each daily signal the note produced, write the confirmed ones and return how
+    many (DESIGN_signal_extraction.md §2). A category near one in use is asked as two
+    questions, the existing category first (§6)."""
     logged = 0
     for candidate in candidates:
         metric, near, new = _categories(candidate)
@@ -189,7 +174,7 @@ def confirm_new_signals(candidates: Sequence[Dict[str, Any]], date_str: str) -> 
             chosen = metric
 
         if not chosen:
-            runtime.render.signal_candidate_discarded()
+            print(SIGNAL_NOT_LOGGED)
             continue
         logged += _store_signal(candidate, date_str, chosen)
     return logged
@@ -224,7 +209,7 @@ def _apply_constraint(item: Dict[str, Any], index: int, text: Optional[str]) -> 
     payload = item['payload']
     answer = payload['answers'][index]
     if answer['label'] in (NO, DONT_ADD):
-        runtime.render.constraint_candidate_discarded()
+        print(CONSTRAINT_NOT_NOTED)
         return
     candidate = dict(payload['candidate'])
     said = (candidate.get('description') or '').strip().rstrip('.')
@@ -255,7 +240,7 @@ def _signal_wording(item: Dict[str, Any]) -> str:
 def _out_of_look_back(day: str) -> bool:
     """Whether `day` is further back than the days the coach's prompts look back over."""
     earliest = clock.today_date() - timedelta(days=max(config.metrics_lookback_days, 1) - 1)
-    return datetime.strptime(day, "%Y-%m-%d").date() < earliest
+    return clock.parse_date(day) < earliest
 
 
 def _signal_stale(item: Dict[str, Any]) -> bool:
@@ -269,7 +254,7 @@ def _apply_signal(item: Dict[str, Any], index: int, text: Optional[str]) -> None
     payload = item['payload']
     metric = payload['answers'][index].get('metric')
     if not metric:
-        runtime.render.signal_candidate_discarded()
+        print(SIGNAL_NOT_LOGGED)
         return
     if _store_signal(payload['candidate'], payload['date'], metric) and payload['offer']:
         hand_off.ask_to_adjust_week("signal", item['queued_at'])
@@ -311,7 +296,7 @@ def _apply_note(item: Dict[str, Any], index: int, text: Optional[str]) -> None:
     payload = item['payload']
     answer = payload['answers'][index]
     if 'session' not in answer:
-        runtime.render.session_note_not_kept()
+        print("Okay — I won't keep it with a session.")
         return
     session = {'id': answer['session'], 'title': answer['label']}
     keep_note(session, payload['date'], payload['text'])
@@ -362,13 +347,10 @@ def queue_candidates(
     constraints: Sequence[Dict[str, Any]], signal_rows: Sequence[Dict[str, Any]],
     date_str: str, text: str, offer: bool,
 ) -> List[Dict[str, Any]]:
-    """Queues one question per constraint, then one per signal, in the order a terminal
-    asks them, and returns the items. `offer` says a "Yes" is followed by the question
-    whether to adjust the week, which a run of the coach has no use for
-    (DESIGN_chat_questions.md §4). A preference for good is the caller's to tell.
-
-    An item's subject is the start of this run and the candidate's place in the model's
-    list, so the same words sent again ask again."""
+    """Queue one question per constraint, then per signal, in a terminal's order; return the
+    items. `offer`: a "Yes" is followed by "Shall I adjust your week?" (DESIGN_chat_questions.md
+    §4). The subject is this run's start and the list place, so the same words sent again ask
+    again. The caller tells a preference for good."""
     run = queue_stamp(clock.command_start())
     ids: List[Optional[int]] = []
     for place, candidate in enumerate(_dated(constraints, date_str)):

@@ -1,16 +1,14 @@
-"""`workout generate`: the week planner writes the sessions for a span of days.
-
-The span, the two confirmations that gate the model call and the write, and the preview the
-athlete reads before accepting it. `--strength-only` is its own flow, in `strength_only.py`.
-`--propose`, which the chat's "📅 Plan my next weeks" sends, asks nothing: it saves what it
-would write, and its questions, for a tap (DESIGN_long_runs_beside_chat.md §4).
+"""`workout generate`: the week planner writes the sessions for a span of days; here the span,
+the two confirmations before the model call and the write, and the preview. `--strength-only`
+is `strength_only.py`. `--propose` (the chat's "📅 Plan my next weeks") saves what it would write
+and its questions for a tap (DESIGN_long_runs_beside_chat.md §4).
 """
 import argparse
 from typing import List, Optional, Tuple
 from stamind import runtime, settings
 from stamind.config import config
 from stamind.text import (
-    bold, cmd, cyan, gray, green, keep_whole, pad_visible, red, wrap_text, yellow,
+    bold, cmd, cyan, gray, green, pad_visible, red, wrap_text, yellow,
 )
 from stamind.output import notice
 from stamind.clock import fmt_date, shift, today_str as _today_str
@@ -19,7 +17,7 @@ from stamind.cli import staleness
 from stamind.cli.common import ensure_recent_data, print_strength_notes
 from stamind.cli.queue import send_alone, send_own_questions
 from stamind.cli.runway import schedule_coverage
-from stamind.cli.windows import has_selector as _has_selector, resolve_window
+from stamind.cli.windows import resolve_window
 from stamind.cli.workouts import proposal as saved
 from stamind.cli.workouts.heads_up import (
     generate_dates, newest_written, print_send_notice, replacing_unsent, week_changed,
@@ -163,13 +161,10 @@ def _confirm_out_of_date_plans(
 
 
 def _resolve_span(args: argparse.Namespace) -> Optional[tuple[str, str]]:
-    """The days this run rebuilds: both ends of whatever `-d`/`-m`/`-M`/`-g` selected.
-
-    An unselected start is the day after the schedule stops (today once it has run out)
-    and an unselected end is the config horizon, so the span is always bounded
-    (DESIGN_cli_selectors.md §8). None when the selection is entirely behind us — a mesocycle
-    that has already run is history, and silently regenerating today instead is not what
-    was asked for — or when the plan is already covered to its last day."""
+    """The days this run rebuilds from `-d`/`-m`/`-M`/`-g`; an unselected start is the day after
+    the schedule stops, or today once it has run out, and an unselected end the config horizon
+    (DESIGN_cli_selectors.md §8). None for a selection wholly in the past, or a plan already
+    covered to its last day."""
     today = _today_str()
     start_date, end_date = resolve_window(args)
     if end_date and end_date < today:
@@ -197,51 +192,6 @@ def _resolve_span(args: argparse.Namespace) -> Optional[tuple[str, str]]:
         span_start, config.workout_generation_span_days - 1
     )
     return span_start, span_end
-
-
-def _warn_span_change(span_start: str, span_end: str) -> None:
-    """Names the days this run no longer touches, now that the selectors bound BOTH ends
-    of the span instead of only its end (DESIGN_cli_selectors.md §8).
-
-    Transitional, and only for a selected span: it fires when the old reading and the new
-    one differ. An unselected run opens after the covered days by rule, so its caller does
-    not ask."""
-    today = _today_str()
-    tail = runtime.db.get_workouts(start_date=shift(span_end, 1))
-    if span_start <= today and not tail:
-        return
-
-    lead = (
-        "Note: generation now rebuilds a bounded span and leaves every day outside it "
-        "alone — -d/-m/-M/-g name both of its ends. "
-    )
-    if span_start > today:
-        lead += (
-            f"This run rebuilds {fmt_date(span_start)} → {fmt_date(span_end)}; before, it "
-            f"rebuilt today → {fmt_date(span_end)} and cancelled every session after that."
-        )
-    else:
-        lead += (
-            f"This run rebuilds today → {fmt_date(span_end)} and stops there; before, it "
-            "also cancelled every session after that."
-        )
-    notice(lead)
-    if span_start > today:
-        notice(
-            f"  - {fmt_date(today)} → {fmt_date(shift(span_start, -1))} keeps the "
-            f"sessions it already has.",
-        )
-    if tail:
-        notice(
-            f"  - The {len(tail)} session(s) after {fmt_date(span_end)} keep their place "
-            f"instead of being cancelled.",
-        )
-    if span_start > today:
-        notice(
-            "  Pass " + cmd(keep_whole(f"-d today..{span_end}"), quote=False)
-            + " to rebuild from today again.",
-        )
-    print()
 
 
 def standing_outcome_words(line) -> str:
@@ -377,12 +327,6 @@ def _generate(
 ) -> None:
     span_start, span_end = span
     prefer_macro_id = _preferred_macro_id(args)
-    # Only for a span the athlete bounded: the transitional notice is about selectors
-    # naming both ends, and the default opening after the covered days is now the rule
-    # rather than a deviation worth a note on every run (§8).
-    if _has_selector(args):
-        _warn_span_change(span_start, span_end)
-
     fresh = getattr(args, 'fresh', False)
     if getattr(args, 'propose', False):
         propose_weeks(span, prefer_macro_id, fresh)

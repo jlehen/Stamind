@@ -1,5 +1,5 @@
-"""The version history of a plan: `plan versions`, `plan diff`, `plan rollback`,
-`plan rm` and `plan wipe`.
+"""The version history of a plan: `plan versions`, `plan diff`, `plan rollback`
+and `plan rm`.
 
 A new plan supersedes its predecessor rather than overwriting it, so each of these reads
 the lineage `stamind/plan_versions.py` builds (DESIGN_plan_rollback.md §6)."""
@@ -10,7 +10,7 @@ from stamind.text import (
     bold, cmd, cyan, default_wrap_width, gray, green, magenta, pad_visible, red, yellow,
 )
 from stamind.output import aside, notice
-from stamind.clock import fmt_date, fmt_span
+from stamind.clock import fmt_date, fmt_span, local_day
 from stamind.cli.common import print_hanging, print_plan_cascade, print_segments, report_unhonored
 from stamind.cli.windows import resolve_goal
 
@@ -37,7 +37,7 @@ def run_plan_versions(args: argparse.Namespace) -> None:
     )
     for v in versions:
         active = v.get('status') != 'superseded'
-        created = str(v.get('created_at', ''))[:10]
+        created = local_day(v['created_at'])
         excerpt = " ".join(((v.get('summary') or "").strip() or v.get('strategy') or "").split())
         if len(excerpt) > 70:
             excerpt = excerpt[:69] + "…"
@@ -46,9 +46,11 @@ def run_plan_versions(args: argparse.Namespace) -> None:
         if active:
             status = green("active")
         else:
-            superseded = str(v.get('superseded_at', ''))[:10]
-            status = gray("superseded" + (f" {fmt_date(superseded)}" if superseded else ""))
-        gen = f"generated {fmt_date(created)}" if created else ""
+            superseded = v.get('superseded_at')
+            status = gray(
+                "superseded" + (f" {fmt_date(local_day(superseded))}" if superseded else "")
+            )
+        gen = f"generated {fmt_date(created)}"
         print(
             f"{marker} {pad_visible(id_str, 16)} {pad_visible(status, 28)} {gray(gen)}"
         )
@@ -134,23 +136,10 @@ def _print_feedback_diff(entry: dict, width: int) -> None:
             )
 
 
-def _print_missing_snapshot(missing: str) -> None:
-    """Says which side lacks the snapshot, so a plan predating the column is never read
-    as everything having been added or removed."""
-    if missing == "both":
-        print(f"  {gray('not recorded on either version')}")
-        return
-    side = "A" if missing == "old" else "B"
-    print(f"  {gray(f'not recorded on {side} — that plan predates the snapshot')}")
-
-
 def _print_records_diff(diff: dict, width: int, kind: str) -> None:
     """Renders a `plan_versions.diff_records` result (snapshotted goals or constraints).
 
     `kind` names the entity in each ID tag — both kinds share one screen."""
-    if diff['missing']:
-        _print_missing_snapshot(diff['missing'])
-        return
     if not (diff['added'] or diff['removed'] or diff['changed']):
         print(f"  {gray('unchanged')}")
         return
@@ -170,9 +159,6 @@ def _print_records_diff(diff: dict, width: int, kind: str) -> None:
 
 def _print_thresholds_diff(diff: dict, width: int) -> None:
     """Renders a `plan_versions.diff_thresholds` result."""
-    if diff['missing']:
-        _print_missing_snapshot(diff['missing'])
-        return
     if not (diff['added'] or diff['removed'] or diff['changed']):
         print(f"  {gray('unchanged')}")
         return
@@ -188,13 +174,15 @@ def _print_thresholds_diff(diff: dict, width: int) -> None:
 def _version_line(tag: str, macro: dict) -> str:
     """'A  Macrocycle 12  generated 2026-07-29 Wed  superseded 2026-07-31 Fri', for a
     diff header."""
-    created = str(macro.get('created_at', ''))[:10]
+    created = local_day(macro['created_at'])
     if macro.get('status') == 'superseded':
-        superseded = str(macro.get('superseded_at', ''))[:10]
-        state = gray("superseded" + (f" {fmt_date(superseded)}" if superseded else ""))
+        superseded = macro.get('superseded_at')
+        state = gray(
+            "superseded" + (f" {fmt_date(local_day(superseded))}" if superseded else "")
+        )
     else:
         state = green("active")
-    gen = f"generated {fmt_date(created)}" if created else ""
+    gen = f"generated {fmt_date(created)}"
     label = pad_visible('Macrocycle ' + str(macro['id']), 16)
     return f"  {bold(tag)}  {label} {gray(gen)}  {state}"
 
@@ -312,19 +300,6 @@ def run_plan_rm(args: argparse.Namespace) -> None:
             )
 
 
-def run_plan_wipe(args: argparse.Namespace) -> None:
-    """Wipes all plans from the database after confirmation."""
-    if not args.yes:
-        if not runtime.prompt.confirm(
-            "Are you sure you want to wipe all periodization plans?", danger=True
-        ):
-            print("Wipe cancelled.")
-            return
-
-    runtime.db.wipe_plans()
-    print(green("All periodization plans wiped successfully."))
-
-
 def run_plan_rollback(args: argparse.Namespace) -> None:
     """Restores a superseded periodization plan version (and its workouts)."""
     goal = resolve_goal(getattr(args, 'goal_id', None))
@@ -353,13 +328,14 @@ def run_plan_rollback(args: argparse.Namespace) -> None:
 
     if not getattr(args, 'yes', False):
         created = (
-            fmt_date(str(target.get('created_at', ''))[:10])
+            fmt_date(local_day(target['created_at']))
             if target.get('created_at') else '?'
         )
         if not runtime.prompt.confirm(
             f"Roll back the plan for '{goal['title']}' to the version generated "
-            f"{created} (plan ID {target_id})?\nThis archives the current plan's "
-            f"upcoming workouts and restores that version's on Google Calendar.",
+            f"{created} (plan ID {target_id})?\nEvery workout change written since the plan "
+            f"that replaced it first wrote sessions is undone, from today on. Google "
+            f"Calendar follows.",
             danger=True,
         ):
             print("Rollback cancelled.")
@@ -378,8 +354,9 @@ def run_plan_rollback(args: argparse.Namespace) -> None:
         f"(was {result['from']['id']})."
     ))
     print(
-        f"Restored {result['restored_workouts']} workout(s) from the superseded plan; "
-        "Google Calendar updated."
+        f"Every workout change written since the plan that replaced plan ID "
+        f"{result['to']['id']} first wrote sessions is undone, from today on."
     )
+    print(f"Restored {result['restored_workouts']} workout(s); Google Calendar updated.")
     report_unhonored(result['unhonored'])
     print(green(f"Run {cmd('plan show')} to review the restored strategy."))

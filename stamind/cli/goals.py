@@ -104,8 +104,8 @@ def run_goal_edit(args: argparse.Namespace) -> None:
 def report_archived_sessions(result: dict) -> None:
     """Says what calling the goal off stood down, and what it deliberately left alone.
 
-    Untagged sessions belong to no plan version, so no goal can claim them (§14); saying
-    so beats both sweeping them and staying silent."""
+    A session past every plan that carries no plan version that still exists belongs to no
+    goal (§14.3); saying so beats both sweeping it and staying silent."""
     if result['archived_workouts']:
         print(green(
             f"Stood down {result['archived_workouts']} upcoming session(s) "
@@ -116,9 +116,10 @@ def report_archived_sessions(result: dict) -> None:
         print(gray("No upcoming sessions belonged to this goal."))
     if result['untagged']:
         notice(
-            f"Left {result['untagged']} upcoming session(s) in place: they carry no plan "
-            "version, so no goal owns them. If they were for this goal, ask your coach to "
-            "drop them with " + cmd("workout tweak") + ".",
+            f"Left {result['untagged']} upcoming session(s) in place: they fall past every "
+            "plan and carry no plan version that still exists, so no goal owns them. If they "
+            "were for this goal, ask your coach to drop them with " + cmd("workout tweak")
+            + ".",
         )
 
 
@@ -221,19 +222,6 @@ def _purge_goal(args: argparse.Namespace, goal: dict) -> None:
     print(green(f"Goal with ID {args.id} purged: the goal and its plan history are gone."))
 
 
-def run_goal_wipe(args: argparse.Namespace) -> None:
-    """Wipes all goals from the database after confirmation."""
-    if not args.yes:
-        if not runtime.prompt.confirm(
-            "Are you sure you want to wipe all goals?", danger=True
-        ):
-            print("Wipe cancelled.")
-            return
-
-    runtime.db.wipe_objectives()
-    print(green("All goals wiped successfully."))
-
-
 def add_goal_parser(subparsers):
     # goal command & subparsers
     goal_parser = subparsers.add_parser(
@@ -323,12 +311,5 @@ def add_goal_parser(subparsers):
         "-a", "--all", action="store_true",
         help="Include the goals you called off"
     )
-
-    # goal wipe
-    g_wipe = goal_subparsers.add_parser(
-        "wipe", advanced=True, help="Wipe all goals")
-    g_wipe.set_defaults(func=run_goal_wipe)
-    g_wipe.add_argument("-y", "--yes", action="store_true", help="Skip confirmation prompt")
-    
 
     return goal_parser

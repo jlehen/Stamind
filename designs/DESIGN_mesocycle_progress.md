@@ -198,6 +198,8 @@ this, regenerating mid-boundary-week advises regenerating again to recover a ben
 athlete has already done. The stored-workout lookup is bounded below `gen_start` because the
 displaced plan's future rows are still live when the check runs (archival happens further
 down) and must not answer for sessions this run just replaced.
+Amended 2026-12-11: `_warn_missing_boundary_benchmarks` is removed, cut after the October
+code review: unused.
 
 ## 5. The composition half
 

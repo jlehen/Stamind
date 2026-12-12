@@ -1,29 +1,7 @@
-"""Two of the three things that can be true of a planned session at once.
-
-ARCHITECTURE §5 calls them orthogonal axes: what the athlete changed about a session
+"""Two of a planned session's three axes (ARCHITECTURE.md §5): what changed about it
 (`modification_markers`), and how far its Calendar event has fallen behind
-(`calendar_status`). The third axis, what became of it, is the adherence verdict and
-lives with the maths that decides it.
-
-The two sit together because every surface that shows one shows the other, and
-because neither reads the database: both are derived from a workout row the caller
-already has. That is what lets the read-only web app import this module without
-pulling the CLI in behind it (ARCHITECTURE §14, "Which layer may load which").
-
-The calendar half works like this. The freshness of a workout's Google Calendar event is
-*derived*, not stored: on
-a successful push we record `pushed_signature` = a hash of exactly the fields
-that determine the rendered event. The current state then falls out of a compare
-against `calendar_signature(current_row)`:
-
-    unpushed  google_event_id is NULL            (never sent to Calendar)
-    synced    pushed_signature == current hash    (event matches local content)
-    stale     pushed_signature != current hash    (edited since last push)
-
-This replaces a hand-maintained `synced` boolean that every write path had to
-remember to reset — miss it once and the calendar silently drifted. Now any edit
-through any path leaves `pushed_signature` untouched and the row reads `stale`
-automatically. `Workout` is a TypedDict, so these are free functions, not methods.
+(`calendar_status`: the stored `pushed_signature` against `calendar_signature` of the row
+now). Both are derived from a row the caller has, with no database.
 """
 
 import hashlib
@@ -59,17 +37,9 @@ def calendar_signature(workout) -> str:
 
 
 def adherence_signature(workout, adherence) -> str:
-    """Stable hash of a workout's calendar fields *plus* its backward-looking
-    adherence verdict, as rendered by `workout compare --mark`.
-
-    `mark_adherence_from_results` stores this on each adherence push and compares
-    the prospective signature against it to skip a no-op Calendar update when the
-    event already carries the same verdict. Kept distinct from `calendar_signature`
-    (and stored in its own `adherence_pushed_signature` column) because the adherence verdict
-    isn't a workout field — folding it into the freshness hash would make every
-    marked past row read `stale`. `adherence` is the dict built in
-    `mark_adherence_from_results`: ``{"status", "actual", "reasons"}``.
-    """
+    """Stable hash of a workout's calendar fields plus its adherence verdict
+    (``{"status", "actual", "reasons"}``), so a push skips an event already marked so. Apart
+    from `calendar_signature`: folded in, a marked past row would read `stale`."""
     payload = [calendar_signature(workout)]
     payload.append(adherence.get("status") if adherence else None)
     payload.append(adherence.get("actual") if adherence else None)
@@ -98,11 +68,7 @@ _KIND_MARKERS = {
 
 def modification_markers(w: dict) -> list:
     """What has happened to a session: the kind of its latest change, plus the easings
-    that still stand.
-
-    Two facts rather than one, which is why there is no precedence rule any more: a
-    session eased twice and then copied forward by a rollback still reads `[ADAPTED ×2]`
-    (§12)."""
+    that still stand, with no precedence between them (DESIGN_workout_revisions.md §12)."""
     kind = w.get('change_kind')
     count = w.get('adaptation_count') or 0
     eased = f"ADAPTED ×{count}" if count > 1 else ("ADAPTED" if count else "")

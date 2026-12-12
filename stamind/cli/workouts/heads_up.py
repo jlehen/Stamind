@@ -1,11 +1,7 @@
-"""What the terminal asks and says about the athlete's heads-up (DESIGN_change_heads_up.md).
-
-A `workout generate` or `workout adapt` started in the terminal changes the athlete's week
-out of their sight, and its line waits for the bot to send it.
-This module holds the question asked before such a run when the previous attempt was never
-sent (§5), the notice that says when the line goes out (§8), and `workout notify`, which
-asks the bot to send what is waiting at once (§4) and lists every line, sent or not.
-`workout generate` and `workout adapt` share the first two.
+"""What the terminal asks and says about the athlete's heads-up (DESIGN_change_heads_up.md): a
+terminal `workout generate` or `workout adapt` changes the week out of the athlete's sight, and
+its line waits for the bot. Here: the question before such a run when the last attempt was never
+sent (§5), the notice of when the line goes out (§8), and `workout notify` (§4).
 """
 import argparse
 import textwrap
@@ -73,13 +69,9 @@ def _reaches(change_id: int, window: Window) -> bool:
 
 
 def _replace_unsent(window: Window, strength_only: bool) -> Optional[int]:
-    """Asks the §5 question and undoes the newest change on "replace".
-
-    A strength-only run builds on a change that wrote any other sport without asking: it
-    could not write those sessions back after an undo (§5).
-
-    Returns the newest change that wrote a session right after the undo, the mark a later
-    change must pass to count as written, or None when nothing was undone."""
+    """Ask the §5 question and undo the newest change on "replace"; a strength-only run asks
+    only about a change that wrote strength alone. Return the newest change that wrote a
+    session after the undo, or None when nothing was undone."""
     if athlete_watching():
         return None
     newest = runtime.db.newest_change_with_sessions()
@@ -112,14 +104,10 @@ def _replace_unsent(window: Window, strength_only: bool) -> Optional[int]:
 
 @contextmanager
 def replacing_unsent(skip: bool, window: Window, strength_only: bool = False) -> Iterator[bool]:
-    """Around a terminal `workout generate` or `workout adapt`: offers to undo the newest
-    change when the athlete was never told about it, and yields whether it was undone (§5).
-
-    `skip` is the run's -y/--auto/--force, which asks nothing and builds on top. `window`
-    is the days this run may write, so a run that leaves the unsent change's days alone
-    asks nothing. The undo comes before the week planner is called, so a run that then
-    writes nothing — cancelled, declined or failed — leaves it undone, and says so on the
-    way out."""
+    """Around a terminal `workout generate` or `workout adapt`: offer to undo the newest change
+    the athlete was never told of when it meets `window`, the days this run may write, and
+    yield whether it was undone (§5). `skip` (`-y`/`--auto`/`--force`) asks nothing. A run that
+    then writes nothing says the undo stands."""
     written_upto = None if skip else _replace_unsent(window, strength_only)
     try:
         yield written_upto is not None

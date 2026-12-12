@@ -1,10 +1,6 @@
-"""The companion voice on everything the schedule is built from
-(DESIGN_bot_simple_frontend.md §6).
-
-The other half of the line builders: goals, constraints, and the end-of-schedule push
-lines. Where `session_lines.py` says what a day holds, this says what the coach and the
-athlete have agreed and where it is going — and it takes the date words from there rather
-than spelling a day two ways."""
+"""The companion voice on what the schedule is built from: goals, constraints and the
+end-of-schedule lines (DESIGN_bot_simple_frontend.md §6). It takes the date words from
+`session_lines.py`, so a day is never spelled two ways."""
 from typing import Any, Dict, List
 
 from stamind.config import config
@@ -176,12 +172,8 @@ def simple_plan_wrapped_line() -> str:
 
 
 def simple_plan_setup_line() -> str:
-    """What the companion says once a goal exists but the periodization for it does not
-    (DESIGN_bot_simple_frontend.md §12.5).
-
-    `simple_plan_wrapped_line`'s sentence family — never "your coach", which formally
-    means the app: a plan gets set up from the computer, by the operator, and a goal row
-    being cheap is exactly why the periodization built on it stays behind the §7 line."""
+    """What the companion says once a goal exists but its periodization does not; never "your
+    coach" (DESIGN_bot_simple_frontend.md §12.5)."""
     return (
         "The training plan for it gets set up from the computer — "
         f"{config.telegram_operator_name} takes care of that part."
@@ -189,12 +181,9 @@ def simple_plan_setup_line() -> str:
 
 
 def simple_runway_lines(state: Dict[str, Any], today: str) -> List[str]:
-    """The morning push's companion wording for one runway state
-    (DESIGN_runway_nudge.md §6).
-
-    Span and mesocycle cliffs read as an offer, because the button beside them performs it;
-    a plan cliff reads as a wrap-up, because periodization is operator work in companion
-    mode and there is nothing here for the athlete to tap."""
+    """The morning push's companion words for one runway state: an offer for a span or a
+    mesocycle running out, whose button does it; a wrap-up for the plan's end
+    (DESIGN_runway_nudge.md §6)."""
     kind, days_left = state["kind"], state["days_left"]
     if kind in (RUNWAY_MESOCYCLE, RUNWAY_SPAN):
         if days_left < 0:

@@ -1,8 +1,6 @@
 """`bot capture change_setting`, "Can you message me at 7 instead?"
-(DESIGN_bot_simple_frontend.md §12.7), and the `change_setting` kind of the athlete queue:
-the question that confirms the change before it is stored (DESIGN_chat_questions.md §4).
-
-A terminal asks on the spot. In the chat the question is saved, and `bot capture` sends it.
+(DESIGN_bot_simple_frontend.md §12.7), and the `change_setting` queue kind that confirms the
+change before it is stored (DESIGN_chat_questions.md §4). A terminal asks on the spot.
 """
 import argparse
 from typing import Any, Dict, Optional
@@ -83,9 +81,7 @@ def routable_setting(name: str) -> "settings.Setting | None":
 
 
 def _setting_refusal() -> str:
-    """The §12.7 boundary, spoken honestly rather than disguised as incomprehension: a
-    miss should be visible, and a boundary dressed as "I didn't understand" teaches
-    nothing. Names the operator, per the render-persona naming rule."""
+    """The §12.7 boundary said plainly, naming the operator, never as "I didn't understand"."""
     return f"That one's for {config.telegram_operator_name} to change, not me."
 
 

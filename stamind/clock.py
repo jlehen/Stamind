@@ -1,14 +1,7 @@
-"""The athlete's time, and how a day is written.
-
-Three things live here. The athlete's timezone, which is where "now" comes from. The
-day as the rest of the app says it: `today_str`, `fmt_date`, `fmt_span`. And the plain
-arithmetic on an ISO date — one parser, one range, one shift — which used to be copied
-into seven modules that each wanted a date a week ago.
-
-See DESIGN_user_timezone.md. The `settings.timezone` row holds an IANA zone name and is
-written by `sm settings set timezone`; with no row the machine's own zone rules (§3).
-`today_date()` sits on every code path, so the handle is read as `runtime.db` at call
-time — importing this module must never open the database.
+"""The athlete's time (DESIGN_user_timezone.md): the timezone "now" comes from, the day as
+the app writes it (`today_str`, `fmt_date`, `fmt_span`), and the ISO date arithmetic. The
+zone is the `settings` row `timezone`, else the machine's (§3). The database is read as
+`runtime.db` at call time, so importing this module never opens it.
 """
 
 import calendar
@@ -138,13 +131,8 @@ def describe() -> str:
 
 
 def today_date() -> date:
-    """Returns today's date in the athlete's timezone (DESIGN_user_timezone.md §1).
-
-    Garmin keys daily metrics and activities on the athlete's local calendar
-    date, so every "what day is it" computation must use local time rather than
-    UTC (a UTC frontier drifts a day at the boundary hours). Instants stored for
-    comparison (created_at, last-pull timestamps) stay in UTC elsewhere.
-    """
+    """Today's date in the athlete's timezone, where every date starts; stored instants stay
+    UTC (DESIGN_user_timezone.md §1, §5)."""
     return now().date()
 
 
@@ -204,15 +192,24 @@ def fmt_timestamp(iso: Optional[str]) -> str:
         return iso
 
 
+def age(iso: Optional[str]) -> Optional[timedelta]:
+    """How long ago a stored UTC ISO instant was, or None when there is none or it will not
+    parse."""
+    if not iso:
+        return None
+    try:
+        return datetime.now(timezone.utc) - datetime.fromisoformat(iso)
+    except (ValueError, TypeError):
+        return None
+
+
 def local_day(iso: str) -> str:
     """The athlete's local day a stored UTC ISO timestamp falls on, as YYYY-MM-DD."""
     return day_str(to_local(datetime.fromisoformat(iso)).date())
 
 
 def parse_date(date_str: str) -> date:
-    """An ISO `YYYY-MM-DD` string as a date, raising ValueError on anything else.
-
-    Every date Stamind stores is written this way, so one parser serves them all."""
+    """An ISO `YYYY-MM-DD` string as a date, raising ValueError on anything else."""
     return datetime.strptime(date_str, "%Y-%m-%d").date()
 
 

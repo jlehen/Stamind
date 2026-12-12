@@ -1,20 +1,8 @@
-"""`bot capture edit_goal` and `bot capture edit_constraint` (§12.4), and the two queue
-kinds they ask through: `edit`, "Shall I change this constraint?", and `pick`, "Which
-constraint did you mean?" (DESIGN_chat_questions.md §4, §5).
-
-The two intents that change a row the athlete already has. They are the only captures
-where the model nominates WHICH row is meant, so everything here exists to keep that
-nomination honest: it may only name a row this command showed it, the question is drawn
-from the stored row rather than from what the model believes the row says, and two or
-more plausible rows become a picker whose answers re-enter this same flow with the row
-pinned.
-
-A nomination that lands on a session instead is not an edit at all: the ask was coach
-territory, so it saves the question whether to hand the athlete's own words to `workout
-adapt -m` (§12.3, DESIGN_long_runs_beside_chat.md §5).
-
-A terminal asks on the spot. In the chat each question is saved, and the command sends it.
-"""
+"""`bot capture edit_goal` and `edit_constraint`, the two intents that change a row the athlete
+has, and their queue kinds `edit` ("Shall I change this constraint?") and `pick` ("Which
+constraint did you mean?") (DESIGN_bot_simple_frontend.md §12.4, DESIGN_chat_questions.md §4,
+§5). The model only nominates a row it was shown, the question is drawn from the stored row,
+and a session nominated instead queues `pass_to_coach` (DESIGN_long_runs_beside_chat.md §5)."""
 import argparse
 from typing import Any, Dict, List, Optional, Sequence
 
@@ -22,7 +10,7 @@ from stamind import clock, runtime
 from stamind.cli.bot import hand_off
 from stamind.cli.bot.extraction import (
     CAPTURE_ROLE, NEVER_FILL_RULE, capture_call, dated_context, no_find, nominate_rows,
-    upcoming_sessions, use_fast_model, valid_date,
+    upcoming_sessions, valid_date,
 )
 from stamind.cli.render.plan_lines import (
     picker_label, simple_constraint_edit_lines, simple_goal_edit_lines, simple_goal_line,
@@ -412,7 +400,6 @@ def _apply_pick(item: Dict[str, Any], index: int, text: Optional[str]) -> Option
     answer = payload["answers"][index]
     if "row" not in answer:
         return NONE_LINE
-    use_fast_model(argparse.Namespace())
     edit_capture(payload["domain"], payload["text"], answer["row"])
     return None
 

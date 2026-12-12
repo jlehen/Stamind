@@ -3,10 +3,9 @@ import io
 import os
 import unittest
 from contextlib import redirect_stdout
-from datetime import datetime, timedelta
 from unittest.mock import patch
 
-from tests.helpers import clear_all_tables, run_cli, rebind_test_db
+from tests.helpers import add_learning, clear_all_tables, run_cli, rebind_test_db
 from tests import test_db_path
 
 TEST_DB_PATH = test_db_path("test_stamind_cli_data.db")
@@ -93,33 +92,9 @@ class TestCliData(unittest.TestCase):
         self.assertEqual(exit_code, 0)
         mock_mark.assert_not_called()
 
-    def test_data_wipe_clears_all_evidence_tables(self):
-        # `data wipe` spans three tables — metrics, baselines, and completed
-        # activities — not just the metrics cache. (The confirm/`-y` flow itself is
-        # covered by test_wipe_commands_confirmation_flow.)
-        test_db.save_metric_cache(
-            date="2026-05-31", rhr=48, hrv=82, sleep_score=90, stress=15
-        )
-        test_db.save_baseline(
-            date="2026-05-31", rhr_mean=50.0, rhr_std=1.5,
-            hrv_mean=78.0, hrv_std=4.0, sleep_mean=82.0, sleep_std=3.0,
-        )
-        test_db.save_completed_activity(
-            activity_id="act_1", date="2026-05-31", start_time="10:00",
-            activity_name="Run", activity_type="running", duration_sec=1800,
-            distance_km=5.0, elevation_gain_m=50, avg_hr=150, max_hr=170,
-            rpe=5, tss=30.0,
-        )
-
-        exit_code, stdout, stderr = self.run_cli(["data", "wipe", "-y"])
-        self.assertEqual(exit_code, 0)
-        self.assertEqual(len(test_db.get_metrics_cache()), 0)
-        self.assertIsNone(test_db.get_baseline("2026-05-31"))
-        self.assertEqual(len(test_db.get_completed_activities()), 0)
-
     @patch("stamind.runtime.coach_service")
     def test_data_bootstrap_command(self, mock_coach):
-        learning_id = test_db.add_learning("Athlete responds well to high sleep score")
+        learning_id = add_learning(test_db, "Athlete responds well to high sleep score")
 
         mock_coach.data_bootstrap.return_value = {
             "macrocycle_summary": "Simulated base building results",
@@ -200,8 +175,8 @@ class TestCliData(unittest.TestCase):
         from stamind.cli.data.analysis import _render_analysis_report
         from stamind.text import visible_len
 
-        learning_id = test_db.add_learning(
-            "Long-run durability is the limiter: pace decays sharply beyond 90 minutes "
+        learning_id = add_learning(
+            test_db, "Long-run durability is the limiter: pace decays sharply beyond 90 minutes "
             "even at conversational effort, consistently across the last three mesocycles."
         )
         result = {
@@ -428,43 +403,6 @@ class TestCliData(unittest.TestCase):
         self.assertIn("=== ATHLETE METRICS (All Time) ===", stdout)
         self.assertIn("2026-06-03", stdout)
         mock_garmin.ensure_data.assert_not_called()
-
-    def test_data_wipe_recomputes_pmc_at_command_layer(self):
-        # §4: a dated Garmin wipe must be followed by recompute_derived() at the command
-        # layer — deleted load otherwise stays baked into every later day's CTL forever.
-        # Exercises the real `data wipe` command, not the db method + recompute directly.
-        from stamind import garmin as real_garmin
-        base = datetime(2026, 3, 1).date()
-        for i in range(60):
-            ds = (base + timedelta(days=i)).isoformat()
-            test_db.save_metric_cache(
-                date=ds, rhr=50, hrv=70, sleep_score=80, stress=20
-            )
-            test_db.save_completed_activity(
-                activity_id=f"wipe{i}", date=ds, start_time=f"{ds} 09:00:00",
-                activity_name="Run", activity_type="running", duration_sec=3600,
-                distance_km=10.0, elevation_gain_m=0.0, avg_hr=150, max_hr=170,
-                rpe=None, tss=70.0,
-            )
-        real_garmin.recompute_derived(dbh=test_db)
-        later = (base + timedelta(days=59)).isoformat()
-        ctl_before = next(
-            m for m in test_db.get_metrics_cache() if m["date"] == later
-        )["ctl"]
-
-        exit_code, stdout, stderr = self.run_cli([
-            "data", "wipe", "--garmin",
-            "-d", f"{base.isoformat()}..{(base + timedelta(days=20)).isoformat()}",
-            "-y",
-        ])
-        self.assertEqual(exit_code, 0)
-        row = next(
-            (m for m in test_db.get_metrics_cache() if m["date"] == later), None
-        )
-        self.assertIsNotNone(row)
-        # Deleted early load no longer inflates a later surviving day's CTL.
-        self.assertIsNotNone(row["ctl"])
-        self.assertLess(row["ctl"], ctl_before)
 
     @patch("stamind.runtime.garmin")
     def test_data_show_activities_command(self, mock_garmin):

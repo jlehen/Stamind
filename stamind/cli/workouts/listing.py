@@ -1,8 +1,6 @@
-"""`workout list` and `workout show`: the sessions on file, and how each one went.
-
-Not named `list.py`, which would shadow the builtin. `show` is `list -vv` over the same
-rows, so both handlers are here and the expert body they share is `print_workout_table`
-(DESIGN_render_persona.md §5).
+"""`workout list` and `workout show` (`list -vv`): the sessions on file and how each went, both
+drawn by `print_workout_table` (DESIGN_render_persona.md §5). Not `list.py`, which would shadow
+the builtin.
 """
 import argparse
 from typing import Optional
@@ -141,13 +139,9 @@ def print_workout_table(
     workouts: list, verdicts: dict, args: argparse.Namespace, *,
     start_date: Optional[str], end_date: Optional[str], ids: list, names_a_range: bool,
 ) -> None:
-    """The expert `workout list` body: the filter echo, the sessions as a table (`-v` adds
-    each one's short form in gray under its row; `-vv` turns each row back into a line with
-    the detail under it), each deload's line before its first session
-    (DESIGN_deload_weeks.md §11.2), and the end-of-schedule marker.
-
-    The companion form of this is CompanionRenderer.workout_list
-    (DESIGN_render_persona.md §5)."""
+    """The expert `workout list` body: the filter echo, the sessions as a table (more with `-v`
+    and `-vv`), each deload's line (DESIGN_deload_weeks.md §11.2) and the end-of-schedule
+    marker. The companion's is `CompanionRenderer.workout_list` (DESIGN_render_persona.md §5)."""
     print(bold(cyan("=== WORKOUT SCHEDULE ===")))
     if ids:
         print(gray(f"Filters: IDs {', '.join(str(i) for i in ids)}"))

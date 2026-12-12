@@ -1,9 +1,6 @@
-"""Everything the bot puts into the chat on behalf of a running command.
-
-A CLI run reaches the athlete as one of five things: a block of prose, a chart photo, a
-row of offer buttons, a queued item, or a question that parks the command until it is
-answered. Each has a sender here, and `runner._drive` picks between them by the sentinel
-tag it just read (DESIGN_output_verbosity.md §7, DESIGN_bot_simple_frontend.md §4.4,
+"""Everything the bot puts into the chat for a running command: prose, a chart, a row of
+offer buttons, a queued item or a question, each with its sender, which `runner._drive`
+picks by sentinel tag (DESIGN_output_verbosity.md §7, DESIGN_bot_simple_frontend.md §4.4,
 DESIGN_athlete_queue.md §6.2).
 """
 import asyncio
@@ -76,12 +73,9 @@ class RepliesMixin:
     """`ChatBot`'s half that sends a running command's output back to the chat."""
 
     async def _send_keyed(self, chat_id: int, text: str, send=None, **kwargs):
-        """Sends `text` under the reply keyboard; the one way the keyboard is attached.
-
-        `send` is the call that sends, `bot.send_message` for this chat by default. A
-        keyboard that fails to build is left off; one Telegram refuses sends the text again
-        without it. Only a refusal is retried: after a timeout the text may have arrived
-        (DESIGN_calendar_miniapp.md §6)."""
+        """Sends `text` under the reply keyboard, the one way it is attached; `send` defaults
+        to `bot.send_message` for this chat. A keyboard that fails to build or that Telegram
+        refuses is left off (DESIGN_calendar_miniapp.md §6)."""
         if send is None:
             send = functools.partial(self.bot.send_message, chat_id=chat_id)
         try:

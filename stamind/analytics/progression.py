@@ -1,20 +1,7 @@
-"""Past (measured) and future (planned) load on one continuous day series, and the
-CTL/ATL/TSB fitness/fatigue model run across the seam.
-
-Pure functions, no singleton state. Rows are passed in by the caller (CLI handler / web
-endpoint); nothing here touches `db` directly, so the same computation is shared verbatim
-by every front-end (DESIGN_progress_timeline.md §5). `timeline.py` assembles these series
-into the payload a front-end draws.
-
-The past half is **read, not recomputed** (§4): CTL/ATL/TSB for days before today come
-verbatim from the stored `athlete_metrics_cache` rows `analytics.pmc.compute_pmc` wrote, so
-`sm progress` and `sm status` never disagree about the same day's fitness. The future
-half is an *anchored fold*: the same recurrence folded forward from the latest stored
-row over the merged daily loads — measured past → planned future.
-
-One purity caveat, same as `adherence.py`'s: `analytics.load.activity_load` reads
-`config` thresholds, so these functions are deterministic given rows + config rather
-than rows alone.
+"""Past (measured) and future (planned) load on one continuous day series, and the PMC run
+across the seam, for every front-end (DESIGN_progress_timeline.md §5; a bare §N below is that
+doc's). The past PMC is read from the stored rows, never recomputed; the future is the same
+recurrence folded forward from the newest one (§4).
 """
 from datetime import timedelta
 from typing import Any, Dict, List, Optional, Tuple
@@ -25,7 +12,7 @@ from stamind.analytics.load import (
     activity_load, counts_in_hours, load_method, planned_load,
 )
 from stamind.analytics.runway import plan_dates, plan_end
-from stamind.clock import day_str, parse_date
+from stamind.clock import day_str, parse_date, week_start
 
 
 DayPoint = Dict[str, Any]  # {date, load, source: 'actual'|'planned',
@@ -35,14 +22,8 @@ DayPoint = Dict[str, Any]  # {date, load, source: 'actual'|'planned',
 #   tsb is day-ENTERING form: CTL_{d-1} - ATL_{d-1}
 
 
-def _monday(d):
-    return d - timedelta(days=d.weekday())
-
-
 def _window_end(workouts: List[Dict[str, Any]], today: str) -> str:
-    """Last day the merged series should cover: `today` when there's no plan or the
-    plan has already lapsed (plan end < today), else the plan-end date (§2's
-    `max(today, plan end)`)."""
+    """Last day of the series: the schedule's end when it is after `today`, else `today` (§2)."""
     end = plan_end(workouts)
     return end if (end and end > today) else today
 
@@ -50,10 +31,8 @@ def _window_end(workouts: List[Dict[str, Any]], today: str) -> str:
 def _series_start(
     activities: List[Dict[str, Any]], workouts: List[Dict[str, Any]]
 ) -> Optional[str]:
-    """First day of the merged series: min(first activity, first planned workout)
-    (§5/§6.0). With no activities but a plan already generated, "first activity" is
-    undefined, so the plan's first workout seeds the series instead — the weekly
-    bars still render the plan about to start (§3 empty state)."""
+    """First day of the series: the first activity or planned session, so a plan about to
+    start still draws (§5, §6.0)."""
     dates = [a["date"] for a in activities]
     dates += plan_dates(workouts)
     return min(dates) if dates else None
@@ -73,15 +52,9 @@ def daily_loads(
     *,
     window_end: Optional[str] = None,
 ) -> List[DayPoint]:
-    """Merged per-day load series (DESIGN_progress_timeline.md §3): past days are
-    measured load (`analytics.load.activity_load` over `completed_activities`), future days
-    are planned load (`analytics.load.planned_load` over non-removed `workouts`), today is
-    actual if any completed activity **with load > 0** exists, else planned. Runs from
-    min(first activity, first planned workout) through plan end (or today, if there's
-    no plan or it's already lapsed) with no gaps — zero-load days are included.
-
-    Empty only when there is neither an activity nor a planned workout to seed a
-    series from."""
+    """One point per day, zero-load days included, from `_series_start` to `_window_end`:
+    measured load before today, planned load after, and today measured once an activity with
+    load exists (§3). Empty when there is nothing to start from."""
     start = _series_start(activities, workouts)
     if start is None:
         return []
@@ -112,14 +85,8 @@ def daily_loads(
 def _anchor(
     metrics_rows: List[Dict[str, Any]], today: str
 ) -> Optional[Tuple[str, float, float]]:
-    """The projection anchor (§4): the latest stored metrics row dated **strictly
-    before today** whose `ctl`/`atl` are both non-NULL, as `(date, ctl, atl)`.
-
-    *Strictly before today* — a morning auto-ensure pull writes today's row (load 0)
-    before the evening session; anchoring on it would drop today's planned session.
-    *Non-NULL* — a pull that died before `recompute_derived()` leaves trailing NULL
-    PMC rows; seeding from one is a TypeError, so skip back to the newest valid row.
-    None when no such row exists (the no-anchor / young-DB state)."""
+    """`(date, ctl, atl)` of the newest metrics row strictly before today with both values, or
+    None: today's row may predate today's session, and a pull that died leaves NULL rows (§4)."""
     best: Optional[Tuple[str, float, float]] = None
     for m in metrics_rows:  # sorted date ASC
         if m["date"] >= today:
@@ -137,24 +104,10 @@ def fitness_series(
     atl_days: int,
     warmup_cutoff: Optional[str],
 ) -> List[DayPoint]:
-    """Attaches CTL/ATL/TSB to each `daily_loads` point (DESIGN_progress_timeline.md
-    §4). **Never recomputes the past.**
-
-    - Past days (`date < today`): `ctl`/`atl`/`tsb` copied verbatim from the stored
-      metrics row for that date, blanked to None before `warmup_cutoff`
-      (`analytics.pmc.pmc_display_values` semantics). A past day with no stored row carries
-      no PMC point (renderers join the line across the gap).
-    - From the anchor (latest stored row strictly before today with non-NULL PMC):
-      the same recurrence is folded forward via `pmc_math.compute_pmc(seed=(ctl_A,
-      atl_A))` over the merged loads — actual for anchor+1..yesterday, the §3 rule for
-      today, planned beyond — through plan end. Full-precision storage makes this fold
-      reproduce the stored series bit-exactly, so today's fold equals the stored
-      today-row whenever today's load has synced (§7.1 consistency contract).
-    - No anchor → every point's PMC is None (the panel is suppressed by the renderer).
-
-    Time constants come from config (`ctl_days`/`atl_days`), matching the stored past,
-    so the folded future never kinks at the seam. The caller fetches `metrics_rows`,
-    the config τs and the cutoff — this stays row-in/row-out."""
+    """Attaches CTL/ATL/TSB to each `daily_loads` point without recomputing the past (§4): up
+    to the anchor, the stored row, blanked before `warmup_cutoff`; after it, `compute_pmc` folded
+    forward from the anchor, which reproduces the stored series exactly (§7.1). No anchor: None
+    everywhere."""
     metrics_by_date = {m["date"]: m for m in metrics_rows}
     anchor = _anchor(metrics_rows, today)
     folded: Dict[str, Tuple[float, float, float]] = {}
@@ -226,27 +179,17 @@ def weekly_aggregates(
     *,
     window_end: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
-    """Monday-commencing weekly planned-vs-actual load (§5/§6), one dict per week from
-    the earliest activity/workout date through plan end (or today):
-
-        {week_commencing, planned_load, planned_load_elapsed?, planned_seconds?,
-         planned_seconds_elapsed?, partial_plan?, in_progress, actual_load, actual_seconds,
-         meso_label, meso_source, zone_rows, sport_seconds, judged_sport_seconds,
-         load_sparse, planned_zone_rows}
-
-    Which sport drove a week's gap is the week grade's (DESIGN_week_as_written.md §2).
-
-    `planned_load` is None for a week the plan never covered, matching `adherence.py`:
-    activity outside planned coverage is informational, not a deviation. `partial_plan`
-    marks a week the plan covers only part of, where no honest percentage can be formed
-    from the pair (§3 'comparable days'); the in-progress week also carries
-    `planned_load_elapsed` so it doesn't read as poor adherence every Monday."""
+    """One dict per Monday week of planned against actual load, from `_series_start` to
+    `_window_end` (§5, §6). `planned_load` is None where no plan covered the week;
+    `partial_plan` marks a week the plan covers only part of, and the week under way carries
+    `planned_*_elapsed` (§3 'comparable days'). The week grade says which sport drove a gap
+    (DESIGN_week_as_written.md §2)."""
     non_removed_workouts = [w for w in workouts if not w.get("removed")]
     start = _series_start(activities, non_removed_workouts)
     if start is None:
         return []
     end = window_end if window_end is not None else _window_end(workouts, today)
-    week_start = _monday(parse_date(start))
+    w_start = parse_date(week_start(start))
     end_d = parse_date(end)
 
     # The span the plan speaks for. A week only partly inside it compares a partial
@@ -259,7 +202,6 @@ def weekly_aggregates(
     workouts_by_date = _group_by_date(non_removed_workouts)
 
     weeks: List[Dict[str, Any]] = []
-    w_start = week_start
     while w_start <= end_d:
         week_dates = [day_str(w_start + timedelta(days=i)) for i in range(7)]
         week_mon, week_sun = week_dates[0], week_dates[-1]
@@ -286,7 +228,8 @@ def weekly_aggregates(
             "zone_rows": intensity.zone_rows(week_acts),
             "sport_seconds": intensity.sport_durations(week_acts),
             # The same durations over activities big enough to grade: what the "trained but
-            # nothing recorded" `!` reads, so the floor applies there too (§11).
+            # nothing recorded" `!` reads, so the floor applies there too
+            # (DESIGN_intensity_distribution.md §11).
             "judged_sport_seconds": intensity.sport_durations(
                 [a for a in week_acts if intensity.judgeable(a)]
             ),
@@ -345,13 +288,9 @@ def weekly_aggregates(
 
 
 def week_plan_denom(week: Dict[str, Any]) -> Optional[float]:
-    """The planned figure a week's bar and percentage compare against (§3 'comparable
-    days'): the elapsed slice for the in-progress week, the full planned total
-    otherwise, None for a week no plan covered.
-
-    Lives here rather than in one renderer because §3 is a payload rule, not a layout
-    one: the CLI table and the PNG both read it, and the PNG reading `planned_load`
-    directly is exactly how the two surfaces disagreed about the same week."""
+    """What a week's bar and percentage compare against: the elapsed part of the week under
+    way, else the planned total, None with no plan (§3 'comparable days'). Here, not in a
+    renderer, so the table and the PNG agree."""
     if week.get("planned_load") is None:
         return None
     if week.get("in_progress"):

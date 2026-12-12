@@ -5,7 +5,7 @@ import unittest
 
 import yaml
 
-from tests.helpers import clear_all_tables, run_cli, rebind_test_db
+from tests.helpers import add_learning, clear_all_tables, run_cli, rebind_test_db
 from tests import test_db_path
 
 TEST_DB_PATH = test_db_path("test_stamind_cli_learnings.db")
@@ -50,8 +50,8 @@ class TestCliLearnings(unittest.TestCase):
             conn.commit()
 
     def test_learning_edit_echoes_list_line(self):
-        lid = test_db.add_learning(
-            "Runs better on 8h sleep", sports="running", confidence="moderate"
+        lid = add_learning(
+            test_db, "Runs better on 8h sleep", sports="running", confidence="moderate"
         )
         exit_code, stdout, _ = self.run_cli(
             ["learnings", "edit", str(lid), "Runs much better on 8h sleep"]
@@ -62,8 +62,8 @@ class TestCliLearnings(unittest.TestCase):
         self.assertIn("Learning updated successfully", stdout)
 
     def test_learning_demote_echoes_new_confidence(self):
-        lid = test_db.add_learning(
-            "Runs better on 8h sleep", sports="running", confidence="moderate"
+        lid = add_learning(
+            test_db, "Runs better on 8h sleep", sports="running", confidence="moderate"
         )
         self._propose_demotion(lid, "tentative")
 
@@ -74,8 +74,8 @@ class TestCliLearnings(unittest.TestCase):
         self.assertIn("Learning demoted to 'tentative'", stdout)
 
     def test_learning_keep_echoes_without_pending_marker(self):
-        lid = test_db.add_learning(
-            "Runs better on 8h sleep", sports="running", confidence="moderate"
+        lid = add_learning(
+            test_db, "Runs better on 8h sleep", sports="running", confidence="moderate"
         )
         self._propose_demotion(lid, "tentative")
 
@@ -88,8 +88,8 @@ class TestCliLearnings(unittest.TestCase):
 
     def test_a_retirement_archives_and_restore_brings_it_back(self):
         """Retiring archives the learning (DESIGN_learning_doubt_nudge.md §6)."""
-        lid = test_db.add_learning(
-            "Runs better on 8h sleep", sports="running", confidence="tentative"
+        lid = add_learning(
+            test_db, "Runs better on 8h sleep", sports="running", confidence="tentative"
         )
         self._propose_demotion(lid, "retire")
 
@@ -110,7 +110,7 @@ class TestCliLearnings(unittest.TestCase):
         self.assertFalse(test_db.get_learning(lid)["archived"])
 
     def test_rm_archives_and_purge_deletes_for_good(self):
-        lid = test_db.add_learning("Runs better on 8h sleep")
+        lid = add_learning(test_db, "Runs better on 8h sleep")
         exit_code, stdout, _ = self.run_cli(["learnings", "rm", str(lid)])
         self.assertEqual(exit_code, 0)
         self.assertIn(f"Learning with ID {lid} archived", stdout)
@@ -122,7 +122,7 @@ class TestCliLearnings(unittest.TestCase):
         self.assertEqual(test_db.get_learning_evidence(lid), [])
 
     def test_show_prints_what_went_against_it(self):
-        lid = test_db.add_learning("Absorbs doubles", sports="cycling", confidence="moderate")
+        lid = add_learning(test_db, "Absorbs doubles", sports="cycling", confidence="moderate")
         test_db.apply_learning_deltas([{
             "op": "contradict", "id": lid, "evidence": ["2026-09-07"],
             "reason": "The second session was cut short.",

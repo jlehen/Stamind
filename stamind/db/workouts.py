@@ -35,12 +35,9 @@ def _eased(revision: Dict[str, Any], previous: Optional[Dict[str, Any]]) -> bool
 def _describing_revision(
     by_id: Dict[int, Dict[str, Any]], revision: Dict[str, Any]
 ) -> Dict[str, Any]:
-    """The revision whose change describes the *form* this one holds.
-
-    A rollback/reinstate/reprint copy re-establishes an earlier prescription, so it reads
-    as whatever that prescription was — the same `restored_from` jump the adaptation tally
-    makes (§7). Every other revision describes itself. Both the change kind and the
-    commitment window are read off it (DESIGN_plan_change_continuity.md §5.2)."""
+    """The revision whose change kind and commitment window describe this one: a restored copy
+    follows `restored_from` back, as the adaptation tally does (§7;
+    DESIGN_plan_change_continuity.md §5.2)."""
     seen: Set[int] = set()
     current = revision
     while current["restored_from"] is not None and current["id"] not in seen:
@@ -55,12 +52,9 @@ def _describing_revision(
 def _adaptation_tally(
     revisions: List[Dict[str, Any]], head_id: int
 ) -> Tuple[int, Optional[str]]:
-    """Walks a lineage backwards from `head_id` and counts the easings still standing (§7).
-
-    Not a `COUNT(*)`: a rollback/reinstate copy jumps over the span it undid, and a
-    `generate` or a `tweak` re-prescribes the session so easings of the previous
-    prescription stop describing it. Returns `(adaptation_count, adapted_at)`.
-    """
+    """`(adaptation_count, adapted_at)`: the adapt easings still standing, walking back from
+    `head_id`, jumping over what a restored copy undid, and stopping at a `generate` or
+    `tweak`, which re-prescribes the session (§7)."""
     by_id = {r["id"]: r for r in revisions}
     position = {r["id"]: i for i, r in enumerate(revisions)}
     count, adapted_at = 0, None
@@ -84,12 +78,9 @@ def _adaptation_tally(
 
 
 class WorkoutsMixin:
-    """Reading a session as it stands today, and the hydration that builds one.
-
-    A raw `workouts` row is one revision; a `Workout` is the live revision of a slot plus
-    what its lineage says about it. `_hydrate` is that assembly, and every reader here
-    goes through it (DESIGN_workout_revisions.md §4).
-    """
+    """Reading a session as it stands today: every reader goes through `_hydrate`, which builds
+    a `Workout` from a slot's live revision and its lineage (DESIGN_workout_revisions.md §4; a
+    bare §N here is that doc's)."""
 
     def _lineage_revisions(
         self, conn, lineage_ids: Sequence[int]
@@ -203,7 +194,8 @@ class WorkoutsMixin:
             "modification_reason": None if void else row["reason"],
             "adaptation_summary": describing.get("change_summary"),
             "change_kind": describing.get("kind") if revisions else None,
-            # The window this revision was written under, not the one standing now (§5.2).
+            # The window this revision was written under, not the one standing now
+            # (DESIGN_plan_change_continuity.md §5.2).
             "commitment_end": describing.get("commitment_end"),
             "google_event_id": calendar.get("google_event_id"),
             "removed": void,
@@ -251,13 +243,8 @@ class WorkoutsMixin:
 
     @staticmethod
     def _speaking(conn, rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-        """Drops a live revision that its lineage no longer speaks through.
-
-        A cross-sport swap leaves the moved session's lineage with a live void at the slot
-        it left AND a live copy where it landed; the copy speaks for the lineage, or a
-        listing would show one session twice and a push would fight itself (§8). Only a
-        void can be the stale half, so only voids need checking.
-        """
+        """Drops a live void whose lineage has a newer live revision elsewhere, as a cross-sport
+        swap leaves, so one session is not listed or pushed twice (§8)."""
         stale_candidates = sorted({r["lineage_id"] for r in rows if r["void"]})
         if not stale_candidates:
             return rows
@@ -301,17 +288,8 @@ class WorkoutsMixin:
         sport_type: Optional[str] = None,
         include_removed: bool = False,
     ) -> List[Workout]:
-        """The live sessions, ordered by date, optionally within a range or by sport.
-
-        Cancelled sessions (a void revision — a goal stood down, an adapt or a tweak
-        dropping a session) are excluded by default so they never appear in listings,
-        comparisons, adaptation inputs or the calendar push. Pass include_removed=True to
-        retrieve them, e.g. to tell the week planner a session was deliberately cancelled.
-
-        There is no `include_archived` any more: a superseded revision is not a flagged
-        row but an older sibling in its slot, and the history surfaces read it through
-        `get_plan_revisions` / `get_workout_changes` (§5, §10).
-        """
+        """The live sessions by date, optionally in a range or of one sport; voids, the cancelled
+        sessions, only with `include_removed`. Older revisions are `get_slot_history`'s (§5)."""
         query = "SELECT * FROM live_workouts WHERE 1=1"
         params: List[Any] = []
         if not include_removed:
@@ -331,14 +309,9 @@ class WorkoutsMixin:
             return self._hydrate(conn, self._speaking(conn, rows))
 
     def get_cancelled_workouts(self, start_date: str, end_date: str) -> List[Workout]:
-        """Every session cancelled in a range, whoever cancelled it: each slot whose live
-        revision is a void, ordered by date (DESIGN_workout_tweak.md §3.1).
-
-        Wider than `get_workouts(include_removed=True)`, which hides a void whose session
-        lives on as a rest day or another sport on the same date. Such a session is still
-        gone from the schedule. A void whose session moved to another date and stands
-        there is not listed: that session was moved, not cancelled.
-        """
+        """Every slot in the range whose live revision is a void, by date, whoever cancelled it
+        (DESIGN_workout_tweak.md §3.1). Unlike `include_removed` it keeps a void beside another
+        session that day, and leaves out one whose session moved to another date."""
         with self._get_connection() as conn:
             rows = [
                 dict(r) for r in conn.execute(
@@ -398,38 +371,6 @@ class WorkoutsMixin:
                 [from_date] + list(macrocycle_ids),
             ).fetchone()
             return int(row["n"]) if row else 0
-
-    def count_untagged_future_workouts(self, from_date: str) -> int:
-        """How many live sessions on/after `from_date` carry no `macrocycle_id`.
-
-        Those rows predate the plan-version tag, so no goal can claim them and calling a
-        goal off leaves them alone — reported rather than swept
-        (DESIGN_backward_evaluation.md §14)."""
-        with self._get_connection() as conn:
-            row = conn.execute(
-                "SELECT COUNT(*) AS n FROM live_workouts "
-                "WHERE date >= ? AND void = 0 AND macrocycle_id IS NULL",
-                (from_date,),
-            ).fetchone()
-            return int(row["n"]) if row else 0
-
-    def live_workouts_for_macrocycles(
-        self, macrocycle_ids: Sequence[int], from_date: str
-    ) -> List[Workout]:
-        """The live sessions on/after `from_date` those plan versions own — what a goal
-        stand-down voids (§10)."""
-        if not macrocycle_ids:
-            return []
-        with self._get_connection() as conn:
-            rows = [
-                dict(r) for r in conn.execute(
-                    "SELECT * FROM live_workouts WHERE date >= ? AND void = 0 "
-                    f"AND macrocycle_id IN ({','.join('?' * len(macrocycle_ids))}) "
-                    "ORDER BY date ASC, id ASC",
-                    [from_date] + list(macrocycle_ids),
-                ).fetchall()
-            ]
-            return self._hydrate(conn, self._speaking(conn, rows))
 
     def hydrate_revisions(self, revision_ids: Sequence[int]) -> List[Workout]:
         """The given physical revisions as hydrated sessions, in date order.

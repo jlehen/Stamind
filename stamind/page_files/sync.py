@@ -115,14 +115,13 @@ def proposal_file(dbh, at) -> Optional[Dict[str, Any]]:
 
 
 def pages_published(dbh) -> bool:
-    """Whether the chat may say things short, the long text one tap away on a page: the pages
-    are published here (DESIGN_short_messages.md §5, D9)."""
+    """Whether pages are published, so the chat can be short (DESIGN_short_messages.md §5, D9)."""
     return bool(button_params(dbh))
 
 
 def has_page(dbh, item: Dict[str, Any]) -> bool:
-    """Whether a saved item is read short in the chat: it was saved with its page, and the
-    pages are published (DESIGN_short_messages.md §5)."""
+    """Whether `item` is read short in the chat: it was saved with its page, and pages are
+    published (DESIGN_short_messages.md §5)."""
     return "page" in item["payload"] and pages_published(dbh)
 
 

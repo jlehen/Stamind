@@ -1,12 +1,7 @@
 """`bot morning`, the morning message, and `bot today`, what the chat's "📅 Today" runs
-(DESIGN_bot_simple_frontend.md §4, DESIGN_morning_waits_for_night.md).
-
-`bot morning` stamps its per-day marker and, with `adapt-first` on, waits for the night
-(DESIGN_morning_waits_for_night.md §5), asks the week planner before it renders when
-something is new since the last run or a night is not normal, the strength planner alone when
-its work is all that is new (DESIGN_quiet_morning.md §2), and saves what it would change as a
-proposal (DESIGN_waiting_proposal.md §5). `bot today` is that message while it has not gone
-out, else today's sessions.
+(DESIGN_bot_simple_frontend.md §4, DESIGN_morning_waits_for_night.md). The week planner is
+asked only when something is new or a night is not normal (DESIGN_quiet_morning.md §2), and
+what it would change is saved as a proposal (DESIGN_waiting_proposal.md §5).
 """
 import argparse
 from typing import Any, Dict, Optional, Tuple
@@ -109,14 +104,11 @@ def _kind_of_morning(date_str: str) -> str:
 
 
 def _morning_adaptation(date_str: str) -> Tuple[Optional[str], Optional[Dict[str, Any]]]:
-    """Asks the week planner about today when something is new or a night is not normal, the
-    strength planner alone when its work is all that is new and no proposal waits
-    (DESIGN_quiet_morning.md §2), and returns (the follow-up message after the briefing,
-    the saved proposal's item); a quiet morning returns neither. A session that would
-    change is saved as a proposal, and kilograms that moved alone are written at once
-    (DESIGN_waiting_proposal.md §5, §7). With nothing changed, the strength planner's notice
-    is the follow-up (DESIGN_strength_tracking.md §9). A failure renders the stored schedule
-    and stays out of the athlete's chat."""
+    """Ask the week planner, or the strength planner alone, about today (DESIGN_quiet_morning.md
+    §2). Return (the follow-up message, the saved proposal's item), or neither on a quiet
+    morning. Writes loads that moved alone, saves any other change as a proposal
+    (DESIGN_waiting_proposal.md §5, §7). A failure is journalled, never sent to the chat, and
+    the stored schedule is shown."""
     try:
         # A pull that found no sleep score yet leaves a row for today that the refresh
         # throttle would keep; the night is what this morning is about, so fetch again,
@@ -159,9 +151,8 @@ def _ask_week_planner(date_str: str) -> Tuple[Optional[str], Optional[Dict[str, 
 
 
 def _refresh_garmin(date_str: str) -> None:
-    """The recent-data refresh a read command runs, then the strength sets, so their
-    questions are in the line (DESIGN_strength_tracking.md §11). A failure briefs what is
-    stored."""
+    """The recent-data refresh a read command runs, then the strength sets not read yet
+    (DESIGN_strength_tracking.md §11). A failure briefs what is stored."""
     try:
         runtime.garmin.ensure_data(date_str, date_str)
         read_new_activities()
@@ -246,9 +237,8 @@ def run_bot_today(args: argparse.Namespace) -> None:
 
 
 def _silent(today: str, runway: Optional[Dict[str, Any]]) -> bool:
-    """Whether the morning message sends nothing: the schedule ran out past the
-    passed-state window and today is empty. Not the rest-day line, which would describe a
-    hole as a coaching decision, and not a stale celebration (DESIGN_runway_nudge.md §6)."""
+    """Whether the morning message sends nothing: the schedule ran out past the passed-state
+    window and today is empty (DESIGN_runway_nudge.md §6)."""
     return (runway is None and schedule_exhausted(today)
             and not runtime.db.get_workouts(start_date=today, end_date=today))
 
@@ -280,14 +270,10 @@ def _night_in(today: str, command: str) -> bool:
 
 
 def run_bot_morning(args: argparse.Namespace) -> None:
-    """Renders the §4.1 morning message for today and emits its button row, under the
-    briefing or under the proposal's question (DESIGN_waiting_proposal.md §5).
-
-    Idempotent per day via the settings marker; the bot's scheduler tries it until the
-    marker says today (DESIGN_morning_waits_for_night.md §5). A try that waits for the night
-    leaves no run in the journal. Once the schedule has run out the push says so and offers
-    to extend it, and once even that has nothing left to say it sends nothing at all
-    (DESIGN_runway_nudge.md §6)."""
+    """Send today's morning message once (the `settings` marker), its buttons under the
+    briefing or the proposal's question (DESIGN_waiting_proposal.md §5). A try that waits for
+    the night leaves no run in the journal (DESIGN_morning_waits_for_night.md §5); a schedule
+    that ran out says so, then sends nothing (DESIGN_runway_nudge.md §6)."""
     today = _today_str()
     if not args.force and morning_message.sent_on(today):
         journal.drop_run()

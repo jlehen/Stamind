@@ -294,6 +294,50 @@ class TestCalendarSync(unittest.TestCase):
         self.assertNotIn("Actual:", desc)
         self.assertNotIn("Notes:", desc)
 
+    def test_forced_push_over_a_marked_day_keeps_its_mark(self):
+        """It is Wednesday. Monday's ride was done and its event reads "[Done] Endurance
+        Ride". `workout push -f` over Monday rewrites the whole event, without the mark,
+        then writes the mark again straight away. A marking pass after that has nothing
+        left to write (DESIGN_workout_revisions.md §8)."""
+        from datetime import datetime, timedelta, timezone
+        from stamind.config import config
+        from tests.helpers import run_cli, save_workout
+        monday = (datetime.now(timezone.utc).date() - timedelta(days=2)).isoformat()
+        mock_service = MagicMock()
+        mock_service.events().insert().execute.return_value = {"id": "evt-ride"}
+        google = {**config.data.get("google", {}), "calendar_id": "test-calendar"}
+
+        def summaries():
+            return [
+                call.kwargs["body"]["summary"]
+                for call in mock_service.events().update.call_args_list
+                if call.kwargs.get("body")
+            ]
+
+        def run(*args):
+            exit_code, _, stderr = run_cli(list(args))
+            self.assertEqual(exit_code, 0, stderr)
+
+        with patch("stamind.runtime.calendar_syncer", calendar_syncer), \
+                patch.object(calendar_syncer, "service", mock_service), \
+                patch.dict(config.data, {"google": google}):
+            save_workout(test_db,
+                date=monday, sport_type="cycling", title="Endurance Ride",
+                description="60 min easy", duration_minutes=60, tss=45,
+            )
+            test_db.save_completed_activity(
+                activity_id="ride_1", date=monday, start_time=f"{monday} 08:00:00",
+                activity_name="Morning Ride", activity_type="cycling", duration_sec=3600.0,
+                distance_km=30.0, elevation_gain_m=200.0, avg_hr=135, max_hr=150,
+                rpe=4, tss=45.0,
+            )
+            run("workout", "compare", "-d", monday, "--no-pull")
+            self.assertEqual(summaries(), ["[Done] Endurance Ride"])
+            run("workout", "push", "-f", "-d", f"{monday}..")
+            self.assertEqual(summaries()[1:], ["Endurance Ride", "[Done] Endurance Ride"])
+            run("workout", "compare", "-d", monday, "--no-pull")
+            self.assertEqual(len(summaries()), 3)
+
     def test_sync_workout_removed(self):
         # Setup workout dictionary with removed details
         workout = {

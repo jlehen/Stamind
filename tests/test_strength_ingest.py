@@ -332,7 +332,7 @@ class IngestTest(_IngestCase):
         self.assertEqual(activity["start_time"], f"{GYM_DAY} 18:02:00")
         self.assertEqual(activity["duration_sec"], 63 * 60)
         self.assertEqual(activity["discarded"], 0)
-        self.assertTrue(activity["sets_read_at"] and activity["sets_final_at"])
+        self.assertTrue(activity["sets_read_at"])
 
     def test_every_logged_set_is_an_active_row_the_athlete_named(self):
         self.ingest(self.example_for(a_session()))
@@ -486,7 +486,7 @@ class TakeoverTest(_IngestCase):
         self.assertEqual({r["named_by"] for r in rows if r["set_type"] == "active"},
                          {"athlete"})
         activity = test_db.get_completed_activity("gym1")
-        self.assertTrue(activity["sets_read_at"] and activity["sets_final_at"])
+        self.assertTrue(activity["sets_read_at"])
         with test_db._get_connection() as conn:
             row = dict(conn.execute("SELECT * FROM gym_logs").fetchone())
         self.assertEqual(row["activity_id"], "gym1")

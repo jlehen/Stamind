@@ -148,7 +148,7 @@ def _gym_log(day, log):
     """A gym log as `bot strength_ingest` stores it, on the day's placeholder activity."""
     activity_id = test_db.upsert_logged_activity(day, f"{day} 18:02:00", 3780.0)
     now = datetime(2026, 9, 24, 19, 6).astimezone()
-    test_db.store_exercise_sets(activity_id, [], now, now)
+    test_db.store_exercise_sets(activity_id, [], now)
     test_db.save_gym_log(activity_id, log["r"], json.dumps(log))
 
 
@@ -790,7 +790,7 @@ class CalendarListFilesTest(FilesTestCase):
 
     def _watch_sets(self, activity_id, rows):
         now = datetime(2026, 9, 25, 8, 0).astimezone()
-        test_db.store_exercise_sets(activity_id, rows, now, now)
+        test_db.store_exercise_sets(activity_id, rows, now)
 
     def test_metric_chips_thresholds_rounding_and_no_distance(self):
         act = {

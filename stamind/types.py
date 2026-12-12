@@ -17,14 +17,8 @@ class Objective(TypedDict):
     archived_on: Optional[str]
 
 class Constraint(TypedDict):
-    """A single constraint — anything the athlete asks the coach to work around, at
-    any horizon (DESIGN_constraints.md §5).
-
-    `rest` (1 = a deterministic full no-training window, the one enforced edge) and
-    `replan` (1 = escalated to plan-shaping) are read by deterministic code;
-    `title`/`description` are advisory prose for display and the LLM. `source` records
-    authoring channel ('manual'|'message'|'lifeevent').
-    """
+    """A constraint: anything the athlete asks the coach to work around, at any horizon
+    (DESIGN_constraints.md §5; the columns, ARCHITECTURE.md §5)."""
     id: Optional[int]
     start_date: str
     end_date: str
@@ -41,12 +35,8 @@ class Constraint(TypedDict):
     honored_at: Optional[str]
 
 class DailySignal(TypedDict):
-    """An external daily signal ingested from a tagged Calendar event.
-
-    Stamind is domain-agnostic about these: `metric` is an opaque category
-    (e.g. 'alcohol'), `value` an optional numeric magnitude, `text` the human
-    blurb shown to the coach. `google_event_id` reconciles edits/deletes.
-    """
+    """An external daily signal from a tagged Calendar event: `metric` an opaque category,
+    `value` an optional magnitude, `google_event_id` the reconciliation key."""
     id: Optional[int]
     date: str
     metric: str
@@ -56,14 +46,9 @@ class DailySignal(TypedDict):
     updated: Optional[str]
 
 class Workout(TypedDict):
-    """One planned session, as `get_workouts()` returns it.
-
-    Not a table row: `workouts` is an append-only revision log, and this is the live
-    revision hydrated with what its lineage derives — `original_*` and the adaptation tally
-    (DESIGN_workout_revisions.md §5). tests/test_types.py pins these keys against
-    a session written and read back, so a new key must be declared here in the same commit
-    that starts hydrating it.
-    """
+    """One planned session as `get_workouts()` returns it: the live revision hydrated with
+    what its lineage derives, not a table row (DESIGN_workout_revisions.md §5).
+    `tests/test_types.py` pins these keys, so a new key is declared here as it is hydrated."""
     id: Optional[int]  # the LINEAGE id: stable session identity, what `workout show` takes
     revision_id: Optional[int]  # the physical row; only history surfaces read it
     date: str
@@ -78,7 +63,8 @@ class Workout(TypedDict):
     # Hash of the calendar fields at the last push; freshness is derived from it, not
     # stored (stamind.workout_state).
     pushed_signature: Optional[str]
-    adherence_pushed_signature: Optional[str]  # calendar fields + verdict at the last `compare --mark`
+    # Hash of the calendar fields + the verdict on the event; NULL if the event is unmarked.
+    adherence_pushed_signature: Optional[str]
     modification_reason: Optional[str]  # this revision's note; NULL on a void, where the note is removed_reason
     adaptation_summary: Optional[str]  # the batch rationale of the change that appended this revision
     change_kind: Optional[str]  # what kind of change this session's live form is (§7); replaces modification_state
@@ -147,10 +133,9 @@ class CompletedActivity(TypedDict):
     power_zone5_sec: Optional[int]
     power_zone6_sec: Optional[int]
     power_zone7_sec: Optional[int]
-    # Strength sessions only (DESIGN_strength_tracking.md §5): when the sets were read and
-    # frozen, and whether a person discarded the session.
+    # Strength sessions only (DESIGN_strength_tracking.md §5): when the sets were read, which
+    # freezes them, and whether a person discarded the session.
     sets_read_at: Optional[str]
-    sets_final_at: Optional[str]
     discarded: int
 
 class AthleteMetric(TypedDict):
@@ -181,13 +166,9 @@ class AthleteBaseline(TypedDict):
     sleep_baseline_std: Optional[float]
 
 class Macrocycle(TypedDict):
-    """Represents a high-level periodized training macrocycle.
-
-    The `*_hash` fields fingerprint the inputs the strategy was generated from, and the
-    matching `*_snapshot` fields keep the inputs themselves so a stale plan can say what
-    actually changed. `status`/`superseded_at` carry the rollback axis: regenerating
-    supersedes the previous version rather than deleting it (DESIGN_plan_rollback.md).
-    """
+    """One plan version. The `*_hash` fields fingerprint its inputs and the `*_snapshot`
+    fields keep them (DESIGN_plan_staleness.md); `status` and `superseded_at` are the
+    rollback axis (DESIGN_plan_rollback.md)."""
     id: Optional[int]
     objective_id: int
     strategy: str
@@ -223,13 +204,9 @@ class Mesocycle(TypedDict):
     strength_aim: Optional[str]
 
 class PlanFeedback(TypedDict):
-    """One note in a plan's feedback log — a message the athlete addressed to the next
-    plan version, written while this one is in force (DESIGN_plan_feedback.md §2).
-
-    `mesocycle_id` None = the note addresses the plan as a whole. `mesocycle_name` is
-    not a column: `list_plan_feedback` joins it in, because a phase NAME survives the
-    version churn its ID does not (§7).
-    """
+    """One note the athlete addressed to the next plan version (DESIGN_plan_feedback.md §2).
+    `mesocycle_id` None addresses the whole plan; `mesocycle_name` is joined in by
+    `list_plan_feedback`, since a name survives the versions an id does not (§7)."""
     id: Optional[int]
     macrocycle_id: int
     mesocycle_id: Optional[int]

@@ -1,25 +1,18 @@
-"""`bot capture test_result`, the question the morning after a test, and the question that
-confirms a result before it is written down (DESIGN_benchmark_from_chat.md,
-DESIGN_chat_questions.md §6).
-
-Two doors lead to the same capture: the typed one when the router names `record_test`, and
-the `test_result` queue kind, whose "Tell me the number" answer hands the typed text to the
-capture with the session pinned (§2). The model reads the message; the app parses the
-value, picks the sport, date and source, and assembles the argv (§3, §5). A terminal then
-asks `benchmark record`'s own question on the spot. In the chat the `test_record` kind asks
-it, and its "Yes" runs `benchmark record` with the answer given.
-"""
+"""`bot capture test_result`, the question the morning after a test, and the `test_record`
+question that confirms a result before `benchmark record` writes it
+(DESIGN_benchmark_from_chat.md, DESIGN_chat_questions.md §6). The router's `record_test` and the
+`test_result` kind's "Tell me the number" both reach the capture (§2). The model reads the
+message; the app parses the value and builds the argv (§3, §5)."""
 import argparse
-from datetime import date as _date, datetime, timedelta
+from datetime import date as _date, datetime
 from typing import Any, Dict, List, Optional
 
 from stamind import runtime
 from stamind.benchmarks import ANCHOR_KINDS, LOGBOOK_KINDS, SPORT_ANCHORS, anchors_for_sport
 from stamind.cli.bot.extraction import (
-    CAPTURE_ROLE, NEVER_FILL_RULE, capture_call, dated_context, no_find, use_fast_model,
-    valid_date,
+    CAPTURE_ROLE, NEVER_FILL_RULE, capture_call, dated_context, no_find, valid_date,
 )
-from stamind.clock import to_local, today_str as _today_str
+from stamind.clock import shift, to_local, today_str as _today_str
 from stamind.prompt import athlete_watching
 from stamind.queue_kind import (
     QUESTION, YES, YES_NO, Kind, NotApplied, PutOff, queue, queue_replacing,
@@ -95,8 +88,7 @@ def _mismatch_ask(kind: str, sport: str) -> str:
 
 def recent_tests(today: str) -> List[Dict[str, Any]]:
     """The planned tests of the last fourteen days, today included (§3)."""
-    start = (datetime.strptime(today, "%Y-%m-%d")
-             - timedelta(days=RECENT_TEST_DAYS - 1)).strftime("%Y-%m-%d")
+    start = shift(today, 1 - RECENT_TEST_DAYS)
     return [w for w in runtime.db.get_workouts(start_date=start, end_date=today)
             if w.get("benchmark_type")]
 
@@ -118,11 +110,11 @@ def _session_id(raw: Any) -> Optional[int]:
         return None
 
 
-def capture_test_result(text: str, pinned: Optional[int] = None) -> bool:
+def capture_test_result(text: str, pinned: Optional[int] = None) -> Optional[bool]:
     """Reads one message into a `benchmark record` run. A terminal asks on the spot; the
-    chat saves the question that confirms it. False when a field was missing, or she said
-    no on the spot (§3). `pinned` is the session the morning-after question is about; the
-    capture is then shown that test alone."""
+    chat saves the question that confirms it. False when a field was missing; None when she
+    said no on the spot, which `benchmark record` has already answered (§3). `pinned` is the
+    session the morning-after question is about; the capture is then shown that test alone."""
     today = _today_str()
     sessions = recent_tests(today)
     if pinned is not None:
@@ -184,7 +176,9 @@ def capture_test_result(text: str, pinned: Optional[int] = None) -> bool:
         about = f"session:{result['session']}" if session else f"{sport}:{kind}:{result['date']}"
         queue_replacing(CONFIRM, {"result": result, "answers": list(YES_NO)}, about=about)
         return True
-    return _benchmarks.run_benchmark_record(_record_args(result)) is not None
+    if _benchmarks.run_benchmark_record(_record_args(result)) is None:
+        return None
+    return True
 
 
 def _record_args(result: Dict[str, Any], yes: bool = False) -> argparse.Namespace:
@@ -203,21 +197,10 @@ def _record_args(result: Dict[str, Any], yes: bool = False) -> argparse.Namespac
 TELL_ME = {"label": "tell me the number", "ask": "What number did the test give you?"}
 
 
-def _day(payload: Dict[str, Any]) -> _date:
-    return _date.fromisoformat(payload["date"])
-
-
 def _wording(item: Dict[str, Any]) -> str:
-    payload = item["payload"]
-    day = _day(payload)
-    return (f"What did the test on {day:%a %b} {day.day} give? “{payload['title']}” "
-            f"(session #{payload['workout_id']}) is done, with no result in the logbook.")
-
-
-def _companion_wording(item: Dict[str, Any]) -> str:
     """'Saturday's' within the week the question was queued in, 'the Sep 1' after it."""
     payload = item["payload"]
-    day = _day(payload)
+    day = _date.fromisoformat(payload["date"])
     queued = to_local(datetime.fromisoformat(item["queued_at"])).date()
     when = f"{day:%A}'s" if 0 <= (queued - day).days < 7 else f"the {day:%b} {day.day}"
     return (f"How did {when} “{payload['title']}” go? Tell me the number it gave you and "
@@ -246,8 +229,10 @@ def _apply(item: Dict[str, Any], index: int, text: Optional[str]) -> None:
     """The typed answer goes to the capture with the session pinned. In the chat its
     confirmation is asked in its place, and this question waits for the next morning: a
     "No" on the confirmation leaves it to be asked again (DESIGN_chat_questions.md §6)."""
-    use_fast_model(argparse.Namespace())
-    if not capture_test_result(text or "", item["payload"]["workout_id"]):
+    captured = capture_test_result(text or "", item["payload"]["workout_id"])
+    if captured is None:
+        raise NotApplied("")
+    if not captured:
         raise NotApplied("Nothing recorded.")
     if athlete_watching():
         raise PutOff()
@@ -256,7 +241,7 @@ def _apply(item: Dict[str, Any], index: int, text: Optional[str]) -> None:
 
 TEST_RESULT_KIND = Kind(
     name=KIND, shape=QUESTION,
-    wording=_wording, companion_wording=_companion_wording,
+    wording=_wording, companion_wording=_wording,
     is_stale=_is_stale, apply=_apply, drop_label="nothing to record",
 )
 
@@ -293,7 +278,7 @@ def _confirm_stale(item: Dict[str, Any]) -> bool:
 def _apply_confirm(item: Dict[str, Any], index: int, text: Optional[str]) -> None:
     """"Yes" runs `benchmark record` with the answer already given; "No" writes nothing."""
     if index != YES:
-        runtime.render.benchmark_not_recorded()
+        print(_benchmarks.NOT_RECORDED)
         return None
     _benchmarks.run_benchmark_record(_record_args(item["payload"]["result"], yes=True))
     return None

@@ -1,10 +1,10 @@
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
-from stamind.config import config
+from stamind.clock import week_start
 from stamind.learning_confidence import (
     RETIRE_PROPOSAL, confidence_rank, derive_confidence,
-    learning_is_dormant, normalize_sports, step_down, valid_confidence,
+    learning_is_dormant, normalize_sports, step_down,
 )
 
 # `coach_learnings.status`. Retiring a learning archives it, so a slip is restored with its
@@ -16,10 +16,9 @@ ARCHIVED = "archived"
 def _monday_str(date_str: str) -> Optional[str]:
     """Returns the Monday (ISO week start) for a YYYY-MM-DD string, or None if unparseable."""
     try:
-        d = datetime.strptime(date_str[:10], "%Y-%m-%d").date()
+        return week_start(date_str[:10])
     except (ValueError, TypeError):
         return None
-    return (d - timedelta(days=d.weekday())).strftime("%Y-%m-%d")
 
 
 def _one_line(value: Any) -> Optional[str]:
@@ -55,8 +54,7 @@ class LearningsMixin:
         return learnings
 
     def get_learning(self, learning_id: int) -> Optional[Dict[str, Any]]:
-        """One record as `get_learnings` returns it, archived or not; None when there is
-        none with that id."""
+        """One record as `get_learnings` returns it, archived or not, or None."""
         return next((l for l in self.get_learnings() if l["id"] == learning_id), None)
 
     def get_learning_evidence(self, learning_id: int) -> List[Dict[str, Any]]:
@@ -72,28 +70,6 @@ class LearningsMixin:
             return [dict(row) for row in cursor.fetchall()]
 
     # ------------------------------------------------------------- basic CRUD
-
-    def add_learning(
-        self, text: str, sports: str = "general", confidence: str = "tentative"
-    ) -> int:
-        """Adds a single observation record and returns its id.
-
-        A synthetic supporting basis sized to sustain the requested `confidence` is seeded
-        (source 'manual'), so the app-computed recompute keeps the level instead of demoting
-        it for lack of evidence — mirroring the grandfather migration (§9)."""
-        now = datetime.now(timezone.utc).isoformat()
-        sports = normalize_sports(sports)
-        confidence = valid_confidence(confidence) or "tentative"
-        with self._get_connection() as conn:
-            cursor = conn.cursor()
-            cursor.execute(
-                "INSERT INTO coach_learnings (text, sports, confidence, created_at, "
-                "updated_at, last_reinforced_at) VALUES (?, ?, ?, ?, ?, ?)",
-                (text, sports, confidence, now, now, now)
-            )
-            lid = cursor.lastrowid
-            self._seed_synthetic_evidence(cursor, lid, confidence, now, source="manual")
-            return lid
 
     def update_learning(self, learning_id: int, text: str) -> None:
         """Revises the text of an existing observation record."""
@@ -178,24 +154,6 @@ class LearningsMixin:
             inserted += cursor.rowcount
         return inserted
 
-    def _seed_synthetic_evidence(
-        self, cursor, learning_id: int, confidence: str, anchor_iso: str, source: str
-    ) -> None:
-        """Seeds enough distinct synthetic supporting weeks (stepping back from the anchor
-        week) to sustain `confidence`, so a basis-derived recompute keeps the level (§9)."""
-        thresholds = config.learning_confidence_thresholds
-        need = {
-            "established": thresholds.get("established", 5),
-            "moderate": thresholds.get("moderate", 3),
-            "tentative": 1,
-        }.get(confidence, 1)
-        anchor = _monday_str(anchor_iso) or _monday_str(
-            datetime.now(timezone.utc).isoformat()
-        )
-        base = datetime.strptime(anchor, "%Y-%m-%d").date()
-        weeks = [(base - timedelta(weeks=i)).strftime("%Y-%m-%d") for i in range(need)]
-        self._add_evidence_weeks(cursor, learning_id, weeks, +1, source, anchor_iso)
-
     def _recompute_confidence(self, cursor, learning_id: int, now: str) -> None:
         """Re-derives a learning's confidence from its basis and applies the upgrade/propose
         rule (§3, §7): an upgrade (or unchanged) is applied immediately; a downgrade is only
@@ -231,29 +189,11 @@ class LearningsMixin:
         self, deltas: List[Dict[str, Any]],
         available_weeks: Optional[Iterable[str]] = None, source: str = "reflect"
     ) -> Dict[str, int]:
-        """Applies evidence-cited learning operations in one transaction, then recomputes the
-        confidence of every touched learning from its (updated) basis.
-
-        Each delta is one of (DESIGN_evidence_based_confidence.md §6):
-          {"op": "add", "text": "...", "sports"?: "...", "evidence"?: [weeks]}
-          {"op": "revise", "id": <int>, "text"?: "...", "sports"?: "...", "evidence"?: [weeks]}
-          {"op": "reinforce", "id": <int>, "evidence": [weeks]}   # no evidence ⇒ no-op
-          {"op": "contradict", "id": <int>, "evidence": [weeks], "reason"?: "..."}
-          {"op": "retire", "id": <int>}                            # archives it
-
-        The LLM no longer sets confidence — it only attributes observations to the
-        `week_commencing` weeks it was shown. Cited weeks are normalized to their Monday and,
-        when `available_weeks` is provided, validated against it (weeks outside the analysed
-        window are dropped, mirroring the skip-malformed philosophy). `last_reinforced_at` is
-        refreshed only when a *new* supporting week actually lands — so re-citing counted
-        weeks neither inflates confidence nor resets decay. Malformed deltas, and deltas
-        addressed to a missing or archived learning, are skipped.
-
-        Returns `{"applied": n, "skipped": n}`. Skipping stays silent here, but the count
-        does not: a response whose deltas ALL skip is indistinguishable from one that
-        authored none, and the caller has to be able to tell those apart
-        (DESIGN_backward_evaluation.md §13).
-        """
+        """Applies the model's deltas (`add`, `revise`, `reinforce`, `contradict`, `retire`) in one
+        transaction and re-derives each touched learning's confidence; cited weeks outside
+        `available_weeks` are dropped, malformed deltas or ones to a missing or archived learning
+        skipped (DESIGN_evidence_based_confidence.md §6). Returns `{"applied", "skipped"}`
+        (DESIGN_backward_evaluation.md §13)."""
         tally = {"applied": 0, "skipped": 0}
         if not deltas:
             return tally
@@ -383,18 +323,6 @@ class LearningsMixin:
             for lid in touched:
                 self._recompute_confidence(cursor, lid, now)
         return tally
-
-    def recompute_all_confidence(self) -> None:
-        """Re-derives confidence for every learning from its basis (upgrade auto-applies,
-        downgrade is proposed). Used to re-level after `learning_confidence_thresholds`
-        changes — no migration needed (§3)."""
-        now = datetime.now(timezone.utc).isoformat()
-        with self._get_connection() as conn:
-            cursor = conn.cursor()
-            cursor.execute("SELECT id FROM coach_learnings")
-            ids = [row["id"] for row in cursor.fetchall()]
-            for lid in ids:
-                self._recompute_confidence(cursor, lid, now)
 
     # ---------------------------------------------------- staleness & proposals
 

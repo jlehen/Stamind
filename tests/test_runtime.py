@@ -28,7 +28,6 @@ class TestImportsAreSideEffectFree(unittest.TestCase):
             "real = sqlite3.connect\n"
             "sqlite3.connect = lambda *a, **k: (opened.append(a[0]), real(*a, **k))[1]\n"
             "import stamind_cli\n"
-            "import stamind_web\n"
             "print('OPENED:' + repr(opened))\n"
         )
         result = subprocess.run(

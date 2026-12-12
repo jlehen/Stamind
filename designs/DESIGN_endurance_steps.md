@@ -246,6 +246,7 @@ again.
 
 `benchmark rm` and `benchmark wipe` reprint the same way, because deleting a result can change
 the threshold in use. If no value is left, the steps that used it print as zone and effort.
+Amended 2026-12-11: `benchmark wipe` is removed, cut after the October code review: unused.
 
 ## 7. Not handled
 

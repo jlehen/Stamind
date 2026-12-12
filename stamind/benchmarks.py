@@ -1,16 +1,7 @@
-"""Benchmark (fitness-test) anchor-kind vocabulary — the single source of truth for
-what threshold kinds exist, their units, and which direction is "better".
-
-A benchmark result records a threshold *anchor* (FTP, LTHR, threshold pace, CSS,
-e1RM, MAS) in the dated logbook (DESIGN_benchmark_workouts.md §3.2). The design's
-core stance is **no privileged anchor kinds** (§3.5): every kind flows through the
-same machinery — recorded via `benchmark record`, rendered generically into the
-coaching prompt, drift-checked by the same snapshot rule, trended by `benchmark
-list`. Adding a future kind is a vocabulary addition here (a row below), not new
-machinery elsewhere.
-
-Kept dependency-free (like ``stamind.sports``) so the DB, service, CLI and engine
-layers can all import it without an import cycle.
+"""The benchmark (fitness-test) anchor kinds: which exist, their units, and which direction
+is better (DESIGN_benchmark_workouts.md §3.2). No kind is privileged: a new kind is one row
+in `ANCHOR_KINDS` (§3.5). Dependency-free, like `stamind.sports`, so every layer imports it
+without a cycle.
 """
 from typing import Any, Dict, List, NamedTuple, Optional, Sequence, Tuple
 
@@ -48,10 +39,6 @@ ANCHOR_KINDS: Dict[str, AnchorKind] = {
 # are the `--<kind>` value flags `benchmark record` accepts.
 LOGBOOK_KINDS: List[str] = [k for k in ANCHOR_KINDS if k != "max_hr"]
 
-# science/benchmarks.md §1's minimum-interval FLOOR: same-anchor tests closer than this
-# measure noise. Code reasoning about test spacing reads the number here, not the prose.
-MIN_RETEST_DAYS = 28
-
 # The anchor kind(s) each sport is plausibly tested on — a sanity check for
 # `benchmark record`, not a schema (§3.2): a mismatch warns, it never refuses. Generous
 # on purpose, since `lthr` is measurable in any endurance sport. Keyed by canonical sport;
@@ -66,19 +53,10 @@ SPORT_ANCHORS: Dict[str, List[str]] = {
 
 
 def label_for_kind(kind: str) -> str:
-    """What to call an anchor kind on screen, falling back to the kind itself.
-
-    A logbook row can carry a kind this build does not know — an older Stamind
-    wrote it, or the athlete recorded one by hand. Five surfaces wrote this fallback
-    out for themselves, and one of them called the lookup twice to do it.
-    """
+    """What to call an anchor kind on screen; a kind this build does not know (an older
+    build's, a hand-recorded one) shows as itself."""
     anchor = ANCHOR_KINDS.get(kind)
     return anchor.label if anchor else kind
-
-
-def anchor_for_kind(kind: str) -> Optional[AnchorKind]:
-    """The AnchorKind for `kind`, or None if unknown."""
-    return ANCHOR_KINDS.get(kind)
 
 
 def unit_for_kind(kind: str) -> str:
@@ -139,12 +117,9 @@ def is_improvement(kind: str, new: float, old: float) -> bool:
 
 
 def with_previous(rows: Sequence[Dict[str, Any]]) -> List[Tuple[Dict[str, Any], Optional[float]]]:
-    """Pairs each logbook row with the value of the next-older row OF THE SAME KIND —
-    the comparison every per-row delta is against (§3.2/§6). Expects `rows` newest-first,
-    as `get_benchmark_results` returns them, and preserves that order.
-
-    Shared so `benchmark list` and the web logbook cannot disagree about what a row is
-    being compared to."""
+    """Pairs each logbook row with the value of the next-older row of the same kind, which
+    every per-row delta compares against (§3.2, §6). Takes and keeps `rows` newest first,
+    as `get_benchmark_results` returns them."""
     by_kind: Dict[str, List[Dict[str, Any]]] = {}
     for row in rows:
         by_kind.setdefault(row["anchor_kind"], []).append(row)

@@ -1,8 +1,5 @@
-"""The retrospectives' rows: one record per finished mesocycle and per finished plan
-(DESIGN_cycle_retrospective.md §11).
-
-The rows know nothing about when a record is created or removed; `stamind/cycle_records.py`
-does (§3).
+"""The retrospectives' rows, one per finished mesocycle and plan (DESIGN_cycle_retrospective.md
+§11); when a record is created or removed is `stamind/cycle_records.py`'s (§3).
 """
 import json
 from datetime import datetime, timezone

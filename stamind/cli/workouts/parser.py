@@ -8,7 +8,7 @@ import argparse
 from stamind.text import green
 from stamind.cli.selectors import add_selector_args, add_single_date_arg, parse_target
 from stamind.cli.workouts.calendar_sync import (
-    run_workout_prune_calendar, run_workout_push, run_workout_wipe,
+    run_workout_prune_calendar, run_workout_push,
 )
 from stamind.cli.workouts.adapt import run_workout_adapt, run_workout_tweak
 from stamind.cli.workouts.compare import run_workout_compare
@@ -400,14 +400,6 @@ def add_workout_parser(subparsers, pull_bypass_parser, llm_debug_parser):
         help="Re-push already-synced workouts, overwriting existing calendar entries"
     )
 
-    # workout wipe
-    w_wipe = workout_subparsers.add_parser(
-        "wipe", advanced=True,
-        help="Wipe all workouts from the database and Google Calendar"
-    )
-    w_wipe.set_defaults(func=run_workout_wipe)
-    w_wipe.add_argument("-y", "--yes", action="store_true", help="Skip confirmation prompt")
-
     # workout prune-calendar
     w_prune = workout_subparsers.add_parser(
         "prune-calendar", advanced=True,
@@ -415,10 +407,10 @@ def add_workout_parser(subparsers, pull_bypass_parser, llm_debug_parser):
         description=(
             "Sweep the Google Calendar for Stamind workout events that no workout in "
             "the database points at, and delete them. These orphans are what a fresh "
-            "database, a restored backup, or a wipe that never reached Calendar leaves "
-            "behind. Events belonging to cancelled workouts are kept (the session still "
-            "claims them). With no date filter the whole calendar is swept; -d restricts "
-            "it to a window, as on 'data wipe'. Use --dry-run to preview."
+            "database or a restored backup leaves behind. Events belonging to cancelled "
+            "workouts are kept (the session still claims them). With no date filter the "
+            "whole calendar is swept; -d restricts it to a window. Use --dry-run to "
+            "preview."
         )
     )
     w_prune.set_defaults(func=run_workout_prune_calendar)

@@ -1,9 +1,6 @@
-"""When the morning message goes out (DESIGN_morning_waits_for_night.md): the marker that
-says it went out today, the two-hour mark after which it stops waiting for the night, and
-the window in which the bot's scheduler tries it.
-
-The message itself is `sm bot morning` (`cli/bot/morning.py`), and the scheduler that tries
-it is `chat/scheduler.py`.
+"""When the morning message goes out (DESIGN_morning_waits_for_night.md): the marker that says
+it went out today, the two-hour mark after which it stops waiting for the night, and the
+window in which `chat/scheduler.py` tries `sm bot morning`.
 """
 from datetime import datetime
 from typing import Optional, Tuple

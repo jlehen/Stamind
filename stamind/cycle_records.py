@@ -1,9 +1,6 @@
 """The retrospective records: which ones exist, when one is due, and how one reads
-(DESIGN_cycle_retrospective.md §2, §3, §4).
-
-The date check is a database lookup with no model call. It compares the records with the
-plan versions that Stamind keeps, removes the records the current plan contradicts, then
-creates the missing ones. Writing a record's lines is `coach/service/retrospective.py`.
+(DESIGN_cycle_retrospective.md §2, §3, §4). The date check makes no model call; writing a
+record's lines is `coach/service/retrospective.py`.
 """
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple

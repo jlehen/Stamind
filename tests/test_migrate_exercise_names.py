@@ -62,7 +62,7 @@ class _ConversionCase(unittest.TestCase):
         )
 
     def store(self, *rows):
-        self.db.store_exercise_sets("gym", list(rows), NOW, NOW)
+        self.db.store_exercise_sets("gym", list(rows), NOW)
 
     def plan(self, *rows):
         with self.db.workout_change(kind="generate") as change:
@@ -230,26 +230,12 @@ class RunTest(_ConversionCase):
                 self.assertEqual(self.stored(), before)
         self.assertEqual(self.stored()[1], ["SQUAT/BELT_SQUAT"])
 
-    def test_a_waiting_what_was_this_question_stops_it_before_anything(self):
-        item_id = self.db.queue_item("set_names", "gym:x:2-2", {"answers": []}, NOW)
-        before = self.stored()
-        code, out = self.convert()
-        self.assertEqual(code, 1)
-        self.assertEqual(self.stored(), before)
-        self.assertIn(f"id {item_id}  set_names", out)
-        self.assertNotIn("belt squat", out)
-
     def test_a_waiting_proposal_stops_it_and_a_closed_one_does_not(self):
         item_id = self.db.queue_item("proposal", "2026-10-03T08:00:00", {"text": "x"}, NOW)
         code, out = self.convert()
         self.assertEqual(code, 1)
         self.assertIn(f"id {item_id}  proposal", out)
         self.db.close_queue_item(item_id, "answered", NOW)
-        self.assertEqual(self.convert()[0], 0)
-
-    def test_a_waiting_are_the_sets_final_question_is_left_alone(self):
-        """Its names are only shown, and "yes, final" reads the sets from Garmin again."""
-        self.db.queue_item("sets_final", "gym", {"guesses": ["belt squat"]}, NOW)
         self.assertEqual(self.convert()[0], 0)
 
 

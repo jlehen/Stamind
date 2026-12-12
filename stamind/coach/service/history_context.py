@@ -1,17 +1,12 @@
-"""What a prompt is told about the training already behind the athlete.
+"""What a prompt is told about the training already behind the athlete, all read-only.
 
-Four read-only things, all assembled at prompt time. The past fifteen days as a block of
-totals. The fitness/fatigue picture — where CTL, ATL and TSB stand, which way the ramp is
-going, and the caveat for a series too young to read (DESIGN_pmc_fitness_fatigue.md
-§5.2). The per-mesocycle "planned versus actual" review the strategy prompt opens with
-(DESIGN_backward_evaluation.md §6). And the cached reconstructions of what the athlete
-trained before Stamind was watching.
-
-The mesocycle currently under way is `mesocycle_context.py`. It is one mixin of
-:class:`CoachService` — see coach/service/__init__.py.
+The last fifteen days as totals; where CTL, ATL and TSB stand, with the caveat for a series
+too young to read (DESIGN_pmc_fitness_fatigue.md §5.2); the planned-versus-actual review of
+past mesocycles that `plan generate` opens with (DESIGN_backward_evaluation.md §6); and the
+cached reconstructions of the training before Stamind. The mesocycle under way is
+`mesocycle_context.py`.
 """
 import textwrap
-from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
 from stamind.config import config
@@ -20,6 +15,7 @@ from stamind.analytics import zone_tables
 from stamind.analytics.mesocycle_report import mesocycle_report
 from stamind.analytics.pmc import PMC_TSB_LAG_NOTE, load_ratio, pmc_data_caveat, pmc_ramp
 from stamind.analytics.written_week import graded_workouts
+from stamind.clock import shift
 from stamind.db.objectives import ARCHIVED
 from stamind.db.retrospectives import MESOCYCLE, PLAN
 from stamind.plan_versions import plan_lineage
@@ -30,9 +26,7 @@ from stamind.text import wrap_text
 class HistoryContextMixin:
     def _get_recent_history_summary(self, today_str: str) -> str:
         """Retrieves and constructs a summary of the past 15 days of workouts/metrics."""
-        today_date = datetime.strptime(today_str, "%Y-%m-%d").date()
-        start_date_obj = today_date - timedelta(days=14)
-        start_date_str = start_date_obj.strftime("%Y-%m-%d")
+        start_date_str = shift(today_str, -14)
 
         metrics = self._db.get_metrics_cache(
             start_date=start_date_str, end_date=today_str
@@ -170,13 +164,9 @@ class HistoryContextMixin:
         return f"- CTL ramp rate: {ramp:+.1f}/week (last 7 days)"
 
     def _pmc_caveat_line(self, cav: Optional[Dict[str, Any]]) -> Optional[str]:
-        """Renders the §3.3(b) static "still warming up" flag (a pmc_data_caveat
-        dict, or None) as a summary line, stated as a *condition* (not an assertion that
-        fitness is understated — a genuine beginner's low CTL is correct).
-
-        While N < τ_ctl the ENTIRE history is still inside the §3.3(a) warm-up window, so
-        every surface suppresses the values themselves; then this line explains the
-        absence instead of caveating numbers the prompt doesn't contain."""
+        """The "still warming up" line for a `pmc_data_caveat` dict, None without one
+        (DESIGN_pmc_fitness_fatigue.md §3.3b). With fewer days of history than the CTL window,
+        the line says the values are suppressed. Otherwise it is a caveat on the values."""
         if not cav:
             return None
         ctl_days = config.pmc_ctl_days
@@ -215,18 +205,11 @@ class HistoryContextMixin:
         self, macros: List[Optional[Dict[str, Any]]], today_str: str,
         width: int = zone_tables.PROMPT_WIDTH,
     ) -> List[str]:
-        """The strategy prompt's view of the mesocycles behind the athlete, oldest first
-        and under one line per goal (DESIGN_cycle_retrospective.md §7).
-
-        The finished mesocycles of every goal come from their records, so one that lives
-        only in a replaced plan version is shown. A written record stands in for the full
-        detail, and a written record of a plan stands for the mesocycle records it covers.
-        The mesocycle that finished most recently is the exception to both: it keeps its
-        full detail and its record. The mesocycles under way come from `macros`, in full
-        detail.
-
-        The delta baseline of a mesocycle shown in full is the one before it in this list,
-        across goals too (DESIGN_intensity_distribution.md §4.1)."""
+        """The strategy prompt's mesocycles behind the athlete, oldest first under one line per goal
+        (DESIGN_cycle_retrospective.md §7): finished ones from their records, the most recent in
+        full detail too, and the ones under way from `macros` in full detail. A mesocycle shown
+        in full is compared with the one before it in this list, across goals
+        (DESIGN_intensity_distribution.md §4.1)."""
         finished = [
             {**record, 'focus': record['intent']}
             for record in self._db.get_retrospectives(level=MESOCYCLE)
@@ -331,22 +314,14 @@ class HistoryContextMixin:
         self, prior_macros: List[Optional[Dict[str, Any]]], today_str: str,
         width: int = zone_tables.PROMPT_WIDTH,
     ) -> Optional[str]:
-        """Builds a read-only "planned vs actual" review for the strategy prompt
-        (DESIGN_backward_evaluation.md §6, Option A).
+        """The planned-versus-actual review for the strategy prompt, or None when there is nothing
+        to report (DESIGN_backward_evaluation.md §6). Writes nothing.
 
-        The finished mesocycles of every goal, from their stored records, then the mesocycle
-        under way in each plan given and in the plan the athlete is currently in
-        (`_mesocycle_reviews`). A mesocycle shown in full has its planned focus beside what
-        the athlete actually did in that window — volume, load, the per-sport per-zone
-        intensity distribution against both its mesocycle-over-mesocycle delta and what the plan
-        prescribed (DESIGN_intensity_distribution.md §4.1/§9/§9.2a), and each week's
-        planned load beside the load produced — so the model can judge whether the mesocycle's
-        intent materialized and whether it was actually carried out. Every cached
-        backward-evaluation reconstruction then follows, reused without another LLM call
-        (§10, §10.2). Returns None if there is nothing to report.
-
-        This writes nothing: the records are written by the write step
-        (DESIGN_cycle_retrospective.md §5).
+        The mesocycles behind the athlete (`_mesocycle_reviews`): one shown in full has its
+        planned focus beside its volume, its load, its time in zone against the mesocycle before
+        and against the plan (DESIGN_intensity_distribution.md §4.1, §9, §9.2a), and each week's
+        planned load beside the load produced. The cached reconstructions follow
+        (DESIGN_backward_evaluation.md §10.2).
         """
         sections: List[str] = []
 
@@ -404,14 +379,10 @@ class HistoryContextMixin:
         return "\n\n".join(sections) if sections else None
 
     def _cached_reconstructions(self) -> List[Dict[str, Any]]:
-        """The cached history analyses the strategy prompt replays, oldest window first:
-        `data bootstrap`'s reconstruction, then `data reflect`'s latest one when it begins
-        past bootstrap's window (DESIGN_backward_evaluation.md §10.2).
-
-        Each row is its cache row plus a `label` naming the command behind it, and this is
-        the single accessor for both what the prompt gets and how far behind it is — so the
-        staleness warning can never name a window the prompt did not actually read.
-        """
+        """The cached analyses the strategy prompt replays, oldest window first, each with a
+        `label`: `data bootstrap`'s, then `data reflect`'s latest when it begins past bootstrap's
+        window (DESIGN_backward_evaluation.md §10.2). The staleness warning reads the same rows,
+        so it never names a window the prompt did not read."""
         out: List[Dict[str, Any]] = []
         long_row = self._db.get_analysis_cache("long")
         long_end = (long_row or {}).get("window_end") or ""
@@ -428,13 +399,8 @@ class HistoryContextMixin:
 
     @staticmethod
     def _reconstruction_lines(recon: Dict[str, Any]) -> List[str]:
-        """One cached reconstruction rendered for the prompt: its summary, the
-        reverse-engineered periodization structure, and the physiological insights.
-
-        The structure is fed so the new plan can build on the real prior arc — where
-        base/build/recovery fell, how consistent each mesocycle was — rather than re-deriving
-        it (DESIGN_backward_evaluation.md §10).
-        """
+        """One cached reconstruction as prompt lines: its summary, the inferred macrocycle and
+        mesocycles, and the physiological insights (DESIGN_backward_evaluation.md §10)."""
         lines: List[str] = []
         if recon.get("macrocycle_summary"):
             lines.append(f"Summary: {recon['macrocycle_summary']}")

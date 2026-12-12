@@ -1,12 +1,7 @@
-"""The end-of-schedule nudge, shared by every surface that draws it
-(DESIGN_runway_nudge.md).
-
-One fetch, one detector, one command named — so `workout adapt`, `status` and the
-morning push cannot answer the same morning differently (§3). The detection itself is
-`analytics.runway.runway`, pure over rows; this module is the thin db-reads wrapper around
-it plus the expert wordings each surface asks for, the same split `timeline_rows.py` makes
-around `analytics/timeline.py`. The companion wordings of the same facts live in
-`cli/render/plan_lines.py` with the rest of that voice (DESIGN_render_persona.md §4).
+"""The end-of-schedule nudge every daily surface draws: one fetch, one detector, one command
+named, so `workout adapt`, `status` and the morning push agree (DESIGN_runway_nudge.md §3). The
+detector is `analytics.runway.runway`; this module reads its rows and holds the expert
+wordings. The companion's are in `cli/render/plan_lines.py`.
 """
 from typing import Any, Dict, List, Optional, Tuple
 

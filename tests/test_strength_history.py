@@ -434,10 +434,10 @@ class PrescribedSetsTest(_HistoryCase):
 
     def test_a_restore_brings_back_the_rows_of_the_revision_it_copies(self):
         self.planned("2026-09-17", row("SQUAT/BELT_SQUAT", 3, 4, 6, 140.0))
-        first = test_db.get_workout("2026-09-17", "strength_training")["revision_id"]
+        lineage = test_db.get_workout("2026-09-17", "strength_training")["id"]
         self.planned("2026-09-17", row("SQUAT/BELT_SQUAT", 3, 4, 6, 145.0))
         with test_db.workout_change(kind="rollback") as change:
-            change.restore(test_db.get_workout_revision(first))
+            change.restore(test_db.get_lineage_revisions(lineage)[0])
         back = test_db.get_workout("2026-09-17", "strength_training")
         self.assertEqual([r["load_kg"] for r in back["prescribed_sets"]], [140.0])
 

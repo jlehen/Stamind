@@ -4,6 +4,7 @@
 // `docs` (DESIGN_science_page.md §3). "?v=dev" becomes the commit at deploy.
 import * as calendar from "./calendar_logic.js?v=dev";
 import { appendMarkdownBlocks, renderMarkdown } from "./md_dom.js?v=dev";
+import { element } from "./dom.js?v=dev";
 import * as logic from "./plan_logic.js?v=dev";
 import * as science from "./science_logic.js?v=dev";
 import * as storage from "./storage.js?v=dev";
@@ -29,17 +30,6 @@ const ui = {
 const STRIPS = 6;
 const TABS = [{ key: "plan", label: "Plan" }, { key: "guidelines", label: "Guidelines" }];
 const state = { tab: "plan", docs: [], docIndex: 0, parsed: null };
-
-function element(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) {
-    node.className = className;
-  }
-  if (text !== undefined) {
-    node.textContent = text;
-  }
-  return node;
-}
 
 function openSheet(row) {
   const found = logic.rowSheet(row);

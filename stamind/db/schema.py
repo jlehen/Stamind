@@ -3,11 +3,11 @@ from datetime import datetime, timezone
 
 # Bump when the DDL below changes, so an existing database picks the change up once.
 # Reusing a number a previous commit already stamped is silent (ARCHITECTURE.md §5).
-SCHEMA_VERSION = 35
+SCHEMA_VERSION = 36
 
 # The append-only rule, as the database enforces it (DESIGN_workout_revisions.md §14).
-# `wipe_workouts` drops both triggers to clear the table and puts them back from here, so
-# the rule is written once; `IF NOT EXISTS` is what lets the one text serve both callers.
+# The tests' reset and the one-off scripts drop both triggers and put them back from here,
+# so the rule is written once; `IF NOT EXISTS` is what lets the one text serve them all.
 # Two statements, because `execute` takes one and `executescript` would commit.
 WORKOUTS_APPEND_ONLY_TRIGGERS = (
     """
@@ -23,12 +23,8 @@ WORKOUTS_APPEND_ONLY_TRIGGERS = (
 
 
 class SchemaMixin:
-    """The DDL, and the stamp that makes it run once.
-
-    Every table is created at SCHEMA_VERSION and the version recorded; a later start reads
-    the stamp and does nothing. Each table is documented at its columns in ARCHITECTURE.md
-    §5, which is also where the CREATE-only policy is written down.
-    """
+    """The DDL and the version stamp that makes it run once; ARCHITECTURE.md §5 documents each
+    table and the CREATE-only policy."""
 
     def _schema_version(self, conn: sqlite3.Connection) -> int:
         """The version this database has been brought up to, 0 if never stamped."""
@@ -48,11 +44,8 @@ class SchemaMixin:
         )
 
     def _init_db(self) -> None:
-        """Creates every table at SCHEMA_VERSION, then does nothing on later starts.
-
-        CREATE-only: what the old in-place migrations built is folded into the statements
-        below, in the column order they produced (ARCHITECTURE.md §5).
-        """
+        """Creates every table at SCHEMA_VERSION, then does nothing on later starts. CREATE-only
+        (ARCHITECTURE.md §5); version 36 also deletes the queue rows of two removed kinds."""
         with self._get_connection() as conn:
             if self._schema_version(conn) >= SCHEMA_VERSION:
                 return
@@ -142,8 +135,8 @@ class SchemaMixin:
 
             # One row per command invocation that wrote workouts (§3). `kind` is fixed at
             # write time from the §3 vocabulary, `summary` is the batch rationale, and
-            # `macrocycle_id` is the plan version in force when the command ran — context
-            # for `workout batches`, distinct from the per-row tag on `workouts`.
+            # `macrocycle_id` is written by a `stand-down` alone: the called-off goal's plan
+            # version, which reinstate reads (DESIGN_backward_evaluation.md §14.3).
             cursor.execute("""
                 CREATE TABLE IF NOT EXISTS workout_changes (
                     id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -257,11 +250,10 @@ class SchemaMixin:
                     power_zone5_sec INTEGER DEFAULT NULL,
                     power_zone6_sec INTEGER DEFAULT NULL,
                     power_zone7_sec INTEGER DEFAULT NULL,
-                    -- Whether a strength session's sets were read, frozen or discarded
-                    -- (DESIGN_strength_tracking.md §5). The summary upsert names its
-                    -- columns, so a pull never touches these three.
+                    -- Whether a strength session's sets were read (which freezes them) or
+                    -- discarded (DESIGN_strength_tracking.md §5). The summary upsert names
+                    -- its columns, so a pull never touches these two.
                     sets_read_at TEXT DEFAULT NULL,
-                    sets_final_at TEXT DEFAULT NULL,
                     discarded INTEGER NOT NULL DEFAULT 0
                 )
             """)
@@ -338,7 +330,7 @@ class SchemaMixin:
                     learning_id INTEGER NOT NULL,
                     week_commencing TEXT NOT NULL, -- YYYY-MM-DD (Monday)
                     polarity INTEGER NOT NULL,     -- +1 supporting | -1 contradicting
-                    source TEXT,                   -- 'reflect'|'bootstrap'|'plan'|'manual'|'migration'
+                    source TEXT,                   -- 'reflect'|'bootstrap'
                     created_at TEXT NOT NULL,
                     reason TEXT,                   -- contradicting: what went against it
                     UNIQUE(learning_id, week_commencing, polarity),
@@ -497,8 +489,8 @@ class SchemaMixin:
             """)
 
             # Every set of a strength session as Garmin recorded it, rest entries included.
-            # Rows go with their activity, so the pull's deletion reconcile and the Garmin
-            # data wipe take them along (DESIGN_strength_tracking.md §5).
+            # Rows go with their activity, so the pull's deletion reconcile takes them
+            # along (DESIGN_strength_tracking.md §5).
             cursor.execute("""
                 CREATE TABLE IF NOT EXISTS exercise_sets (
                     id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -615,6 +607,14 @@ class SchemaMixin:
                     FOREIGN KEY (objective_id) REFERENCES objectives(id) ON DELETE CASCADE
                 )
             """)
+
+            # One-off for version 36: the kinds `sets_final` and `set_names` are gone, and a
+            # row of either would break the queue walks and `queue list --closed`
+            # (DESIGN_strength_tracking.md §6).
+            # Delete it once both live databases are stamped 36.
+            cursor.execute(
+                "DELETE FROM athlete_queue WHERE kind IN ('sets_final', 'set_names')"
+            )
 
             self._stamp_schema_version(conn, SCHEMA_VERSION)
             conn.commit()

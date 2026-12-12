@@ -1,17 +1,10 @@
 """`sm progress`: the Fitness, Weeks, Mesocycles, Intensity and Strength views, one word each,
-as the Progress page's five tabs (DESIGN_progress_page.md §6, DESIGN_strength_progress.md §7). A
-bare `sm progress` is Fitness.
-
-This file is the command: the argparse tree, the Fitness view's handler and chart delivery,
-and `render_progress`, which assembles the Fitness view from `cli/progress_load.py`
-(DESIGN_progress_timeline.md §7.1). The Weeks and Mesocycles views are
-`cli/progress_weeks.py`, the Intensity view `cli/progress_zones.py`, the Strength view
-`cli/progress_strength.py`. Fitness and Intensity
-are fed the `assemble_timeline` payload (§6.0), so the formatting is unit-testable without a
-database."""
+as the Progress page's five tabs; a bare `sm progress` is Fitness (DESIGN_progress_page.md §6).
+This file holds the argparse tree and the Fitness view, built by `cli/progress_load.py` from the
+`assemble_timeline` payload (DESIGN_progress_timeline.md §6.0, §7.1). The other views are
+`cli/progress_weeks.py`, `cli/progress_zones.py` and `cli/progress_strength.py`."""
 import argparse
 import sys
-from datetime import timedelta
 from typing import Any, Dict, List, Optional
 
 from stamind import runtime
@@ -19,7 +12,7 @@ from stamind.analytics import chart, timeline
 from stamind.analytics.pmc import PMC_TSB_LAG_NOTE
 from stamind.text import cmd, dim, keep_whole, red, visible_len, wrap_text
 from stamind.output import notice
-from stamind.clock import parse_date, today_str as _today_str
+from stamind.clock import parse_date, shift, today_str as _today_str, week_start
 from stamind.cli.argparse_ext import pull_flags
 from stamind.cli.common import ensure_recent_data
 from stamind.cli.progress_load import (
@@ -74,10 +67,9 @@ def render_progress(
     # Sparkline: one CTL sample per displayed past week (its last day <= today).
     ctl_samples: List[Optional[float]] = []
     for w in past_weeks:
-        w_start = parse_date(w["week_commencing"])
         sample: Optional[float] = None
         for offset in range(6, -1, -1):
-            d = (w_start + timedelta(days=offset)).strftime("%Y-%m-%d")
+            d = shift(w["week_commencing"], offset)
             if d <= today and d in by_date:
                 sample = by_date[d].get("ctl")
                 break
@@ -144,8 +136,7 @@ def render_progress(
     ):
         if not date or parse_date(date).weekday() == aligned:
             continue  # a plan starting Monday / ending Sunday leaves no partial week
-        d = parse_date(date)
-        if (d - timedelta(days=d.weekday())).strftime("%Y-%m-%d") in shown:
+        if week_start(date) in shown:
             notes.append(f"plan {verb} {short_date(date)} ({weekday(date)})")
     lines += format_weekly_table(
         display_weeks, today, has_inferred,
@@ -158,13 +149,9 @@ DEFAULT_CHART_PATH = "./progress.png"
 
 
 def emit_chart(chart_arg: Any, payload: Dict[str, Any], caption: str) -> None:
-    """Renders the §2 two-panel chart and delivers it per front-end (§7.2): a sentinel
-    photo line under the bot's json frontend (temp file, bot-owned cleanup), else a
-    plain overwritten file path printed to stdout.
-
-    Rendering happens *before* any file is created, so a missing matplotlib fails with
-    an install hint and leaves nothing behind — no orphaned temp file for the bot to
-    clean up (it never learns of one, since no photo sentinel is emitted)."""
+    """Render the two-panel chart and deliver it (DESIGN_progress_timeline.md §7.2): to the bot
+    as a photo in a temp file the bot deletes, else to a file whose path is printed. Rendered
+    before any file exists, so a missing matplotlib leaves no temp file behind."""
     try:
         png = chart.render_timeline_png(payload)
     except ImportError:
@@ -207,7 +194,7 @@ def run_progress(args: argparse.Namespace) -> None:
     weeks_window = getattr(args, "weeks", None) or 8
 
     payload = timeline_rows.build_timeline_payload(runtime.db)
-    runtime.render.progress(payload, args, today, weeks_window)
+    print_progress_report(payload, args, today, weeks_window)
 
 
 def print_progress_report(
@@ -226,7 +213,7 @@ def print_progress_report(
         emit_chart(
             chart_arg,
             timeline.clip_payload_for_weeks(
-                payload, weeks_window, today, cap_future=True
+                payload, weeks_window, today
             ),
             lines[0] if lines else "",
         )
@@ -235,7 +222,7 @@ def print_progress_report(
 def _weeks_arg(raw: str):
     """`--weeks N` must be a whole number >= 1, or the literal `all`
     (DESIGN_progress_timeline.md §7.1) — rejected at argparse, so a `0` can't silently
-    fall through to the default. `all` matches the web endpoint's `?weeks=all`."""
+    fall through to the default."""
     if raw == "all":
         return "all"
     try:

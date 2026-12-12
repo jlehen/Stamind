@@ -456,6 +456,8 @@ gets its test. Only the run-in to the event is protected.
   already done. That lookup is bounded below `gen_start`, because the displaced plan's
   future rows are still live when the check runs and must not answer for sessions this
   run just replaced (DESIGN_mesocycle_progress.md §4.1).
+  Amended 2026-12-11: the post-check and its warning are removed, cut after the October
+  code review: unused. The placement instruction in the prompt still asks for the test.
 
 **Not placing a test the mesocycle already ran.** The placement instruction above is
 unconditional on its own, so a regeneration inside the boundary week re-places a
@@ -465,13 +467,19 @@ and tells the model a boundary week listed there needs no second test
 (DESIGN_mesocycle_progress.md §4.1). De-duplication keys on the planned benchmark *session*,
 not the logbook, so a test performed but never recorded still counts.
 
-**Same-day collision.** `save_workout` keys on (date, sport), so a second
-same-sport session on a benchmark date would overwrite the test. Deterministic
-rule, in `_drop_benchmark_collisions()` (`coach/service/guards.py`, called from
-`workout_generate` before the rest pass and before any save): on a date holding a benchmark of
-sport X, drop any other proposed sport-X session and warn. The benchmark is identified
-by its flag — no guessing needed. Sports are compared canonically, so a `road_biking`
-session cannot slip past a `cycling` benchmark on a spelling.
+**Same-day collision.** Sessions are keyed on (date, sport), so a second same-sport session
+on a benchmark date would overwrite the test. Deterministic rule: two entries on one date
+and sport are reduced to one before the sessions are paired or written, by
+`_resolve_standing()` (`coach/service/standing.py`) in `workout generate` and by
+`_one_per_slot()` (`coach/service/guards.py`) in `workout adapt` and `workout tweak`. Both put
+the entries that carry `benchmark_type` first (`revisions.tests_first`) and keep the first
+entry per slot, so on a date holding a benchmark of sport X any other proposed sport-X session
+is dropped, with a line for the terminal and the journal naming it. A full entry beats a keep
+of the same slot. The two differ in one way: in `workout generate` a dropped entry that names
+a session in `replaces` still ends that session; in `workout adapt` that session stays. A
+dropped entry that only keeps its session as planned is not reported. The benchmark is
+identified by its flag — no guessing needed. Sports are compared canonically, so a
+`road_biking` session cannot slip past a `cycling` benchmark on a spelling.
 
 ### 4.2 Adapt — "reschedule, don't dilute"
 
@@ -528,7 +536,7 @@ social ride. The prompt now says the flag travels with the test and that any oth
 on that date carries `null`, and names what a mislabel costs: `benchmark record` and the
 adherence matcher read the ride as the completed test, `_mesocycle_benchmark_lines` tells the
 next generate run the mesocycle already tested (DESIGN_mesocycle_progress.md §4.1), and
-`_drop_benchmark_collisions` starts protecting a group ride's date.
+the same-day collision rule (§4.1) starts protecting a group ride's date.
 
 The app-side half is not a guard on the model's judgement but the absence of one: with
 `benchmark_type` COALESCE-preserved on UPDATE (§3.1), a proposal that correctly emitted
@@ -655,7 +663,8 @@ generic so an outdoor test just needs a preference edit.
     "latest row wins" makes delete-and-re-record a sufficient editing story.
   - `benchmark wipe` — advanced/hidden, alongside the other `wipe` verbs
     (`cli/benchmarks.py:188-197, 259-264`; `db/wipes.py:19-22`). Confirmation-gated;
-    the blunt reset for a bad import.
+    the blunt reset for a bad import. Amended 2026-12-11: removed, cut after the October
+    code review: unused.
 - `status` shows the current effective threshold per kind and its last-tested date,
   with `max_hr` labelled `(config)` (`cli/status.py:128-157`).
 - The intensity **mesocycle report** renders anchor movement across the reported window —

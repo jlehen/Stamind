@@ -14,8 +14,7 @@ PARTIAL = "partial"
 # What an activity nothing planned turns out to be. MINOR is a stroll or a warm-up
 # too light to count against the plan; UNPLANNED is real training on a day a
 # mesocycle governs; OFF_PLAN is real training on a day no mesocycle covers — before
-# the athlete adopted Stamind, or an off-season stretch. The dashboard reads these
-# three strings, so they are the vocabulary, not internal names (static/workouts.js).
+# the athlete adopted Stamind, or an off-season stretch.
 MINOR = "minor"
 UNPLANNED = "unplanned"
 OFF_PLAN = "off_plan"
@@ -27,13 +26,8 @@ PENDING = "pending"
 
 @dataclass(frozen=True)
 class Discrepancy:
-    """One way the week departed from the plan.
-
-    Analysis returns these rather than sentences. The prose used to be built in here
-    and shipped verbatim as JSON, so the dashboard spoke in the CLI's voice ("Complete
-    Miss!") and no consumer could filter, count or restyle by kind without parsing
-    English. `format_discrepancy` composes the wording at the edge that needs it.
-    """
+    """One way the week departed from its sessions, as facts a consumer can filter by kind;
+    `format_discrepancy` words it at the edge that needs the words."""
     kind: str
     date: str
     planned: Optional[Dict[str, Any]] = None
@@ -99,11 +93,7 @@ def format_discrepancies(discrepancies: List["Discrepancy"]) -> List[str]:
 def date_covered(
     date_str: str, covered_ranges: Optional[List[Tuple[str, str]]]
 ) -> bool:
-    """Whether `date_str` falls inside any planned mesocycle's span.
-
-    `covered_ranges` of None means "assume covered" — preserves the original
-    behavior for callers that don't supply coverage. Dates are YYYY-MM-DD, so
-    lexicographic comparison is chronological."""
+    """Whether `date_str` falls inside a mesocycle span of `covered_ranges`; None: always."""
     if covered_ranges is None:
         return True
     return any(start <= date_str <= end for start, end in covered_ranges)
@@ -116,14 +106,7 @@ def unplanned_kind(
     minor_activity_load_threshold: float,
 ) -> str:
     """What an activity that matched no planned session is: MINOR, UNPLANNED or OFF_PLAN.
-
-    The twin of `classify_adherence`, which answers the same question from the planned
-    side. Three surfaces asked it independently — the analysis, the compare table and the
-    dashboard — and one of them would have been the one to drift.
-
-    The threshold is a parameter rather than read from config, because `analyze_adherence`
-    already takes it as one and its tests set it.
-    """
+    The one answer for every surface; `classify_adherence` is its twin on the planned side."""
     if activity_load(act) < minor_activity_load_threshold:
         return MINOR
     return UNPLANNED if date_covered(date_str, covered_ranges) else OFF_PLAN
@@ -234,7 +217,7 @@ def _discrepancy_reasons(
 
 
 # The athlete-facing name of each `classify_adherence` status: one vocabulary for the
-# Calendar title tag, the `workout list` marker and the web badge
+# Calendar title tag and the `workout list` marker
 # (ARCHITECTURE.md §15 "A session already behind us carries its verdict").
 STATUS_LABELS = {
     "done": "Done",
@@ -252,21 +235,10 @@ def classify_adherence(
     minor_activity_load_threshold: float = 25.0,
     pending: bool = False,
 ) -> Dict[str, Any]:
-    """Per-workout adherence verdict for a planned workout and the activity it
-    matched (or None). `completed` is the *already-matched* activity from
-    `analyze_adherence`'s pairing — for a rest day that is the violating effort,
-    if any. Returns ``{"status": <one of below>, "reasons": [str, ...]}``:
-
-        rest_ok          rest planned, no significant activity
-        rest_violation   rest planned, a significant activity was performed
-        pending          non-rest planned, nothing matched, day not over yet
-        missed           non-rest planned, nothing matched
-        done             non-rest planned, matched within tolerance
-        partial          non-rest planned, matched but duration/load off
-
-    `pending` is the caller's "this day has not finished" flag — carried on the
-    `analyze_adherence` row that produced this pair, never re-derived here.
-    """
+    """`{"status", "reasons"}` for a planned session and the activity `analyze_adherence`
+    paired with it (None if none). A rest day reads `rest_ok` or `rest_violation`; any other
+    session `done`, `partial` (duration or load off), `missed`, or `pending` when the caller's
+    `pending` flag says its day is not over."""
     if canonical_sport(planned["sport_type"]) == "rest":
         if completed and activity_load(completed) >= minor_activity_load_threshold:
             return {"status": "rest_violation", "reasons": []}
@@ -291,31 +263,21 @@ class Performed:
 
 
 def performed_sessions(
-    matching_results: List[Dict[str, Any]],
-    eval_date: str,
-    minor_activity_load_threshold: float = 25.0,
+    matching_results: List[Dict[str, Any]], eval_date: str
 ) -> Dict[Tuple[str, str], Performed]:
-    """`(date, canonical_sport) -> Performed` for every planned session that matched a
-    completed activity. Unmatched sessions are absent (missed or pending — adapt's to
-    shape), and so are rest days, whose verdict is about a violation, not a performance.
-
-    `locked` is adapt's history lock: on the evaluation date a session becomes history
-    only once its planned TIME was actually spent, so one abandoned after the warm-up
-    stays adaptable for the rest of the day (ARCHITECTURE.md §15).
-    """
+    """`(date, canonical_sport) -> Performed` for each session graded done or partial.
+    `locked` (adapt may not rewrite it): any earlier day, and on `eval_date` only once the
+    planned time was spent (ARCHITECTURE.md §15 "The adapt prompt reads the verdict")."""
     performed: Dict[Tuple[str, str], Performed] = {}
     for m in matching_results:
         act = m["completed"]
         if act is None:
             continue
         w = m["planned"]
-        status = classify_adherence(
-            w, act, minor_activity_load_threshold, pending=m.get("pending", False)
-        )["status"]
-        if status not in ("done", PARTIAL):
+        if m["status"] not in ("done", PARTIAL):
             continue
         performed[(m["date"], canonical_sport(w["sport_type"]))] = Performed(
-            status=status,
+            status=m["status"],
             duration_min=act["duration_sec"] / 60.0,
             load=activity_load(act),
             locked=m["date"] < eval_date or not _duration_shortfall(w, act),
@@ -336,30 +298,16 @@ def _duration_shortfall(w: Dict[str, Any], matched_act: Dict[str, Any]) -> bool:
 
 
 def is_ambiguous_match(w: Dict[str, Any], matched_act: Dict[str, Any]) -> bool:
-    """Whether pairing `matched_act` with planned session `w` is worth putting to the
-    athlete rather than assuming (ARCHITECTURE.md §15).
-
-    The sport check has already done its work by the time a pairing exists — a ride never
-    reaches a strength session, whatever its length. What is left undecided is DURATION:
-    an activity of the right sport that ran far shorter than planned is either the session
-    cut short or something else entirely (a warm-up, a fragment), and nothing in the data
-    separates those two. Only the athlete can.
-
-    So the test is the shortfall alone, and it applies to an exact sport match as readily
-    as an aliased one — a 10-minute `strength_training` activity against a 65-minute lift
-    is exactly as unclear as a 10-minute `indoor_cardio` one.
-
-    An activity carrying a gym log is never a guess: the athlete tapped Finish on it
-    (DESIGN_strength_planned_vs_done.md §5).
-    """
+    """Whether to ask the athlete about this pairing rather than assume it: the activity ran
+    materially shorter than planned and carries no gym log (ARCHITECTURE.md §15 "A pairing
+    the matcher had to guess at"; DESIGN_strength_planned_vs_done.md §5)."""
     if comparison.carries_gym_log(matched_act):
         return False
     return _duration_shortfall(w, matched_act)
 
 
 def _pairing_order(act: Dict[str, Any]) -> Tuple[bool, float]:
-    """The activity carrying a gym log first, then the heaviest
-    (DESIGN_strength_planned_vs_done.md §5)."""
+    """Gym-log activity first, then the heaviest (DESIGN_strength_planned_vs_done.md §5)."""
     return (not comparison.carries_gym_log(act), -activity_load(act))
 
 
@@ -372,34 +320,13 @@ def analyze_adherence(
     covered_ranges: Optional[List[Tuple[str, str]]] = None,
     pending_from: Optional[str] = None,
     rejected_matches: Optional[Set[Tuple[str, str]]] = None,
-) -> Tuple[List[str], List[Dict[str, Any]], List[Dict[str, Any]]]:
-    """Evaluates planned workouts vs completed Garmin activities over a rolling window,
-    reporting missed workouts, duration/workload mismatches and rest violations.
-
-    Args:
-        planned_workouts: List of planned workouts in the window.
-        completed_activities: List of completed activities in the window.
-        start_date_obj: Start date of the evaluation window.
-        history_days: Length of the window in days.
-        covered_ranges: (start, end) spans of planned mesocycles. An activity on a day with
-            no planned workout is reported as a deviation ("Unplanned Activity!") only if
-            its date falls within one of these spans; outside all coverage it is softened
-            to an informational note. None means treat every date as covered.
-        pending_from: first date whose day is not over yet (normally today). An unmatched
-            non-rest session on or after it is PENDING, not missed — the athlete is
-            assumed to still be doing it. None means every date is final.
-        rejected_matches: `(activity_id, canonical_sport)` pairs the athlete has told us
-            are NOT that sport's session — the answers to `is_ambiguous_match` questions
-            (ARCHITECTURE.md §15). The activity is passed over for that session and stays
-            available to the rest of the day's pairing.
-
-    Returns:
-        A tuple containing:
-            - List of text discrepancy messages (deviations from the plan).
-            - List of mapping results with date, planned workout, completed activity, and
-              the `pending` flag consumers must use rather than re-deriving the date rule.
-            - List of completed activities that fall outside any planned mesocycle (informational).
-    """
+) -> Tuple[List[Discrepancy], List[Dict[str, Any]], List[Dict[str, Any]]]:
+    """Pairs planned sessions with activities day by day, over `history_days` from
+    `start_date_obj`. Returns the `Discrepancy` list, one row per session carrying its verdict,
+    and the unmatched, non-minor activities outside every `covered_ranges` span (None: all
+    covered). A session left
+    unmatched from `pending_from` on is pending, not missed; `rejected_matches` holds the
+    `(activity_id, canonical_sport)` pairs the athlete refused (ARCHITECTURE.md §15)."""
     matching_results = []
     discrepancies = []
     informational = []
@@ -465,29 +392,28 @@ def analyze_adherence(
                         used_act_ids.add(act["activity_id"])
                         break
 
-                if not matched_act:
-                    # Still ahead of the athlete on an unfinished day, so not yet a miss.
-                    # Reporting it as one told the adapt prompt the session was lost and
-                    # invited it to reschedule work that was never skipped.
-                    pending = day_pending
-                    if not pending:
-                        discrepancies.append(
-                            Discrepancy(kind=MISSED, date=date_curr, planned=w)
-                        )
-                else:
-                    disc_reasons = _discrepancy_reasons(w, matched_act)
+                # Still ahead of the athlete on an unfinished day, so not yet a miss.
+                # Reporting it as one told the adapt prompt the session was lost and
+                # invited it to reschedule work that was never skipped.
+                pending = matched_act is None and day_pending
 
-                    if disc_reasons:
-                        discrepancies.append(Discrepancy(
-                            kind=PARTIAL, date=date_curr, planned=w,
-                            completed=matched_act, reasons=tuple(disc_reasons),
-                        ))
+            # The verdict is worked out here once; every reader takes it off the row.
+            verdict = classify_adherence(w, matched_act, minor_activity_load_threshold, pending)
+            if verdict["status"] == MISSED:
+                discrepancies.append(Discrepancy(kind=MISSED, date=date_curr, planned=w))
+            elif verdict["status"] == PARTIAL:
+                discrepancies.append(Discrepancy(
+                    kind=PARTIAL, date=date_curr, planned=w,
+                    completed=matched_act, reasons=tuple(verdict["reasons"]),
+                ))
 
             matching_results.append({
                 "date": date_curr,
                 "planned": w,
                 "completed": matched_act,
                 "pending": pending,
+                "status": verdict["status"],
+                "reasons": verdict["reasons"],
                 # A pairing the athlete should get the chance to reject before it reaches
                 # the week planner as fact. Rest days are excluded: a rest "match" is a violation,
                 # not a claim that the athlete performed the session.

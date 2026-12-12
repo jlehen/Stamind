@@ -1,9 +1,6 @@
-"""How text looks on the way out: colour, width, wrapping and tables.
-
-Nothing here decides *whether* a line is printed — that is `output.py` — and nothing
-here knows what a date is. The only app module it reaches for is `stamind.sentinels`,
-deferred inside `asides_enabled`, because the verbosity default depends on which
-front-end is driving (DESIGN_output_verbosity.md §2).
+"""How text looks on the way out: colour, width, wrapping and tables. Whether a line prints
+is `output.py`. The one app module it imports is `stamind.sentinels`, inside
+`asides_enabled` (DESIGN_output_verbosity.md §2).
 """
 import os
 import re
@@ -33,13 +30,8 @@ def default_wrap_width() -> int:
 
 
 def display_width() -> int:
-    """How many columns a table may spread over: the real terminal's, else the wrap width.
-
-    `default_wrap_width` is a budget for *prose* — 80 unless a client asked for less — and
-    a table that has to fit the screen wants the screen (DESIGN_logging.md §7.2). An
-    explicit STAMIND_WRAP_WIDTH still wins, because that is a narrow client stating its
-    own width. Off a terminal — piped, tested, the bot — it stays the wrap width, so the
-    output does not change with whichever window happened to run the command."""
+    """How many columns a table may spread over: the terminal's, else the wrap width, which
+    also wins when STAMIND_WRAP_WIDTH is set (DESIGN_logging.md §7.2)."""
     if os.environ.get("STAMIND_WRAP_WIDTH") or not sys.stdout.isatty():
         return default_wrap_width()
     return max(40, shutil.get_terminal_size((80, 24)).columns)
@@ -51,11 +43,8 @@ def is_color_enabled() -> bool:
 
 
 def colorize(text: str, color_code: str) -> str:
-    """Wraps text in ANSI escape code if coloring is enabled.
-
-    Any reset already inside `text` re-opens this code, so wrapping a string that
-    embeds its own colouring (a red error carrying a cmd(), say) keeps the rest of
-    the line in the outer colour instead of dropping it to the terminal default."""
+    """Wraps text in an ANSI code when colour is on. A reset inside `text` re-opens this
+    code, so an embedded colour does not drop the rest of the line to the default."""
     if not is_color_enabled():
         return text
     return color_code + text.replace(RESET, RESET + color_code) + RESET
@@ -113,22 +102,14 @@ def asides_enabled() -> bool:
 
 
 def strip_ansi(text: str) -> str:
-    """Drops ANSI colour codes — for surfaces that aren't a terminal (JSON, logs).
-
-    Also puts back any space `keep_whole` marked, so a journal line reads normally
-    whether or not it went through the wrap first."""
+    """Drops ANSI colour codes and puts back the spaces `keep_whole` marked, for surfaces
+    that are not a terminal."""
     return ANSI_ESCAPE.sub("", text).replace(_KEEP, ' ')
 
 
 def cmd(text: str, *, quote: bool = True) -> str:
-    """Renders a command the message is telling the athlete to run, single-quoted.
-
-    Colour-neutral on purpose — bold only — so it comes out as the bright shade of
-    whatever colour encloses it: bright red inside an error, bright yellow inside a
-    warning. Nest it *inside* the surrounding colour call rather than concatenating
-    beside it; colorize() re-opens that colour afterwards, so the tail of the sentence
-    keeps it. `quote=False` for a command printed alone on its own line, where the
-    quotes are just noise."""
+    """A command the message tells the athlete to run, bold and single-quoted (no quotes
+    with `quote=False`). Nest it inside the line's colour call, which re-opens after it."""
     return bold(f"'{text}'" if quote else text)
 
 
@@ -175,13 +156,8 @@ def truncate_visible(s: str, width: int) -> str:
 
 
 def is_narrow_client() -> bool:
-    """True when the CLI is driven by a narrow front-end that asked for a tight wrap
-    width via STAMIND_WRAP_WIDTH.
-
-    Wide columnar tables wrap unreadably at phone width, so on a
-    narrow client we collapse them to a vertical record layout instead. A real
-    terminal (default width 80) stays False and keeps the familiar table. The 70
-    threshold matches the CLI's argparse help formatter."""
+    """True when a front-end set STAMIND_WRAP_WIDTH under 70, the argparse help formatter's
+    threshold; tables then draw one record per row."""
     return default_wrap_width() < 70
 
 
@@ -195,12 +171,9 @@ def _column_width(headers: list, rows: list, i: int) -> int:
 def flex_width(
     headers: list, rows: list, flex: int, narrow: Optional[bool] = None
 ) -> int:
-    """How wide `render_table` will let its flexible column be: its natural width, or
-    whatever `display_width` has left once every other column has taken its own.
-
-    Public because a caller that clips should be able to say so — the journal's footer
-    names `-v` only when the command column actually lost something (DESIGN_logging.md
-    §7.2). Never narrower than the column's own header, which still has to fit."""
+    """How wide `render_table` lets its flexible column be: its natural width, or what
+    `display_width` leaves after the others, never under its header. Public so a caller
+    can tell the column was clipped (DESIGN_logging.md §7.2)."""
     if narrow is None:
         narrow = is_narrow_client()
     if narrow:
@@ -221,26 +194,11 @@ def render_table(
     headers: list, rows: list, narrow: Optional[bool] = None, flex: Optional[int] = None,
     under: Optional[list] = None,
 ) -> str:
-    """Renders a table for the active client and returns it as text.
-
-    ``rows`` is a list of rows, each a list of pre-formatted cell strings (ANSI
-    colour is fine — widths are measured with visible_len) matching ``headers``.
-
-    On a normal-width terminal this is the familiar columnar table: a bold header,
-    ``" | "`` separators, and a gray rule, with each column auto-sized to its
-    widest cell. On a narrow client (the bot) the same data becomes one vertical
-    record per row — the first column as a heading, the remaining columns as
-    aligned ``label  value`` lines — so figures stay readable without the wide
-    line being re-wrapped by the client. Records are blank-line separated.
-
-    ``flex`` names the one column that may be clipped rather than letting the table run
-    past the client's width: its cells are cut to `flex_width` and end in an ellipsis.
-    Without it a single long cell wraps the whole table (DESIGN_logging.md §7.2).
-
-    ``under`` holds, per row, the caller's own lines to print beneath that row or its
-    record, already formatted.
-
-    Returns the rendered text with no trailing newline."""
+    """Renders a table for the active client, with no trailing newline. ``rows`` hold
+    pre-formatted cells, colour allowed. A narrow client gets one record per row: the first
+    column as its heading, the others as ``label  value`` lines. ``flex`` names the one
+    column clipped with an ellipsis to fit the width (DESIGN_logging.md §7.2); ``under``
+    holds, per row, lines to print beneath it."""
     if narrow is None:
         narrow = is_narrow_client()
     under = under or [[] for _ in rows]
@@ -296,29 +254,17 @@ def _keep_commands_whole(para: str) -> str:
 
 
 def keep_whole(text: str) -> str:
-    """Marks `text` so no wrap splits it — for a bare command, which the quotes rule
-    above cannot recognise (§3.6).
-
-    Only for text that reaches the screen through `wrap_text`, which is what clears the
-    marks: `notice`, `warn`, `fail` and `format_labeled_paragraph` do, a plain `print` does
-    not. `cmd(…, quote=False)` inside one of those is the whole use."""
+    """Marks `text`, a bare command the quotes rule cannot recognise, so no wrap splits it
+    (§3.6). Only for text printed through `wrap_text` (`notice`, `warn`, `fail`,
+    `format_labeled_paragraph`), which clears the marks."""
     return text.replace(' ', _KEEP)
 
 
 def _wrap_paragraph(para: str, width: int, subsequent_indent: str) -> list:
-    """One paragraph wrapped to `width`, measured in visible columns.
-
-    textwrap counts ANSI escape bytes as columns, so a coloured paragraph would wrap
-    ~10 columns short per colour span; a greedy word wrap on visible_len avoids that.
-    Uncoloured text still goes through textwrap so existing layout is untouched.
-
-    `break_on_hyphens=False` is what makes the two branches agree: the greedy loop
-    below splits on spaces only, so without it a `--show-llm-context` in a sentence
-    survives a coloured terminal and comes back as `--show-llm-` + `context` on a
-    piped run or over Telegram, where colour is stripped.
-
-    A quoted command takes the greedy branch whatever its colour, because that one
-    never splits a word: the athlete has to be able to select the line and run it."""
+    """One paragraph wrapped to `width` in visible columns. A coloured paragraph or one
+    holding a quoted command takes a greedy wrap on spaces, since textwrap counts ANSI
+    bytes and splits words; the rest takes textwrap, kept from breaking on hyphens so
+    both branches agree (DESIGN_output_verbosity.md §7.4)."""
     para = _keep_commands_whole(para)
     if _KEEP not in para and not ANSI_ESCAPE.search(para):
         return textwrap.wrap(
@@ -410,8 +356,6 @@ def format_labeled_paragraph(
 
 
 def capitalized(text: str) -> str:
-    """`text` with its first character upper-cased and the rest left alone.
-
-    Not `str.capitalize()`, which lower-cases the tail: an exercise called "RDL" or a
-    sport called "MTB" must survive being put at the head of a sentence."""
+    """`text` with its first character upper-cased and the rest left alone, unlike
+    `str.capitalize()`, so "RDL" survives the head of a sentence."""
     return text[:1].upper() + text[1:]

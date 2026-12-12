@@ -1,8 +1,6 @@
-"""The sets of strength activities, read from Garmin (DESIGN_strength_tracking.md §5),
-and what the strength planner prescribed for a planned session (§9).
-
-Every instant is stored as the athlete queue stores its own (`db/queue.py::queue_stamp`),
-UTC to the microsecond, because the freeze time is part of a queued subject (§7).
+"""The sets of strength activities, read from Garmin (DESIGN_strength_tracking.md §5), and what
+the strength planner prescribed for a session (§9). Instants are UTC to the microsecond, as
+`db/queue.py::queue_stamp` writes them.
 """
 import json
 from datetime import datetime, timezone
@@ -63,8 +61,8 @@ def _person_marks() -> str:
 
 
 class StrengthMixin:
-    """Exercise sets hanging off a Garmin activity, and the three columns that say whether
-    they were read, frozen or discarded."""
+    """Exercise sets hanging off a Garmin activity, and the columns that say whether they
+    were read and whether they were discarded."""
 
     def strength_activities(
         self, since: str, before: Optional[str] = None, date: Optional[str] = None,
@@ -121,8 +119,7 @@ class StrengthMixin:
                                    "payload": log["payload"]}
 
     def bump_strength_history(self) -> None:
-        """Records that the strength history now shows something different, which is the
-        new evidence a kept session's kilograms may change on (§9)."""
+        """Marks the strength history changed, the evidence a kept session's loads move on (§9)."""
         self.set_setting(HISTORY_STAMP_KEY, datetime.now(timezone.utc).isoformat())
 
     def strength_history_stamp(self) -> str:
@@ -130,11 +127,10 @@ class StrengthMixin:
         return self.get_setting(HISTORY_STAMP_KEY) or ""
 
     def store_exercise_sets(
-        self, activity_id: str, sets: Sequence[Dict[str, Any]], read_at: datetime,
-        final_at: Optional[datetime],
+        self, activity_id: str, sets: Sequence[Dict[str, Any]], read_at: datetime
     ) -> None:
-        """Replaces an activity's sets with what Garmin returned and stamps the read, and
-        the freeze when `final_at` is given (§6)."""
+        """Replaces an activity's sets with what Garmin returned and stamps the read, which
+        freezes them (§6)."""
         if sets:
             self.bump_strength_history()
         with self.transaction() as conn:
@@ -150,10 +146,8 @@ class StrengthMixin:
                 ],
             )
             conn.execute(
-                "UPDATE completed_activities SET sets_read_at = ?, sets_final_at = ? "
-                "WHERE activity_id = ?",
-                (queue_stamp(read_at), queue_stamp(final_at) if final_at else None,
-                 activity_id),
+                "UPDATE completed_activities SET sets_read_at = ? WHERE activity_id = ?",
+                (queue_stamp(read_at), activity_id),
             )
 
     def get_exercise_sets(self, activity_id: str) -> List[Dict[str, Any]]:
@@ -164,15 +158,6 @@ class StrengthMixin:
                 (activity_id,),
             ).fetchall()
             return [dict(row) for row in rows]
-
-    def freeze_exercise_sets(self, activity_id: str, at: datetime) -> None:
-        with self._get_connection() as conn:
-            conn.execute(
-                "UPDATE completed_activities SET sets_final_at = ? WHERE activity_id = ?",
-                (queue_stamp(at), activity_id),
-            )
-            conn.commit()
-        self.bump_strength_history()
 
     def name_exercise_sets(
         self, activity_id: str, seqs: Sequence[int], exercise: Optional[str]
@@ -191,7 +176,7 @@ class StrengthMixin:
 
     def confirm_watch_names(self, activity_id: str) -> int:
         """Makes the watch's guesses still standing in an activity the athlete's own, which
-        is what "yes, final" and `strength reset` say about them (§6). Returns how many."""
+        is what `strength reset` says about them (§6). Returns how many."""
         with self._get_connection() as conn:
             cursor = conn.execute(
                 "UPDATE exercise_sets SET named_by = ? "
@@ -231,13 +216,9 @@ class StrengthMixin:
     def strength_set_rows(
         self, since: str, before: Optional[str] = None
     ) -> List[Dict[str, Any]]:
-        """Every active set of every strength activity from `since` on that was not
-        discarded, newest day first — what the strength history is built from (§8).
-
-        A set carries its activity's day, start time, length and RPE, so a day the watch
-        split into two activities keeps them apart. A name only the watch guessed comes back
-        as no name: the history shows names a person gave.
-        """
+        """Every active set from `since` on of the strength activities not discarded, newest day
+        first, with its activity's day, start, length and RPE: what the strength history is built
+        from (§8). A name only the watch guessed comes back as none."""
         sql = (
             "SELECT a.date, a.start_time, a.activity_id, a.rpe, "
             "  a.duration_sec AS activity_duration_sec, s.seq, s.reps, s.load_kg, "
@@ -345,9 +326,8 @@ class StrengthMixin:
             conn.execute("UPDATE gym_logs SET activity_id = ? WHERE activity_id = ?",
                          (activity_id, placeholder_id))
             conn.execute(
-                "UPDATE completed_activities SET sets_read_at = ?, sets_final_at = ? "
-                "WHERE activity_id = ?",
-                (now, now, activity_id),
+                "UPDATE completed_activities SET sets_read_at = ? WHERE activity_id = ?",
+                (now, activity_id),
             )
             conn.execute("DELETE FROM completed_activities WHERE activity_id = ?",
                          (placeholder_id,))
@@ -367,17 +347,9 @@ class StrengthMixin:
         with self._get_connection() as conn:
             return self._prescribed_set_rows(conn, revision_ids)
 
-    def get_strength_check(self, lineage_id: int) -> Optional[str]:
-        """The stamp this session's kilograms were last weighed against, or None."""
-        with self._get_connection() as conn:
-            row = conn.execute(
-                "SELECT checked_against FROM strength_checks WHERE lineage_id = ?",
-                (lineage_id,),
-            ).fetchone()
-            return row["checked_against"] if row else None
-
     def strength_checks_for(self, lineage_ids: Sequence[int]) -> Dict[int, str]:
-        """Those stamps for several sessions at once."""
+        """The stamp each session's kilograms were last weighed against, by lineage; a
+        session never weighed is absent."""
         if not lineage_ids:
             return {}
         placeholders = ",".join("?" * len(lineage_ids))

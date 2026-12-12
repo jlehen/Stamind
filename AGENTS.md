@@ -98,12 +98,11 @@
   if the file holds two jobs that change for different reasons. Under 100: merge into a
   sibling, unless it is a concept of its own or breaks an import cycle. Split by what the
   code does (one command, one concept, one pipeline step), never into "helpers". First trim
-  docstrings that restate the design doc. Exceptions: `stamind_web.py` (flat list of
-  independent GET handlers), `db/schema.py` (one ordered run of CREATE statements under
-  `SCHEMA_VERSION`), `static/style.css` (not Python). `coach/engine/adapt.py` and
-  `coach/service/analysis.py` are over because of one method each (`_workout_adapt_logic`,
-  `_run_workout_analysis`): the cut is a refactor of that method. `stamind_bot.py` stays
-  under 100 because the `sm-bot` supervisor execs it by path.
+  docstrings that restate the design doc. Exceptions: `db/schema.py` (one ordered run of
+  CREATE statements under `SCHEMA_VERSION`), `miniapp/style.css` (not Python).
+  `coach/engine/adapt.py` and `coach/service/analysis.py` are over because of one method
+  each (`_workout_adapt_logic`, `_run_workout_analysis`): the cut is a refactor of that
+  method. `stamind_bot.py` stays under 100 because the `sm-bot` supervisor execs it by path.
 - A package `__init__.py` holds a docstring and at most the class the package assembles
   from its submodules. It re-exports nothing: a re-export gives a name two homes, and a
   patch on one home misses code that reads the other. `garmin/__init__.py` still

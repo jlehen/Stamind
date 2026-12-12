@@ -1,9 +1,8 @@
-"""The timeline behind `static/progress.js`, which fills the Progress tab: the PNG the
-page draws, and the payload the shared builder hands it.
+"""The timeline payload `sm progress` builds from the database
+(`timeline_rows.build_timeline_payload`), and the chart the bot sends drawn from it.
 """
 import os
 import unittest
-import unittest.mock
 from datetime import date, timedelta
 
 from tests.helpers import clear_all_tables, rebind_test_db, save_workout
@@ -20,14 +19,13 @@ def _goal_ahead(days: int = 100) -> str:
 
 from tests import test_db_path
 
-TEST_DB_PATH = test_db_path("test_stamind_web_progress.db")
+TEST_DB_PATH = test_db_path("test_timeline_rows.db")
 
 from stamind.db import Database
+from stamind import timeline_rows
 from stamind.analytics import timeline
+from stamind.analytics.chart import render_timeline_png
 
-import stamind_web
-
-# An isolated database for the web app's singleton; test_web.py says why.
 test_db = Database(db_path=TEST_DB_PATH)
 rebind_test_db(test_db)
 
@@ -49,72 +47,14 @@ def _save_activity(db, activity_id, date, activity_type, duration_sec, tss):
     )
 
 
-class TestTimelinePngEndpoint(unittest.TestCase):
-    """GET /api/timeline.png (DESIGN_progress_timeline.md §6). Pure reader — no
-    Garmin/LLM mocks needed, which is itself part of the assertion. Pixels stay
-    untested (visual output); only status/content-type/framing and the assembled
-    payload are asserted."""
+class TestTimelinePayload(unittest.TestCase):
+    """The assembled payload behind the table and the chart, where the pixel output
+    can't assert the numbers. Pixels stay untested; the chart is checked to draw."""
 
     @classmethod
     def setUpClass(cls):
         if os.path.exists(TEST_DB_PATH):
             os.remove(TEST_DB_PATH)
-        global test_db
-        test_db = Database(db_path=TEST_DB_PATH)
-        rebind_test_db(test_db)
-        cls.client = stamind_web.app.test_client()
-
-    @classmethod
-    def tearDownClass(cls):
-        if os.path.exists(TEST_DB_PATH):
-            try:
-                os.remove(TEST_DB_PATH)
-            except OSError:
-                pass
-
-    def setUp(self):
-        clear_all_tables(test_db)
-
-    def test_returns_png_bytes(self):
-        _save_activity(test_db, "a1", "2026-06-10", "running", 3600, 40.0)
-        res = self.client.get("/api/timeline.png")
-        self.assertEqual(res.status_code, 200)
-        self.assertEqual(res.mimetype, "image/png")
-        self.assertTrue(res.data.startswith(b"\x89PNG\r\n\x1a\n"))
-
-    def test_empty_db_still_renders_a_png(self):
-        res = self.client.get("/api/timeline.png")
-        self.assertEqual(res.status_code, 200)
-        self.assertTrue(res.data.startswith(b"\x89PNG"))
-
-    def test_weeks_validation(self):
-        _save_activity(test_db, "a1", "2026-06-10", "running", 3600, 40.0)
-        self.assertEqual(self.client.get("/api/timeline.png?weeks=0").status_code, 400)
-        self.assertEqual(self.client.get("/api/timeline.png?weeks=all").status_code, 200)
-        self.assertEqual(self.client.get("/api/timeline.png?weeks=x").status_code, 400)
-
-    def test_matplotlib_absent_returns_503_with_hint(self):
-        import builtins
-        real_import = builtins.__import__
-
-        def fake_import(name, *args, **kwargs):
-            if name == "matplotlib" or name.startswith("matplotlib."):
-                raise ImportError("no matplotlib")
-            return real_import(name, *args, **kwargs)
-
-        _save_activity(test_db, "a1", "2026-06-10", "running", 3600, 40.0)
-        with unittest.mock.patch("builtins.__import__", side_effect=fake_import):
-            res = self.client.get("/api/timeline.png")
-        self.assertEqual(res.status_code, 503)
-        self.assertIn("matplotlib", res.get_data(as_text=True))
-
-
-class TestTimelinePayload(unittest.TestCase):
-    """The assembled payload behind the PNG (via the shared builder), where the pixel
-    output can't assert the numbers."""
-
-    @classmethod
-    def setUpClass(cls):
         global test_db
         test_db = Database(db_path=TEST_DB_PATH)
         rebind_test_db(test_db)
@@ -131,8 +71,12 @@ class TestTimelinePayload(unittest.TestCase):
         clear_all_tables(test_db)
 
     def _payload(self):
-        from stamind import timeline_rows
         return timeline_rows.build_timeline_payload(test_db)
+
+    def test_the_chart_draws_with_history_and_without(self):
+        self.assertTrue(render_timeline_png(self._payload()).startswith(b"\x89PNG"))
+        _save_activity(test_db, "a1", "2026-06-10", "running", 3600, 40.0)
+        self.assertTrue(render_timeline_png(self._payload()).startswith(b"\x89PNG"))
 
     def test_no_activity_at_all_warns_and_empty_days(self):
         data = self._payload()

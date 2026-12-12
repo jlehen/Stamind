@@ -86,6 +86,23 @@ last superseded — keyed by `MAX(archived_at)` among v1-tagged archived rows. T
 handles intra-version regenerations (an earlier v1 batch archived while v1 was still
 active is *not* restored).
 
+Amended 2026-12-10. Under revisions (DESIGN_workout_revisions.md §10) the moment is found
+by time, never by the tag. `plan rollback` to v1 finds the first change that wrote a
+schedule after v1's `superseded_at`, a `workout generate` or a rollback, and undoes it and
+every change after it, from today on. Say `plan generate` makes v2 on Monday evening. On
+Tuesday a tweak moves v1's Saturday ride to Sunday. On Wednesday v2's `workout generate`
+writes its own Thursday ride and drops v1's Friday run. That evening the athlete rolls
+back to v1. v1's Thursday ride and Friday run are back, and the long ride stays on Sunday.
+An adapt, a reprint or a goal called off before v2's first write is kept the same way.
+Every change after it is undone, adapts included. A rule keyed on the tag took v2's change
+for v1's own: a removal, an adapt or a tweak copies the tag of the session it continues,
+so the void of the Friday run was tagged v1, and nothing came back.
+
+Not handled: an adapt or a tweak written into a range with no session is stored as
+`generate` (DESIGN_week_as_written.md D5), so before v2's first write it starts the undo.
+Not handled: `plan show -M v1` shows the schedule at the moment v1 was replaced (§7), so it
+leaves out the changes a rollback keeps from before v2's first write.
+
 ## 5. Mechanics
 
 ### `save_macrocycle` (db/periodization.py)
@@ -233,6 +250,16 @@ doesn't require guessing ids):
   The comparison itself lives in `stamind/plan_versions.py`; `plan versions`' footer points
   at it.
 
+Under each mesocycle, `plan show` counts the sessions scheduled in its dates, rest days
+aside, and `-w` lists them. It takes the schedule as it stood when the version ended: now
+for the active version, the moment it was superseded for an old one. It does not read the
+`macrocycle_id` tag. A session a later version kept still carries the older version's tag,
+and so does every adapt of it. A removal copies the tag of the session it ends.
+
+Not handled: two plans over the same dates both count the same sessions. That happens when
+a called-off goal's plan stays active, or when a new goal's plan starts today over the
+dates of a later goal's plan.
+
 **Redo** is just a rollback to a *newer* version id: `set_active_macrocycle` swaps
 active↔superseded in either direction, and the target version's workouts were archived
 as one batch when it was last superseded, so restoring its `MAX(archived_at)` batch
@@ -250,12 +277,12 @@ pointing at `sm plan rollback --macrocycle <id>`.
 
 - **Single-active-goal centric.** Like the prior behavior, `workout generate` and
   rollback operate over *all* future workouts (not per-goal), matching how the tool is
-  used in practice. A workout outside any mesocycle's coverage gets a NULL
-  `macrocycle_id` and so is archived-but-not-restored by a plan rollback.
+  used in practice.
 - **No "redo" verb.** Rolling forward again is done with `--macrocycle`, not a dedicated
   command.
 - **`plan rm` / `plan wipe`** delete *all* versions for the objective — rollback is
-  for undoing regenerations, not for resurrecting a deleted plan.
+  for undoing regenerations, not for resurrecting a deleted plan. Amended 2026-12-11:
+  `plan wipe` is removed, cut after the October code review: unused.
 
 ## 9. `workout rollback` — the same undo on the workout axis
 
@@ -291,8 +318,8 @@ makes an adapt undoable on its own.
 
 The active macrocycle is **not** touched: this is an undo of a workout write, not of a
 plan decision. A restored session keeps the `macrocycle_id` of the version that created
-it, so it can be older than the active plan — harmless, since nothing reads workouts
-through that tag except `plan show`'s per-version listing. It stays its own inverse: the
+it, so it can be older than the active plan — harmless for `plan show`, which finds a
+version's sessions by date and time, not by that tag (§7). It stays its own inverse: the
 rollback is itself a change, so calling it again undoes the undo.
 
 ### The date floor (bug fix)

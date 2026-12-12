@@ -168,6 +168,9 @@ consequence for the no-plan case, and a finished plan is the same situation one 
 later. (`bot morning` with `adapt-first` on already swallows a refusing adapt into a
 terminal-side aside, so the push degrades exactly as it does today.)
 
+Amended 2026-12-11: the green all-clear now reads "All clear — your week stands as it is. 💪"
+on a terminal too.
+
 Mesocycle cliff (same wording every surface, every day in the window):
 
     This mesocycle ends in 4 day(s), on Thu Sep 3, and the next one has no fresh sessions.

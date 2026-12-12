@@ -1,9 +1,7 @@
 """The four requests to Google Cloud Storage: upload, download, list and delete
-(DESIGN_miniapp_storage.md §5, §12). The tests replace `Bucket`.
-
-`requests` and the Google libraries are imported inside the methods that use them, to keep
-them off the CLI's startup path (ARCHITECTURE.md §14) and because the Google libraries take
-about 0.3 s to import (§6).
+(DESIGN_miniapp_storage.md §5, §12); the tests replace `Bucket`. `requests` and the Google
+libraries (about 0.3 s, §6) are imported in the methods that use them, off the CLI's startup
+path (ARCHITECTURE.md §14).
 """
 from typing import List, Optional
 from urllib.parse import quote
@@ -40,8 +38,7 @@ def _check(response) -> None:
 
 
 def download_url(bucket: str, folder: str, name: str) -> str:
-    """The address the page downloads a file from. Google answers a page from another site
-    on this one without any rule on the bucket (§5)."""
+    """The address the page downloads from, open to another site with no bucket rule (§5)."""
     return f"{JSON_API}/{bucket}/o/{quote(folder + '/' + name, safe='')}?alt=media"
 
 

@@ -1,9 +1,6 @@
 """The retrospective writer: the one model call that writes a record's lines and the
-sentence for the athlete (DESIGN_cycle_retrospective.md §5).
-
-It gets no science documents and no profile: only what the mesocycle, or the plan, was for
-and what was measured in its days.
-"""
+sentence for the athlete (DESIGN_cycle_retrospective.md §5). It gets no science documents
+and no profile."""
 from typing import Any, Dict, List, Optional, Sequence
 
 import stamind.coach.engine as _eng
@@ -74,12 +71,9 @@ class RetrospectiveWriterMixin:
         mesocycle_records: str = "",
         wait_notice: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Asks the model for a record's lines and its sentence for the athlete.
-
-        A mesocycle record is sent with `measured`, `constraints`, `signals` and
-        `spoken_workouts`; a plan record with `mesocycle_records`, the text of the records
-        it covers. `wait_notice` is set only when the athlete has just answered and is
-        waiting for the reply."""
+        """Asks the model for a record's lines and its sentence for the athlete. A mesocycle record
+        sends `measured`, `constraints`, `signals` and `spoken_workouts`; a plan record
+        `mesocycle_records`. `wait_notice` is set only when the athlete waits for the reply."""
         is_plan = record['level'] == PLAN
         what = "training plan" if is_plan else "mesocycle"
         described = (

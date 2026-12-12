@@ -194,6 +194,8 @@ registered second name.
 | `rm`   | `r` | Remove by id |
 | `wipe` | `w` | Remove all (guarded; `-y`/`--yes` for the bot) |
 
+Amended 2026-12-11: `constraint wipe` is removed, cut after the October code review: unused.
+
 ```
 constraint add TITLE [--start YYYY-MM-DD] [--end YYYY-MM-DD] [--desc TEXT]
                      [--rest] [--replan | --no-replan]
@@ -543,7 +545,8 @@ Both columns are **renamed in place** (`lifeevents_hash` → `constraints_hash`,
 *values* survive under the new column name rather than being stranded under the old
 one. An earlier draft said `lifeevents_snapshot` was left untouched; renaming is
 simpler and keeps one read path, and the display code already tolerates both the
-absent key and a pre-rev-6 payload shape.
+absent key and a pre-rev-6 payload shape. Amended 2026-12-11: that tolerance is removed;
+no snapshot on either live database lacks the key or keeps the old shape.
 
 **Migration must not spuriously invalidate existing plans.** The reuse-vs-regen
 decision (`coach/service/planning.py`) matches three fingerprints — `goals_hash`,

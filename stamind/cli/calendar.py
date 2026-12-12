@@ -1,8 +1,6 @@
-"""`sm calendar`: one month as a grid, in expert marks (DESIGN_calendar_miniapp.md §7).
-
-Built on the same list of days as the bot's calendar page (`stamind/calendar_days.py`), so
-the two agree on the facts. The grid itself is `cli/render/calendar_grid.py`, reached
-through `runtime.render`. A day's detail stays `workout list -d <date> -vv`.
+"""`sm calendar`: one month as a grid, in expert marks (DESIGN_calendar_miniapp.md §7). It reads
+the same list of days as the bot's calendar page (`stamind/calendar_days.py`); the grid is
+`cli/render/calendar_grid.py`, reached through `runtime.render`.
 """
 import argparse
 import calendar as month_calendar

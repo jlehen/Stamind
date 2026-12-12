@@ -1,14 +1,9 @@
-"""`workout adapt` and `workout tweak`: today's recovery metrics, or the athlete's own
-words, change the days ahead.
-
-Both walk the same flow — freshen the data, settle any pairing the matcher guessed at, ask
-the week planner, show what it proposes, apply it — so they share one private `_adapt`.
-A tweak is that flow with a narrower job (DESIGN_workout_tweak.md §3.2). A run started from
-the athlete's chat does not ask and apply: it saves the proposal, sends it and ends
-(DESIGN_waiting_proposal.md §2).
+"""`workout adapt` and `workout tweak`: today's recovery metrics, or the athlete's own words,
+change the days ahead. Both run `_adapt`: freshen the data, settle a guessed pairing, ask the
+week planner, preview, apply; a tweak has a narrower job (DESIGN_workout_tweak.md §3.2). A run
+from the chat saves the proposal, sends it and ends (DESIGN_waiting_proposal.md §2).
 """
 import argparse
-from datetime import datetime, timedelta
 from typing import List, Optional
 from stamind import athlete_queue, constraint_ending, runtime
 from stamind.coach.proposals import NOTE_SESSION_UNCLEAR
@@ -17,9 +12,9 @@ from stamind.db.base import WeekHold
 from stamind.prompt import Choice, athlete_watching
 from stamind.sports import canonical_sport
 from stamind.types import Workout
-from stamind.text import red
+from stamind.text import green, red
 from stamind.output import notice, step, warn
-from stamind.clock import fmt_date, today_str as _today_str
+from stamind.clock import fmt_date, shift, today_str as _today_str
 from stamind.cli.candidates import (
     confirm_new_constraints, confirm_new_signals, keep_note, queue_candidates,
     queue_note_question, tell_open_ended,
@@ -74,11 +69,8 @@ def _adapt_date(args: argparse.Namespace, tweak: bool) -> str:
 
 
 def _adapt_window(args: argparse.Namespace, tweak: bool) -> Window:
-    """The days this run may write, for the replace question (DESIGN_change_heads_up.md §5).
-
-    A tweak's `--date` names them outright. Every other run leaves its last day open: only
-    the week planner's answer says which day it moved a session onto, and all it promises
-    beforehand is that it changes nothing before the day it is evaluated on."""
+    """The days this run may write, for the replace question (DESIGN_change_heads_up.md §5): a
+    tweak's `--date` days, else from the evaluated day on, the end open."""
     if tweak and args.date:
         return min(args.date), max(args.date)
     return _adapt_date(args, tweak), None
@@ -101,11 +93,8 @@ def run_workout_tweak(args: argparse.Namespace) -> None:
 
 
 def _confirm_candidates(proposal, date_str: str, message: Optional[str]) -> None:
-    """On a terminal, asks about each constraint and each daily signal the note produced
-    (DESIGN_constraints.md §8, DESIGN_signal_extraction.md §2). The same call that wrote
-    the proposal extracted them, so the note informed this run whatever the answers; a
-    signal confirmed here informs the next run. `bot capture note` asks the same questions
-    through `cli/candidates.py` (DESIGN_bot_simple_frontend.md §12.10)."""
+    """On a terminal, ask about each constraint and daily signal the note produced
+    (DESIGN_constraints.md §8, DESIGN_signal_extraction.md §2)."""
     confirm_new_constraints(proposal.new_constraints, date_str, message or "")
     confirm_new_signals(proposal.new_signals, date_str)
 
@@ -114,13 +103,10 @@ def _settle(
     args: argparse.Namespace, tweak: bool, proposal, in_chat: bool, replaces: bool,
     written_upto: int,
 ) -> None:
-    """What becomes of the week planner's answer. A terminal run shows the preview, asks and
-    applies. A run started from the athlete's chat never asks and never waits: it saves its
-    proposal, which goes out after the run's questions (§6.3), and `-y` writes without
-    asking wherever it was typed (DESIGN_waiting_proposal.md §2).
-
-    `replaces` says a proposal was open when the run started, and `written_upto` is the
-    newest change that wrote a session at that moment (§6.2)."""
+    """What becomes of the week planner's answer: a terminal run previews, asks and applies; a
+    chat run saves the proposal, sent after the run's questions; `-y` writes anywhere
+    (DESIGN_waiting_proposal.md §2, §6.3). `replaces`: a proposal was open at the start;
+    `written_upto`: the newest change that had written a session then (§6.2)."""
     saves = in_chat and not args.auto
     if saves and proposal.week_planner_changed:
         # In place of the confirm: the reason and the preview, then the two answers (§3).
@@ -132,9 +118,9 @@ def _settle(
         runtime.render.adapt_reason(proposal.reason)
 
     if not proposal.workouts and tweak:
-        runtime.render.tweak_no_change()
+        print("\nSo I left your week as it is.")
     elif not proposal.workouts:
-        runtime.render.adapt_no_change()
+        print(green("\nAll clear — your week stands as it is. 💪"))
     if not proposal.workouts:
         # The pass still had its constraints in scope, which is all `honored_at`
         # claims — requiring a *change* would flag them forever (§8). A proposal that
@@ -150,7 +136,7 @@ def _settle(
         heading, question = runtime.render.adapt_confirm_words()
         runtime.render.revision_preview(proposal, heading)
         if not (args.auto or runtime.prompt.confirm(question)):
-            runtime.render.adapt_discarded()
+            print(f"\n{saved_proposal.KEPT_LINE}")
             return
 
     # A terminal let go of the week while it asked (`_adapt`), so a session may have been
@@ -181,8 +167,7 @@ def _adapt(args: argparse.Namespace, tweak: bool = False) -> None:
     # window; here we only tell the athlete how many days fed the decision, not the numbers.
     try:
         history_days = getattr(args, "lookback", None) or config.metrics_lookback_days
-        date_obj = datetime.strptime(date_str, "%Y-%m-%d").date()
-        start_date = (date_obj - timedelta(days=history_days - 1)).strftime("%Y-%m-%d")
+        start_date = shift(date_str, 1 - history_days)
         metrics_history = runtime.db.get_metrics_cache(start_date=start_date, end_date=date_str)
         step(f"\nUsing {len(metrics_history)} days of recovery metrics "
              f"(past {history_days}-day window).")
@@ -226,8 +211,8 @@ def _consult(
     try:
         if tweak:
             step("Asking the coach for the change...")
-            proposal = runtime.coach_service.workout_tweak(
-                args.message, tweak_dates=args.date or (), today_str=date_str,
+            proposal = runtime.coach_service.workout_adapt(
+                date_str, message=args.message, tweak=True, tweak_dates=args.date or (),
                 **saved_proposal.shown_to_week_planner(still_open),
             )
         else:

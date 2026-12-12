@@ -1,5 +1,5 @@
-"""`workout push`, `workout wipe` and `workout prune-calendar`: the commands
-that keep Google Calendar in step with the database.
+"""`workout push` and `workout prune-calendar`: the commands that keep Google
+Calendar in step with the database.
 """
 import os
 import unittest
@@ -101,39 +101,6 @@ class TestCliWorkoutsCalendarSync(unittest.TestCase):
         exit_code, stdout, stderr = self.run_cli(["workout", "push"])
         self.assertEqual(exit_code, 0)
         self.assertNotIn("still read [STALE]", stdout)
-
-    @patch("stamind.runtime.calendar_syncer")
-    def test_workout_wipe(self, mock_calendar):
-        save_workout(test_db,
-            date="2026-06-02", sport_type="running", title="Run 1",
-            description="30 mins", google_event_id="ge_1",
-        )
-        save_workout(test_db,
-            date="2026-06-03", sport_type="running", title="Run 2",
-            description="30 mins",
-        )
-        self.assertEqual(len(test_db.get_workouts()), 2)
-
-        exit_code, stdout, stderr = self.run_cli(["workout", "wipe"], input_value="n")
-        self.assertEqual(exit_code, 0)
-        self.assertEqual(len(test_db.get_workouts()), 2)
-        mock_calendar.delete_event.assert_not_called()
-
-        exit_code, stdout, stderr = self.run_cli(["workout", "wipe"], input_value="y")
-        self.assertEqual(exit_code, 0)
-        self.assertIn("All workouts wiped successfully.", stdout)
-        self.assertEqual(len(test_db.get_workouts()), 0)
-        mock_calendar.delete_event.assert_called_once_with("ge_1")
-
-        mock_calendar.reset_mock()
-        save_workout(test_db,
-            date="2026-06-02", sport_type="running", title="Run 1",
-            description="30 mins", google_event_id="ge_2",
-        )
-        exit_code, stdout, stderr = self.run_cli(["workout", "wipe", "-y"])
-        self.assertEqual(exit_code, 0)
-        self.assertEqual(len(test_db.get_workouts()), 0)
-        mock_calendar.delete_event.assert_called_once_with("ge_2")
 
     @patch("stamind.runtime.calendar_syncer")
     def test_workout_prune_calendar(self, mock_calendar):

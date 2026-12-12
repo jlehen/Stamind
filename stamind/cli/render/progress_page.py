@@ -1,10 +1,6 @@
-"""The Progress page's file and its address (DESIGN_progress_page.md §3, §4, §5): the days
-and weeks `sm progress` draws, each ended week's grade, the records, the chart's bands and
-goals, and each sport's time in zone by week and by mesocycle.
-
-The words are the terminal's, built by the functions it prints them with and never wrapped
-(choice 9, §4.1); the page formats only numbers. `timeline_rows` is imported inside
-`progress_file`, as `cli/progress.py` does, so no command loads the Garmin package at start.
+"""The Progress page's file and its address (DESIGN_progress_page.md §3, §4, §5): what
+`sm progress` draws, in its words and never wrapped (§4.1); the page formats only numbers.
+`timeline_rows` is imported inside `progress_file`, so no command loads Garmin at start.
 """
 from datetime import datetime
 from typing import Any, Dict, List, Optional
@@ -91,7 +87,7 @@ def _zone_sports(weeks: List[Dict[str, Any]]) -> List[str]:
 def _zones(
     dbh, weeks: List[Dict[str, Any]], today: str, mesocycles: List[Dict[str, Any]],
 ) -> List[Dict[str, Any]]:
-    """Each sport's weeks as `/api/zones` gives them, over every week, its zones chosen over
+    """Each sport's weeks as `intensity.zone_weeks` gives them, over every week, its zones chosen over
     the 8 weeks either side of today (§3.4); then each timeline mesocycle's average week in
     each zone over its completed weeks, as `sm progress intensity --mesocycles` reports it,
     from one read of the activities (§10)."""

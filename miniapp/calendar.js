@@ -5,6 +5,7 @@
 import * as logic from "./calendar_logic.js?v=dev";
 import * as listLogic from "./calendar_list_logic.js?v=dev";
 import { renderList } from "./calendar_list.js?v=dev";
+import { element } from "./dom.js?v=dev";
 import { loggedAddress } from "./logic.js?v=dev";
 import * as storage from "./storage.js?v=dev";
 
@@ -66,17 +67,6 @@ let showingWeek = false;
 // (DESIGN_calendar_list_view.md §3.5).
 let activeTab = "grid";
 let tappedSub = "done";
-
-function element(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) {
-    node.className = className;
-  }
-  if (text !== undefined) {
-    node.textContent = text;
-  }
-  return node;
-}
 
 function stripClass(index) {
   return index < 0 ? "strip" : `strip meso-${index % logic.STRIPS}`;

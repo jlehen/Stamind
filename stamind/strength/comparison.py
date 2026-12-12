@@ -1,12 +1,10 @@
 """A past strength session, planned against done (DESIGN_strength_planned_vs_done.md).
 
-One pure function, `compare`, takes the planned lines (`prescribed_sets` rows) and the
-lifted sets, and says which sets counted, exercise by exercise (§3). The verdict of a logged
-session is built from its totals (§6). Nothing here reads the database or draws a screen.
-
-A lifted set is a dict with `exercise` (None while unnamed), `reps`, `load_kg`,
-`duration_sec`, `named_by`, and `card`: the position of the planned line its card on the
-logger page stood for, or None.
+`compare`, a pure function, says which lifted sets counted against the planned lines
+(`prescribed_sets` rows), exercise by exercise (§3); a logged session's verdict comes from
+its totals (§6). A lifted set is a dict with `exercise` (None while unnamed), `reps`,
+`load_kg`, `duration_sec`, `named_by` and `card`: the position of the planned line its card
+on the logger page stood for, or None.
 """
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Sequence
@@ -111,12 +109,9 @@ def _heaviest_first(lifted: Dict[str, Any]) -> tuple:
 def compare(
     lines: Sequence[Dict[str, Any]], lifted: Sequence[Dict[str, Any]]
 ) -> Comparison:
-    """Which lifted sets counted against which planned lines (§3).
-
-    A set with a card counts on its card's line: near its load, or with no load check when
-    the athlete swapped another exercise onto the card. Every other set counts by name, the
-    heaviest first, on the heaviest line of the same exercise that it is near and that still
-    has room. A set that fits no line is an extra: shown, never counted."""
+    """Which lifted sets counted against which planned lines: a set on its card's line when it
+    has one, else by name on the heaviest near line with room; a set that fits no line is an
+    extra, shown and never counted (§3)."""
     rows: Dict[str, Row] = {}
     for line in lines:
         rows.setdefault(line["exercise"], Row(line["exercise"], [], [])).lines.append(line)

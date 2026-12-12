@@ -1,8 +1,6 @@
-"""The lifts file (DESIGN_strength_progress.md §8): every lift on record with its groups, its sets
-and its marks, for the Progress page's Strength tab and the gym page's 🕘 sheet and Done before.
-
-Built from `strength/progress.py`, in the terminal's words; the pages count days and lifts and
-format nothing else.
+"""The lifts file (DESIGN_strength_progress.md §8): every lift on record with its groups, sets
+and marks, from `strength/progress.py` in the terminal's words, for the Progress page's Strength
+tab and the gym page's 🕘 sheet; the pages count days and lifts and format nothing else.
 """
 from datetime import datetime
 from typing import Any, Dict

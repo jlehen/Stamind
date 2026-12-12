@@ -29,10 +29,8 @@ _ESTIMATE_MIN_SAMPLES = 2
 
 
 def _human_wait(seconds: float) -> str:
-    """A duration the athlete reads at a glance: `40 seconds`, `1.5 minutes`.
-
-    Rounded hard on purpose. This is a median of past runs, and the next call will not
-    match it — a five-second bucket says "roughly", where `37 seconds` would promise."""
+    """A duration the athlete reads at a glance, rounded hard: `40 seconds`, `1.5 minutes`
+    (DESIGN_output_verbosity.md §8.3)."""
     if seconds < 90:
         return f"{max(5, int(round(seconds / 5.0)) * 5)} seconds"
     return f"{round(seconds / 30.0) / 2:g} minutes"
@@ -45,6 +43,8 @@ class OpenRouterClient:
         """Initializes the API endpoint. The model resolves lazily — see `model`."""
         self.api_url: str = "https://openrouter.ai/api/v1/chat/completions"
         self._model: Optional[str] = None
+        # True once a model was assigned for this invocation (`--llm-model`).
+        self._assigned: bool = False
         # `--show-llm-prompt-only` sets this on the singleton: print the prompt the next
         # call would send and stop, rather than spend the call. Declared here so the two
         # readers ask an attribute that exists instead of guarding with a default.
@@ -66,11 +66,29 @@ class OpenRouterClient:
     @model.setter
     def model(self, value: str) -> None:
         self._model = value
+        self._assigned = True
 
     def reset_model(self) -> None:
         """Drops the cached model so the next call re-resolves it. The REPL runs many
         commands in one process, so a model change must not leave the old one pinned."""
         self._model = None
+        self._assigned = False
+
+    @contextmanager
+    def on_role(self, model: Optional[str]) -> Iterator[None]:
+        """Makes the calls inside on a role's model (the fast model), then puts back the
+        model that was set, so a later call in the same process is not left on it. A role
+        nobody set (None) changes nothing, and neither does a role under an assigned model:
+        `--llm-model` outranks it (DESIGN_bot_simple_frontend.md §5.4)."""
+        if not model or self._assigned:
+            yield
+            return
+        before = self._model
+        self._model = model
+        try:
+            yield
+        finally:
+            self._model = before
 
     def _log_exchange(
         self,
@@ -80,14 +98,8 @@ class OpenRouterClient:
         response_data: Optional[dict[str, Any]] = None,
         error_msg: Optional[str] = None
     ) -> Optional[str]:
-        """Writes the LLM exchange to a markdown file, returning its path.
-
-        The name carries the run id, so `ls logs/llm_exchanges/*<run>*` is the whole of
-        "show me the prompts from that run" (DESIGN_logging.md §6). The id is the join
-        and not the timestamp on purpose: these names come from the machine's local
-        clock while the journal is UTC, so matching by time would mean reconciling two
-        zones on every lookup.
-        """
+        """Writes the LLM exchange to a markdown file named with the run id, the join to
+        the journal (DESIGN_logging.md §6); returns its path."""
         try:
             logs_dir = config.llm_logs_dir
             os.makedirs(logs_dir, exist_ok=True)
@@ -219,13 +231,9 @@ class OpenRouterClient:
         return ValueError(f"OpenRouter API error: {err_msg}")
 
     def _wait_estimate(self, label: str) -> Optional[float]:
-        """How long this call took in past runs of the running command, in seconds, or
-        None with no history (DESIGN_output_verbosity.md §8.3).
-
-        The median, not the mean: one call that crawled behind a rate limit must not
-        move the number the athlete reads every day. A model the athlete has only just
-        switched to has no history of its own, so the fallback answers from whatever
-        model ran the command before."""
+        """The median time this call took in past runs of the running command, in seconds,
+        on this model else any; None with too little history (DESIGN_output_verbosity.md
+        §8.3)."""
         run = journal.current()
         if run is None or run.command is None:
             return None
@@ -251,14 +259,9 @@ class OpenRouterClient:
             self.announces_wait = True
 
     def _announce_wait(self, label: str, notice: Optional[str]) -> None:
-        """Says the command is about to go quiet, and for roughly how long
-        (DESIGN_output_verbosity.md §8).
-
-        Two renderings of one estimate. A terminal already narrates its progress, so the
-        number rides along on the aside it prints anyway; chat suppresses every aside,
-        so the wait is the one thing worth saying there and it goes out at answer level.
-        The estimate is a courtesy, so a journal that cannot be read costs the athlete
-        the number and never the call."""
+        """Says the command is about to go quiet, and for roughly how long: on the
+        terminal's aside, and in the chat as `notice` at answer level
+        (DESIGN_output_verbosity.md §8.1). An unreadable journal costs the number only."""
         try:
             seconds = self._wait_estimate(label)
         except Exception as exc:
@@ -275,13 +278,8 @@ class OpenRouterClient:
 
     @staticmethod
     def _parse_json_content(content: str) -> dict[str, Any]:
-        """Parses the model's JSON response, tolerating common chatty output.
-
-        Strips an optional ```json ... ``` markdown fence and ignores trailing prose, so a
-        reply that appends a comment or a stray fence doesn't abort the exchange. Of two
-        or more objects the last wins: a model that answers, sees its answer was partial
-        and answers again means the second one.
-        """
+        """Parses the model's JSON reply, past a markdown fence and trailing prose. Of two
+        or more objects the last wins: a model that answers again means the second one."""
         text = content.strip()
         fenced = _FENCED_JSON.match(text)
         if fenced:
@@ -331,26 +329,11 @@ class OpenRouterClient:
         wait_notice: Optional[str] = "Working on it",
         reasoning_effort: Optional[str] = None,
     ) -> dict[str, Any]:
-        """Sends a request to OpenRouter, expecting a structured JSON object back.
-
-        Args:
-            system_content: Large context / rules placed in system role prompt.
-            user_content: Immediate instruction or data payload for the LLM.
-            label: Descriptive name of the action being logged. With the running
-                command, also the key the wait estimate groups past calls by (§8.3).
-            wait_notice: What the chat reads while this call runs, before the estimate:
-                "Writing your sessions" (DESIGN_output_verbosity.md §8.2). None for a
-                call whose output nobody is watching.
-            reasoning_effort: Sent as OpenRouter's `reasoning.effort` ("low", …). None
-                sends no `reasoning` key, so the model thinks at its default effort.
-
-        Returns:
-            The parsed JSON response dictionary from the model.
-
-        Raises:
-            ValueError: If the OpenRouter API Key is missing or response is empty.
-            requests.exceptions.HTTPError: If HTTP error occurs during requests.
-        """
+        """Sends one request to OpenRouter and returns the parsed JSON object. `label` names
+        the call in the journal and keys the wait estimate; `wait_notice` is what the chat
+        reads meanwhile, None when nobody watches (DESIGN_output_verbosity.md §8.2, §8.3);
+        `reasoning_effort` is sent as `reasoning.effort`, None sends none. Raises ValueError
+        on a missing key or an empty reply, and HTTPError on an HTTP error."""
         if self.show_prompt_only:
             import sys
             print("=== SYSTEM PROMPT ===")

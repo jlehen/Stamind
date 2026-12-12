@@ -1,13 +1,10 @@
 """What a feature brings to the athlete queue, and how it queues an item
-(DESIGN_athlete_queue.md §8).
-
-Kept apart from `stamind/athlete_queue.py`, which holds the list of kinds: a feature's
-answers queue items of their own, so the feature imports this module and the queue
-imports the feature. For the same reason a module that holds a kind never imports the
-queue's sender, `cli/queue.py`: the command that runs the kind's code sends what it queued.
+(DESIGN_athlete_queue.md §8). Apart from `athlete_queue.py`, so the list of kinds can import
+a feature that queues items. For the same reason a module holding a kind never imports
+`cli/queue.py`: the command that ran the kind's code sends what it queued.
 """
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, Optional, Sequence, Tuple, Union
+from typing import Any, Callable, Dict, Optional, Sequence, Tuple
 
 from stamind import clock, runtime
 from stamind.db.queue import queue_stamp
@@ -27,27 +24,17 @@ YES = 0
 
 @dataclass(frozen=True)
 class Kind:
-    """What a feature brings to the queue (§8).
-
-    `apply` gets the item, the position of the chosen answer and the typed text when that
-    answer asks for one (an answer with an `ask` key), and returns the line confirming it.
-    It raises `NotApplied` when the answer could not be applied, and the item waits (§4). A
-    question without a `drop_label` offers no drop: every one of its answers settles it.
-
-    `drop_label` is one wording, or a function of the item when what the drop costs depends
-    on what was asked — "the watch's names won't count" only where the watch guessed one
-    (DESIGN_strength_tracking.md §7)."""
+    """What a feature brings to the queue (§8). `apply` gets the item, the chosen answer's
+    position and the typed text for an answer with an `ask` key; it returns the confirming
+    line, or raises `NotApplied` and the item waits (§4). A question without a `drop_label`
+    offers no drop: every one of its answers settles it."""
     name: str
     shape: str
     wording: Callable[[Dict[str, Any]], str]
     companion_wording: Callable[[Dict[str, Any]], str]
     is_stale: Callable[[Dict[str, Any]], bool]
     apply: Callable[[Dict[str, Any], int, Optional[str]], Optional[str]]
-    drop_label: Optional[Union[str, Callable[[Dict[str, Any]], str]]] = None
-    # What the drop itself writes, where dropping a question settles something in the
-    # feature as well as in the queue — "leave it as it is" freezes an activity's sets as
-    # they were first read (DESIGN_strength_tracking.md §7).
-    on_drop: Optional[Callable[[Dict[str, Any]], None]] = None
+    drop_label: Optional[str] = None
     # A stand-alone item is sent the moment it is queued, is in no line and has no "Not
     # now". `wording` goes out as ordinary text and `companion_wording` is what its own
     # message asks under it (DESIGN_waiting_proposal.md §3).
@@ -76,8 +63,8 @@ class Kind:
 
 
 class NotApplied(Exception):
-    """An answer its kind could not apply: Garmin out of reach, or none of the proposed
-    names chosen. The message is the line shown in place of a confirmation (§4)."""
+    """An answer its kind could not apply: a typed test result with nothing to record. The
+    message is the line shown in place of a confirmation (§4)."""
 
 
 class PutOff(Exception):
@@ -87,10 +74,8 @@ class PutOff(Exception):
 
 
 def queue(kind: str, subject: str, payload: Dict[str, Any]) -> Optional[int]:
-    """Queues an item once per kind and subject, and returns its id (§3).
-
-    Dated by the command that queues it, and ready from then on: the items one run
-    queues share that instant, which is how a tap on one finds the others (§13.2)."""
+    """Queues an item once per kind and subject and returns its id (§3). It is dated by the
+    command's start, so the items one run queues share that instant (§13.2)."""
     return runtime.db.queue_item(kind, subject, payload, clock.command_start())
 
 

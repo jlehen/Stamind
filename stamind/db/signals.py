@@ -3,12 +3,8 @@ from stamind.types import DailySignal
 
 
 class DailySignalsMixin:
-    """CRUD for external daily signals ingested from tagged Calendar events.
-
-    Ingestion is an upsert keyed on the Google Calendar event id, so editing a
-    signal updates its row in place and a cancelled event deletes it
-    (DESIGN_calendar_signal_ingest.md §5–§6).
-    """
+    """Daily signals from tagged Calendar events, upserted by event id: an edit updates the row
+    and a cancelled event deletes it (DESIGN_calendar_signal_ingest.md §5, §6)."""
 
     def upsert_daily_signal_by_event(
         self, google_event_id: str, date: str, metric: str,

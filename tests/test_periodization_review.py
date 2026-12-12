@@ -9,7 +9,9 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
-from tests.helpers import clear_all_tables, pin_clock, rebind_test_db, save_workout
+from tests.helpers import (
+    add_learning, clear_all_tables, pin_clock, rebind_test_db, save_workout,
+)
 from tests import test_db_path
 
 TEST_DB_PATH = test_db_path("test_periodization_review.db")
@@ -307,7 +309,7 @@ class TestLearningsReachTheStrategyPrompt(unittest.TestCase):
 
     @staticmethod
     def _strategy_prompt(mock_client) -> str:
-        """The system prompt of the plan call — the first of the two `replan` makes."""
+        """The system prompt of the plan call, the first call `plan_generate` makes."""
         return mock_client.complete.call_args_list[0][0][0]
 
     @patch("stamind.runtime.calendar_syncer")
@@ -320,7 +322,7 @@ class TestLearningsReachTheStrategyPrompt(unittest.TestCase):
             title="Berlin Marathon", target_date="2026-09-27", sport_type="running",
         )
         if learning:
-            test_db.add_learning(**learning)
+            add_learning(test_db, **learning)
         mock_client.complete.return_value = {
             "strategy": "Simulated", "mesocycles": [
                 {"name": "Base", "start_date": "2026-06-01", "end_date": "2026-06-28",

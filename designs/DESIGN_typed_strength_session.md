@@ -85,8 +85,8 @@ loads.
 transcription, as in the chat's captures (DESIGN_bot_simple_frontend.md §12.2). `--llm-model`
 overrides it, as on every command. The prompt is `CAPTURE_ROLE`, then `## TASK` with today's
 date and `NEVER_FILL_RULE`, `## EXERCISES STAMIND KNOWS` (the table's keys, as
-`questions.propose` lists them), and `## RESPONSE FORMAT`. The reply holds the day, the lines,
-the words it could not match, the lines missing sets or reps, and the notes. A line has the
+`cli/strength.py:_propose` lists them), and `## RESPONSE FORMAT`. The reply holds the day, the
+lines, the words it could not match, the lines missing sets or reps, and the notes. A line has the
 fields of the strength planner's exercises (`exercise`, `sets`, `reps_low`, `reps_high`,
 `load_kg`; `load_kg` is null when no load is typed), and `reps_high` equals `reps_low` for a
 fixed count, never null. The same function checks them (`planner_checks._clean_exercise`,

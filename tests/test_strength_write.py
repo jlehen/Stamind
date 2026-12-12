@@ -95,7 +95,7 @@ class StrengthWriteTest(unittest.TestCase):
              "reps": 6, "load_kg": kg, "duration_sec": None, "named_by": "athlete"}
             for i, kg in enumerate(loads, 1)
         ]
-        test_db.store_exercise_sets(act_id, rows, self.now, self.now)
+        test_db.store_exercise_sets(act_id, rows, self.now)
 
     def _run_write(self, reply, text="belt squat 3x5 @ 140. bench 4x7 @ 65. row 4x6.",
                    extra_args=()):

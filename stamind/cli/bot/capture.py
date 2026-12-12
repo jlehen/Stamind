@@ -1,24 +1,15 @@
-"""`bot capture <intent>`: the write path behind the free-text router (§12.2).
-
-The intents this command answers, and the dispatch between them. `note` is the inbox for
-a constraint or a signal the athlete states (§12.3). `add_goal` lives in `goal.py` (§12.5),
-`change_setting` in `setting.py` (§12.7), the two edit intents in `edit.py` (§12.4), and
-`test_result` in `test_result.py` (DESIGN_benchmark_from_chat.md), each with the queue kind
-of the question it asks.
-
-Every path previews what was read from real rows and asks before anything is stored, and
-the command it then runs is argv the app assembled — never argv the model wrote (§12.9). A
-terminal asks on the spot. In the chat each path saves its question, and this command sends
-the first one at its end (DESIGN_chat_questions.md §2).
-"""
+"""`bot capture <intent>`: the write path behind the free-text router and the dispatch between
+its intents (DESIGN_bot_simple_frontend.md §12.2); `note` is here (§12.3), the others in the
+files `cli/bot/__init__.py` names. Every path shows what it read from real rows and asks before
+storing; the command it then runs is argv the app built, never the model (§12.9). In the chat
+each path queues its question and this command sends the first (DESIGN_chat_questions.md §2)."""
 import argparse
-from datetime import datetime, timedelta
 
 from stamind import runtime, signals
 from stamind.cli.bot import hand_off
 from stamind.cli.bot.edit import edit_capture
 from stamind.cli.bot.extraction import (
-    CAPTURE_ROLE, NEVER_FILL_RULE, capture_call, dated_context, no_find, use_fast_model,
+    CAPTURE_ROLE, NEVER_FILL_RULE, capture_call, dated_context, no_find,
 )
 from stamind.cli.bot.test_result import capture_test_result
 from stamind.cli.candidates import (
@@ -29,7 +20,7 @@ from stamind.cli.queue import send_own_questions
 from stamind.cli.render.plan_lines import simple_preference_words
 from stamind.config import config
 from stamind.prompt import athlete_watching
-from stamind.clock import today_str as _today_str
+from stamind.clock import shift, today_str as _today_str
 import stamind.cli.bot.goal as _goal
 import stamind.cli.bot.setting as _setting
 
@@ -73,21 +64,12 @@ def _note_capture_prompt(today: str, earliest: str) -> str:
 
 
 def run_bot_capture_note(text: str) -> None:
-    """The note inbox (§12.3): one extraction, then the shared questions.
-
-    Recording becomes instant and cheap and the coach becomes a question — she is heard
-    immediately, and invoking the coach is her call, not a toll. The trust boundary does
-    not move: the candidates are the same shapes `workout adapt -m` yields and they are
-    persisted through the same confirmed-candidate service paths.
-
-    Started from the chat, the questions are queued and the first one is the reply. A
-    "Yes" brings the question whether to adjust the week, and a preference alone the
-    question whether to pass the message to the coach (DESIGN_waiting_proposal.md §6.3,
-    DESIGN_chat_questions.md §4)."""
+    """The note inbox (§12.3): one extraction, then the questions `workout adapt -m` asks,
+    stored through the same service paths. From the chat they are queued; a "Yes" brings
+    "Shall I adjust your week?", a preference alone "Shall I pass it to your coach?"
+    (DESIGN_chat_questions.md §4)."""
     today = _today_str()
-    earliest = (datetime.strptime(today, "%Y-%m-%d")
-                - timedelta(days=max(config.metrics_lookback_days, 1) - 1)
-                ).strftime("%Y-%m-%d")
+    earliest = shift(today, 1 - max(config.metrics_lookback_days, 1))
     data = capture_call(
         _note_capture_prompt(today, earliest), text, "bot_capture_note"
     ) or {}
@@ -118,7 +100,6 @@ def run_bot_capture_note(text: str) -> None:
 def run_bot_capture(args: argparse.Namespace) -> None:
     """Dispatches one capture intent (§12.2), then sends the first question it saved: a
     reply to what the athlete just wrote (DESIGN_athlete_queue.md §13.2 rule 6)."""
-    use_fast_model(args)
     text = args.text or ""
     if args.intent == "note":
         run_bot_capture_note(text)

@@ -1,15 +1,8 @@
 """The two questions whose "Yes" starts the coach beside the chat
-(DESIGN_long_runs_beside_chat.md §5, §6; DESIGN_chat_questions.md §4).
-
-`pass_to_coach`, "Shall I pass it to your coach?", is asked when a message read as a goal or
-constraint edit names a session, when the chat could not store a message, and after a
-preference with no end date. Its "Yes" starts `workout adapt -m` with the athlete's own
-words. `adjust_week`, "Shall I adjust your week around this constraint?", follows a "Yes" that
-stored a constraint or a signal. Its "Yes" starts `workout adapt` with no message.
-
-The questions are saved, and the command that asked them sends them and ends. The tap closes
-the item, then goes on in `cli/queue_commands.py`.
-"""
+(DESIGN_long_runs_beside_chat.md §5, §6; DESIGN_chat_questions.md §4). `pass_to_coach` runs
+`workout adapt -m` with the athlete's words; `adjust_week`, after a "Yes" that stored a
+constraint or a signal, runs `workout adapt` with no message. The tap goes on in
+`cli/queue_commands.py`."""
 from datetime import datetime
 from typing import Any, Dict, Optional
 

@@ -1,16 +1,7 @@
-"""The progress-timeline chart renderer — the single implementation of the §2
-two-panel picture (DESIGN_progress_timeline.md §7.2).
-
-`render_timeline_png(payload)` takes the `timeline.assemble_timeline` payload
-(§6.0) and returns PNG bytes. It is the one drawing shared by the Telegram
-`--chart` photo (§7.2) and the web `GET /api/timeline.png` endpoint (§6), so the
-picture has exactly one implementation.
-
-matplotlib is an optional dependency (`requirements.txt`, optional tier), imported
-lazily inside the function: a missing install raises `ImportError`, which callers
-turn into an install hint (the CLI prints it, the endpoint answers 503) rather
-than breaking text mode too. Rendered at ~2x DPI with >=2px lines so Telegram's
-photo recompression has little to smear.
+"""The progress-timeline chart: `render_timeline_png(payload)` draws the two-panel picture
+from the `timeline.assemble_timeline` payload and returns PNG bytes (DESIGN_progress_timeline.md
+§7.2). matplotlib is imported inside it, so a missing install raises `ImportError` for the caller
+to turn into an install hint.
 """
 from datetime import datetime
 from typing import Any, Dict, List

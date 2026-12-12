@@ -373,8 +373,8 @@ CREATE TABLE exercise_sets (
 ```
 
 Every row hangs off a Garmin activity, so the table needs no idea of where a row came
-from. The foreign key is what makes the pull's deletion reconcile and the Garmin data wipe,
-which both delete activity rows, take the sets with the activity. The reconcile itself is
+from. The foreign key is what makes the pull's deletion reconcile, which deletes activity
+rows, take the sets with the activity. The reconcile itself is
 untouched.
 
 `load_kg` is stored as Garmin reports it, grams divided by a thousand; a weight of -1 or
@@ -392,7 +392,8 @@ columns, leaves all three alone on every pull:
   the activity (§6), so an activity whose sets are not in yet can say so.
 - `sets_final_at` — when the sets were frozen (§6); NULL while the "are the sets final?"
   question waits (§7). From then on no pull touches the rows, and the naming question's
-  subject carries this time (§7).
+  subject carries this time (§7). Amended 2026-12-12: removed. Since the questions went
+  (2026-12-11), every read freezes, so the column only copied `sets_read_at`.
 - `discarded` — the athlete ran `strength discard` on it (§7). Set by a person, never by
   the pull. It keeps the sets out of the strength history and the naming answers; the
   activity still counts toward training load, which never reads it.
@@ -436,6 +437,14 @@ one that returned none.
   read. The first pull with `sets_since` months back reads hundreds of activities, and
   nobody is going to fix those in Connect. Their guesses stay guesses and their unnamed
   sets stay unnamed; `strength name` is how either gets a name (§7).
+
+Amended 2026-12-11: the "are the sets in Garmin final?" question, and the seven days that
+decided when to ask it, are removed, cut after the October code review: unused. A gym activity
+with no gym log has its sets read from Garmin the morning after and frozen at once, with
+nothing asked: a set the watch left unnamed or only guessed belongs to no exercise in the
+strength history until the athlete names it with `strength name DATE`, or fixes it in Garmin
+Connect and runs `strength reset DATE`. So a name the watch guessed counts as no name, and the
+strength planner reads that lift as not done, until `strength name DATE` names it.
 
 Everything these rules say about the watch's guesses is phase 2's first piece (§11). Phase
 1 as built reads a guess as a name: an activity whose every set carries one is frozen on the
@@ -494,6 +503,10 @@ Three sources of names, in order of preference, and nothing else:
    the spot: an unnamed group changes what Stamind knows and holds nothing up, the sets
    already count as volume, and that is the case DESIGN_athlete_queue.md §2 sends to the
    queue even when the athlete is watching.
+
+   Amended 2026-12-11: both questions, `sets_final` and `set_names`, are removed, cut after the
+   October code review: unused. A group gets its name in Garmin Connect followed by `strength
+   reset`, or through `strength name` (§6).
 
    **The first question, kind `sets_final`, asks whether the sets in Garmin are final.**
    The set-reading step queues it the morning after an activity whose first read found
@@ -990,12 +1003,18 @@ Two things follow from its place in `workout_adapt`. Adapt reads a date the prop
 mentions as holding only the sessions named for it, and removes the rest
 (DESIGN_workout_revisions.md §9.1). The week planner knows that and names what it keeps. The
 strength planner's change to Thursday's gym arrives after the week planner has spoken, on a
-day it may not have mentioned. So when the strength planner changes a session the week
-planner did not mention, code holds that date's other sessions, the way a keep marker does,
-or Thursday's intervals would be removed because the belt squat went up 5 kg. And when the
-week planner changed nothing, the proposal's reason, which is what the morning briefing
-prints, is the strength planner's reasons, one sentence per session it changed, in place of
-"No adaptation needed.".
+day it may not have mentioned. So when the strength planner changes a session on a date the
+week planner wrote nothing for, code holds that date's other sessions, the way a keep marker
+does, or Thursday's intervals would be removed because the belt squat went up 5 kg. A keep
+marker alone writes nothing, so a date with keep markers only still gets the hold.
+
+A date the week planner did write for gets no hold. Thursday holds a swim and the gym. The
+week planner writes a ride in place of the swim and keeps the gym with a keep marker. Its
+answer already says what Thursday keeps, so code holds nothing more and the swim goes.
+
+And when the week planner changed nothing, the proposal's reason, which is what the morning
+briefing prints, is the strength planner's reasons, one sentence per session it changed, in
+place of "No adaptation needed.".
 
 **What it is given.**
 
@@ -1559,8 +1578,9 @@ rewrite leaves `constraints_seen` stamped with that constraint, so `has_work` st
 until the constraint changes or the athlete runs `workout generate --strength-only`. A move,
 which appends a copy of the session on another date, copies the sets with it, or the moved
 session would carry kilograms in its text with no rows behind them. A void has none. The
-cascade is there for the wipes, the only code that deletes planned sessions. Revision 7 also
-stored the pattern; the vocabulary gives it from the exercise, so the column is gone.
+cascade was there for the wipes (removed 2026-12-11), the only code that deleted planned
+sessions. Revision 7 also stored the pattern; the vocabulary gives it from the exercise, so
+the column is gone.
 
 **The preview shows the kilograms.** `workout generate`'s preview prints one line per
 session today, without the description, so kilograms written before it would be accepted

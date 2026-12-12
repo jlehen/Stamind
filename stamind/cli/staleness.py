@@ -1,12 +1,7 @@
-"""How "this plan was generated from inputs that have since changed" is worded.
-
-`plan show` reports it, `plan keep` dismisses it, `plan generate` and `workout generate`
-each offer to act on it. The wording lives here once, closing design smell B-8
-(DESIGN_plan_staleness.md §9). What changed is shown as a diff, and the two questions
-carry the verdict call's read on whether it reshapes the plan (§10).
-
-Only the wording. Whether an input has moved, what the diff says and what the coach
-makes of it are `coach/service/staleness.py`; this module asks it and prints.
+"""Every wording of "this plan was built from inputs that have since changed": `plan show`
+reports it, `plan keep` dismisses it, `plan generate` and `workout generate` offer to act on it
+(DESIGN_plan_staleness.md §9, §10). Whether an input moved, the diff and the verdict are
+`coach/service/staleness.py`; this module asks it and prints.
 """
 
 from typing import Any, Dict, Optional
@@ -101,12 +96,9 @@ def confirm_regenerate(change_reason: str, macro: dict) -> bool:
 
 
 def report(change_reason: str, macro: dict) -> None:
-    """The section `plan show` prints under the inputs it contradicts (§9).
-
-    It asks the verdict call for its read, and caches it against the edit: `plan show` is the
-    command whose whole job is to help the operator decide, which is what the verdict is
-    for, and it stamps nothing — so the same edit is asked about once however often the
-    plan is read (DESIGN_plan_change_continuity.md §7)."""
+    """The section `plan show` prints under the inputs a change contradicts (§9). It asks the
+    verdict call and caches its read against the edit, so one edit is asked about once
+    (DESIGN_plan_change_continuity.md §7)."""
     # The reason is itself a sentence ("athlete profile changed: gender, preferences"),
     # so it gets its own line rather than a colon that already has one.
     notice("\n! An input has changed since this plan was generated:")

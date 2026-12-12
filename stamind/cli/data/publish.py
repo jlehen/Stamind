@@ -1,8 +1,6 @@
-"""`data publish` and `data unpublish`: put the pages' files in the bucket, and take them out
-again (DESIGN_miniapp_storage.md §9). The files themselves are `stamind/page_files/`.
-
-Nothing printed here holds the page key or a file's name (§8): a failed request is named
-by `bucket.describe`.
+"""`data publish` and `data unpublish`: put the pages' files (`stamind/page_files/`) in the
+bucket and take them out (DESIGN_miniapp_storage.md §9). Nothing printed holds the page key or
+a file's name (§8): `bucket.describe` names a failed request.
 """
 import argparse
 import os

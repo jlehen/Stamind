@@ -1,9 +1,6 @@
-"""Sessions as a table, one row each, or one session as one line — and the short form
-drawn under either.
-
-`workout list` and the `workout generate` preview draw the table, so the sessions the
-athlete is asked to accept read exactly like the ones they will live with. `workout list
--vv` (so `workout show`) keeps the one line, since paragraphs follow each session.
+"""Sessions as a table, one row each, or one session as one line, and the short form under
+either. `workout list` and the `workout generate` preview share the table, so the sessions
+offered read like the ones kept; `workout list -vv` keeps the one line.
 """
 import re
 import textwrap
@@ -175,10 +172,8 @@ _MARKER_RE = re.compile("|".join(word for word, _gloss in _MARKER_GLOSS))
 
 
 def line_markers(line: str) -> Set[str]:
-    """The markers one rendered line or table cell carries, for the legend to gloss.
-
-    Read back off the text rather than re-derived from the row, so the legend can never
-    name a marker the listing did not print."""
+    """The markers one rendered line carries, read off the text so the legend never names one
+    the listing did not print."""
     return set(_MARKER_RE.findall(line))
 
 

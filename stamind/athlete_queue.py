@@ -1,11 +1,6 @@
-"""The queue of things Stamind wants to tell or ask the athlete (DESIGN_athlete_queue.md).
-
-The list of kinds, the line and the actions. The queue knows nothing about what an item
-asks: each kind brings its wording, its check and what its answers do (§8). `message`, the
-operator's note from `sm queue tell`, is the first kind and the smallest one.
-
-Every waiting item has a ready time. The line is the waiting items whose ready time has
-passed, the earliest first, and one item is out at a time (§13.2).
+"""The queue of things Stamind wants to tell or ask the athlete: the list of kinds, the line
+and the actions (DESIGN_athlete_queue.md). Each kind brings its own wording, check and
+answers (§8); the line's order is §13.2.
 """
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
@@ -32,7 +27,6 @@ from stamind.constraint_ending import CONSTRAINT_ENDING_KIND
 from stamind.learning_doubts import LEARNING_KIND
 from stamind.retrospective_question import RETROSPECTIVE_KIND
 from stamind.rpe_reminder import RPE_REMINDER_KIND
-from stamind.strength.questions import SET_NAMES_KIND, SETS_FINAL_KIND
 
 # The action codes a chooser returns and a button carries (§6.2). An answer is `a<n>`, the
 # n-th answer stored with the item.
@@ -68,10 +62,10 @@ MESSAGE_KIND = Kind(
     is_stale=lambda item: False, apply=lambda item, index, text: None,
 )
 
-# The strength kinds ask for a session's sets (DESIGN_strength_tracking.md §7), and the
-# learning kind whether a doubted learning still fits (DESIGN_learning_doubt_nudge.md §5),
-# the test-result kind what a finished test gave (DESIGN_benchmark_from_chat.md §4),
-# and the retrospective kind how a finished mesocycle went (DESIGN_cycle_retrospective.md §4).
+# The learning kind asks whether a doubted learning still fits
+# (DESIGN_learning_doubt_nudge.md §5), the test-result kind what a finished test gave
+# (DESIGN_benchmark_from_chat.md §4), and the retrospective kind how a finished mesocycle
+# went (DESIGN_cycle_retrospective.md §4).
 # The proposal kind holds what the week planner would change (DESIGN_waiting_proposal.md §3).
 # The constraint and signal kinds ask whether to store what a message stated (§6.3 there),
 # and the session-note kind which session the message is about (DESIGN_session_notes.md §3).
@@ -85,10 +79,9 @@ MESSAGE_KIND = Kind(
 KINDS: Dict[str, Kind] = {
     kind.name: kind
     for kind in (
-        MESSAGE_KIND, SETS_FINAL_KIND, SET_NAMES_KIND, LEARNING_KIND, TEST_RESULT_KIND,
-        RETROSPECTIVE_KIND, PROPOSAL_KIND, NOTE_KIND, CONSTRAINT_KIND, SIGNAL_KIND,
-        PASS_TO_COACH_KIND, SCHEDULE_KIND, REPLACE_SESSIONS_KIND, CUT_SHORT_KIND,
-        RPE_REMINDER_KIND,
+        MESSAGE_KIND, LEARNING_KIND, TEST_RESULT_KIND, RETROSPECTIVE_KIND, PROPOSAL_KIND,
+        NOTE_KIND, CONSTRAINT_KIND, SIGNAL_KIND, PASS_TO_COACH_KIND, SCHEDULE_KIND,
+        REPLACE_SESSIONS_KIND, CUT_SHORT_KIND, RPE_REMINDER_KIND,
         NEW_GOAL_KIND, EDIT_KIND, PICK_KIND, CHANGE_SETTING_KIND, TEST_RECORD_KIND,
         ADJUST_WEEK_KIND, TYPED_SESSION_KIND, CONSTRAINT_ENDING_KIND,
     )
@@ -106,8 +99,7 @@ def wording(item: Dict[str, Any], companion: bool = False) -> str:
 
 def drop_label(item: Dict[str, Any]) -> Optional[str]:
     """What this item's drop button says, or None when its kind offers no drop (§4)."""
-    label = kind_of(item).drop_label
-    return label(item) if callable(label) else label
+    return kind_of(item).drop_label
 
 
 def answers(item: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -295,8 +287,6 @@ def act(item: Dict[str, Any], action: str, text: Optional[str] = None) -> Option
     kind = kind_of(item)
     # A question kind without a drop label refuses one (§4).
     if action == DROP and kind.shape == QUESTION and kind.drop_label:
-        if kind.on_drop:
-            kind.on_drop(item)
         runtime.db.close_queue_item(item["id"], DROPPED, now)
         return None
     ready_at = now if action == QUEUE_LATER_BACK else later_time(action, now)

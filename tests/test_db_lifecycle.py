@@ -5,6 +5,7 @@ import shutil
 import sqlite3
 import tempfile
 import unittest
+from datetime import datetime, timezone
 
 from tests.helpers import bind_test_db, clear_all_tables, unstamp_schema
 from tests import test_db_path
@@ -80,10 +81,25 @@ class TestSchemaStamping(unittest.TestCase):
         fingerprint = hashlib.sha256("\n".join(columns).encode()).hexdigest()[:16]
 
         self.assertEqual(
-            (SCHEMA_VERSION, fingerprint), (35, "6c87e1d6afd6f3d6"),
+            (SCHEMA_VERSION, fingerprint), (36, "d460faa39a455f32"),
             "the schema changed without a matching SCHEMA_VERSION bump — existing "
             "databases would skip the migration",
         )
+
+    def test_version_36_deletes_the_rows_of_the_two_removed_strength_kinds(self):
+        """A database stamped 35 may hold a `sets_final` or `set_names` row, which no queue
+        walk can read any more; every other row stays."""
+        db = Database(db_path=self.path)
+        now = datetime(2026, 12, 11, 8, 0, tzinfo=timezone.utc)
+        for kind in ("sets_final", "set_names", "proposal"):
+            db.queue_item(kind, "s", {"answers": []}, now)
+        with db._get_connection() as conn:
+            conn.execute("DELETE FROM schema_version WHERE version = 36")
+            conn.commit()
+        Database(db_path=self.path)
+        with db._get_connection() as conn:
+            kinds = [r[0] for r in conn.execute("SELECT kind FROM athlete_queue")]
+        self.assertEqual(kinds, ["proposal"])
 
     def test_clearing_the_stamp_reruns_them(self):
         db = Database(db_path=self.path)
@@ -148,45 +164,6 @@ class TestTransaction(unittest.TestCase):
                     date="2026-07-03", rhr=51, hrv=71, sleep_score=81, stress=21
                 )
         self.assertEqual(len(test_db.get_metrics_cache()), 2)
-
-
-class TestWipingOwnsItsRecompute(unittest.TestCase):
-    """The post-wipe PMC sweep was enforced by one CLI call site plus one test; any
-    other caller silently left deleted load baked into later days' CTL/ATL."""
-
-    def setUp(self):
-        clear_all_tables(test_db)
-
-    def _seed(self):
-        for day in range(1, 11):
-            date = f"2026-06-{day:02d}"
-            test_db.save_metric_cache(
-                date=date, rhr=50, hrv=70, sleep_score=80, stress=20
-            )
-            test_db.save_completed_activity(
-                activity_id=f"a{day}", date=date, start_time=f"{date} 08:00:00",
-                activity_name="Run", activity_type="running", duration_sec=3600.0,
-                distance_km=10.0, elevation_gain_m=0.0, avg_hr=140, max_hr=160,
-                rpe=5, tss=50.0,
-            )
-        from stamind.garmin.derived import recompute_derived
-        recompute_derived(dbh=test_db)
-
-    def test_wiping_the_window_walks_the_ewmas_again(self):
-        self._seed()
-        before = {m["date"]: m["ctl"] for m in test_db.get_metrics_cache()}
-        self.assertTrue(any(v for v in before.values()), "no CTL to compare against")
-
-        # Remove the first half's evidence; the later days' CTL must fall.
-        test_db.wipe_garmin_data("2026-06-01", "2026-06-05")
-
-        after = {m["date"]: m["ctl"] for m in test_db.get_metrics_cache()}
-        self.assertTrue(after, "the later days should survive the ranged wipe")
-        for date, ctl in after.items():
-            self.assertLess(
-                ctl, before[date],
-                f"{date} still carries load from the wiped days (CTL {ctl} vs {before[date]})",
-            )
 
 
 if __name__ == "__main__":

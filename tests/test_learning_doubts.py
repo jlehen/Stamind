@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 from tests import test_db_path
-from tests.helpers import clear_all_tables, rebind_test_db, run_cli
+from tests.helpers import add_learning, clear_all_tables, rebind_test_db, run_cli
 
 TEST_DB_PATH = test_db_path("test_learning_doubts.db")
 
@@ -88,7 +88,7 @@ class _DoubtCase(unittest.TestCase):
     def doubt(self, confidence="moderate", weeks=WEEKS, reason=REASON, text=TEXT):
         """A learning reflect doubts. At moderate (three supporting weeks) two contradicting
         weeks propose tentative; at tentative (one) a single week proposes retirement."""
-        lid = test_db.add_learning(text, sports="cycling", confidence=confidence)
+        lid = add_learning(test_db, text, sports="cycling", confidence=confidence)
         test_db.apply_learning_deltas([
             {"op": "contradict", "id": lid, "evidence": list(weeks), "reason": reason},
         ])
@@ -117,7 +117,7 @@ class QueuingTest(_DoubtCase):
     def test_a_run_queues_one_question_per_pending_proposal_and_asks_nothing(self):
         demoted = self.doubt()
         retired = self.doubt(confidence="tentative", weeks=["2026-09-07"], text="Absorbs doubles.")
-        test_db.add_learning("Sleeps well before long rides.", confidence="moderate")
+        add_learning(test_db, "Sleeps well before long rides.", confidence="moderate")
         runtime.prompt = _NoPrompt()
         self.run_end()
         items = self.questions()
@@ -129,7 +129,7 @@ class QueuingTest(_DoubtCase):
 
     @patch("stamind.coach.engine.openrouter_client")
     def test_a_reflect_run_files_the_reason_and_queues_the_question(self, client):
-        lid = test_db.add_learning(TEXT, sports="cycling", confidence="moderate")
+        lid = add_learning(test_db, TEXT, sports="cycling", confidence="moderate")
         test_db.set_sync_state(
             through_date="2026-08-30", last_pull_utc="2026-08-30T00:00:00+00:00", key="reflect"
         )
@@ -145,8 +145,8 @@ class QueuingTest(_DoubtCase):
         self.assertEqual(self.asked, [(lid, [REASON])])
 
     def test_staleness_steps_apply_on_every_run(self):
-        moderate = test_db.add_learning("Aging note", confidence="moderate")  # 60-day budget
-        tentative = test_db.add_learning("Old note")                          # 21-day budget
+        moderate = add_learning(test_db, "Aging note", confidence="moderate")  # 60-day budget
+        tentative = add_learning(test_db, "Old note")                          # 21-day budget
         self.age(moderate, 90)
         self.age(tentative, 30)
         self.run_end()

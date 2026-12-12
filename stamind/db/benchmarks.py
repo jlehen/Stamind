@@ -3,14 +3,8 @@ from typing import Any, Dict, List, Optional
 
 
 class BenchmarksMixin:
-    """Benchmark-results logbook CRUD (DESIGN_benchmark_workouts.md §3.2).
-
-    A dated log of fitness-test outcomes — the single home for the athlete's trainable
-    thresholds now that `ftp`/`lthr` have left config (§3.4). "Latest" is newest by
-    `date`, `id` as tiebreak (so a backdated entry behaves), and the latest row per
-    `anchor_kind` is what the effective-threshold accessor feeds the coaching prompt and
-    the plan-staleness check.
-    """
+    """The benchmark-results logbook, the one home of the athlete's thresholds
+    (DESIGN_benchmark_workouts.md §3.2, §3.4); "latest" is newest by `date`, then by `id`."""
 
     def add_benchmark_result(
         self, date: str, sport_type: str, anchor_kind: str, value: float,

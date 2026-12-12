@@ -4,6 +4,7 @@
 // to send. Every text is drawn as plain text, because a planner wrote it. "?v=dev" becomes
 // the commit at deploy.
 import * as logic from "./details_logic.js?v=dev";
+import { element } from "./dom.js?v=dev";
 import * as storage from "./storage.js?v=dev";
 
 const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
@@ -13,17 +14,6 @@ const ui = {
   details: document.getElementById("details"),
   problem: document.getElementById("problem"),
 };
-
-function element(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) {
-    node.className = className;
-  }
-  if (text !== undefined) {
-    node.textContent = text;
-  }
-  return node;
-}
 
 function fold(label, text, open) {
   const box = element("details", "card-text");

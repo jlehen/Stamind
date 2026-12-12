@@ -20,13 +20,8 @@ class Config:
     """Manages application settings loaded from config.yaml and env variables."""
 
     def __init__(self) -> None:
-        """Initializes the configuration store from the config file if it exists.
-
-        A file named via STAMIND_CONFIG must exist and parse: the env var picks which
-        athlete's data (database, Garmin account) this process touches, so a typo must
-        abort rather than fall back to defaults that point at the primary athlete's
-        database. The default path stays lenient — a bare checkout must still run.
-        """
+        """Loads the config file. A file named by STAMIND_CONFIG must exist and parse
+        (ARCHITECTURE.md §9); the default one may be missing, so a bare checkout runs."""
         self.data: dict[str, Any] = {}
         explicit = bool(os.environ.get("STAMIND_CONFIG"))
         if not os.path.exists(CONFIG_PATH):
@@ -45,15 +40,7 @@ class Config:
             print(f"Warning: failed to load config.yaml: {e}")
 
     def get(self, key: str, default: Any = None) -> Any:
-        """Retrieves a configuration value by key with an optional default.
-
-        Args:
-            key: The configuration option name.
-            default: Fallback value if key is not found or is None.
-
-        Returns:
-            The configuration value.
-        """
+        """The top-level value at `key`, or `default` when it is absent or None."""
         val = self.data.get(key)
         return val if val is not None else default
 
@@ -97,12 +84,9 @@ class Config:
 
     @property
     def llm_models(self) -> list[str]:
-        """The OpenRouter models this install may use, in `settings list thinking-model`
-        display order (DESIGN_model_selection.md §1). Entries are either a bare
-        identifier or a `model:` mapping, so a list can carry per-entry keys later
-        without a reformat.
-        An absent/empty `llm.models` yields the built-in default alone, so a bare
-        config still runs."""
+        """The OpenRouter models this install may use, in display order; an entry is an
+        identifier or a `model:` mapping, and none gives the built-in default alone
+        (DESIGN_model_selection.md §1)."""
         models = []
         for entry in self.get("llm", {}).get("models") or []:
             identifier = entry.get("model") if isinstance(entry, dict) else entry
@@ -117,9 +101,8 @@ class Config:
 
     @property
     def llm_request_timeout(self) -> int:
-        """Seconds an OpenRouter HTTP request may run before it's aborted
-        (openrouter.py). Generation is slow — the old hard-coded 45s tripped on
-        large plans — so the default is generous. Under `llm:`. Default 120."""
+        """Seconds an OpenRouter request may run before it is aborted:
+        `llm.request_timeout_seconds`, default 120."""
         return int(self.get("llm", {}).get("request_timeout_seconds", 120))
 
     @property
@@ -148,27 +131,20 @@ class Config:
 
     @property
     def db_path(self) -> str:
-        """The SQLite file this instance operates on: top-level `database:` key, default
-        stamind.db. A relative value resolves against the instance's `data_dir`, so a
-        STAMIND_CONFIG instance cannot silently open another instance's database."""
+        """The SQLite file this instance operates on: `database:`, default stamind.db,
+        resolved against `data_dir` (ARCHITECTURE.md §9)."""
         return self._resolve(self.get("database") or "stamind.db")
 
     @property
     def science_dir(self) -> str:
-        """The athlete's own sports-science guidelines: top-level `science_dir:` key,
-        default science/. A relative value resolves against the instance's `data_dir`,
-        so a STAMIND_CONFIG instance gets its own training philosophy rather than
-        inheriting the primary athlete's (ARCHITECTURE.md §9)."""
+        """The athlete's own science guidelines: `science_dir:`, default science/, resolved
+        against `data_dir` (ARCHITECTURE.md §9)."""
         return self._resolve(self.get("science_dir") or "science")
 
     @property
     def logging_dir(self) -> str:
-        """Root of the operator-facing logs — the run journal and the LLM exchanges
-        (DESIGN_logging.md §6). Top-level `logging.dir` key, default logs/.
-
-        A relative value resolves against the instance's `data_dir`, like `database:`
-        and `science_dir:`, so a STAMIND_CONFIG instance keeps its logs beside its own
-        config instead of interleaving them with the primary athlete's."""
+        """Root of the operator logs, the run journal and the LLM exchanges
+        (DESIGN_logging.md §6): `logging.dir`, default logs/, resolved against `data_dir`."""
         return self._resolve(self.get("logging", {}).get("dir") or "logs")
 
     @property
@@ -189,21 +165,14 @@ class Config:
 
     @property
     def logging_retain_exchange_days(self) -> int:
-        """Days of `logs/llm_exchanges/*.md` kept by the daily sweep. Default 90 —
-        the model-comparison work reads old exchanges, and a benchmark you cannot
-        re-read is one you have to re-run (DESIGN_logging.md §10)."""
+        """Days of `logs/llm_exchanges/*.md` kept by the daily sweep. Default 90
+        (DESIGN_logging.md §10)."""
         return int(self.get("logging", {}).get("retain_exchange_days", 90))
 
     @property
     def user_profile(self) -> dict[str, Any]:
-        """Gets the user profile information dict.
-
-        Trainable thresholds (`ftp`/`lthr`) no longer live here — they moved to the
-        benchmark logbook (DESIGN_benchmark_workouts.md §3.4), which is the only home for
-        measured, trainable quantities. A fresh install therefore has no threshold on
-        record and the app nudges rather than refuses (§3.4 cold start); config keeps only
-        quasi-fixed physiology (`max_hr`) and life logistics.
-        """
+        """The `user_profile` section. Trainable thresholds live in the benchmark logbook,
+        not here (DESIGN_benchmark_workouts.md §3.4)."""
         return self.get("user_profile", {})
 
     @property
@@ -213,20 +182,14 @@ class Config:
 
     @property
     def adapt_terminal_window_days(self) -> int:
-        """Gets how close to a mesocycle's end counts as its terminal window, defaulting to 3.
-
-        See DESIGN_mesocycle_boundary.md §3/§4 — inside this window an adaptation has no runway
-        to rebound, and the next mesocycle is out of reach.
-        """
+        """How close to a mesocycle's end counts as its terminal window, default 3
+        (DESIGN_mesocycle_boundary.md §3, §4)."""
         return self.get("coach", {}).get("adapt_terminal_window_days", 3)
 
     @property
     def runway_warning_days(self) -> int:
-        """How many days ahead the end of the scheduled workouts is announced, and how
-        many days past it the announcement keeps going, defaulting to 7.
-
-        Wider than the terminal window above on purpose — see DESIGN_runway_nudge.md §7.
-        """
+        """How many days before and after the end of the scheduled workouts it is announced,
+        default 7 (DESIGN_runway_nudge.md §7)."""
         return self.get("coach", {}).get("runway_warning_days", 7)
 
     @property
@@ -254,28 +217,21 @@ class Config:
 
     @property
     def replan_displaced_load_pct(self) -> float:
-        """Displaced-load trigger for the §7 replan proposal: propose a replan when a
-        constraint's overlapping planned load is at least this percentage of the plan's
-        trailing weekly planned load (default 50 — half a typical week)."""
+        """Percent of a typical week's planned load a constraint must displace to propose a
+        replan, default 50 (DESIGN_constraints.md §7)."""
         return float(self.get("coach", {}).get("replan_displaced_load_pct", 50))
 
     @property
     def threshold_replan_pct(self) -> float:
-        """Relative drift (percent) a physiological threshold (max_hr/lthr/ftp) may
-        move from the value the active plan was generated with before the plan is
-        flagged stale (`coach/service/staleness.py::config_changed`). Small retest
-        corrections flow into workout targets without invalidating the periodization
-        strategy; a genuine fitness shift past this band suggests a replan (default 5)."""
+        """Relative drift (percent) a threshold may move from the plan's value before
+        `config_changed` flags the plan stale, default 5 (DESIGN_benchmark_workouts.md §3.3)."""
         return float(self.get("coach", {}).get("threshold_replan_pct", 5.0))
 
     @property
     def replan_rest_span_days(self) -> int:
-        """Rest-window floor for the §7 replan proposal: a `rest` constraint spanning at
-        least this many days is intrinsically plan-shaping regardless of displaced load
-        (default 3). Falls back to the pre-rev-6 name `replan_hard_span_days`."""
-        coach = self.get("coach", {})
-        return int(coach.get("replan_rest_span_days",
-                             coach.get("replan_hard_span_days", 3)))
+        """Days a `rest` constraint must span to propose a replan whatever load it displaces,
+        default 3 (DESIGN_constraints.md §7)."""
+        return int(self.get("coach", {}).get("replan_rest_span_days", 3))
 
     @property
     def long_constraint_days(self) -> int:
@@ -286,13 +242,8 @@ class Config:
 
     @property
     def learning_confidence_thresholds(self) -> dict[str, int]:
-        """Distinct net supporting weeks required to reach each confidence level
-        (evidence-based confidence; see DESIGN_evidence_based_confidence.md §3).
-
-        Only `moderate` and `established` are tunable; `tentative` is always >=1 and
-        proposed-retirement always <=0. Tuning the map re-levels learnings on the next
-        recompute, with no migration.
-        """
+        """Distinct net supporting weeks to reach `moderate` and `established`; the other
+        levels are fixed (DESIGN_evidence_based_confidence.md §3)."""
         raw = self.get("learning_confidence_thresholds") or {}
         return {
             "moderate": int(raw.get("moderate", 3)),
@@ -301,19 +252,14 @@ class Config:
 
     @property
     def minor_activity_load_threshold(self) -> float:
-        """Gets the workload score below which an activity is considered minor (default 25).
-
-        Used to: (1) widen mismatch tolerance to 50% for matched activities, and
-        (2) display unplanned activities as '(minor)' rather than 'UNPLANNED'.
-        """
+        """Load below which an activity is minor, default 25: it breaks no rest day and
+        shows as minor rather than unplanned."""
         return float(self.get("coach", {}).get("minor_activity_load_threshold", 25.0))
 
     @property
     def rpe_divergence_ratio(self) -> float:
-        """Ratio of RPE-implied load to measured (power/HR) load above which a
-        session is flagged 'felt harder than it measured' and its load taken from
-        RPE instead (garmin.py). Under `coach:`. Default 1.5; set very high to
-        disable."""
+        """RPE-implied load ÷ measured load above which an activity's load is taken from
+        its RPE (ARCHITECTURE.md §12). Default 1.5."""
         return float(self.get("coach", {}).get("rpe_divergence_ratio", 1.5))
 
     @property
@@ -346,9 +292,8 @@ class Config:
 
     @property
     def analysis_staleness_days(self) -> int:
-        """Days the cached backward-evaluation reconstruction may lag today before
-        `plan generate` says so (DESIGN_backward_evaluation.md §5). The cache only
-        refreshes on `data bootstrap`/`data reflect`, so nothing else would."""
+        """Days the cached reconstruction may lag today before `plan generate` says so
+        (DESIGN_backward_evaluation.md §5)."""
         return int(self.get("analysis_staleness_days", 14))
 
     # --- Garmin direct-pull knobs (see DESIGN_garmin_direct_pull.md §13) ---
@@ -365,18 +310,14 @@ class Config:
 
     @property
     def garmin_token_dir(self) -> str:
-        """Directory where garminconnect persists OAuth tokens: `garmin.token_dir`,
-        default .garminconnect beside the config file (under `data_dir:` when set,
-        like every other path key) — configs sharing a directory must set it apart,
-        or the second silently resumes the first account's session
-        (DESIGN_garmin_direct_pull.md §11)."""
+        """Where garminconnect keeps its tokens: `garmin.token_dir`, default .garminconnect,
+        resolved against `data_dir` (DESIGN_garmin_direct_pull.md §11)."""
         return self._resolve(self.get("garmin", {}).get("token_dir") or ".garminconnect")
 
     @property
     def data_refresh_minutes(self) -> int:
-        """Minimum minutes before an automatic refresh re-pulls — gating both Garmin hits
-        and Calendar-signal syncs; within this window reads reuse the local cache
-        (top-level `refresh_minutes`, default 120)."""
+        """Minutes within which reads reuse the cache rather than pull Garmin or sync the
+        Calendar signals: top-level `refresh_minutes`, default 120."""
         return int(self.get("refresh_minutes", 120))
 
     @property
@@ -397,17 +338,15 @@ class Config:
 
     @property
     def garmin_throttle_seconds(self) -> float:
-        """Default sleep between Garmin API calls; --sleep overrides on `data pull` (default 0.2)."""
+        """Default sleep between Garmin API calls; --sleep overrides on `data pull`
+        (default 0.2)."""
         return float(self.get("garmin", {}).get("throttle_seconds", 0.2))
 
     @property
     def hr_zone_coverage_min(self) -> float:
-        """Minimum fraction of an activity's duration that must fall inside a known
-        HR zone before hrTSS is trusted (garmin.py); below it, effort sat under
-        zone 1 and hrTSS undercounts, so RPE is preferred. Under `garmin:`.
-        Default 0.5 — calibrated against the activity history, where genuine aerobic
-        sessions cluster at >=0.77 coverage and low-intensity ones at <0.3, with a
-        clean gap at 0.5."""
+        """Share of an activity's duration in a known HR zone below which hrTSS is not
+        trusted (ARCHITECTURE.md §12). Default 0.5: in the author's history aerobic sessions
+        sit at 0.77 or more and low-intensity ones under 0.3."""
         return float(self.get("garmin", {}).get("hr_zone_coverage_min", 0.5))
 
     @property
@@ -418,39 +357,28 @@ class Config:
 
     @property
     def min_activity_minutes(self) -> float:
-        """Shortest activity worth a claim about its missing effort data: it may raise an
-        undercount marker in the progress tables (DESIGN_intensity_distribution.md §11), and
-        get an RPE warning or reminder (ARCHITECTURE.md §15). Under `garmin:`. Default 15.
-
-        A 5-minute mobility session with a cold strap is not evidence that a 340-TSS
-        week is undercounted, and it is not evidence about recording quality either —
-        it is too small to carry either claim. Sessions below this still contribute
-        their load and their zone minutes; they simply get no vote on the markers."""
+        """Shortest activity worth a claim about its missing effort data: an undercount
+        marker (DESIGN_intensity_distribution.md §11) or an RPE warning or reminder
+        (ARCHITECTURE.md §15). Default 15."""
         return float(self.get("garmin", {}).get("min_activity_minutes", 15))
 
     @property
     def hours_load_floor(self) -> float:
-        """Load per hour an activity or a planned session must exceed for its time to
-        count in the week's hours (DESIGN_progress_timeline.md §7.1). Under `garmin:`.
-        Default 10, what an hour logged at RPE 1 gives."""
+        """Load per hour above which an activity's or a session's time counts in the week's
+        hours; default 10, an hour at RPE 1 (DESIGN_progress_timeline.md §7.1)."""
         return float(self.get("garmin", {}).get("hours_load_floor", 10))
 
     @property
     def zone_coverage_display_min(self) -> float:
-        """Default share of a sport's duration that must land in a known zone before its
-        weekly row stops marking itself incomplete. Under `garmin:`. Default 0.8.
-
-        Deliberately NOT `hr_zone_coverage_min` (0.5), which is a "safe to compute load
-        from" bar. Per-sport overrides live in
-        `intensity.COVERAGE_MIN_BY_SPORT`; `zone_coverage_display_min_by_sport`
-        overrides those in turn."""
+        """Share of a sport's duration in a known zone below which its weekly row marks
+        itself incomplete, default 0.8; a display bar, not `hr_zone_coverage_min`
+        (DESIGN_intensity_distribution.md §9.6)."""
         return float(self.get("garmin", {}).get("zone_coverage_display_min", 0.8))
 
     @property
     def zone_coverage_display_min_by_sport(self) -> Dict[str, float]:
-        """Per-canonical-sport overrides of the bar above, keyed by canonical sport name.
-        Under `garmin:`. Empty by default — the shipped per-sport table in
-        `intensity.COVERAGE_MIN_BY_SPORT` applies unless overridden here."""
+        """Per-sport overrides of the bar above, over `intensity.COVERAGE_MIN_BY_SPORT`,
+        keyed by canonical sport."""
         raw = self.get("garmin", {}).get("zone_coverage_display_min_by_sport") or {}
         return {str(k).strip().lower(): float(v) for k, v in raw.items()}
 
@@ -494,10 +422,8 @@ class Config:
 
     @property
     def calendar_signal_tag(self) -> str:
-        """Gets the source tag for calendar events. The external syncer writes the same
-        string into the events it produces, so the two have to agree: an event tagged
-        with anything else is invisible to the ingest (DESIGN_calendar_signal_ingest.md
-        §4)."""
+        """The tag a daily-signal Calendar event carries; the external syncer must write
+        the same one (DESIGN_calendar_signal_ingest.md §4)."""
         return self.get("google", {}).get("calendar_signal_tag", "stamind-context")
 
     @property
@@ -512,18 +438,14 @@ class Config:
 
     @property
     def signal_days_lookahead(self) -> int:
-        """The look-ahead `k` for quantitative signal-impact alignment: how many mornings
-        bracket each signal episode (before and after) and the drink-free gap below which
-        two signal runs merge into one episode (DESIGN_quantitative_signal_impact.md §3,
-        §3.0). Default 3."""
+        """The look-ahead `k` in mornings around each signal episode, also the gap that
+        merges two runs into one, default 3 (DESIGN_quantitative_signal_impact.md §3)."""
         return int(self.get("coach", {}).get("signal_days_lookahead", 3))
 
     @property
     def signal_days_min_days(self) -> int:
-        """Minimum total signal-days a signal category must have before its aligned rows
-        are shown to the coach at all — a floor against prompting on one stray night
-        (DESIGN_quantitative_signal_impact.md §5). Counts signal-days, not episodes.
-        Default 1 (show whatever exists; the LLM judges from the visible count)."""
+        """The fewest signal-days, not episodes, a metric needs before the coach sees its
+        rows, default 1 (DESIGN_quantitative_signal_impact.md §5)."""
         return int(self.get("coach", {}).get("signal_days_min_days", 1))
 
     @property
@@ -554,53 +476,29 @@ class Config:
 
     @property
     def telegram_command_timeout(self) -> int:
-        """Seconds a single bot-dispatched CLI command may run before it's killed.
-
-        LLM-backed commands (plan/workout generate) are slow, so the default is
-        generous. Default 180."""
+        """Seconds a CLI command the bot started may stay silent before it is killed.
+        Default 180."""
         return int(self.get("telegram", {}).get("command_timeout_seconds", 180))
 
     @property
     def telegram_prompt_timeout(self) -> int:
-        """Seconds the bot waits for the athlete to answer an interactive prompt
-        (tap a button or send text) before it cancels the command and kills the
-        parked CLI process. Default 300 (5 min)."""
+        """Seconds the bot waits for an answer to a prompt before it cancels the command.
+        Default 300."""
         return int(self.get("telegram", {}).get("prompt_timeout_seconds", 300))
 
     @property
     def telegram_send_retry_seconds(self) -> float:
-        """How long the bot keeps retrying a Telegram call that Telegram failed to answer
-        (a 5xx, a dropped connection, a timeout) before giving up; 0 turns the retry off.
-        Default 180 (DESIGN_telegram_send_retry.md §3)."""
+        """Seconds the bot retries a Telegram call Telegram failed to answer; 0 turns it
+        off. Default 180 (DESIGN_telegram_send_retry.md §3)."""
         return float(self.get("telegram", {}).get("send_retry_seconds", 180))
 
     @property
     def telegram_operator_name(self) -> str:
         """What the companion calls the human who runs the CLI (DESIGN_render_persona.md
-        §5). "Coach" is already the app in the athlete's vocabulary, so the operator
-        needs a word of their own; unset falls back to a description. Under `telegram:`."""
+        §5)."""
         name = str(self.get("telegram", {}).get("operator_name", "") or "").strip()
         return name or "the person who set this up for you"
 
-    # --- Web front-end (stamind_web.py) ---
-    @property
-    def web_host(self) -> str:
-        """Interface the Flask web UI binds to. Defaults to loopback (127.0.0.1)
-        so the dev server isn't exposed on all interfaces; set to 0.0.0.0 under
-        `web:` to serve the LAN. Under `web:`."""
-        return self.get("web", {}).get("host", "127.0.0.1")
-
-    @property
-    def web_port(self) -> int:
-        """TCP port the web UI listens on. Under `web:`. Default 5000."""
-        return int(self.get("web", {}).get("port", 5000))
-
-    @property
-    def web_debug(self) -> bool:
-        """Whether Flask runs with the Werkzeug debugger/reloader. Defaults to
-        False — the interactive debugger is a remote-code-execution vector on any
-        traceback and must never be on for a reachable bind. Under `web:`."""
-        return bool(self.get("web", {}).get("debug", False))
 
 # Singleton instance
 config = Config()

@@ -1,8 +1,6 @@
-"""The zone table as text: the rows, the coverage line, the deltas and the caveats.
-
-Column-aligned output, wrapped once here at `PROMPT_WIDTH` and never re-wrapped
-downstream — a screen-width re-wrap would shred the columns
-(DESIGN_intensity_distribution.md §6).
+"""The zone table as text: rows, coverage line, deltas and caveats, wrapped once here at
+`PROMPT_WIDTH` and never again downstream, which would shred the columns
+(DESIGN_intensity_distribution.md §6; a bare §N below is that doc's).
 """
 from typing import Dict, List, Sequence, Tuple
 
@@ -34,11 +32,12 @@ NEVER_SUM_NOTE = (
 
 # ------------------------------------------------------------------ render
 
-def fmt_duration(seconds: float) -> str:
-    """'55m' under an hour, '3h39' above — the compact form the tables use."""
+def fmt_duration(seconds: float, minute_mark: str = "m") -> str:
+    """'55m' under an hour, '3h39' above — the compact form the tables use. `plan show`
+    marks the minutes 'min'."""
     minutes = int(round(seconds / 60.0))
     if abs(minutes) < 60:
-        return f"{minutes}m"
+        return f"{minutes}{minute_mark}"
     sign = "-" if minutes < 0 else ""
     minutes = abs(minutes)
     return f"{sign}{minutes // 60}h{minutes % 60:02d}"
@@ -103,13 +102,8 @@ def format_table(
 def format_coverage(
     rows: Sequence[ZoneRow], indent: str = "", width: int = PROMPT_WIDTH
 ) -> List[str]:
-    """'Coverage: running 94% HR · cycling 96% HR, 67% power'.
-
-    Low coverage means the effort sat BELOW Z1, not that nothing was done — a model
-    reading absence as inactivity prescribes more aerobic volume on top of a base
-    mesocycle that already had it (§7). Zeros are indistinguishable from NULLs in the
-    columns themselves, so this fraction does all that work.
-    """
+    """'Coverage: running 94% HR · cycling 96% HR, 67% power'. Low coverage means effort below
+    Z1, not nothing done (§7)."""
     if not rows:
         return []
     per_sport: Dict[str, List[Tuple[str, str]]] = {}

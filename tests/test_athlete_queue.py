@@ -569,6 +569,8 @@ class MorningTest(_QueueCase):
         self.assertEqual((item["kind"], item["subject"]), ("test_result", str(done)))
         [sent] = queue_lines(out)
         self.assertIn("How did Tuesday's “20-min FTP test” go?", sent["text"])
+        # The terminal's `queue answer` asks it in the same words.
+        self.assertIn("How did Tuesday's “20-min FTP test” go?", athlete_queue.wording(item))
 
     def test_a_push_with_nothing_queued_sends_the_briefing_alone(self):
         code, out, _ = run_cli(["bot", "morning"])
@@ -816,18 +818,15 @@ class RetrospectiveQuestionTest(_QueueCase):
         [record] = test_db.get_retrospectives(self.goal)
         return record
 
-    def test_the_terminal_and_the_chat_each_have_their_wording(self):
+    def test_the_terminal_and_the_chat_share_one_wording(self):
         item = self._question()
         self.assertEqual((item["kind"], item["subject"]),
                          ("retrospective", str(self._record()["id"])))
-        self.assertEqual(
-            athlete_queue.wording(item),
-            "How did “Aerobic base 2” (Aug 24 to Sep 13) go for you?",
-        )
-        self.assertEqual(
-            athlete_queue.wording(item, companion=True),
-            "Your last three weeks of training are done. How did they go for you?",
-        )
+        for companion in (False, True):
+            self.assertEqual(
+                athlete_queue.wording(item, companion=companion),
+                "Your last three weeks of training are done. How did they go for you?",
+            )
         self.assertEqual([a["label"] for a in athlete_queue.answers(item)], ["tell me"])
         self.assertEqual(athlete_queue.drop_label(item), "nothing to say")
 
@@ -890,18 +889,15 @@ class RetrospectiveQuestionTest(_QueueCase):
 
     def test_a_plan_is_asked_about_in_its_own_words(self):
         """One question at the end of a plan, about the plan."""
-        test_db.wipe_plans()
+        test_db.delete_macrocycle_for_objective(self.goal)
         self._plan(("Aerobic base 2", "2026-08-24", "2026-09-13"))
         item = self._question()
         self.assertEqual(test_db.get_retrospective(int(item["subject"]))["level"], "plan")
-        self.assertEqual(
-            athlete_queue.wording(item),
-            "Your plan toward “Alpe du Zwift” ended on Sep 13. How did it go?",
-        )
-        self.assertEqual(
-            athlete_queue.wording(item, companion=True),
-            "Your plan toward “Alpe du Zwift” is finished. How did it go for you?",
-        )
+        for companion in (False, True):
+            self.assertEqual(
+                athlete_queue.wording(item, companion=companion),
+                "Your plan toward “Alpe du Zwift” is finished. How did it go for you?",
+            )
 
     def test_the_chat_offers_tell_me_nothing_to_say_and_not_now(self):
         self._question()

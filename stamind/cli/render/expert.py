@@ -1,11 +1,6 @@
-"""The default voice: reports, tables, IDs, operator nudges
-(DESIGN_render_persona.md §4).
-
-One method per thing a command has to say. The tables themselves stay in the command
-modules and this class delegates to them (§7 step 3), so the import runs one way: this
-file reaches into the commands, and a command reaches this voice only through
-`runtime.render`."""
-from datetime import datetime
+"""The default voice: reports, tables, IDs, operator nudges (DESIGN_render_persona.md §4), one
+method per thing a command says. The tables stay in the command modules and this class calls
+them (§7), so a command reaches this voice only through `runtime.render`."""
 from typing import Any, Dict, List, Optional, Tuple
 
 from stamind.coach.proposals import RevisionProposal
@@ -18,11 +13,7 @@ from stamind.cli.benchmarks import (
 from stamind.cli.constraints_plan import point_at_honor
 from stamind.cli.goals import print_goal_row, report_archived_sessions
 from stamind.cli.learnings import print_learning_demoted, print_learning_kept
-from stamind.cli.plans.generate import print_plan_generate_preview
-from stamind.cli.progress import print_progress_report
-from stamind.cli.queue import (
-    print_closed_queue_list, print_queue_acted, print_queue_list, queue_hint_lines,
-)
+from stamind.cli.queue import print_queue_acted, queue_hint_lines
 from stamind.cli.runway import runway_hint_lines
 from stamind.cli.signals import _signal_line
 from stamind.cli.render.calendar_grid import month_lines
@@ -53,15 +44,6 @@ class ExpertRenderer:
     def adapt_strength_update(self, proposal: RevisionProposal) -> None:
         self.adapt_reason(proposal.reason)
 
-    def adapt_no_change(self) -> None:
-        print(green(
-            "\nAll metrics are green and the schedule is on track. "
-            "No changes recommended."
-        ))
-
-    def tweak_no_change(self) -> None:
-        print("\nNothing was changed.")
-
     def adapt_confirm_words(self) -> Tuple[str, str]:
         """The preview's heading and the question that follows it. The renderer only
         supplies the words; `runtime.prompt` asks (§4)."""
@@ -69,9 +51,6 @@ class ExpertRenderer:
             "PROPOSED WORKOUT ADAPTATIONS:",
             "Apply these adaptations to your schedule and sync to Calendar?",
         )
-
-    def adapt_discarded(self) -> None:
-        print("\nAdaptations discarded.")
 
     def adapt_applied(self) -> None:
         print(green("Adaptations applied and synced to calendar successfully."))
@@ -86,9 +65,6 @@ class ExpertRenderer:
     def session_note_question(self, text: str, day: str, today: str) -> str:
         """The queued question for a note the week planner could not place."""
         return f"Which session of {day} is this note about? “{text.strip()}”"
-
-    def session_note_not_kept(self) -> None:
-        print(gray("Note not kept with a session."))
 
     # -- confirming a note's candidates (cli/candidates.py) --
 
@@ -112,9 +88,6 @@ class ExpertRenderer:
         print(green(
             f"Captured constraint [{constraint_id}]: {title} ({_iso_span(start, end)})"
         ))
-
-    def constraint_candidate_discarded(self) -> None:
-        print("Discarded — not saved as a constraint.")
 
     def constraints_open_ended(self, titles: List[str], text: str) -> None:
         """A preference with no time bound has no home in the constraints table; the profile is
@@ -166,9 +139,6 @@ class ExpertRenderer:
             f"{_iso_span(start, end)})."
         ))
 
-    def signal_candidate_discarded(self) -> None:
-        print("Discarded — not logged as a signal.")
-
     def signal_not_logged(self, metric: str) -> None:
         notice(f"Could not log '{metric}' — no calendar write succeeded.")
 
@@ -211,10 +181,6 @@ class ExpertRenderer:
             ids=ids, names_a_range=names_a_range,
         )
 
-    def plan_generate_preview(self, proposal: dict) -> None:
-        """Draws the periodization about to be applied, and the review behind it."""
-        print_plan_generate_preview(proposal)
-
     def workout_generate_preview(self, proposal) -> bool:
         """Draws the proposal; False when there is nothing to apply."""
         return print_generate_preview(proposal)
@@ -252,9 +218,6 @@ class ExpertRenderer:
 
     def calendar_marked(self, marked: int) -> None:
         print_calendar_marked(marked)
-
-    def progress(self, payload: dict, args, today: str, weeks_window: int) -> None:
-        print_progress_report(payload, args, today, weeks_window)
 
     def calendar_month(self, cal, year: int, month: int) -> None:
         # `sm calendar` has one voice: the companion reaches the page instead
@@ -297,12 +260,9 @@ class ExpertRenderer:
     # -- constraints an edit can reach (§12.4) --
 
     def constraint_replan_offer(self, impact: Dict[str, Any]) -> Optional[str]:
-        """States a constraint's magnitude and returns the question that offers to build
-        it into the plan — or None where that escalation is not the reader's to make.
-
-        Returning the question rather than asking it keeps voice and transport apart
-        (§4); returning None is how the companion says the fact and stops, since
-        `plan generate` is operator work (DESIGN_bot_simple_frontend.md §12.9)."""
+        """State a constraint's size and return the question offering to build it into the
+        plan, or None where that is not the reader's to do (§4; DESIGN_bot_simple_frontend.md
+        §12.9)."""
         notice(
             f"This {impact['days']}-day constraint displaces "
             f"~{impact['displaced_pct']:.0f}% of a typical week's planned load."
@@ -329,9 +289,6 @@ class ExpertRenderer:
         session: Optional[dict], note: Optional[str],
     ) -> str:
         return benchmark_confirm_words(kind, value, prev, crosses)
-
-    def benchmark_not_recorded(self) -> None:
-        print(gray("Not recorded."))
 
     def benchmark_recorded(self, row: dict, prev: Optional[dict]) -> None:
         print_benchmark_recorded(row, prev)
@@ -403,12 +360,6 @@ class ExpertRenderer:
         for line in lines:
             notice(line)
         print()
-
-    def queue_list(self, items: List[Dict[str, Any]], now: datetime) -> None:
-        print_queue_list(items, now)
-
-    def queue_closed_list(self, items: List[Dict[str, Any]], start: str, end: str) -> None:
-        print_closed_queue_list(items, start, end)
 
     def queue_acted(self, item: Dict[str, Any], action: str, line: Optional[str]) -> None:
         print_queue_acted(item, action, line)

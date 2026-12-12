@@ -1,21 +1,14 @@
-"""What a workout's Calendar event says, and how to read one back.
-
-Everything here is text over a row the caller already has, so none of it imports Google.
-`client.py` is what puts the result on the calendar; keeping the wording apart from the
-API call is what lets a test assert on an event's description without a service account.
-
-It is not a leaf module, though: the identifier footer reads the database for the plan a
-date belongs to, `history.for_workout` reads the session's earlier revisions, and
-`_void_label` imports the athlete's void kinds from `db.workout_change`. Nothing here writes.
+"""What a session's Calendar event says, and how to read one back: text with no Google import,
+which `client.py` pushes (ARCHITECTURE.md §15). It reads the database (the plan a date belongs
+to, the session's earlier revisions) but never writes.
 """
 import base64
-from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 
 from stamind import runtime
 from stamind.analytics import intensity
 from stamind.analytics.adherence import STATUS_LABELS
-from stamind.clock import fmt_timestamp
+from stamind.clock import fmt_timestamp, shift
 from stamind.gcal import history
 from stamind.types import Workout
 
@@ -62,21 +55,16 @@ def event_day(event: dict) -> Optional[str]:
 
 
 def event_body(workout: Workout, adherence: Optional[dict] = None) -> dict:
-    """The whole event as the API wants it: summary, description, all-day span and tag.
-
-    `adherence` is a backward-looking verdict for a *past* event,
-    ``{"status": str, "actual": Optional[str], "reasons": [str]}`` (built by
-    `workout compare --mark`). When present, a status tag is prepended to the title and
-    an "Adherence" header to the description.
-    """
+    """The whole event as the API wants it: summary, description, all-day span and tag. A past
+    session's `adherence` verdict (`status`, `actual`, `reasons`) adds a status tag to the title
+    and an "Adherence" header to the description."""
     date_str = workout['date']
     title = workout['title']
     description = workout['description']
     mod_reason = workout.get('modification_reason')
 
     # Calculate end date (exclusive for all-day events: start_date + 1 day)
-    start_date = datetime.strptime(date_str, "%Y-%m-%d")
-    end_date_str = (start_date + timedelta(days=1)).strftime("%Y-%m-%d")
+    end_date_str = shift(date_str, 1)
 
     # Format Summary and Description. The body is the session's CURRENT form only;
     # every earlier form is rendered by the `History` section below

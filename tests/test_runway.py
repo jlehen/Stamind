@@ -370,7 +370,7 @@ class RunwaySurfaceTest(unittest.TestCase):
         self.assertEqual(code, 0)
         coach.workout_adapt.assert_not_called()
         self.assertIn("nothing is planned beyond it", " ".join(out.split()))
-        self.assertNotIn("All metrics are green", out)
+        self.assertNotIn("All clear", out)
 
     def test_list_marks_where_the_schedule_stops(self):
         self._plan([(-30, 45)])

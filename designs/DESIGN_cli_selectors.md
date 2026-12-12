@@ -88,7 +88,7 @@ there.
 | --- | --- | --- | --- | --- |
 | `forward` | today | stays open | today → +6d | `workout list`, `workout push`, `constraint list` |
 | `backward` | `default_span` before the end | today | −6d → today | `workout compare`, `data show-*`, `data pull`, `signal list`, `queue list --closed`, `workout batches` |
-| `none` | stays open | stays open | −6d → today | `data wipe`, `workout prune-calendar`, `data backfill-tss`, `data bootstrap`/`reflect` |
+| `none` | stays open | stays open | −6d → today | `workout prune-calendar`, `data backfill-tss`, `data bootstrap`/`reflect` |
 
 `default` (a selector string like `7d`, `14d`, `today..`) applies **only when no dimension
 is given at all**. Once the athlete names one side, the other is the direction's business —
@@ -227,9 +227,10 @@ assemble a prompt. The rule itself:
 
 Two things follow that the goal-keyed version could not express. `macrocycle_id` is
 stamped **per workout** from the mesocycle covering its date, so a span crossing a plan
-boundary tags each session with the plan it belongs to (`plan rollback` accounting keys off
-that column). And a horizon reaching past the last mesocycle is *visible*: generation says the
-plan runs out on X, where before it just produced weeks with no mesocycle behind them.
+boundary tags each session with the plan it belongs to (goal stand-down reads that column
+on a day no plan covers, DESIGN_backward_evaluation.md §14.3). And a horizon reaching past
+the last mesocycle is *visible*: generation says the plan runs out on X, where before it
+just produced weeks with no mesocycle behind them.
 
 ### What `-g` means now
 
@@ -287,11 +288,8 @@ Only the fully unselected case moves. `resolve_window` fills a forward-direction
 unbounded start with today before this runs, so `-m ..<id>`, `-d ..DATE` and their siblings
 still open at today and keep the meaning §2 gives them.
 
-The change is not backwards compatible, so a run says which days it no longer touches:
-when the span opens later than today, or when live sessions sit past its end,
-`_warn_span_change` names both readings and points at `-d today..END` for the old one. It
-is transitional and fires only when the two would actually differ — which includes a bare
-`workout generate` whose plan already reaches past the default horizon.
+The change was not backwards compatible, so for a while a run said which days it no longer
+touched (`_warn_span_change`). That notice was transitional and was removed on 2026-12-11.
 
 ### The cost this leaves standing
 
@@ -324,9 +322,8 @@ to N's own span: the day after the goal before it, whether or not that goal has 
 
 The CLI resolves the goal and the start (`_plan_targets`/`_goal_span_start` in
 stamind/cli/windows.py) and the service takes `start_date` as a parameter, so the selector
-policy stays on the CLI side (§3). The service owns the notice, because only it holds both
-readings: it prints one when the caller's bound and its own derivation disagree, which is
-exactly when the days before the goal were about to be absorbed.
+policy stays on the CLI side (§3). A notice that named both readings when they disagreed was
+transitional and was removed on 2026-12-11.
 
 ### A range plans every goal it covers
 

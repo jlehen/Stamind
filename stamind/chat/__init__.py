@@ -1,21 +1,11 @@
-"""The Telegram front-end: the bot, and everything it needs to answer a chat.
+"""The Telegram front-end that `stamind_bot.py` runs (ARCHITECTURE.md §2). `app` holds
+`ChatBot`, the process and its shared state; `runner` runs a CLI subprocess for a chat;
+`replies` sends its output back; `messages` answers what the athlete typed, `callbacks` what
+they tapped; `scheduler` fires unasked. `routing` (what a message means) and `keyboards`
+(what the bot draws, how a tap reads back) are data and pure functions.
 
-`stamind_bot.py` stays a script at the repo root because `sm-bot` launches it directly;
-everything it does is here. `app` holds `ChatBot`, the process and the state its parts
-share. Around it: `runner` starts a CLI subprocess for a chat and reads it to the end,
-`replies` sends what that subprocess produced back into the chat, `messages` answers what
-the athlete typed, `callbacks` answers what they tapped, and `scheduler` is what fires
-without being asked. `routing` says what one chat message means and `keyboards` says what
-the bot draws and how it reads a tap back; both are data and pure functions, which is why
-`sm bot route` can read the router's intent table without a chat front-end appearing on a
-command line.
-
-This file stays a docstring on purpose. Importing `stamind.chat.routing` runs it, so
-assembling `ChatBot` here would put the whole front-end on the path of every `sm bot
-route` the bot spawns.
-
-`telegram_api` is the only module that names python-telegram-bot, and it imports the
-library inside each function rather than at module scope. So importing anything in this
-package — this file included — loads no telegram code at all, and every part of the
-front-end is unit-testable without the library. `tests/test_layering.py` holds that rule.
+This file stays a docstring: `sm bot route` imports `routing`, which runs this file, so
+`ChatBot` assembled here would load the whole front-end. `telegram_api` alone names
+python-telegram-bot, inside each function, so importing this package loads no telegram code
+(`tests/test_layering.py`).
 """

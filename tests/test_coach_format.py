@@ -1,8 +1,11 @@
 """Tests for stamind/coach/formatting.py — the renderers that build the coach
 prompt. Exact strings are the contract here: the string IS what the model reads."""
 import unittest
+from unittest.mock import patch
+from zoneinfo import ZoneInfo
 
-from stamind.coach.formatting import format_baseline
+from stamind import clock
+from stamind.coach.formatting import _easing_recency_tag, format_baseline
 from stamind.coach.formatting import format_completed_activities
 from stamind.coach.formatting import format_metrics_history
 from stamind.analytics.pmc import PMC_TSB_LAG_NOTE
@@ -117,3 +120,13 @@ class TestFormatAthleteProfile(unittest.TestCase):
     def test_gender_omitted_when_absent_or_blank(self):
         self.assertNotIn("Gender", self._render(name="Sam"))
         self.assertNotIn("Gender", self._render(name="Sam", gender=""))
+
+
+class TestEasingRecency(unittest.TestCase):
+    def test_an_easing_late_last_night_reads_as_yesterday(self):
+        """21:00 on Tuesday 1 September in New York is Wednesday 01:00 in UTC. Read in
+        UTC, Wednesday's adapt would see the easing as made today."""
+        workout = {"adaptation_count": 1, "adapted_at": "2026-09-02T01:00:00+00:00"}
+        with patch.object(clock, "_zone", ZoneInfo("America/New_York")):
+            tag = _easing_recency_tag(workout, "2026-09-02")
+        self.assertIn("most recently YESTERDAY", tag)

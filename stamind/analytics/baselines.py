@@ -1,13 +1,7 @@
-"""Is today's recovery metric normal for this athlete?
-
-The thresholds are coaching judgment, not presentation: HRV counts as suppressed one
-standard deviation below the rolling mean, resting HR as elevated above the mean plus
-at least 3 bpm (a floor, so a very steady athlete's tiny standard deviation doesn't
-flag ordinary noise), and a sleep score below 60 as poor regardless of baseline.
-
-They lived hand-coded inside two render loops — `data show-metrics` and `status` — and
-each display then decided its own colour and glyph from them. Callers now ask for the
-verdict and keep only the formatting.
+"""Is today's recovery metric normal for this athlete? The coaching thresholds: HRV is
+suppressed below the rolling mean minus one standard deviation, resting HR elevated above the
+mean plus the larger of the deviation and 3 bpm, and a sleep score below 60 poor whatever the
+baseline. Callers ask for the verdict and keep only the colour and glyph.
 """
 from typing import Any, Dict, Optional
 

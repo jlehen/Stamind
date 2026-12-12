@@ -231,6 +231,9 @@ the chat.
 | Mesocycle | How did "Aerobic base 2" (Oct 5 to Oct 25) go for you? | Your last three weeks of training are done. How did they go for you? |
 | Plan | Your plan toward "Alpe du Zwift" ended on Dec 22. How did it go? | Your plan toward "Alpe du Zwift" is finished. How did it go for you? |
 
+Amended 2026-12-11: the terminal asks in the chat's words, so the question has one wording,
+the right-hand column, in `sm queue answer` too (§8).
+
 It offers one answer, "tell me", which asks for typed text. Its drop is "nothing to say". It
 has the standard "Not now". The question is the same for an event goal and for a horizon
 goal. Stamind never asks "did you reach it?".
@@ -361,7 +364,8 @@ has not ended, the date check removes this record (§3).
 
 **A plan deleted.** `plan rm` and `goal rm --purge` delete a plan for good. They delete its
 records too. The list they show before asking includes the records. `plan wipe` deletes
-every plan, and every record with them.
+every plan, and every record with them. Amended 2026-12-11: `plan wipe` is removed, cut after
+the October code review: unused.
 
 ## 7. What `plan generate` reads
 
@@ -447,8 +451,8 @@ private, because it can appear on a lock screen. It never opens with a miss
 
 ### On the terminal
 
-The question appears in `sm queue answer`, in the terminal's wording. The reply is the same
-sentence as in the chat.
+The question appears in `sm queue answer`, in the same words as in the chat. The reply is the
+same sentence as in the chat.
 
 Two commands show the records. Both print a record the same way. A heading says how the
 record ended: "Retrospective (finished):". What the record holds comes under it, indented:

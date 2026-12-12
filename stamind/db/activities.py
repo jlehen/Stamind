@@ -81,14 +81,9 @@ class ActivitiesMixin:
     def prune_completed_activities(
         self, start_date: str, end_date: str, keep_ids: List[str]
     ) -> int:
-        """Deletes completed activities in [start_date, end_date] whose activity_id is
-        not in `keep_ids`, a gym log's placeholder excepted. Used to reconcile a fresh
-        Garmin pull with local state: an activity removed upstream (e.g. a duplicate
-        Zwift auto-upload the user deleted in Garmin Connect) would otherwise linger
-        and show up as an unplanned activity. Returns the number of rows deleted.
-
-        Scoped to the pulled date range so a narrow pull never touches activities
-        outside the window it actually re-fetched."""
+        """Deletes the activities in [start_date, end_date], the window a pull re-fetched, that
+        are not in `keep_ids`, gym-log placeholders excepted, so one deleted in Garmin Connect
+        stops showing as unplanned. Returns how many went."""
         keep = {str(i) for i in keep_ids}
         with self._get_connection() as conn:
             cursor = conn.cursor()
@@ -180,12 +175,8 @@ class ActivitiesMixin:
     def save_match_decision(
         self, activity_id: str, sport_canonical: str, accepted: bool
     ) -> None:
-        """Records the athlete's answer to "is this activity that session?".
-
-        Keyed by (activity, sport) rather than by workout id because the pairing itself
-        is per (date, sport) — and because a workout row is replaced on every revision,
-        so a workout id would go stale the next time the day is adapted
-        (ARCHITECTURE.md §15)."""
+        """Records the athlete's answer to "is this activity that session?", keyed by activity
+        and sport, since a workout id goes stale on the next revision (ARCHITECTURE.md §15)."""
         with self._get_connection() as conn:
             conn.execute("""
                 INSERT INTO activity_match_decisions

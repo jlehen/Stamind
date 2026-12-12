@@ -1,14 +1,7 @@
-"""What a coach learning's confidence means, and how the evidence sets it.
-
-A learning is an observation about the athlete — "you recover slowly from long
-threshold sessions" — and its confidence is not something the model asserts. The app
-derives it from how many distinct training weeks back the observation and how many
-contradict it (DESIGN_evidence_based_confidence.md §3), lowers it when a week goes
-against it, and lets it go dormant when nothing has reinforced it for long enough
-(DESIGN_learning_doubt_nudge.md §3.2).
-
-These are rules, not rows. They lived in `db/learnings.py`, which meant the storage
-layer decided what "established" means; storage now keeps only storage.
+"""What a coach learning's confidence means: the app derives it from the distinct weeks that
+support or contradict the learning (DESIGN_evidence_based_confidence.md §3), lowers it when a
+week goes against it, and lets it go dormant when nothing reinforces it
+(DESIGN_learning_doubt_nudge.md §3.2). Pure rules; the rows are `db/learnings.py`.
 """
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
@@ -38,11 +31,6 @@ def normalize_sports(value: Any) -> str:
     return ",".join(parts) if parts else "general"
 
 
-def valid_confidence(value: Any) -> Optional[str]:
-    """Returns the confidence value if it is a recognized level, else None."""
-    return value if value in CONFIDENCE_LEVELS else None
-
-
 def confidence_rank(value: Any) -> int:
     """Ordinal rank for comparing levels. RETIRE_PROPOSAL / unknown rank below tentative."""
     try:
@@ -64,11 +52,7 @@ def derive_confidence(
     thresholds: Optional[Dict[str, int]] = None
 ) -> str:
     """Maps an evidence basis to a confidence level (DESIGN_evidence_based_confidence.md §3).
-
-    `net = supporting − contradicting`. Returns RETIRE_PROPOSAL only when contradiction has
-    actually driven net ≤ 0 — a learning with *no* basis yet (net 0, nothing contradicting)
-    rests at the tentative floor rather than being proposed for retirement.
-    """
+    A learning with no basis yet stays tentative: only contradiction proposes retirement."""
     thresholds = thresholds or config.learning_confidence_thresholds
     net = supporting_weeks - contradicting_weeks
     if net >= thresholds.get("established", 5):

@@ -1,13 +1,12 @@
 import json
 import os
-from datetime import datetime
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 from stamind.types import Workout, CompletedActivity
 from stamind.analytics.load import activity_load, rpe_divergence
 from stamind.analytics.pmc import PMC_TSB_LAG_NOTE, load_ratio
 from stamind.sports import canonical_sport
 from stamind.analytics.adherence import Performed
-from stamind.clock import fmt_timestamp
+from stamind.clock import days_between, fmt_timestamp, local_day
 from stamind.analytics import intensity
 from stamind.plan_inputs import science_documents
 from stamind.strength.prescription import body_of, brief_of, title_line
@@ -29,14 +28,10 @@ def mesocycle_text(mesocycle: Dict[str, Any]) -> str:
 
 
 def _for_the_week_planner(workout: Workout) -> str:
-    """A session's description as the week planner is shown it.
-
-    A strength session whose kilograms the strength planner wrote is shown as its title and
-    its brief and nothing below the seam, so the week planner never meets a kilogram and so
-    never copies one into a revision (DESIGN_strength_tracking.md §9). A run, a ride or a
-    swim with steps is shown as its title, its prose and its steps as JSON, never the
-    printed watts (DESIGN_endurance_steps.md §5).
-    """
+    """A session's description as the week planner is shown it: a strength session the
+    strength planner wrote shows its title and brief, never a kilogram
+    (DESIGN_strength_tracking.md §9); a session with steps shows its prose and its steps as
+    JSON, never the printed watts (DESIGN_endurance_steps.md §5)."""
     description = (workout.get('description') or '').strip()
     if workout.get('steps'):
         steps = json.dumps(workout['steps'], ensure_ascii=False)
@@ -82,18 +77,9 @@ def _first_form(workout: Workout) -> str:
 
 
 def _easing_recency_tag(workout: Workout, eval_date: Optional[str]) -> str:
-    """Tags an already-eased session with what it was first prescribed as, and how
-    recently and how often it was eased.
-
-    Gated on the derived tally, NOT on the kind of the latest change: under revisions the
-    marker reflects the latest change, so an eased session a rollback copied forward reads
-    `rollback`, and a kind gate would silence this tag in exactly the scenario the lineage
-    exists to protect (DESIGN_workout_revisions.md §7).
-
-    Both prompts read the same tag. It used to close with an instruction — "do not
-    compound" for `adapt`, "do not silently restore it" for `generate` — because neither
-    was shown the form the numbers were reduced FROM, so the rule had to be flat. The
-    first form replaces it (DESIGN_plan_change_continuity.md §4.6)."""
+    """Tags an eased session with its first form and how recently and how often it was eased.
+    Gated on the derived tally, not on the latest change's kind, which a rollback makes
+    `rollback` (DESIGN_workout_revisions.md §7, DESIGN_plan_change_continuity.md §4.6)."""
     count = workout.get("adaptation_count") or 0
     if count < 1:
         return ""
@@ -104,9 +90,7 @@ def _easing_recency_tag(workout: Workout, eval_date: Optional[str]) -> str:
     when = ""
     if eval_date:
         try:
-            d0 = datetime.strptime(adapted_at[:10], "%Y-%m-%d").date()
-            d1 = datetime.strptime(eval_date, "%Y-%m-%d").date()
-            days = (d1 - d0).days
+            days = days_between(local_day(adapted_at), eval_date)
             if days <= 0:
                 when = ", most recently TODAY"
             elif days == 1:
@@ -127,17 +111,9 @@ def _easing_recency_tag(workout: Workout, eval_date: Optional[str]) -> str:
 def format_metrics_history(
     metrics: List[Dict[str, Any]], warmup_cutoff: Optional[str] = None
 ) -> str:
-    """Formats metrics cache history to readable text for LLM prompts.
-
-    One None-omission convention for the whole line: every field (RHR, HRV, Sleep,
-    Stress, and the PMC triple CTL/ATL/TSB plus the ATL:CTL ratio) is emitted only when
-    present, so a NULL value is silently dropped rather than crashing a `:.2f`/rendering
-    `Nonebpm` (DESIGN_pmc_fitness_fatigue.md §5.1). The PMC lines are additionally
-    suppressed for rows dated before `warmup_cutoff` (garmin.warmup_cutoff),
-    where the EWMAs are still leading-edge warm-up artifacts (§3.3a) — the ratio rides
-    inside that gate since it divides two of them. The TSB-lag footnote is appended once
-    when any row showed TSB (it explains the TSB lag; a CTL/ATL-only history has no lag
-    to explain)."""
+    """The metrics history as prompt lines. Each field shows only when present
+    (DESIGN_pmc_fitness_fatigue.md §5.1); the PMC values and the ratio are left out before
+    `warmup_cutoff` (§3.3a there), and the TSB-lag footnote follows once when a row showed TSB."""
     metrics_lines = []
     shown_tsb = False
     for m in metrics:
@@ -232,13 +208,8 @@ def format_completed_activities(completed_activities: List[CompletedActivity]) -
 def _planned_summary(
     w: Workout, eval_date: Optional[str], markers: str = "",
 ) -> str:
-    """What both planned-workout renderings share: identity, load, why it was last
-    changed, and the intensity target under it.
-
-    `markers` are the caller's own bracketed tags, spliced between the load and the
-    already-eased tag; :func:`format_planned_workouts_detailed` appends the description
-    below what this returns.
-    """
+    """The line both planned-session renderings share: identity, load, the last change's reason
+    and the intensity target. `markers` are the caller's tags, placed before the eased tag."""
     line = (
         f"- {w['date']} ({w['sport_type'].upper()}): {w['title']} | "
         f"Expected duration: {w.get('duration_minutes')}m, "
@@ -258,6 +229,22 @@ def _planned_summary(
     return line
 
 
+def _described(
+    workouts: List[Workout], eval_date: Optional[str], markers: Callable[[Workout], str],
+) -> str:
+    """Each session's summary with its tags from `markers`, then its full description."""
+    sections = []
+    for w in workouts:
+        header = _planned_summary(w, eval_date, markers(w))
+        desc = _for_the_week_planner(w)
+        if not desc:
+            sections.append(_with_notes(header, w))
+            continue
+        indented = "\n".join("    " + ln for ln in desc.splitlines())
+        sections.append(_with_notes(f"{header}\n  Full description:\n{indented}", w))
+    return "\n\n".join(sections)
+
+
 def _standing_markers(w: Workout) -> str:
     """The tags a standing session carries into the generate prompt (§4.6). Each says
     what kind of commitment the session is, so the model sees it once rather than in a
@@ -273,30 +260,17 @@ def _standing_markers(w: Workout) -> str:
 def format_standing_workouts(
     standing: List[Workout], eval_date: Optional[str] = None,
 ) -> str:
-    """The SESSIONS ALREADY STANDING section of the generate prompt
-    (DESIGN_plan_change_continuity.md §4.6), and its RECENT SESSIONS THE ATHLETE SPOKE ABOUT
-    (DESIGN_session_notes.md §4).
-
-    Each session also carries its full description, so a revision can be minimal rather
-    than re-invented."""
-    sections = []
-    for w in standing:
-        header = _planned_summary(w, eval_date, _standing_markers(w))
-        desc = _for_the_week_planner(w)
-        if not desc:
-            sections.append(_with_notes(header, w))
-            continue
-        indented = "\n".join("    " + ln for ln in desc.splitlines())
-        sections.append(_with_notes(f"{header}\n  Full description:\n{indented}", w))
-    return "\n\n".join(sections)
+    """The SESSIONS ALREADY STANDING section (DESIGN_plan_change_continuity.md §4.6) and RECENT
+    SESSIONS THE ATHLETE SPOKE ABOUT (DESIGN_session_notes.md §4), each session with its full
+    description so a revision can stay minimal."""
+    return _described(standing, eval_date, _standing_markers)
 
 
 def format_neighbour_workouts(
     neighbours: List[Workout], eval_date: Optional[str] = None,
 ) -> str:
-    """The SESSIONS JUST OUTSIDE THE SPAN section of the generate prompt: one summary per
-    session and no description, since the week planner only counts them
-    (DESIGN_mesocycle_boundary.md §7)."""
+    """The SESSIONS JUST OUTSIDE THE SPAN section: summaries without descriptions, since the
+    week planner only counts them (DESIGN_mesocycle_boundary.md §7)."""
     return "\n".join(_with_notes(_planned_summary(w, eval_date), w) for w in neighbours)
 
 
@@ -320,48 +294,33 @@ def _performed_marker(p: Performed) -> str:
     )
 
 
+def _adapt_markers(w: Workout, performed: Dict[Tuple[str, str], Performed]) -> str:
+    """The tags a planned session carries into the adapt prompt."""
+    markers = ""
+    p = performed.get((w['date'], canonical_sport(w['sport_type'])))
+    if p is not None:
+        markers += _performed_marker(p)
+    # A benchmark (fitness test) must be rescheduled intact, never softened — see the
+    # adapt prompt's PROTECTING A BENCHMARK rule (DESIGN_benchmark_workouts.md §4.2).
+    if w.get('benchmark_type'):
+        markers += (
+            f" [BENCHMARK: {w['benchmark_type']} — if changed at all, move intact; "
+            "never dilute]"
+        )
+    return markers
+
+
 def format_planned_workouts_detailed(
     planned_workouts: List[Workout],
     performed: Optional[Dict[Tuple[str, str], Performed]] = None,
     eval_date: Optional[str] = None,
 ) -> str:
-    """Like `format_standing_workouts` but includes each session's full description.
-
-    Used by the adaptation prompt so the model can preserve interval structure,
-    heart-rate zones, and rest/recovery durations it is not deliberately changing.
-    The one-line summary alone omits these details, so adaptations otherwise lose
-    them (the model reconstructs the session from title + duration + RPE + TSS).
-
-    `performed` maps `(date, canonical_sport)` to what the session actually got
-    (`adherence.performed_sessions`), so the model has the authoritative verdict instead
-    of re-pairing the plan against the completed-activity list itself. A full session is
-    tagged "[COMPLETED — locked history, not adaptable]"; one only partly performed says
-    so and reports what was actually done, and on the evaluation date stays adaptable.
-
-    Sessions a prior `workout adapt` already eased are tagged with what they were first
-    prescribed as and how recently and how many times they were eased (relative to
-    `eval_date`), so a re-run does not stack a second reduction on a session whose current
-    form is already the reduced plan.
-    """
+    """The adapt prompt's planned sessions, each with its full description so the week planner
+    keeps the structure it is not changing. `performed` maps `(date, canonical sport)` to what
+    each session got, tagged done or partial (ARCHITECTURE.md §15); an eased session carries
+    its first form and how recently and how often it was eased, as of `eval_date`."""
     performed = performed or {}
-    sections = []
-    for w in planned_workouts:
-        markers = ""
-        p = performed.get((w['date'], canonical_sport(w['sport_type'])))
-        if p is not None:
-            markers += _performed_marker(p)
-        # A benchmark (fitness test) must be rescheduled intact, never softened — see the
-        # adapt prompt's PROTECTING A BENCHMARK rule (DESIGN_benchmark_workouts.md §4.2).
-        if w.get('benchmark_type'):
-            markers += f" [BENCHMARK: {w['benchmark_type']} — if changed at all, move intact; never dilute]"
-        header = _planned_summary(w, eval_date, markers)
-        desc = _for_the_week_planner(w)
-        if desc:
-            indented = "\n".join("    " + ln for ln in desc.splitlines())
-            sections.append(_with_notes(f"{header}\n  Full description:\n{indented}", w))
-        else:
-            sections.append(_with_notes(header, w))
-    return "\n\n".join(sections)
+    return _described(planned_workouts, eval_date, lambda w: _adapt_markers(w, performed))
 
 
 def format_removed_workouts(removed_workouts: List[Workout]) -> str:
@@ -423,11 +382,8 @@ SCIENCE_DIR = os.path.join(os.path.dirname(__file__), "science")
 
 def science_section(s_dir: str, title: str, provenance: str) -> str:
     """One bannered section of quoted science documents, or "" when the directory holds none.
-
-    The banner is the prompt's third marker (DESIGN_prompt_structure.md §3): everything
-    inside it is verbatim source, so its own `#` headings are the document's and not the
-    prompt's — which is why the frame never uses one.
-    """
+    Inside the banner the `#` headings are the documents', so the frame uses none
+    (DESIGN_prompt_structure.md §3)."""
     docs = [
         f"--- {filename} ---\n{text}"
         for filename, text in science_documents(s_dir).items()
@@ -444,13 +400,8 @@ def science_section(s_dir: str, title: str, provenance: str) -> str:
 
 
 def _load_science_guidelines(app_science_dir: str, science_dir: str) -> str:
-    """The sports-science reference documents, one banner per source.
-
-    Split so the coach can tell whose material it is reading (§3): the app's own guidelines
-    and the athlete's are different kinds of authority, and concatenating them under one
-    banner hid that. Returns "" when neither directory has documents, so no caller emits an
-    empty banner.
-    """
+    """The science documents, one banner for the app's and one for the athlete's, which carry
+    different authority (ARCHITECTURE.md §3); "" when neither directory has any."""
     sections = [
         science_section(
             app_science_dir,

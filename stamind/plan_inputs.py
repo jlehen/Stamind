@@ -1,19 +1,7 @@
-"""What shapes a periodization plan, how it is fingerprinted, and how it is diffed.
-
-When `plan generate` runs it hashes the inputs the strategy was written against — the
-athlete profile, the goals, the plan-shaping constraints, the thresholds and the science
-documents — and stores those hashes on the macrocycle. Later, `plan show` hashes the same
-inputs again: if they differ, the plan was built from a picture that has since changed
-(DESIGN_plan_staleness.md).
-
-This module is what "the inputs" means, in one place. It used to be three: the partition
-lived at the foot of `config.py`, the goal and constraint cleaners were methods on the
-engine that the engine never called, and the diff text sat in the coach service. What is
-*not* here is the judgment — whether a difference is worth flagging, and what to do about
-it — which is `coach/service/staleness.py`.
-
-It stays flat and pure so the read-only web app can hash the config without importing the
-coach (§4.4).
+"""What shapes a periodization plan, how it is fingerprinted, and how it is diffed: the
+profile, goals, plan-shaping constraints, thresholds and science documents whose hashes
+`plan generate` stores on the macrocycle (DESIGN_plan_staleness.md). Whether a difference
+is worth flagging is `coach/service/staleness.py`.
 """
 import difflib
 import hashlib
@@ -45,19 +33,9 @@ SCHEDULE_NON_PLAN_KEYS = ('equipment',)
 
 
 def plan_profile() -> Dict[str, Any]:
-    """The user_profile fields that shape the periodization strategy.
-
-    Single source of truth for the config_hash fingerprint. The partition and its
-    rationale are DESIGN_plan_staleness.md §3–§4 and §11: thresholds are tolerance-checked
-    separately (see above), `name`/`equipment`/`preferences` and each day's `equipment`
-    are excluded as not plan-shaping, and everything else — availability, target hours,
-    injuries, sports — is. The exclusions are a denylist so a profile field added later
-    counts as plan-shaping until someone decides otherwise (§6).
-
-    Deliberately NOT fingerprinted: prompt-context knobs such as
-    `coach.metrics_lookback_days`, which change what the coach *sees*, not what the plan
-    should be.
-    """
+    """The user_profile fields that shape the periodization, the one source of `config_hash`
+    (DESIGN_plan_staleness.md §3, §4, §11). The exclusions are a denylist, so a field added
+    later counts as plan-shaping (§6)."""
     return plan_shaping(config.user_profile)
 
 
@@ -79,12 +57,9 @@ def plan_shaping(user_profile: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def changed_plan_profile_fields(old_profile: Dict[str, Any]) -> List[str]:
-    """The plan-shaping profile fields that differ between `old_profile` (a snapshot taken
-    at plan generation) and the live config, so staleness can say *what* moved.
-
-    Names a field whether it was added, removed, or edited — the athlete needs to know
-    which input to look at, not which of the three happened to it (DESIGN_plan_staleness.md
-    §5)."""
+    """The plan-shaping profile fields added, removed or edited since `old_profile`, the
+    snapshot taken at `plan generate`, so staleness can name what moved
+    (DESIGN_plan_staleness.md §5)."""
     # Read through the current partition: a field that stopped being plan-shaping after
     # the snapshot was taken is not a deletion (§7).
     old_profile = plan_shaping(old_profile)
@@ -132,13 +107,7 @@ def changed_science_documents(old_docs: Dict[str, str]) -> List[str]:
 
 
 def plan_config_hash() -> str:
-    """Hash of the plan-shaping user config (see `plan_profile`).
-
-    Lives here, beside the config it fingerprints, rather than on the coaching engine:
-    the read-only web dashboard shows a "config changed since this plan" banner, and
-    reaching the engine for it would drag the LLM client and the Google Calendar
-    service-account credentials into a surface that writes to neither (ARCHITECTURE.md §8).
-    """
+    """Hash of the plan-shaping user config (see `plan_profile`)."""
     serialized = json.dumps({'user_profile': plan_profile()}, sort_keys=True)
     return hashlib.sha256(serialized.encode('utf-8')).hexdigest()
 
@@ -170,13 +139,9 @@ def clean_goals(objectives: List[Objective]) -> List[Dict[str, Any]]:
 
 
 def clean_constraints(constraints: List[Constraint]) -> List[Dict[str, Any]]:
-    """The constraint fields that matter for planning, normalized and stably ordered.
-
-    Single source of truth for both the constraints_hash fingerprint and the snapshot
-    persisted on the macrocycle (see `clean_goals`). Fed only the plan-shaping
-    (`replan = 1`) constraints by the caller, so tactical constraints don't flag the
-    plan stale (DESIGN_constraints.md §7).
-    """
+    """The constraint fields that matter for planning, normalized and stably ordered: the
+    one source of `constraints_hash` and the macrocycle's snapshot. The caller passes only
+    the `replan = 1` constraints (DESIGN_constraints.md §7)."""
     cleaned = []
     for c in constraints:
         cleaned.append({
@@ -192,15 +157,8 @@ def clean_constraints(constraints: List[Constraint]) -> List[Dict[str, Any]]:
 
 
 def clean_constraints_all(constraints: List[Constraint]) -> List[Dict[str, Any]]:
-    """Every active constraint, tagged with its `replan` flag — display only.
-
-    `clean_constraints` above is fed only the `replan = 1` subset, so the plan's
-    staleness fingerprint and snapshot never see a tactical constraint. But the prompt
-    (`_plan_generate_strategy`) renders *every* active constraint, so a `plan show`
-    that reads only the fingerprinted subset can print "Constraints considered: None"
-    while a tactical constraint plainly shaped the strategy. This is the same cleaning
-    rule, just unfiltered and marked so a caller can tell plan-shaping from tactical.
-    """
+    """Every active constraint cleaned as `clean_constraints` does and tagged with its
+    `replan` flag, for display only: the prompt reads them all (DESIGN_constraints.md §7)."""
     cleaned = clean_constraints(constraints)
     replan_by_id = {c.get('id'): int(c.get('replan') or 0) for c in constraints}
     for entry in cleaned:
@@ -227,11 +185,8 @@ _SCIENCE_CHANGED = "training guidelines changed"
 
 def _profile_change_reason(snapshot_raw: Optional[str]) -> str:
     """Why the profile fingerprint no longer matches, naming the fields when the plan
-    carries a snapshot to compare against (DESIGN_plan_staleness.md §5).
-
-    Falls back to the bare reason for a plan generated before the snapshot column, and for
-    the one-off mismatch every pre-existing plan sees when the plan-shaping partition
-    itself changes (§7) — in both cases the fields cannot be attributed honestly."""
+    carries a snapshot (DESIGN_plan_staleness.md §5); the bare reason without one, or when
+    the partition itself changed (§7)."""
     old_profile = _snapshot_profile(snapshot_raw)
     if old_profile is None:
         return _PROFILE_CHANGED

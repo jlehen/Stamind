@@ -96,11 +96,13 @@ One invocation has exactly one kind, so `kind` lives on the change and not on ea
 and deduplicated again at display time.
 
 `macrocycle_id` deliberately lives at both levels, doing different jobs. The row-level
-`workouts.macrocycle_id` column stays: it is the per-date tag every scoping read uses
-(goal stand-down, `plan show`), a generate spanning two plans writes two values across
-its rows exactly as today, and `change.append` takes it per row like any other field.
-The change-level copy here is context for `workout batches`; a generate spanning two
-plans stamps the version governing the span's start.
+`workouts.macrocycle_id` column stays: it is the per-date tag goal stand-down reads on a
+day no plan covers (DESIGN_backward_evaluation.md §14.3), a generate spanning two plans
+writes two values across its rows exactly as today, and `change.append` takes it per row
+like any other field. The change-level copy here is context for `workout batches`, and on a
+`stand-down` it names the goal called off, which reinstate reads (§10); a generate spanning
+two plans stamps the version governing the span's start. Amended 2026-12-11: only a
+`stand-down` writes the change-level copy; `workout batches` reads the row-level tag.
 
 A change row is written even when the pass appends nothing. An adapt that looked at the
 metrics and held is a real event, and worth being able to see. `workout batches` labels a
@@ -371,11 +373,11 @@ athlete will actually do is the eased one in row 87. With lineage ids the id the
 reads is the id the command needs.
 
 `archived_at` is the one key that disappears from the dict. Its history readers
-(`workout batches`, `workout rollback`, `plan show`'s archived listing) move to
-`change_id` (§10). It has one non-history reader too: `clear_honored_after`
-(`db/constraints.py`) un-honors constraints by comparing their `honored_at` against the
-restored batch's `archived_at`. That comparison survives, re-keyed to the target change's
-`created_at` (§10).
+(`workout batches`, `workout rollback`) move to `change_id` (§10); `plan show` no longer
+lists archived sessions (DESIGN_plan_rollback.md §7). It has one non-history reader too:
+`clear_honored_after` (`db/constraints.py`) un-honors constraints by comparing their
+`honored_at` against the restored batch's `archived_at`. That comparison survives, re-keyed
+to the target change's `created_at` (§10).
 
 One consequence for the type pin: `Workout` now describes the hydrated dict, not the
 physical table, so `test_types.py` can no longer check it against
@@ -631,12 +633,14 @@ about which of the two pushes it belongs to, and does not even match its own wri
 
 | Column | What it records |
 |---|---|
-| `pushed_signature` | what the last ordinary push sent to Calendar |
-| `adherence_pushed_signature` | what the last `compare --mark` adherence push sent |
+| `pushed_signature` | what the last push sent to Calendar |
+| `adherence_pushed_signature` | the verdict mark the last push sent; NULL when it sent none |
 
 Both are skip-the-redundant-write memos. The second one earns its keep on `sm data pull`,
 which stamps adherence verdicts onto past events as a ride-along on every pull; without it a
 `sm data pull -d 30d` over a settled range issues thirty identical Calendar writes.
+An ordinary push rewrites the whole event, so it forgets `adherence_pushed_signature`, and
+`workout push` marks the past days it pushed again.
 
 One property that is currently hand-rolled now falls out. `save_workout` deliberately never
 touches `pushed_signature`, so that any content change reads as `stale`. Under revisions the
@@ -742,9 +746,11 @@ with a keep marker — `{"date", "sport_type", "keep": true}`, and nothing else.
 prescription, so a hold cannot be mistaken for a rewrite; it appends no revision; and it
 counts as *proposed* for the displacement rule, so the date keeps it. A session the week planner
 wants reworded takes a full entry instead, and is applied as the change it is.
-`RevisionProposal.held` carries the held slots, and `pair_revisions` (preview) and
-`workout_revision_apply` (write) both union them into the date's proposed sports — one rule,
-read in the two places that must agree about what disappears.
+`RevisionProposal.held` carries the held slots, and `pair_revisions` unions them into the
+date's proposed sports. The preview draws its pairs and removals from `pair_revisions`, and
+`workout_revision_apply` (the write) takes its own from the same function, against the
+sessions standing when it runs: one rule, so the two cannot disagree about what disappears
+or which session a new one continues.
 
 The no-op backstop stays, and now *holds* rather than drops: a model that re-lists verbatim
 anyway gets the same protection. A `rest` constraint still outranks a hold — §6 clears the
@@ -932,21 +938,22 @@ still has days ahead), and reports it exactly as today. Same comparison, new tim
 
 **Two commands reuse the primitive with a derived target.**
 
-- **`plan rollback` to version V** targets the moment just after V's newest change — the
-  newest change that appended any revision tagged with V (`workouts.macrocycle_id`). The
-  restore is point-in-time and *unscoped*, exactly the primitive above: restoring the
-  whole moment is what keeps the one-session-live-twice argument intact, and it matches
-  today, where the archive sweep displaces everything live and restores V's batch.
-  Flipping the active version (`set_active_macrocycle`) stays a separate plan-table
-  write, exactly as now.
+- **`plan rollback` to version V** undoes the first `generate` or `rollback` change
+  written after V's `superseded_at` and every change after it (DESIGN_plan_rollback.md §4,
+  amended 2026-12-10). The restore is point-in-time and
+  *unscoped*, exactly the primitive above: restoring the whole moment is what keeps the
+  one-session-live-twice argument intact, and it matches today, where the archive sweep
+  displaces everything live and restores V's batch. Flipping the active version
+  (`set_active_macrocycle`) stays a separate plan-table write, exactly as now.
 - **Goal stand-down / reinstate.** Stand-down appends, under one `stand-down` change, a
-  void from today onward for every live session tagged with one of the goal's plan
-  versions — the same row-level `macrocycle_id` scoping that spares a neighbouring goal
-  today. Reinstate is its mirror, read off the live view: every lineage whose live
-  revision is a stand-down void tagged with one of the goal's versions gets a copy of
-  the revision that void ended, stamped `restored_from`, under one `reinstate` change,
-  floored at today. A slot regenerated or edited since the stand-down no longer has that
-  void live and is left alone — something else owns it now.
+  void from today onward for every live session the goal owns: the plan in force on its
+  day is the goal's, or, on a day no plan covers, its tag names one of the goal's versions
+  (DESIGN_backward_evaluation.md §14.3, amended 2026-12-10). The change carries the goal's
+  plan version. Reinstate is its mirror, read off the live view: every lineage whose live
+  revision is a void of that change gets a copy of the revision that void ended, stamped
+  `restored_from`, under one `reinstate` change, floored at today. A slot regenerated or
+  edited since the stand-down no longer has that void live and is left alone — something
+  else owns it now.
 
 ## 11. What each command does under this model
 
@@ -956,8 +963,8 @@ still has days ahead), and reports it exactly as today. Same comparison, new tim
 | `workout adapt` | `adapt` | A revision per eased session; a void for a session it drops. A session it moves to another day or substitutes cross-sport: a void at the source and a revision at the destination carrying the session's lineage — the move shape (§4). The move is named in the answer's `replaces`, the field `workout generate` already uses (DESIGN_plan_change_continuity.md §4.5); the day it empties gets a rest row written by the app, unless an activity is already recorded on it (amended 2026-10-20: on Tuesday 20 October a rest day written at 19:11 was graded "rest broken" by the 08:19 ride the athlete told the coach about). **No more `DELETE`.** |
 | `workout tweak` | `tweak` | What `workout adapt` appends, on the days the athlete's request is about only (DESIGN_workout_tweak.md §3). |
 | `workout rollback` | `rollback` | A copy of each lineage's pre-target revision (§10). |
-| `plan rollback` | `rollback` | The same point-in-time primitive, targeted at the moment just after the restored version's newest change (§10); flipping the active version stays a plan-table write. |
-| goal archive / reinstate | `stand-down` / `reinstate` | Stand-down: one void per live session tagged with the goal's plan versions, from today on. Reinstate: one copy per lineage still live as such a void (§10). |
+| `plan rollback` | `rollback` | The same point-in-time primitive, targeted at the first `generate` or `rollback` change written after the restored version was superseded (§10); flipping the active version stays a plan-table write. |
+| goal archive / reinstate | `stand-down` / `reinstate` | Stand-down: one void per live session the goal owns, from today on, under a change carrying the goal's plan version. Reinstate: one copy per lineage still live as a void of that change (§10). |
 | `workout push` | — | Writes only `workout_calendar_state`. Appends nothing. |
 | `workout compare --mark` | — | Writes only `workout_calendar_state`. Appends nothing. |
 
@@ -1091,6 +1098,10 @@ reset, not a write path to convert. It drops the two triggers, deletes `workouts
 `workout_changes` and `workout_calendar_state` together, and recreates the triggers —
 and it is the second name `test_workouts_table_is_append_only` declares, beside the
 migration function.
+
+Amended 2026-12-11: `workout wipe`, `data wipe` and `wipe_workouts` are removed, cut after the
+October code review: unused. The tests' reset in `tests/helpers.py` now drops and recreates
+the triggers itself, outside the directory the test walks.
 
 **Behaviour tests, each pinning something this design claims:**
 

@@ -1,11 +1,6 @@
-"""Reading the run journal back: which runs are on disk, and which of them were asked for.
-
-`stamind/journal.py` owns what a record is and how it is written; this file turns the
-records of one window into a `RunSummary` per run and applies the flags that narrow the
-listing (DESIGN_logging.md §7). It prints nothing — `views.py` does that.
-
-Every stamp in the files is UTC (§4), so every date question here goes through the
-athlete's zone first: "what happened on Tuesday" is answered in local terms.
+"""Which runs the journal holds and which were asked for: one `RunSummary` per run of a window,
+narrowed by the flags (DESIGN_logging.md §7); `views.py` prints. Every stamp is UTC (§4), so
+every date question is answered in the athlete's zone.
 """
 import argparse
 from dataclasses import dataclass, field
@@ -129,11 +124,8 @@ def collect(start_day: Optional[date], end_day: Optional[date]) -> Dict[str, Run
 
 
 def date_window(args: argparse.Namespace) -> tuple:
-    """The local date window `-d` asked for, or (None, None) for everything on disk.
-
-    The same `-d start..end` grammar every other range command speaks
-    (DESIGN_cli_selectors.md §3), rather than the `--since`/`--until` pair that retired
-    with it — one vocabulary, so `-d 7d` reads here exactly as it does in `data pull`."""
+    """The local date window `-d` asked for (DESIGN_cli_selectors.md §3), or (None, None) for
+    everything on disk."""
     start, end = resolve_window(args)
     return _as_date(start), _as_date(end)
 

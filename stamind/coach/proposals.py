@@ -1,18 +1,10 @@
 """What the coach proposes, before the athlete has accepted it.
 
-These records exist to stop the same rule being written twice on both sides of a
-boundary. When the CLI preview re-derived a proposal's displaced session and date range,
-preview and apply could disagree about what disappears; when ``plan_generate``
-fingerprinted at prompt time and ``plan_apply`` re-read at accept time, an edit in
-between silently defeated the staleness detector.
-
-So a proposal carries the facts it was computed from, and the consumer renders rather
-than recomputes. Records only: the logic that fills them in lives in `revisions.py`. Two
-things are read off them here, because both sides of the boundary need the same answer: the
-trip to JSON and back, for a proposal saved until the athlete answers it
-(DESIGN_waiting_proposal.md §3, DESIGN_long_runs_beside_chat.md §4), and
-`sessions_replaced`, the count the terminal's question and the saved weeks' question both
-name.
+Frozen records that carry the facts they were computed from, so the consumer renders
+rather than recomputes and the preview and apply cannot disagree
+(DESIGN_constraint_honoring.md §3); `revisions.py` fills them in. Also the trip to JSON and
+back for a proposal saved until the athlete answers (DESIGN_waiting_proposal.md §3,
+DESIGN_long_runs_beside_chat.md §4), and `sessions_replaced`, the count both questions name.
 """
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple, TypedDict
@@ -38,17 +30,10 @@ class RevisionPair:
 
 @dataclass(frozen=True)
 class RevisionProposal:
-    """An in-place rewrite of the sessions in a window, before it has been accepted.
-
-    `workout adapt`'s shape: rows revised where they stand rather than rebuilt from a
-    date onward, which is what separates it from `GenerateProposal` below. Applied by
-    `workout_revision_apply`.
-
-    `range_start`/`range_end` are the window the week planner actually evaluated, not the span of
-    the proposals it happened to return. Apply deletes overridden sessions across this
-    range, so the two must be the same window or apply removes sessions the preview never
-    showed — which is also why every caller renders these rather than its own request.
-    """
+    """An in-place rewrite of the sessions in a window, before it is accepted; applied by
+    `workout_revision_apply`. `range_start`/`range_end` are the window the week planner
+    evaluated: apply ends overridden sessions across it, so callers render these, never their
+    own request."""
     reason: str
     workouts: List[Dict[str, Any]]
     range_start: str
@@ -123,17 +108,10 @@ def revision_from_json(saved: Dict[str, Any]) -> RevisionProposal:
 
 @dataclass(frozen=True)
 class StandingLine:
-    """One row of the report `workout generate` prints for a session the athlete has
-    already been told about (DESIGN_plan_change_continuity.md §4.5).
-
-    `outcome` is what apply will actually do to the session, not what the week planner answered:
-    a wording-only revision is suppressed by the no-op rule and a rest constraint removes
-    days no answer mentions, so reporting the answers would tell the operator the wrong
-    thing in both directions.
-
-    `outcome` is one of `kept`, `revised`, `moved` or `cancelled`. `becomes` is the new
-    form for a revision and the ISO date for a move, and is empty otherwise.
-    """
+    """One row of `workout generate`'s report on a session the athlete was already told about
+    (DESIGN_plan_change_continuity.md §4.5). `outcome` (`kept`, `revised`, `moved` or
+    `cancelled`) is what apply will do, not what the week planner answered; `becomes` is the
+    new form, or the ISO date of a move."""
     date: str
     sport_type: str
     title: str
@@ -148,17 +126,10 @@ class StandingLine:
 
 @dataclass(frozen=True)
 class GenerateProposal:
-    """A `workout generate` result, before anything has been written.
-
-    Generation is archive-and-rebuild, so the athlete sees the sessions first and the
-    write happens only on a `y` (ARCHITECTURE.md §"Workout Generation"). `workouts` are
-    already tagged with the `macrocycle_id` governing their date, and `displaced` is the
-    live plan this would archive — both decided here, so the preview and the apply cannot
-    disagree about what appears and what disappears.
-
-    `gen_start`/`gen_end` bound the rebuild at BOTH ends: the selectors pick a span, and
-    days outside it keep the sessions they already have (DESIGN_cli_selectors.md §8).
-    """
+    """A `workout generate` result before anything is written. `workouts` carry the
+    `macrocycle_id` of their date and `displaced` the live sessions it replaces, both decided
+    here so the preview and apply agree; `gen_start`/`gen_end` bound the rewrite at both ends
+    (DESIGN_cli_selectors.md §8)."""
     reasoning: str
     workouts: Tuple[Dict[str, Any], ...] = ()
     displaced: Tuple[Dict[str, Any], ...] = ()
@@ -189,9 +160,8 @@ class GenerateProposal:
 
 
 def sessions_replaced(proposal: GenerateProposal) -> int:
-    """How many live sessions accepting the proposal archives. A kept session is already
-    live and is not rewritten, and every kept slot is in `displaced` by construction, so
-    subtracting is exact."""
+    """How many live sessions accepting the proposal replaces: `displaced` minus the kept
+    sessions, which are always in `displaced`."""
     kept = sum(1 for w in proposal.workouts if w.get('keep'))
     return max(0, len(proposal.displaced) - kept)
 

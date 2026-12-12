@@ -80,9 +80,8 @@ def glyph(result: Dict[str, Any], day: str, today: str) -> str:
 
 
 def gap_ratio(result: Dict[str, Any]) -> float:
-    """Actual over planned for a partial session, in the measure its colour follows: the
-    sets when a gym log grades it, else the load when it is off the plan, else the length
-    (§3.2)."""
+    """Actual over planned for a partial session, in the measure its colour follows: sets,
+    else load, else length (§3.2)."""
     gaps = {g.measure: g for g in off_plan_gaps(result["planned"], result["completed"])}
     return (gaps.get(SETS) or gaps.get(LOAD) or gaps[DURATION]).ratio
 

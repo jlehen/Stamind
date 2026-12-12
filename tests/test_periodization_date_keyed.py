@@ -200,8 +200,8 @@ class TestDateKeyedGeneration(unittest.TestCase):
     def test_a_span_crossing_two_plans_tags_each_session_with_its_own(
         self, mock_client, _mock_calendar
     ):
-        """`plan rollback` accounting keys off macrocycle_id, so a session belongs to the
-        plan governing its date — not to one id stamped across the whole batch."""
+        """Each session is tagged with the plan governing its date, not with one id stamped
+        across the whole batch."""
         first = self._goal("Spring 10k", _days_out(20))
         early = self._plan(first, "spring", [("Base", _days_out(0), _days_out(20))])
         second = self._goal("Autumn Marathon", _days_out(90))

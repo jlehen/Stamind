@@ -1,8 +1,5 @@
-"""SQLite persistence layer.
-
-One ``Database`` class, assembled here from a mixin per domain so no one file holds the
-whole schema's worth of methods. Nothing else is exported: the process-wide handle is
-``runtime.db``, which is what every caller reads.
+"""SQLite persistence: one `Database`, assembled here from a mixin per domain and reached only
+through `runtime.db`; nothing else is exported (ARCHITECTURE.md §4).
 """
 
 from stamind.db.base import BaseDB, SettingsMixin
@@ -23,7 +20,6 @@ from stamind.db.retrospectives import RetrospectivesMixin
 from stamind.db.queue import QueueMixin
 from stamind.db.page_files import PageFilesMixin
 from stamind.db.strength import StrengthMixin
-from stamind.db.wipes import WipesMixin
 
 
 class Database(
@@ -44,7 +40,6 @@ class Database(
     QueueMixin,
     PageFilesMixin,
     StrengthMixin,
-    WipesMixin,
     SchemaMixin,
     BaseDB,
 ):

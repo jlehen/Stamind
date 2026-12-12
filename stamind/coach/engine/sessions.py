@@ -1,15 +1,11 @@
 """How the week planner writes one session entry.
 
-The prompt sections about a single session rather than about the span: the sport enum
-both schemas list, a run, a ride or a swim written as steps, the `replaces` field, the
-strength brief, what the athlete said about a session, the sessions just outside the days
-being written, what may not be rewritten, how a move is written, and what a benchmark entry
-must keep; and `ask_week_planner`, the call both send, which checks the steps (§4 of
-DESIGN_endurance_steps.md). The first seven sections are sent by `workout generate` and
-`workout adapt` both,
-and a second copy of one would slowly stop meaning the same thing in the two prompts
-(DESIGN_adapt_task_prompt.md §1). The last three only adapt sends today; they live here
-because they are about the entry, not about adapting.
+The sections about a single session: the sport enum and the athlete's names, the steps of
+a run, a ride or a swim, `replaces`, the strength brief, the athlete's words about a
+session, the neighbouring sessions, what may not be rewritten, a move and a benchmark
+entry; and `ask_week_planner`, the call both prompts send, which checks the steps
+(DESIGN_endurance_steps.md §4). The last three only `workout adapt` sends. One copy
+serves both prompts, since a second would drift (DESIGN_adapt_task_prompt.md §1).
 """
 import json
 from typing import Any, Callable, Dict, List, Optional, Sequence
@@ -105,6 +101,20 @@ A 75-minute ride:
 """
 
 
+# The two names an entry gives the athlete, the same in both schemas.
+SESSION_NAME_FIELDS = (
+    '      "short_name": "Hills", (At most 5 characters naming the kind of session,\n'
+    '        e.g. "Easy", "Long", "Hills", "Tempo", "Z2", "VO2", "Gym". null on a\n'
+    '        rest day)\n'
+    '      "summary": "Ride 66-74% FTP on a flat route.",\n'
+    '        (For the athlete: at most 2 short sentences, about 20 words, a hard\n'
+    '        limit. What to do, and the one or two targets to hold, by zone or as a\n'
+    '        share of the threshold, never watts, beats or a pace. Plain words,\n'
+    '        no name coined in the description. null on a strength session, whose\n'
+    '        line the strength planner writes, and on a rest day)\n'
+)
+
+
 STEPS_FIELD = (
     '      "steps": [...] (Running, cycling and swimming only: see WRITING AN ENDURANCE\n'
     "        SESSION. Leave it out on every other sport and on a rest day),\n"
@@ -143,14 +153,9 @@ def ask_week_planner(
 
 
 def replaces_field(listing: str) -> str:
-    """The `replaces` member of a revision response schema: how a session says which slot
-    it came from (DESIGN_plan_change_continuity.md §4.5).
-
-    `listing` names the user-content section holding the sessions it may point at —
-    `workout generate` answers for SESSIONS ALREADY STANDING, `workout adapt` for the
-    PLANNED WORKOUTS it was shown. One builder for both, because a second copy of a field
-    slowly stops meaning the same thing in the two prompts (DESIGN_adapt_task_prompt.md §1).
-    """
+    """The `replaces` member of a revision schema (DESIGN_plan_change_continuity.md §4.5).
+    `listing` names the section holding the sessions it may point at; one builder serves both
+    prompts (DESIGN_adapt_task_prompt.md §1)."""
     return (
         '      "replaces": {"date": "YYYY-MM-DD", "sport_type": "..."} (OMIT unless this\n'
         f"        session takes the place of one listed in {listing} that\n"
@@ -161,16 +166,9 @@ def replaces_field(listing: str) -> str:
 
 
 def strength_brief_task(has_message: bool = False) -> str:
-    """The one instruction that makes a strength day's description a brief
-    (DESIGN_strength_tracking.md §9).
-
-    Always on, in both the generate and the adapt TASK: a strength day can fall anywhere in
-    a span, and Stamind's strength planner writes every one of them from the sets the
-    athlete actually lifted — which this call is never shown.
-
-    `has_message` adds how a request made inside a strength session reaches that call: the
-    week planner writes it into the brief (DESIGN_workout_tweak.md §4).
-    """
+    """The instruction that makes a strength day's description a brief, in both TASKs
+    (DESIGN_strength_tracking.md §9). `has_message` adds how a request made inside a strength
+    session reaches the strength planner (DESIGN_workout_tweak.md §4)."""
     return _STRENGTH_BRIEF_TASK + (_STRENGTH_REQUEST_TASK if has_message else "")
 
 
@@ -288,13 +286,9 @@ def neighbour_sessions_section(neighbour_workouts: Sequence[Workout], eval_date:
 
 
 def move_task() -> str:
-    """The MOVING A SESSION TO ANOTHER DAY section, always-on in the adapt TASK.
-
-    A move used to be two entries the model had to remember to pair, and forgetting the
-    second left the session standing on both days (DESIGN_adapt_task_prompt.md §2). It is
-    now one entry naming the slot it came from, which is also what carries the session's
-    history to its new day (DESIGN_workout_revisions.md §11).
-    """
+    """The MOVING A SESSION TO ANOTHER DAY section, always on in the adapt TASK: one entry
+    naming the slot it came from (DESIGN_adapt_task_prompt.md §2,
+    DESIGN_workout_revisions.md §11)."""
     return """
 ### MOVING A SESSION TO ANOTHER DAY
 Return the session ONCE, on its new date, written out in full, with
@@ -314,13 +308,9 @@ session too if it should survive.
 
 
 def benchmark_task() -> str:
-    """The PROTECTING A BENCHMARK section of the adapt TASK
-    (DESIGN_benchmark_workouts.md §4.2).
-
-    Its own function rather than inline prose because the closing line — that an unchanged
-    benchmark is not returned — is what makes `workout_revision_apply`'s
-    `clear_benchmark` inference sound, so the two must not drift apart.
-    """
+    """The PROTECTING A BENCHMARK section of the adapt TASK (DESIGN_benchmark_workouts.md §4.2).
+    Its closing line, that an unchanged benchmark is not returned, is what
+    `workout_revision_apply`'s `clear_benchmark` inference relies on: keep the two in step."""
     return """
 ### PROTECTING A BENCHMARK — RESCHEDULE, DON'T DILUTE
 A session tagged "[BENCHMARK ...]" is a fitness test: measurement, not stimulus, so the

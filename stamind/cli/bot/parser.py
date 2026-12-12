@@ -1,8 +1,5 @@
-"""Argparse wiring for the `bot` command group.
-
-Each sub-parser binds its handler with set_defaults(func=...), so the flags and the
-function that reads them are defined together. `stamind_cli` imports `add_bot_parser`
-from here and names nothing else in this package.
+"""Argparse wiring for the `bot` command group; each sub-parser binds its handler with
+`set_defaults(func=...)`. `stamind_cli` imports `add_bot_parser` and nothing else here.
 """
 from stamind.cli.bot.capture import CAPTURE_INTENTS, run_bot_capture
 from stamind.cli.bot.route import run_bot_route

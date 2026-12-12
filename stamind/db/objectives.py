@@ -1,6 +1,6 @@
 from typing import Any, List, Optional
-from stamind import clock
 from stamind.config import config
+from stamind.clock import day_str, parse_date, today_date, today_str
 from stamind.types import Objective
 
 
@@ -17,7 +17,7 @@ def goal_state(objective: Objective, as_of: Optional[str] = None) -> str:
     surface asks, so no two of them can disagree about what a goal's state is."""
     if objective.get('status') == ARCHIVED:
         return GOAL_ARCHIVED
-    today = as_of or clock.today_date().strftime("%Y-%m-%d")
+    today = as_of or today_str()
     return GOAL_COMPLETED if str(objective['target_date']) < today else GOAL_UPCOMING
 
 
@@ -61,20 +61,14 @@ class ObjectivesMixin:
             cursor.execute(
                 "SELECT * FROM objectives WHERE status != ? AND target_date >= ? "
                 "ORDER BY target_date ASC",
-                (ARCHIVED, clock.today_date().strftime("%Y-%m-%d")),
+                (ARCHIVED, today_str()),
             )
             return [dict(row) for row in cursor.fetchall()]  # type: ignore
 
     def get_active_objective(self, objective_id: Optional[int] = None) -> Optional[Objective]:
-        """The next goal still ahead, or the given one when an ID is passed.
-
-        The no-ID form used to return the earliest goal merely marked `active`, with no
-        date filter, so a goal whose date had passed stayed "the next goal" forever and
-        `plan generate` refused with "there is no window to plan in" until the athlete
-        marked it completed by hand (§12). The ID form resolves any goal that has not been
-        archived, past or future — callers that mean "planning target" check the window
-        themselves and give a better error than a missing row would.
-        """
+        """The next goal not called off dated today or later; with an ID, that goal, past or
+        future, unless called off, and a caller wanting a planning target checks its window
+        itself (DESIGN_backward_evaluation.md §12)."""
         with self._get_connection() as conn:
             cursor = conn.cursor()
             if objective_id is not None:
@@ -86,7 +80,7 @@ class ObjectivesMixin:
                 cursor.execute(
                     "SELECT * FROM objectives WHERE status != ? AND target_date >= ? "
                     "ORDER BY target_date ASC LIMIT 1",
-                    (ARCHIVED, clock.today_date().strftime("%Y-%m-%d")),
+                    (ARCHIVED, today_str()),
                 )
             row = cursor.fetchone()
             return dict(row) if row else None  # type: ignore
@@ -94,22 +88,20 @@ class ObjectivesMixin:
     def get_preceding_objectives(
         self, target_date: str, history_days: Optional[int] = None
     ) -> List[Objective]:
-        """Goals strictly before target_date, up to history_days ago — completed ones very
-        much included, since they are the whole point of the lookup (§12).
-
-        `history_days` (default `coach.goals_lookback_days`, 90) still bounds it: this
-        feeds the plan-start computation, which wants the *recent* preceding goal.
-        """
+        """The goals not called off dated before `target_date`, completed ones included, newest
+        first. The window starts `history_days` (default `coach.goals_lookback_days`) before the
+        earlier of `target_date` and today. The plan start follows the most recent of them
+        (DESIGN_backward_evaluation.md §12)."""
         if history_days is None:
             history_days = config.goals_lookback_days
 
         # Calculate the lower bound date
-        from datetime import datetime, timedelta
-        target_date_obj = datetime.strptime(target_date, "%Y-%m-%d").date()
-        today = clock.today_date()
+        from datetime import timedelta
+        target_date_obj = parse_date(target_date)
+        today = today_date()
         reference_date = min(today, target_date_obj)
         lower_bound_obj = reference_date - timedelta(days=history_days)
-        lower_bound_str = lower_bound_obj.strftime("%Y-%m-%d")
+        lower_bound_str = day_str(lower_bound_obj)
 
         with self._get_connection() as conn:
             cursor = conn.cursor()
@@ -146,7 +138,7 @@ class ObjectivesMixin:
                     ).fetchone()
                     if (row is not None and row['status'] != ARCHIVED
                             and row['archived_on'] is None):
-                        updates['archived_on'] = clock.today_str()
+                        updates['archived_on'] = today_str()
                 elif updates['status'] == 'active':
                     updates['archived_on'] = None
             fields = ", ".join([f"{k} = ?" for k in updates.keys()])

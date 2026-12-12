@@ -1,23 +1,16 @@
-"""Which days a selector covers (DESIGN_cli_selectors.md).
-
-`cli/selectors.py` parses `-d/-m/-M/-g` into ranges without touching anything. This file
-turns those ranges into one (start_date, end_date) pair, which needs the database: a
-mesocycle ID, a macrocycle ID and a goal ID each have to be looked up to learn the days
-they span. `resolve_goal`, `goal_span_start` and `goal_range_for_window` answer the same
-question from the goal side — which goal, and where its own span opens.
-
-Each command declares its own default window and direction when it registers the flags,
-so no handler re-implements "no filter means the last N days".
+"""Which days a selector covers (DESIGN_cli_selectors.md): the ranges `cli/selectors.py` parsed,
+made one (start_date, end_date) pair by looking up mesocycle, macrocycle and goal IDs.
+`resolve_goal`, `goal_span_start` and `goal_range_for_window` answer from the goal side: which
+goal, and where its span opens.
 """
 import argparse
 import sys
-from datetime import datetime, timedelta
 from typing import Optional
 
 from stamind import runtime
 from stamind.text import red
 from stamind.output import notice
-from stamind.clock import today_date as _today_date, today_str as _today_str
+from stamind.clock import shift, today_str as _today_str
 from stamind.cli.selectors import (
     DateRange, IdRange, OFFSET_RE, offset_days, parse_date_range,
 )
@@ -96,14 +89,12 @@ def _date_window(
     match = OFFSET_RE.match(rng.span)
     days = max(1, offset_days("", match.group(2), match.group(3)))
     if direction == "forward":
-        return today, (_today_date() + timedelta(days=days - 1)).strftime("%Y-%m-%d")
-    return (_today_date() - timedelta(days=days - 1)).strftime("%Y-%m-%d"), today
+        return today, shift(today, days - 1)
+    return shift(today, 1 - days), today
 
 
 def _span_before(end: str, span_days: int) -> str:
-    return (
-        datetime.strptime(end, "%Y-%m-%d").date() - timedelta(days=span_days - 1)
-    ).strftime("%Y-%m-%d")
+    return shift(end, 1 - span_days)
 
 
 def resolve_window(args: argparse.Namespace) -> tuple[Optional[str], Optional[str]]:
@@ -182,12 +173,10 @@ def resolve_goal(goal_id: Optional[int]) -> Optional[dict]:
         if not goal:
             notice(f"Goal with ID {goal_id} not found.", red)
         return goal
-    objectives = runtime.db.upcoming_objectives()
-    if not objectives:
+    goal = runtime.db.get_active_objective()
+    if not goal:
         notice("No active goals found. Stamind needs at least one goal.")
-        return None
-    objectives.sort(key=lambda x: str(x['target_date']))
-    return objectives[0]
+    return goal
 
 
 def goal_span_start(goal: Optional[dict]) -> Optional[str]:
@@ -195,28 +184,17 @@ def goal_span_start(goal: Optional[dict]) -> Optional[str]:
     earlier than today (DESIGN_cli_selectors.md §9)."""
     if not goal:
         return None
-    today = _today_date().strftime("%Y-%m-%d")
+    today = _today_str()
     preceding = runtime.db.get_preceding_objectives(goal['target_date'])
     if not preceding:
         return today
-    day_after = (
-        datetime.strptime(preceding[0]['target_date'], "%Y-%m-%d").date()
-        + timedelta(days=1)
-    ).strftime("%Y-%m-%d")
-    return max(day_after, today)
+    return max(shift(preceding[0]['target_date'], 1), today)
 
 
 def goal_range_for_window(start: str, end: str) -> Optional[IdRange]:
-    """The `-g` selector naming every upcoming goal whose own span overlaps [start, end].
-
-    What a constraint-triggered replan targets: the plans that actually cover the
-    disrupted days, never the next goal on the calendar (DESIGN_constraints.md §7).
-    None when no goal's span holds any of them — a window wholly behind us, or one
-    dated past the last goal — where there is no plan to reshape.
-
-    Goals partition the timeline, so the overlap is contiguous and an IdRange over its
-    two ends re-derives exactly this set through the shared grammar (§9).
-    """
+    """The `-g` range of every upcoming goal whose span overlaps [start, end], or None: what a
+    constraint's replan rebuilds (DESIGN_constraints.md §7). Goals partition the timeline, so
+    an IdRange of the two ends names exactly the overlapping goals (§9)."""
     overlapping = [
         g for g in runtime.db.upcoming_objectives()
         if str(g['target_date']) >= start and str(goal_span_start(g)) <= end

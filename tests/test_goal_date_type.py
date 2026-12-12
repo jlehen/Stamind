@@ -101,7 +101,8 @@ class TestGoalDateType(unittest.TestCase):
         self._add_goal(title="Climb PB", date_type="horizon")
 
         mock_client.complete.side_effect = [MOCK_MACRO_RESPONSE, MOCK_WORKOUTS_RESPONSE]
-        coach_service.replan(force=False)
+        coach_service.plan_generate(force=False)
+        coach_service.workout_generate()
         self.assertEqual(mock_client.complete.call_count, 2)
 
         plan_prompt = mock_client.complete.call_args_list[0][0][0]
@@ -125,7 +126,8 @@ class TestGoalDateType(unittest.TestCase):
         self._add_goal()
 
         mock_client.complete.side_effect = [MOCK_MACRO_RESPONSE, MOCK_WORKOUTS_RESPONSE]
-        coach_service.replan(force=False)
+        coach_service.plan_generate(force=False)
+        coach_service.workout_generate()
         self.assertEqual(mock_client.complete.call_count, 2)
 
         plan_prompt = mock_client.complete.call_args_list[0][0][0]
@@ -137,23 +139,6 @@ class TestGoalDateType(unittest.TestCase):
         gen_prompt = mock_client.complete.call_args_list[1][0][0]
         self.assertIn("competes with the effort it is meant to", gen_prompt)
         self.assertNotIn("a boundary week near it is an ordinary boundary", gen_prompt)
-
-    def test_event_date_for_macrocycle_is_none_for_horizon_goals(self):
-        pin_clock(self, "2026-06-01")
-        for date_type, expected_date in (("event", True), ("horizon", False)):
-            obj_id = self._add_goal(title=f"Goal {date_type}", date_type=date_type)
-            macro_id = test_db.save_macrocycle(
-                objective_id=obj_id, strategy="s",
-                goals_hash="h1", constraints_hash="h2",
-                mesocycles=[{"name": "Base", "start_date": "2026-06-01",
-                             "end_date": "2026-09-27", "focus": "f"}],
-            )
-            resolved = coach_service._event_date_for_macrocycle(macro_id)
-            if expected_date:
-                self.assertIsNotNone(resolved)
-                self.assertEqual(resolved.isoformat(), GOAL_DATE)
-            else:
-                self.assertIsNone(resolved)
 
     def test_cli_add_edit_and_list(self):
         code, out, _ = run_cli([

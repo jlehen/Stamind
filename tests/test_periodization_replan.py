@@ -94,8 +94,10 @@ class TestReplan(unittest.TestCase):
         }
 
         mock_client.complete.side_effect = [mock_macro_response, mock_workouts_response]
-        reason, workouts = coach_service.replan(force=False)
-        self.assertEqual(reason, "Microcycle generated reasoning")
+        coach_service.plan_generate(force=False)
+        generated = coach_service.workout_generate()
+        self.assertEqual(generated.reasoning, "Microcycle generated reasoning")
+        workouts = coach_service.workout_generate_apply(generated)
         self.assertEqual(_session_titles(workouts), ["Base Run"])
         self.assertEqual(mock_client.complete.call_count, 2)
 
@@ -104,27 +106,26 @@ class TestReplan(unittest.TestCase):
         self.assertEqual(macro["strategy"], "Simulated overall strategy")
         self.assertEqual(len(test_db.get_mesocycles_for_macrocycle(macro["id"])), 2)
 
-        # No changes + force=False → reuse macrocycle, generate workouts only
+        # No changes + force=False → reuse macrocycle, no model call
         mock_client.complete.reset_mock()
-        mock_client.complete.side_effect = [mock_workouts_response]
-        coach_service.replan(force=False)
+        self.assertTrue(coach_service.plan_generate(force=False)["reused"])
+        self.assertEqual(mock_client.complete.call_count, 0)
+
+        # force=True → a new strategy
+        mock_client.complete.reset_mock()
+        mock_client.complete.side_effect = [mock_macro_response]
+        coach_service.plan_generate(force=True)
         self.assertEqual(mock_client.complete.call_count, 1)
 
-        # force=True → regenerate everything
-        mock_client.complete.reset_mock()
-        mock_client.complete.side_effect = [mock_macro_response, mock_workouts_response]
-        coach_service.replan(force=True)
-        self.assertEqual(mock_client.complete.call_count, 2)
-
-        # New goal added → hash mismatch → regenerate everything
+        # New goal added → hash mismatch → a new strategy
         test_db.add_objective(
             title="Mini Triathlon", target_date="2026-08-01",
             sport_type="cycling",
         )
         mock_client.complete.reset_mock()
-        mock_client.complete.side_effect = [mock_macro_response, mock_workouts_response]
-        coach_service.replan(force=False)
-        self.assertEqual(mock_client.complete.call_count, 2)
+        mock_client.complete.side_effect = [mock_macro_response]
+        coach_service.plan_generate(force=False)
+        self.assertEqual(mock_client.complete.call_count, 1)
 
     def _plan_with_mesocycle_under_way(self, target_date: str = "2026-11-01") -> int:
         """A goal whose active plan holds one mesocycle straddling the pinned today."""

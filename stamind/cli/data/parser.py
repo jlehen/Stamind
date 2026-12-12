@@ -8,7 +8,7 @@ from stamind.cli.data.analysis import (
     run_data_bootstrap, run_data_reflect, run_data_show_analysis,
 )
 from stamind.cli.data.backup import run_data_backup
-from stamind.cli.data.cache import run_data_backfill_tss, run_data_pull, run_data_wipe
+from stamind.cli.data.cache import run_data_backfill_tss, run_data_pull
 from stamind.cli.data.publish import run_data_publish, run_data_unpublish
 from stamind.cli.data.show import run_data_show_activities, run_data_show_metrics
 
@@ -216,30 +216,6 @@ def add_data_parser(subparsers, pull_bypass_parser, llm_debug_parser):
         help="Show the short-horizon reconstruction from the last 'data reflect' instead "
              "of the bootstrap one"
     )
-
-    # data wipe
-    d_wipe = data_subparsers.add_parser(
-        "wipe", advanced=True,
-        help="Wipe locally cached Garmin data and/or daily signals from the database",
-        description=(
-            "Delete locally cached data. With no scope flag, wipes everything (Garmin "
-            "metrics, baselines, activities, and ingested daily signals) and "
-            "resets the sync watermarks. --garmin or --calendar narrow the scope; -d "
-            "restricts it to a date window (the next 'data pull' re-fetches what was "
-            "removed)."
-        ),
-    )
-    d_wipe.set_defaults(func=run_data_wipe)
-    d_wipe.add_argument(
-        "--garmin", action="store_true",
-        help="Wipe only Garmin evidence (metrics, baselines, activities, analysis cache)"
-    )
-    d_wipe.add_argument(
-        "--calendar", "--signals", action="store_true", dest="calendar",
-        help="Wipe only ingested daily signals and reset the Calendar sync token"
-    )
-    add_selector_args(d_wipe, direction="none")
-    d_wipe.add_argument("-y", "--yes", action="store_true", help="Skip confirmation prompt")
 
     # data publish / unpublish — the pages' files in the bucket (DESIGN_miniapp_storage.md §9)
     d_publish = data_subparsers.add_parser(

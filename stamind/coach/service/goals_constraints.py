@@ -1,54 +1,53 @@
 """Goals and constraints: standing a goal down, and sizing what gets in its way.
 
-The two things that shape a plan without being one. A goal can be archived — its sessions
-stood down and its plan left intact — and reinstated, which recovers only what is still
-ahead. A constraint is sized before it is written: how much planned load its window
-displaces, and whether that is enough for the plan itself to want rebuilding. This file
-also holds the two captures, where a constraint or a signal the athlete typed into a
-message becomes a row.
-
-It is one mixin of :class:`CoachService` — see coach/service/__init__.py.
+A goal is archived (its sessions stood down, its plan kept) and reinstated. A constraint
+is sized before it is written: the planned load it displaces, and whether that warrants
+proposing a new plan. Also the two captures, where a constraint or a signal the athlete
+typed becomes a row.
 """
-from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
 from stamind.config import config
 from stamind.analytics.load import planned_load
 from stamind.sports import canonical_sport
 from stamind import cycle_records, signals
-from stamind.clock import today_str as _today_str
+from stamind.clock import days_between, shift, today_str as _today_str
 
 
 class GoalsConstraintsMixin:
-    def _objective_macrocycle_ids(self, objective_id: int) -> List[int]:
-        """Every plan version the goal owns, active and superseded alike.
-
-        Archival works off all of them because a superseded version can still own live
-        sessions (DESIGN_backward_evaluation.md §14)."""
-        return [m['id'] for m in self._db.get_macrocycle_versions(objective_id)]
+    def _goal_of(self, session: Dict[str, Any], calling_off: int) -> Optional[int]:
+        """The goal a session belongs to: the one whose plan is in force on its date, else,
+        on a day past every plan, the one whose plan wrote it (DESIGN_backward_evaluation.md
+        §14.3). The plans of goals already called off are skipped; `calling_off`'s own is
+        not. None when neither says."""
+        ids = self._db.get_periodization_ids_for_date(session['date'], calling_off)
+        if ids:
+            return ids[0]
+        if session.get('macrocycle_id') is None:
+            return None
+        macro = self._db.get_macrocycle(session['macrocycle_id'])
+        if macro is None:
+            return None
+        return macro['objective_id']
 
     def goal_archive(self, objective_id: int) -> Dict[str, Any]:
-        """Stands the goal's future sessions down and clears them from Calendar.
+        """Stands the goal's sessions from today on down, under one `stand-down` change, and
+        records the mesocycle under way as cut short. The plan and the past sessions stay
+        (DESIGN_backward_evaluation.md §14, DESIGN_cycle_retrospective.md §3).
 
-        One void per live session the goal's plan versions own, from today on, under one
-        `stand-down` change — the same row-level `macrocycle_id` scoping that spares a
-        neighbouring goal (DESIGN_workout_revisions.md §10). The plan, its versions and its
-        feedback are untouched: calling a goal off hides it from planning but must not
-        destroy its history (DESIGN_backward_evaluation.md §14). Past sessions stay put —
-        a called-off race does not un-train the work already done.
-
-        It also records the mesocycle under way as cut short
-        (DESIGN_cycle_retrospective.md §3).
-
-        Returns {archived_workouts, untagged, first_date, last_date}."""
+        Returns {archived_workouts, untagged, first_date, last_date}.
+        """
         today_str = _today_str()
         cycle_records.record_call_off(self._db, objective_id, today_str)
-        sessions = self._db.live_workouts_for_macrocycles(
-            self._objective_macrocycle_ids(objective_id), today_str
-        )
+        owners = [
+            (w, self._goal_of(w, objective_id))
+            for w in self._db.get_workouts(start_date=today_str)
+        ]
+        sessions = [w for w, goal in owners if goal == objective_id]
         if sessions:
+            plan = self._db.get_macrocycle_for_objective(objective_id)
             with self._db.workout_change(
-                kind="stand-down", summary="Goal called off."
+                kind="stand-down", summary="Goal called off.", macrocycle_id=plan['id']
             ) as change:
                 for w in sessions:
                     change.void(
@@ -57,25 +56,21 @@ class GoalsConstraintsMixin:
                     )
         return {
             'archived_workouts': len(sessions),
-            'untagged': self._db.count_untagged_future_workouts(today_str),
+            'untagged': sum(1 for _, goal in owners if goal is None),
             'first_date': min((w['date'] for w in sessions), default=None),
             'last_date': max((w['date'] for w in sessions), default=None),
         }
 
     def goal_reinstate(self, objective_id: int) -> Dict[str, Any]:
-        """Brings back the sessions `goal_archive` stood down, and re-pushes them.
+        """Brings back, from today on, the sessions `goal_archive` stood down whose void is still
+        live; a slot written since is left alone (DESIGN_backward_evaluation.md §14,
+        DESIGN_workout_revisions.md §10).
 
-        The mirror of `goal_archive` (DESIGN_backward_evaluation.md §14), read off the live
-        view: every lineage still showing a `stand-down` void gets a copy of the revision
-        that void ended, floored at today, so a goal reinstated months later recovers only
-        the sessions still ahead. A slot regenerated or edited since no longer has that
-        void live and is left alone — something else owns it now
-        (DESIGN_workout_revisions.md §10).
-
-        Returns {restored_workouts, unhonored, first_date, last_date}."""
+        Returns {restored_workouts, unhonored, first_date, last_date}.
+        """
         today_str = _today_str()
         stood_down = self._db.stood_down_sessions(
-            self._objective_macrocycle_ids(objective_id), today_str
+            [m['id'] for m in self._db.get_macrocycle_versions(objective_id)], today_str
         )
         if not stood_down:
             return {
@@ -103,13 +98,8 @@ class GoalsConstraintsMixin:
         }
 
     def constraint_plan_impact(self, constraint: Dict[str, Any]) -> Dict[str, Any]:
-        """Magnitude of a constraint against the active plan (DESIGN_constraints.md §7,
-        concrete formula): the planned load it displaces, expressed as a percentage of the
-        plan's trailing weekly planned load (a self-scaling ratio — no absolute TSS number
-        rots as the athlete's fitness changes), plus its span in days. The trailing week is
-        the 7 days immediately before the constraint's start, so the reference point isn't
-        itself affected by the constraint being evaluated. Feeds the human-confirmed replan
-        proposal only — never an automatic regen."""
+        """The planned load a constraint displaces, as a percentage of the 7 days before it starts,
+        and its span in days (DESIGN_constraints.md §7). Feeds the replan proposal only."""
         start, end = constraint['start_date'], constraint['end_date']
         window_start = max(start, _today_str())
         rest = canonical_sport('rest')
@@ -122,14 +112,9 @@ class GoalsConstraintsMixin:
             return sum(planned_load(w) for w in sessions)
 
         displaced_load = _load(window_start, end)
-        days = (datetime.strptime(end, "%Y-%m-%d").date()
-                - datetime.strptime(start, "%Y-%m-%d").date()).days + 1
+        days = days_between(start, end) + 1
 
-        trailing_end_date = datetime.strptime(start, "%Y-%m-%d").date() - timedelta(days=1)
-        trailing_start_date = trailing_end_date - timedelta(days=6)
-        trailing_weekly_load = _load(
-            trailing_start_date.strftime("%Y-%m-%d"), trailing_end_date.strftime("%Y-%m-%d")
-        )
+        trailing_weekly_load = _load(shift(start, -7), shift(start, -1))
         displaced_pct = (
             (displaced_load / trailing_weekly_load * 100) if trailing_weekly_load > 0 else 0.0
         )
@@ -143,18 +128,12 @@ class GoalsConstraintsMixin:
     def capture_message_constraint(
         self, candidate: Dict[str, Any], default_date_str: str
     ) -> Tuple[Optional[int], Optional[Dict[str, Any]]]:
-        """Creates one durable constraint from a `new_constraints` candidate the CLI has
-        already confirmed with the athlete (DESIGN_constraints.md §8 two-confirmation
-        flow, step 1). Always `source='message'`, always advisory (`rest=0`) — the LLM can
-        never mark an extracted constraint as a deterministic rest window (trust boundary
-        §8); a genuine rest escalation is a deliberate human action (`constraint edit <id>
-        --rest`). Never sets `replan=1` either — a large capture only *surfaces a
-        suggestion* to escalate, which the human acts on separately.
+        """Writes one constraint from a `new_constraints` candidate the athlete has confirmed:
+        `source='message'`, `rest=0`, `replan=0` (DESIGN_constraints.md §8).
 
-        Returns the new constraint's id, and its impact when that impact makes it
-        plan-shaping. The caller renders the escalation: the words differ by persona,
-        and choosing them is not the service's job (DESIGN_bot_simple_frontend.md
-        §12.10)."""
+        Returns its id, and its impact when that makes it plan-shaping; the caller words the
+        escalation (DESIGN_bot_simple_frontend.md §12.10).
+        """
         title = (candidate.get('title') or '').strip()
         if not title:
             return None, None
@@ -180,14 +159,9 @@ class GoalsConstraintsMixin:
         self, candidate: Dict[str, Any], default_date_str: str,
         metric_override: Optional[str] = None
     ) -> List[dict]:
-        """Creates the daily-signal rows for one `new_signals` candidate the CLI has
-        already confirmed with the athlete (DESIGN_signal_extraction.md §2).
-
-        `metric_override` is the category the athlete settled on, which may differ from the
-        one the model proposed (§6). A `value` that is not a number is dropped rather than
-        coerced: the model may only pass through a number the note stated, and a fabricated
-        one would enter the quantitative path as a measurement (§3).
-        """
+        """Writes the daily-signal rows of one confirmed `new_signals` candidate
+        (DESIGN_signal_extraction.md §2). `metric_override` is the athlete's category (§6); a
+        `value` that is not a number is dropped, never coerced (§3)."""
         metric = signals.normalize_metric(metric_override or candidate.get("metric"))
         if not metric:
             return []
@@ -205,17 +179,9 @@ class GoalsConstraintsMixin:
     def constraint_is_plan_shaping(
         constraint: Dict[str, Any], impact: Dict[str, Any]
     ) -> bool:
-        """Concrete §7 magnitude heuristic for whether to *propose* a replan. Two
-        independent triggers, either firing proposes a replan; deliberately no
-        per-session "importance" term (Stamind has no priority field at all):
-
-        1. Displaced-load trigger (relative): the constraint's overlapping planned load
-           is >= config.replan_displaced_load_pct of the plan's trailing weekly planned
-           load (default 50 — wipes out at least half a typical week).
-        2. Rest-window floor: the constraint is a `rest` window spanning >= config.
-           replan_rest_span_days days (default 3), regardless of load overlap (it may
-           land in a light taper week yet still reshape everything after it).
-        """
+        """True when a constraint should propose a new plan (DESIGN_constraints.md §7): it displaces
+        `replan_displaced_load_pct` or more of a week's load, or it is a rest window of
+        `replan_rest_span_days` or more."""
         if impact['displaced_pct'] >= config.replan_displaced_load_pct:
             return True
         if (

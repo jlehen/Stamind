@@ -532,6 +532,7 @@ class TestCliWorkoutsAdapt(unittest.TestCase):
         self.assertEqual(exit_code, 0)
         self.assertNotIn("Could not load metrics trajectory", stdout)
         self.assertIn("Using 3 days of recovery metrics", stdout)
+        self.assertIn("All clear — your week stands as it is. 💪", stdout)
         # No raw HRV/RHR/PMC values leak into the terse summary.
         for value in ("62.4", "71.7", "-8.9"):
             self.assertNotIn(value, stdout)

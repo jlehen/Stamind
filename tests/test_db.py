@@ -3,9 +3,10 @@ contradiction/demote/keep, staleness), decay, and `analysis_cache`."""
 import os
 import unittest
 from datetime import datetime, timedelta, timezone
-from unittest import mock
 
-from tests.helpers import clear_all_tables, pin_clock, unstamp_schema, rebind_test_db, save_workout
+from tests.helpers import (
+    add_learning, clear_all_tables, pin_clock, unstamp_schema, rebind_test_db, save_workout,
+)
 from tests import test_db_path
 
 TEST_DB_PATH = test_db_path("test_stamind_db.db")
@@ -190,27 +191,6 @@ class TestDatabase(unittest.TestCase):
 
     # --- Coach learnings (Phase 2 enrichment) ---
 
-    def test_learning_enrichment_defaults_and_fields(self):
-        lid = test_db.add_learning(
-            "Handles long runs well", sports="running", confidence="moderate"
-        )
-        learnings = test_db.get_learnings()
-        self.assertEqual(len(learnings), 1)
-        learning = learnings[0]
-        self.assertEqual(learning["id"], lid)
-        self.assertEqual(learning["text"], "Handles long runs well")
-        self.assertEqual(learning["sports"], "running")
-        self.assertEqual(learning["confidence"], "moderate")
-        self.assertFalse(learning["dormant"])
-        # A fresh record's last reinforcement is its creation.
-        self.assertEqual(learning["last_reinforced_at"], learning["created_at"])
-
-        # Omitted scope/confidence fall back to general/tentative.
-        test_db.add_learning("Generic note")
-        generic = test_db.get_learnings()[-1]
-        self.assertEqual(generic["sports"], "general")
-        self.assertEqual(generic["confidence"], "tentative")
-
     # Five distinct calendar weeks (each normalizes to its own Monday).
     WEEKS = ["2026-05-04", "2026-05-12", "2026-05-20", "2026-05-28", "2026-06-05"]
 
@@ -248,7 +228,7 @@ class TestDatabase(unittest.TestCase):
         """Skipping a malformed delta is right; hiding the skip is not — a caller has to be
         able to tell "authored nothing" from "understood nothing"
         (DESIGN_backward_evaluation.md §13)."""
-        lid = test_db.add_learning("Tolerates volume")
+        lid = add_learning(test_db, "Tolerates volume")
         tally = test_db.apply_learning_deltas([
             {"op": "add", "text": "Recovers fast"},          # applied
             {"op": "reinforce", "id": lid},                   # applied (no new week is fine)
@@ -355,7 +335,7 @@ class TestDatabase(unittest.TestCase):
         self.assertIsNone(learning["proposed_confidence"])
 
     def test_reinforce_with_new_week_revives_dormant(self):
-        lid = test_db.add_learning("Tentative observation")  # 21-day budget
+        lid = add_learning(test_db, "Tentative observation")  # 21-day budget
         old = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
         with test_db._get_connection() as conn:
             conn.execute(
@@ -373,7 +353,7 @@ class TestDatabase(unittest.TestCase):
         """Every run lowers a dormant learning one level and re-arms its clock; below
         tentative it is archived, and restored with its basis
         (DESIGN_learning_doubt_nudge.md §3.2, §6)."""
-        lid = test_db.add_learning("Aging note", confidence="moderate")  # 60-day budget
+        lid = add_learning(test_db, "Aging note", confidence="moderate")  # 60-day budget
         old = (datetime.now(timezone.utc) - timedelta(days=90)).isoformat()
         with test_db._get_connection() as conn:
             conn.execute(
@@ -422,28 +402,6 @@ class TestDatabase(unittest.TestCase):
         self.assertEqual(test_db.get_analysis_cache("short")["fingerprint"], "fp-s")
         self.assertEqual(test_db.get_analysis_cache("long")["fingerprint"], "fp-2")
 
-        # wipe_metrics also clears the reconstruction cache (evidence-derived).
-        test_db.wipe_metrics()
-        self.assertIsNone(test_db.get_analysis_cache("long"))
-        self.assertIsNone(test_db.get_analysis_cache("short"))
-
-    def test_wipe_analysis_cache_is_the_wipe_path(self):
-        """`wipe_analysis_cache()` clears every horizon slot, and `wipe_garmin_data()`
-        goes through it rather than inlining its own DELETE — including for a windowed
-        wipe, since a reconstruction covers a whole window, not per-day rows
-        (DESIGN_backward_evaluation.md §5.1)."""
-        test_db.save_analysis_cache("long", "fp-l", "2026-01-01", "2026-03-31", {"a": 1})
-        test_db.save_analysis_cache("short", "fp-s", "2026-03-01", "2026-03-31", {"b": 2})
-        test_db.wipe_analysis_cache()
-        self.assertIsNone(test_db.get_analysis_cache("long"))
-        self.assertIsNone(test_db.get_analysis_cache("short"))
-
-        with mock.patch.object(
-            test_db, "wipe_analysis_cache", wraps=test_db.wipe_analysis_cache
-        ) as wiper:
-            test_db.wipe_garmin_data("2026-03-01", "2026-03-31")
-        wiper.assert_called_once_with()
-
     def test_daily_signals_upsert_get_delete(self):
         """Signals upsert by event id (edits replace in place), query by date
         window, and delete on cancellation (DESIGN_calendar_signal_ingest.md §5)."""
@@ -477,72 +435,6 @@ class TestDatabase(unittest.TestCase):
         test_db.delete_daily_signal_by_event("evt-a")
         remaining = test_db.get_daily_signals()
         self.assertEqual([r["google_event_id"] for r in remaining], ["evt-b"])
-
-        # wipe_metrics clears signals alongside the evidence they contextualize.
-        test_db.wipe_metrics()
-        self.assertEqual(test_db.get_daily_signals(), [])
-
-    def _seed_garmin_and_signals(self):
-        """Seeds two dated metric/activity/signal rows plus both sync watermarks."""
-        for d in ("2026-01-10", "2026-02-10"):
-            test_db.save_metric_cache(d, rhr=50, hrv=60, sleep_score=80, stress=30)
-            test_db.save_completed_activity(
-                f"act-{d}", d, None, "Run", "running", 3600, 10, 50, 140, 160, None, 50
-            )
-        test_db.upsert_daily_signal_by_event(
-            google_event_id="g-jan", date="2026-01-10", metric="alcohol",
-            value=2.0, text="2 drinks",
-        )
-        test_db.upsert_daily_signal_by_event(
-            google_event_id="g-feb", date="2026-02-10", metric="alcohol",
-            value=3.0, text="3 drinks",
-        )
-        test_db.set_sync_state(through_date="2026-02-10", last_pull_utc="t", key="garmin")
-        test_db.set_sync_state(
-            through_date=None, last_pull_utc="t", key="calendar_signals", sync_token="tok"
-        )
-
-    def test_wipe_garmin_data_scope_and_watermark(self):
-        """--garmin wipes only Garmin evidence; a full wipe also resets the garmin/coach
-        watermarks but never the calendar token, and a dated wipe leaves watermarks be."""
-        self._seed_garmin_and_signals()
-
-        # Dated wipe removes only in-range Garmin rows; signals + watermarks untouched.
-        test_db.wipe_garmin_data("2026-02-01", "2026-02-28")
-        self.assertEqual(
-            [m["date"] for m in test_db.get_metrics_cache()], ["2026-01-10"]
-        )
-        self.assertEqual(
-            [a["date"] for a in test_db.get_completed_activities()], ["2026-01-10"]
-        )
-        self.assertEqual(len(test_db.get_daily_signals()), 2)  # calendar untouched
-        self.assertIsNotNone(test_db.get_sync_state("garmin"))  # watermark kept
-
-        # Full Garmin wipe clears the rest + the garmin watermark, sparing the calendar.
-        test_db.wipe_garmin_data()
-        self.assertEqual(test_db.get_metrics_cache(), [])
-        self.assertIsNone(test_db.get_sync_state("garmin"))
-        self.assertIsNotNone(test_db.get_sync_state("calendar_signals"))
-        self.assertEqual(len(test_db.get_daily_signals()), 2)
-
-    def test_wipe_calendar_signals_scope_and_token(self):
-        """--calendar wipes daily signals and always resets the Calendar token (full or
-        dated), but leaves Garmin evidence and its watermark alone."""
-        self._seed_garmin_and_signals()
-
-        # Dated wipe drops only the in-range signal row, yet still resets the token so
-        # the next pull re-syncs in full.
-        test_db.wipe_calendar_signals("2026-01-01", "2026-01-31")
-        self.assertEqual(
-            [c["date"] for c in test_db.get_daily_signals()], ["2026-02-10"]
-        )
-        self.assertIsNone(test_db.get_sync_state("calendar_signals"))
-        self.assertEqual(len(test_db.get_metrics_cache()), 2)  # Garmin untouched
-        self.assertIsNotNone(test_db.get_sync_state("garmin"))
-
-        # Full calendar wipe clears the remaining signal row.
-        test_db.wipe_calendar_signals()
-        self.assertEqual(test_db.get_daily_signals(), [])
 
     def test_sync_state_token_is_per_key(self):
         """The calendar_signals row carries a sync_token; the garmin row keeps its

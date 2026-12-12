@@ -1,8 +1,6 @@
-"""The "Goals & plan" page's snapshot: the mesocycles and the goals in companion words,
-packed into the button's address like the calendar's (DESIGN_calendar_miniapp.md §3.7), and
-the content of the plan file in the bucket (DESIGN_miniapp_storage.md §4).
-
-`plan_url` is what the bot calls, with the same list of days the calendar is built from.
+"""The "Goals & plan" page's snapshot: the mesocycles and goals in companion words, packed into
+the button's address (DESIGN_calendar_miniapp.md §3.7), and the plan file in the bucket
+(DESIGN_miniapp_storage.md §4). The bot calls `plan_url` with the calendar's list of days.
 """
 from datetime import datetime
 from typing import Any, Dict, List, Optional

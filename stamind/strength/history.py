@@ -1,16 +1,13 @@
 """The strength history (DESIGN_strength_tracking.md §8): what the athlete recently lifted,
-written out for the strength planner and for nothing else.
-
-Built on read from `exercise_sets` and `prescribed_sets`. Nothing is stored for it and it
-holds no computed number: it lists what was prescribed beside what was done, per exercise
-and then as whole sessions. The progression in `progression.md` turns the first into the
-next session's kilograms; the second is what the next session's content is written from.
-"""
+written for the strength planner alone. Built on read from `exercise_sets` and
+`prescribed_sets`, nothing stored: what was prescribed beside what was done, per exercise
+and then as whole sessions."""
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from stamind import runtime, settings
+from stamind.clock import date_range, shift
 from stamind.coach.formatting import athlete_note_lines
 from stamind.config import config
 from stamind.db.strength import STRENGTH_TYPE
@@ -135,13 +132,8 @@ def _days_to_show(
     exercise: str, days: Sequence[str], by_day: Dict[str, List[_Activity]],
     prescriptions: Dict[str, Prescription],
 ) -> List[str]:
-    """An exercise's last three days that were not light, plus every light day since the
-    oldest of them (§8).
-
-    A light week is not a step, so the week after resumes from the day before it: an athlete
-    who lifts three times a week would otherwise open the next Monday with three light days
-    and nothing before them.
-    """
+    """An exercise's last three days that were not light, plus every light day since the oldest
+    of them, so a light week does not hide the days before it (§8)."""
     shown: List[str] = []
     counted = 0
     for day in days:
@@ -186,22 +178,13 @@ def _not_done_lines(
     oldest_shown: Optional[str], by_day: Dict[str, List[_Activity]],
     prescriptions: Dict[str, Prescription], since: str, today: str,
 ) -> List[str]:
-    """What was prescribed and not done, one line per day (§8).
-
-    An entry above shows an exercise only when the athlete did it, so chin-ups prescribed
-    every Monday and never lifted would appear nowhere and be written again blind. The walk
-    covers every day from the oldest the entries show through yesterday — the same span, so
-    the two sections are read together — and stops there: a session planned for today can
-    still be done, whatever the hour.
-    """
+    """What was prescribed and not done, one line per day from the oldest day the entries show
+    through yesterday: a session planned today can still be done (§8)."""
     if oldest_shown is None:
         return []
     unread = _days_with_unread_sets(since, today)
     lines: List[str] = []
-    day = date.fromisoformat(today) - timedelta(days=1)
-    oldest = date.fromisoformat(oldest_shown)
-    while day >= oldest:
-        this_day, day = day.isoformat(), day - timedelta(days=1)
+    for this_day in reversed(date_range(oldest_shown, shift(today, -1))):
         prescribed = prescriptions.get(this_day)
         if prescribed is None:
             continue
@@ -238,12 +221,8 @@ def _days_with_unread_sets(since: str, today: str) -> set:
 
 
 def _alternated(activity: _Activity) -> List[List[str]]:
-    """The activity's named exercises in the order they first came, those the athlete took
-    turns on sharing a group (§8).
-
-    An exercise runs from its first set in the activity to its last, and exercises whose
-    runs overlap were alternated. Read from the order of the sets and from nothing else.
-    """
+    """The activity's named exercises in the order they first came, grouped where their runs of
+    sets overlap, which is how alternating shows (§8)."""
     runs: Dict[str, List[int]] = {}
     for row in activity.rows:
         runs.setdefault(row["exercise"], [row["seq"], row["seq"]])[1] = row["seq"]

@@ -1,15 +1,15 @@
 """The `workout generate` prompt: the week planner writes the sessions for a span.
 
-Holds the TASK and schema sections only this call has — the sessions the athlete is
-already looking at and how to answer for each, the mesocycle already under way, the
-constraints that ended inside it — and the builder that assembles them. The sections both
-calls share come from `sessions.py`.
+The TASK and schema sections only this call has (the sessions already standing, the
+mesocycle under way, the constraints that ended inside it) and their builder. Shared
+sections are `sessions.py`.
 """
 from typing import Any, Dict, List, Optional
 
 from stamind.coach.engine.sessions import (
-    SPORT_TYPE_ENUM, STEPS_FIELD, ask_week_planner, athlete_words_task, endurance_task,
-    neighbour_sessions_section, neighbour_sessions_task, replaces_field, strength_brief_task,
+    SESSION_NAME_FIELDS, SPORT_TYPE_ENUM, STEPS_FIELD, ask_week_planner, athlete_words_task,
+    endurance_task, neighbour_sessions_section, neighbour_sessions_task, replaces_field,
+    strength_brief_task,
 )
 from stamind.coach.formatting import (
     format_baseline, format_completed_activities, format_metrics_history,
@@ -21,12 +21,8 @@ from stamind.types import CompletedActivity, Constraint, Objective, Workout
 
 
 def _standing_sessions_task(standing_workouts: Optional[List[Workout]]) -> str:
-    """The section of the generate TASK covering the sessions already standing
-    (DESIGN_plan_change_continuity.md §4.5/§4.6).
-
-    Gated on there being such a session, so a bare `workout generate` extending the
-    schedule into empty days produces the prompt it always did.
-    """
+    """The TASK section on the sessions already standing (DESIGN_plan_change_continuity.md
+    §4.5, §4.6); empty when there are none."""
     if not standing_workouts:
         return ""
     return """
@@ -98,12 +94,9 @@ athlete failing to train, or as evidence the mesocycle is too hard, would be wro
 
 
 def _mesocycle_progress_task(mesocycle_progress: Optional[str]) -> str:
-    """The CONTINUING A MESOCYCLE section (DESIGN_mesocycle_progress.md §4).
-
-    Gated on the data being present, so a run that starts a mesocycle cleanly produces the
-    prompt it always did. It also conditions BENCHMARK PLACEMENT above, which on its own
-    cannot know a boundary test was already run earlier in the mesocycle (§4.1).
-    """
+    """The CONTINUING A MESOCYCLE section, empty without progress data
+    (DESIGN_mesocycle_progress.md §4). It also tells BENCHMARK PLACEMENT which tests the
+    mesocycle already ran (§4.1 there)."""
     if not mesocycle_progress:
         return ""
     return """
@@ -130,14 +123,9 @@ Place a benchmark only where this mesocycle has not already run it.
 
 
 def _mesocycle_composition_task(mesocycle_progress: Optional[str], has_intensity: bool) -> str:
-    """The JUDGING THE MESOCYCLE'S COMPOSITION section — the other end of
-    DESIGN_intensity_distribution.md §9.4's handoff, which tells `adapt` that an over-hard
-    mesocycle "belongs to the next `workout generate`" (§9.2a).
-
-    Gated on the zone tables actually having rows, not merely on the mesocycle-progress section
-    existing: every paragraph below quotes those tables, and an athlete with no zone
-    recordings would be pointed at a table that says "no zone data".
-    """
+    """The JUDGING THE MESOCYCLE'S COMPOSITION section (DESIGN_intensity_distribution.md §9.2a,
+    §9.4), present only when the zone tables it quotes have rows
+    (DESIGN_mesocycle_progress.md §5.1)."""
     if not mesocycle_progress or not has_intensity:
         return ""
     return """
@@ -173,13 +161,9 @@ conclude a mesocycle was too soft from heart rate alone.
 
 
 def _standing_answer_fields(standing_workouts: Optional[List[Workout]]) -> str:
-    """The `keep`, `drop`, `replaces` and `change_reason` members of the generate response
-    schema (DESIGN_plan_change_continuity.md §4.5).
-
-    Third region on the same gate as the TASK section and the data section: a schema that
-    offers these where the prompt never explained them is exactly the half-application
-    `tests/test_prompt_gates.py` exists to catch.
-    """
+    """The `keep`, `drop`, `replaces` and `change_reason` members of the response schema
+    (DESIGN_plan_change_continuity.md §4.5), on the same gate as the TASK section
+    (`tests/test_prompt_gates.py`)."""
     if not standing_workouts:
         return ""
     return (
@@ -235,19 +219,16 @@ class WorkoutGenerateMixin:
         neighbour_workouts: Optional[List[Workout]] = None,
         spoken_workouts: Optional[List[Workout]] = None,
     ) -> Dict[str, Any]:
-        """Queries LLM to generate workouts for a given number of days based on active strategy.
+        """Asks the week planner for the sessions of `num_days` from `start_str` and returns its
+        reply.
 
-        `start_str` is the first day to schedule (defaults to today). It is later than
-        today when the selectors opened the span there, or when today's session is already
-        completed and must be preserved (DESIGN_cli_selectors.md §8).
-
-        `standing_workouts` are the sessions inside the commitment window that this span
-        would rewrite (DESIGN_plan_change_continuity.md §4.2). `past_constraints` ended
-        earlier in the current mesocycle and explain its record (§6.1).
-        `neighbour_workouts` are the sessions planned in the week either side of the span,
-        shown and never written (DESIGN_mesocycle_boundary.md §7). `spoken_workouts` are
-        the past sessions of the look back the athlete said something about
-        (DESIGN_session_notes.md §4).
+        `start_str` is later than today when the selectors open the span there or today's
+        session is done (DESIGN_cli_selectors.md §8). `standing_workouts` are the commitment
+        window's sessions this span would rewrite (DESIGN_plan_change_continuity.md §4.2), and
+        `past_constraints` the ones that ended earlier in the mesocycle (§6.1 there).
+        `neighbour_workouts` are the week either side, shown and never written
+        (DESIGN_mesocycle_boundary.md §7); `spoken_workouts` the past sessions the athlete spoke
+        about (DESIGN_session_notes.md §4).
         """
         start_str = start_str or today_str
         starting_phrase = "today" if start_str == today_str else start_str
@@ -330,15 +311,7 @@ class WorkoutGenerateMixin:
             '      "date": "YYYY-MM-DD",\n'
             + SPORT_TYPE_ENUM +
             '      "title": "Workout Title (e.g., Tempo Run, Long Ride, Rest Day)",\n'
-            '      "short_name": "Hills", (At most 5 characters naming the kind of session,\n'
-            '        e.g. "Easy", "Long", "Hills", "Tempo", "Z2", "VO2", "Gym". null on a\n'
-            '        rest day)\n'
-            '      "summary": "Ride 66-74% FTP on a flat route.",\n'
-            '        (For the athlete: at most 2 short sentences, about 20 words, a hard\n'
-            '        limit. What to do, and the one or two targets to hold, by zone or as a\n'
-            '        share of the threshold, never watts, beats or a pace. Plain words,\n'
-            '        no name coined in the description. null on a strength session, whose\n'
-            '        line the strength planner writes, and on a rest day)\n'
+            + SESSION_NAME_FIELDS +
             '      "description": "Start with the title on its own line in brackets followed by a\n'
             '        newline, e.g. \"[Tempo Run]\\n\", then a detailed description of intensity,\n'
             '        duration and goals. On a run, a ride or a swim, the prose only: see\n'

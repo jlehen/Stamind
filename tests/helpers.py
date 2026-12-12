@@ -81,10 +81,15 @@ def started_from(testcase, where: str) -> None:
 
 
 # Delete children before parents to satisfy foreign-key constraints. `workouts` is
-# absent on purpose: it is append-only and guarded by a trigger, so it is reset through
-# `wipe_workouts`, which also clears its changes and Calendar state
+# append-only and guarded by two triggers, so the reset drops them and puts them back
 # (DESIGN_workout_revisions.md §14).
 _ALL_TABLES = [
+    "workouts",
+    "workout_changes",
+    "workout_calendar_state",
+    "prescribed_sets",
+    "strength_checks",
+    "session_notes",
     "page_files",
     "retrospectives",
     "plan_feedback",
@@ -106,11 +111,17 @@ _ALL_TABLES = [
 
 
 def clear_all_tables(db) -> None:
-    db.wipe_workouts()
+    from stamind.db.schema import WORKOUTS_APPEND_ONLY_TRIGGERS
     with db._get_connection() as conn:
-        for table in _ALL_TABLES:
-            conn.execute(f"DELETE FROM {table}")
-        conn.commit()
+        conn.execute("DROP TRIGGER IF EXISTS workouts_no_update")
+        conn.execute("DROP TRIGGER IF EXISTS workouts_no_delete")
+        try:
+            for table in _ALL_TABLES:
+                conn.execute(f"DELETE FROM {table}")
+        finally:
+            for statement in WORKOUTS_APPEND_ONLY_TRIGGERS:
+                conn.execute(statement)
+            conn.commit()
 
 
 def rebind_test_db(test_db) -> None:
@@ -329,3 +340,33 @@ def save_workout(
             change.void(date=date, sport_type=sport_type, reason=removed_reason)
     saved = db.get_workout(date, sport_type)
     return saved['id'] if saved else None
+
+
+def add_learning(db, text, sports="general", confidence="tentative"):
+    """Adds one learning at `confidence` and returns its id.
+
+    A fixture builder, not an app path: the app adds a learning only through the reflect
+    merge (`apply_learning_deltas`), which needs the weeks cited. This seeds as many
+    supporting weeks as the level needs, so a recompute keeps it."""
+    from datetime import timedelta, timezone
+    from stamind.clock import local_day
+    from stamind.config import config
+    from stamind.learning_confidence import normalize_sports
+
+    now = datetime.now(timezone.utc).isoformat()
+    thresholds = config.learning_confidence_thresholds
+    need = {
+        "established": thresholds.get("established", 5),
+        "moderate": thresholds.get("moderate", 3),
+    }.get(confidence, 1)
+    day = date.fromisoformat(local_day(now))
+    weeks = [(day - timedelta(weeks=i)).isoformat() for i in range(need)]
+    with db._get_connection() as conn:
+        cursor = conn.execute(
+            "INSERT INTO coach_learnings (text, sports, confidence, created_at, "
+            "updated_at, last_reinforced_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (text, normalize_sports(sports), confidence, now, now, now),
+        )
+        lid = cursor.lastrowid
+        db._add_evidence_weeks(cursor, lid, weeks, +1, "reflect", now)
+        return lid

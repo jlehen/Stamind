@@ -1,8 +1,6 @@
-"""The mesocycle intensity report: one text block per mesocycle, built from the tables.
-
-Rates over completed weeks only, so unequal mesocycles compare like for like
-(DESIGN_intensity_distribution.md §4). The window helpers that decide what
-"completed" means live here because the report is what divides by them.
+"""The mesocycle intensity report: one text block per mesocycle, built from the tables. The
+window helpers live here because the report divides by them: rates over completed weeks only
+(DESIGN_intensity_distribution.md §4; a bare §N below is that doc's).
 """
 from datetime import date, timedelta
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
@@ -32,14 +30,9 @@ def counted_days(start: str, end: str, as_of: str) -> int:
 
 
 def rate_window(start: str, end: str, as_of: str) -> Optional[Tuple[str, str, int]]:
-    """``(window_start, window_end, completed_weeks)`` — the whole 7-day weeks of a mesocycle
-    finished by `as_of`, the only span a per-week rate may divide (§4).
-
-    Weeks run from the mesocycle's own start, not calendar Mondays, so mesocycles compare
-    like for like. The partial tail is excluded from BOTH sides of the division;
-    including it understates easy volume every time, in the same direction, because
-    the long easy session sits on the weekend. None when under a week has elapsed.
-    """
+    """`(window_start, window_end, completed_weeks)`: the whole 7-day weeks, counted from the
+    mesocycle's own start, finished by `as_of`, the only span a weekly rate may divide; None
+    under a week (§4)."""
     days = counted_days(start, end, as_of)
     weeks = days // 7 if days > 0 else 0
     if weeks < 1:
@@ -60,20 +53,14 @@ def current_week_window(start: str, end: str, as_of: str) -> Optional[Tuple[str,
 
 
 def measured_window(start: str, end: str, as_of: str) -> Tuple[str, str, int]:
-    """``(window_start, window_end, weeks)`` — the window a mesocycle's zone table divides.
-
-    The whole-week rate window where one exists (§4), else the mesocycle's elapsed span raw
-    with ``weeks = 0``, which is how `mesocycle_report` labels a mesocycle too young to average.
-    Shared so a caller deciding whether a table will HAVE rows asks about the same window
-    the table is built from.
-    """
+    """`(window_start, window_end, weeks)` a mesocycle's zone table divides: `rate_window`, else
+    the elapsed span with `weeks = 0`, a mesocycle too young to average."""
     win = rate_window(start, end, as_of)
     return win if win else (start, min(as_of, end), 0)
 
 
 def mesocycle_weeks(start: str, end: str) -> int:
-    """The mesocycle's planned length in weeks, rounded up — the denominator of
-    '2 completed weeks of 4'."""
+    """The planned length in weeks, rounded up: the 4 of '2 completed weeks of 4'."""
     return max(1, ((parse_date(end) - parse_date(start)).days + 7) // 7)
 
 
@@ -84,14 +71,8 @@ def format_structural(
     benchmarks: Optional[Sequence[Dict[str, Any]]],
     start: str, end: str, indent: str = "", width: int = PROMPT_WIDTH,
 ) -> List[str]:
-    """The non-zone view: session counts, RPE and sRPE load per sport, plus any threshold
-    that moved inside the window.
-
-    No sport is routed away from the zone table into this one (§6) — a HIIT kettlebell
-    activity's Z4 minutes are real work, and dropping them tells a coach to prescribe
-    intensity on top of intensity already done. This section sits BESIDE the zone rows,
-    never instead of them.
-    """
+    """The non-zone view: session counts, RPE and sRPE load per sport, and any threshold that
+    moved in the window. It sits beside the zone rows, never in place of them (§6)."""
     by_sport: Dict[str, Dict[str, float]] = {}
     order: List[str] = []
     for act in activities:
@@ -184,14 +165,8 @@ def format_header(meso: Dict[str, Any], as_of: str, with_focus: bool = True) -> 
 
 
 class _WindowCache:
-    """Serves overlapping sub-windows of one span from a single fetch.
-
-    `mesocycle_report` asks its fetcher for up to four windows per mesocycle — elapsed, the
-    rate window, the current week, the previous mesocycle — and all but the last are
-    sub-ranges of the mesocycle itself. Against the database that was four queries per
-    mesocycle, which `progress intensity --mesocycles` multiplied by the number of mesocycles.
-    Dates are ISO strings, so slicing by comparison is chronological.
-    """
+    """Serves `mesocycle_report`'s windows inside one span from a single fetch, one query per
+    mesocycle in place of four; a window outside the span is fetched directly."""
 
     def __init__(self, fetch: "FetchActivities", span_start: str, span_end: str):
         self._fetch = fetch
@@ -224,25 +199,11 @@ def mesocycle_report(
     indent: str = "  ",
     width: int = PROMPT_WIDTH,
 ) -> Optional[str]:
-    """The whole intensity report for one mesocycle, or None when it has not started.
-
-    `fetch_activities(start, end)` returns completed activities over an inclusive window.
-    `current_week` adds the in-progress week as RAW minutes beside the elapsed fraction —
-    never extrapolated, which would be a fabrication (§9.3). `previous` adds the
-    mesocycle-over-mesocycle delta, which belongs to plan generation only (§4.1/§9.2).
-
-    `fetch_workouts` adds what the plan PRESCRIBED over the same rate window, in the same
-    units and format as the measured table — the pair that separates a mis-designed mesocycle
-    from a mis-executed one (§9.2a). Only the periodization consumer passes it: measured
-    diverging from the prescription is an execution question, and adapt owns those.
-
-    `notes` off leaves the measurement caveats to the caller: three mesocycles in a row would
-    otherwise repeat them three times, nine lines saying two things (§9.6). It defaults on
-    for the prompt paths, which send one mesocycle each.
-
-    The mesocycle it is given is the mesocycle it reports: no fallback to a future or first
-    mesocycle, so a not-yet-started mesocycle renders nothing rather than an empty table (§8).
-    """
+    """The intensity report for the mesocycle given, None before it starts (no fallback, §8).
+    `fetch_activities(start, end)` returns the activities of an inclusive window. `current_week`
+    adds the week under way in raw minutes, never extrapolated (§9.3). `previous` (the delta on
+    the mesocycle before, §4.1) and `fetch_workouts` (the prescribed side, §9.2a) are never
+    passed by adapt (§9.2). `notes` off leaves the caveats to the caller (§9.6)."""
     start, end = meso["start_date"], meso["end_date"]
     days = counted_days(start, end, as_of)
     if days <= 0:
