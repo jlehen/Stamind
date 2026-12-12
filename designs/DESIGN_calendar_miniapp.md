@@ -47,6 +47,9 @@ custom signal.
 A thin coloured strip runs along the bottom of every cell. Its colour says which mesocycle
 the day belongs to, and a deload day's strip is dashed (DESIGN_deload_weeks.md §5.1). Under the
 grid, a legend gives each colour its mesocycle's name and dates, and a deload its own row.
+When the pages are published, tapping a mesocycle row in that legend opens it directly in
+"🎯 Goals & plan" with a `‹ Calendar` button to return (amended 2026-12-12,
+`DESIGN_calendar_clickable_meso.md`).
 
 She taps Tuesday. A sheet slides up with left and right arrows beside the date to step to the
 day before or after (crossing months and loading their files as needed), and three parts, each
@@ -291,6 +294,11 @@ snapshots carry the window slice plus `"mo"` so rail colours match across both d
 Called-off goals with at least one kept mesocycle appear on "Goals & plan" (and nowhere else)
 at their last kept mesocycle's `end_date` with `c: 1`, faded on their rail, with `🚫` and
 sheet title `"🚫 Goal called off"`.
+
+Amended 2026-12-12 (DESIGN_calendar_clickable_meso.md): `plan.html` also opens from a tapped
+mesocycle row in the Calendar's legend via `#m=<start>&k=...&b=...&f=...` without a `#c=`
+snapshot, scrolls to and opens that mesocycle's detail sheet, and shows a `‹ Calendar` back
+button in its header.
 
 ## 4. One list of days
 

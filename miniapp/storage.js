@@ -24,14 +24,17 @@ function param(hash, name) {
 }
 
 export function storageFromHash(hash) {
-  // The page key, the bucket and the folder the button carries; null without them (§8).
+  // The page key, the bucket, the folder and their hash query; null without them (§8,
+  // DESIGN_calendar_clickable_meso.md §4.1).
   const key = param(hash, "k");
   const bucket = param(hash, "b");
   const folder = param(hash, "f");
   if (!key || !bucket || !folder) {
     return null;
   }
-  return { key: base64urlBytes(key), bucket, folder };
+  const query = `k=${encodeURIComponent(key)}&b=${encodeURIComponent(bucket)}`
+    + `&f=${encodeURIComponent(folder)}`;
+  return { key: base64urlBytes(key), bucket, folder, query };
 }
 
 async function hkdf(secret, label, length) {

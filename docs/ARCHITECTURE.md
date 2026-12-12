@@ -2198,7 +2198,8 @@ athlete's `science/` documents for the Guidelines tab, DESIGN_science_page.md §
 `cli/render/calendar_grid.py` (the terminal grid behind `cli/calendar.py`), and
 `cli/render/progress_page.py` (the Progress page's file, DESIGN_progress_page.md §4). The
 pages are `miniapp/calendar.html` (with `calendar_list_logic.js` and `calendar_list.js` for the
-List tab, DESIGN_calendar_list_view.md §6), `plan.html` (with `science_logic.js` for the
+List tab, DESIGN_calendar_list_view.md §6, and clickable mesocycle legend rows linking into
+`plan.html`, DESIGN_calendar_clickable_meso.md), `plan.html` (with `science_logic.js` for the
 Guidelines tab), `details.html` (a proposal or day in full, DESIGN_short_messages.md §6) and
 `progress.html`, and their `*_logic.js` under node tests, with `storage.js` the bucket read
 they share. `page_files/sync.py` adds the bucket parameters to the buttons and uploads the
