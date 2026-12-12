@@ -37,14 +37,9 @@ def _clipped_deload(
 
 
 class MesocyclesMixin:
-    """Reading the mesocycles of a plan, and which one covers a given date.
-
-    Three readers answer that last question, and they differ only in what they do when
-    no mesocycle covers the date: `_get_covering_mesocycles` and `get_covering_mesocycle`
-    return nothing, `get_governing_mesocycles` falls back to the nearest one, and
-    `get_active_mesocycle` falls back to the next future one and then to the first of all.
-    The rows themselves are written by `save_macrocycle` in `db/periodization.py`.
-    """
+    """Reading a plan's mesocycles and which one covers a date; the readers differ only in what
+    they do when none covers it (docs/DOMAIN_MODEL.md §4, "Reading mesocycles for a window" and
+    "The single-date readers"). `save_macrocycle` writes the rows."""
 
     def get_mesocycles_for_macrocycle(self, macrocycle_id: int) -> List[Mesocycle]:
         """Fetches all mesocycles in chronological order belonging to a macrocycle."""
@@ -60,21 +55,9 @@ class MesocyclesMixin:
         self, start_date: str, end_date: Optional[str] = None,
         prefer_macro_id: Optional[int] = None
     ) -> Tuple[List[Mesocycle], List[int]]:
-        """The mesocycles that ACTUALLY overlap a window — or none — plus the macrocycle IDs
-        dropped as conflicts. The strict half of `get_governing_mesocycles`, its one
-        caller: an empty answer means no mesocycle covers any of these days, which is what
-        lets the governing reader fall back only when it should.
-
-        Sequential plans both survive — a long span legitimately crosses from one goal's
-        last mesocycle into the next goal's first — but two plans covering the *same* dates
-        cannot both be followed, so the most recently created wins — the same tiebreak
-        get_periodization_ids_for_date makes on active plans. `prefer_macro_id` settles that
-        contest by hand instead.
-
-        `end_date=None` means no upper bound — "every mesocycle from here to the plan's end",
-        the form `get_constraints` already takes, so no caller has to invent a far-future
-        date to stand in for one.
-        """
+        """The mesocycles that overlap the window, or none, and the macrocycle IDs dropped because
+        a newer plan, or `prefer_macro_id`, covers the same days; `end_date=None` is open. The
+        strict half of `get_governing_mesocycles` (docs/DOMAIN_MODEL.md §4)."""
         clauses = ["m.end_date >= ?"]
         params: List[str] = [start_date]
         if end_date is not None:
@@ -116,15 +99,9 @@ class MesocyclesMixin:
         self, start_date: str, end_date: Optional[str] = None,
         prefer_macro_id: Optional[int] = None
     ) -> Tuple[List[Mesocycle], List[int]]:
-        """The mesocycles that govern a window, plus the macrocycle IDs dropped as
-        conflicts — the one window reader (DESIGN_cli_selectors.md §8).
-
-        Overlap and arbitration are `_get_covering_mesocycles`'s: whole plans survive or
-        drop, the most recently created wins, `prefer_macro_id` overrides. When nothing
-        overlaps at all, answers with get_active_mesocycle's nearest mesocycle instead — so
-        a plan that starts after the window still answers, and an empty result means
-        there is genuinely no plan. A caller that treats the answer as covering a *date*
-        wants the strict single-date reader, `get_covering_mesocycle`."""
+        """`(mesocycles, dropped macrocycle IDs)` governing a window: `_get_covering_mesocycles`,
+        else `get_active_mesocycle`'s nearest one, so empty means no plan at all
+        (docs/DOMAIN_MODEL.md §4; DESIGN_cli_selectors.md §8)."""
         mesos, dropped = self._get_covering_mesocycles(
             start_date, end_date, prefer_macro_id
         )

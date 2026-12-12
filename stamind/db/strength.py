@@ -1,8 +1,6 @@
-"""The sets of strength activities, read from Garmin (DESIGN_strength_tracking.md §5),
-and what the strength planner prescribed for a planned session (§9).
-
-Every instant is stored as the athlete queue stores its own (`db/queue.py::queue_stamp`),
-UTC to the microsecond.
+"""The sets of strength activities, read from Garmin (DESIGN_strength_tracking.md §5), and what
+the strength planner prescribed for a session (§9). Instants are UTC to the microsecond, as
+`db/queue.py::queue_stamp` writes them.
 """
 import json
 from datetime import datetime, timezone
@@ -121,8 +119,7 @@ class StrengthMixin:
                                    "payload": log["payload"]}
 
     def bump_strength_history(self) -> None:
-        """Records that the strength history now shows something different, which is the
-        new evidence a kept session's kilograms may change on (§9)."""
+        """Marks the strength history changed, the evidence a kept session's loads move on (§9)."""
         self.set_setting(HISTORY_STAMP_KEY, datetime.now(timezone.utc).isoformat())
 
     def strength_history_stamp(self) -> str:
@@ -220,13 +217,9 @@ class StrengthMixin:
     def strength_set_rows(
         self, since: str, before: Optional[str] = None
     ) -> List[Dict[str, Any]]:
-        """Every active set of every strength activity from `since` on that was not
-        discarded, newest day first — what the strength history is built from (§8).
-
-        A set carries its activity's day, start time, length and RPE, so a day the watch
-        split into two activities keeps them apart. A name only the watch guessed comes back
-        as no name: the history shows names a person gave.
-        """
+        """Every active set from `since` on of the strength activities not discarded, newest day
+        first, with its activity's day, start, length and RPE: what the strength history is built
+        from (§8). A name only the watch guessed comes back as none."""
         sql = (
             "SELECT a.date, a.start_time, a.activity_id, a.rpe, "
             "  a.duration_sec AS activity_duration_sec, s.seq, s.reps, s.load_kg, "

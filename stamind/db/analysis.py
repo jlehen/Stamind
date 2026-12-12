@@ -14,12 +14,8 @@ class AnalysisCacheMixin:
         self, horizon: str, fingerprint: str, window_start: Optional[str],
         window_end: Optional[str], reconstruction: Dict[str, Any]
     ) -> None:
-        """Upserts the reconstruction for a horizon slot ('long' | 'short').
-
-        Overwrites whatever was cached for that horizon (one-row-per-horizon retention):
-        a new fingerprint means the underlying evidence changed, and we only keep the
-        current reconstruction. `reconstruction` is stored as a JSON blob.
-        """
+        """Upserts the one reconstruction a horizon slot ('long' | 'short') keeps, as JSON
+        (DESIGN_backward_evaluation.md §5.1)."""
         now = datetime.now(timezone.utc).isoformat()
         payload = json.dumps(reconstruction)
         with self._get_connection() as conn:

@@ -66,15 +66,9 @@ class ObjectivesMixin:
             return [dict(row) for row in cursor.fetchall()]  # type: ignore
 
     def get_active_objective(self, objective_id: Optional[int] = None) -> Optional[Objective]:
-        """The next goal still ahead, or the given one when an ID is passed.
-
-        The no-ID form used to return the earliest goal merely marked `active`, with no
-        date filter, so a goal whose date had passed stayed "the next goal" forever and
-        `plan generate` refused with "there is no window to plan in" until the athlete
-        marked it completed by hand (§12). The ID form resolves any goal that has not been
-        archived, past or future — callers that mean "planning target" check the window
-        themselves and give a better error than a missing row would.
-        """
+        """The next goal not called off dated today or later; with an ID, that goal, past or
+        future, unless called off, and a caller wanting a planning target checks its window
+        itself (DESIGN_backward_evaluation.md §12)."""
         with self._get_connection() as conn:
             cursor = conn.cursor()
             if objective_id is not None:
@@ -94,12 +88,10 @@ class ObjectivesMixin:
     def get_preceding_objectives(
         self, target_date: str, history_days: Optional[int] = None
     ) -> List[Objective]:
-        """Goals strictly before target_date, up to history_days ago — completed ones very
-        much included, since they are the whole point of the lookup (§12).
-
-        `history_days` (default `coach.goals_lookback_days`, 90) still bounds it: this
-        feeds the plan-start computation, which wants the *recent* preceding goal.
-        """
+        """The goals not called off dated before `target_date`, completed ones included, newest
+        first. The window starts `history_days` (default `coach.goals_lookback_days`) before the
+        earlier of `target_date` and today. The plan start follows the most recent of them
+        (DESIGN_backward_evaluation.md §12)."""
         if history_days is None:
             history_days = config.goals_lookback_days
 

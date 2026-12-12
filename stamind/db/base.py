@@ -73,14 +73,8 @@ class WeekHold:
 
 
 class _JoinedConnection:
-    """A connection borrowed from an open `transaction()`.
-
-    Methods are written `with db._get_connection() as conn: ...; conn.commit()`, which
-    is right when each call owns its connection. Inside a transaction those commits
-    would end it early — one fsync per row, which is the cost the transaction exists to
-    avoid — so they are deferred to the single commit at the end. Everything else
-    forwards to the real connection untouched.
-    """
+    """A connection borrowed from an open `transaction()`: a method's own `commit()` does
+    nothing, so the transaction's one commit stays the only one. The rest forwards."""
 
     def __init__(self, conn: sqlite3.Connection):
         self._conn = conn
@@ -106,14 +100,9 @@ class BaseDB:
     """
 
     def __init__(self, db_path: Optional[str] = None, calendar_hook=None) -> None:
-        """Initializes database path and sets up tables.
-
-        `calendar_hook` is what the §8 reconcile pass calls when a workout change closes:
-        `hook(db, lineage_ids)`. Left unset the pass is inert, which is what an isolated
-        unit test wants; `runtime._build_db` attaches the real one, so the running app
-        cannot write workouts without reconciling Calendar
-        (DESIGN_workout_revisions.md §8).
-        """
+        """Opens `db_path` (default `config.db_path`) and creates the tables. `calendar_hook(db,
+        lineage_ids)` is the reconcile a closing workout change calls; `runtime._build_db`
+        attaches it, and left unset it does nothing (DESIGN_workout_revisions.md §8)."""
         self.db_path: str = db_path or config.db_path
         # A fresh `data_dir:` instance must run before its directory exists — sqlite
         # won't create parents, and every other writer already makedirs its own.
@@ -149,17 +138,8 @@ class BaseDB:
 
     @contextmanager
     def transaction(self) -> Generator[sqlite3.Connection, None, None]:
-        """Runs everything inside as one unit of work: one connection, one commit.
-
-        Without it, each write opens, commits and closes its own connection — a PMC
-        recompute over a long history did that around fifteen hundred times, after
-        every pull. It also makes multi-step work atomic: regenerating a plan archives,
-        supersedes, inserts and pushes, and a crash between those steps used to leave
-        archived workouts with no active plan.
-
-        Nesting joins the outer transaction rather than starting a second one, so a
-        method that opens one is safe to call from inside another.
-        """
+        """One connection and one commit for everything inside, rolled back on an exception; a
+        nested call joins the outer one (ARCHITECTURE.md §5)."""
         if self._joined is not None:
             yield self._joined
             return
@@ -177,9 +157,8 @@ class BaseDB:
         return self.db_path + ".week-lock"
 
     def week_lock(self, waiting: Optional[str] = WEEK_WAIT_LINE) -> WeekHold:
-        """Held by every write of the sessions and by every run of the week planner, from
-        reading the week to saving or writing its answer (DESIGN_long_runs_beside_chat.md
-        §3). A run that has to wait prints `waiting`, unless it is None."""
+        """The cross-process week lock (ARCHITECTURE.md §4, DESIGN_long_runs_beside_chat.md
+        §3); a run that waits prints `waiting`, unless it is None."""
         return WeekHold(self._week_lock_path(), waiting)
 
     def week_busy(self) -> bool:

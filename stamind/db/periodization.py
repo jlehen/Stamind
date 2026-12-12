@@ -52,17 +52,11 @@ def _with_checked_aim(mesocycle: Dict[str, Any], notes: List[str]) -> Dict[str, 
 def repair_mesocycle_contiguity(
     mesocycles: List[Dict[str, Any]]
 ) -> Tuple[List[Dict[str, Any]], List[str]]:
-    """Sorts a plan's mesocycles and re-dates them so consecutive mesocycles are contiguous.
-
-    Contiguity is asked of the model; this repairs what came back so the stored plan
-    always holds it (DOMAIN_MODEL.md §4). End dates are authoritative: a mesocycle whose
-    start is not the day after its predecessor's end is re-dated to start there, and a
-    mesocycle ending inside its predecessor is dropped. A deload's first day that a moved
-    start overtook moves with it, and one that does not fit is dropped
-    (DESIGN_deload_weeks.md §3.4), and so is a strength aim that is not one of the three
-    (DESIGN_strength_season.md §3). Returns (mesocycles, notes), the notes
-    naming each repair — empty when nothing needed one. Idempotent, so the write
-    boundary re-applies it as a no-op after `plan_apply` has surfaced the notes."""
+    """Sorts a plan's mesocycles and makes them contiguous, end dates authoritative
+    (docs/DOMAIN_MODEL.md §4, invariants 4 and 5). A deload start moves with its mesocycle or is
+    dropped (DESIGN_deload_weeks.md §3.4), as is an unknown strength aim
+    (DESIGN_strength_season.md §3). Returns `(mesocycles, notes)`, a note per repair;
+    idempotent, so the write re-applies it as a no-op after `plan_apply` showed the notes."""
     ordered = sorted(mesocycles, key=lambda b: (b['start_date'], b['end_date']))
     repaired: List[Dict[str, Any]] = []
     notes: List[str] = []
@@ -227,19 +221,10 @@ class PeriodizationMixin:
             return dict(row) if row else None  # type: ignore
 
     def get_governing_macrocycle(self) -> Optional[Macrocycle]:
-        """The macrocycle of the *governing objective* — the earliest goal still ahead
-        that has a plan (i.e. the objective the current workouts implement). Its
-        mesocycles label the timeline weeks (DESIGN_progress_timeline.md §6.1).
-
-        Falls back to the most recent *completed* goal's plan when nothing ahead has one:
-        the day after an event, the months of workouts behind the athlete still belong to
-        that plan, and dropping the labels then would blank the timeline exactly when it
-        is being looked at. Advancing used to be a side effect of marking the goal
-        completed by hand; it is now the date's job (DESIGN_backward_evaluation.md §12).
-
-        Deliberately distinct from `get_active_objective()` (next goal, plan-or-not):
-        meso labels must follow whichever plan the current workouts implement. Returns
-        None when no goal has a macrocycle."""
+        """The plan the current sessions implement: the earliest goal ahead with a plan, else
+        the latest completed goal's, or None. Its mesocycles label the timeline weeks
+        (docs/DOMAIN_MODEL.md §3, "Four readers"; DESIGN_progress_timeline.md §6.1,
+        DESIGN_backward_evaluation.md §12)."""
         live = [o for o in self.get_objectives() if o.get('status') != ARCHIVED]
         today = today_str()
         ahead = [o for o in live if str(o['target_date']) >= today]   # ORDER BY date ASC
@@ -272,12 +257,8 @@ class PeriodizationMixin:
             return int(cursor.lastrowid)
 
     def list_plan_feedback(self, macrocycle_id: int) -> List[PlanFeedback]:
-        """The notes attached to one plan version, **oldest first**, each carrying the
-        name of the mesocycle it was filed against (None = plan-level).
-
-        One ordering everywhere — this listing, `plan show`, the regeneration prompt — so
-        the log reads as a conversation in the order it happened, and a later note reads
-        as an amendment of an earlier one (DESIGN_plan_feedback.md §4/§7)."""
+        """A plan version's notes oldest first, the one order everywhere, each with the name of
+        its mesocycle, None for a plan-level note (DESIGN_plan_feedback.md §4, §7)."""
         with self._get_connection() as conn:
             cursor = conn.cursor()
             cursor.execute("""
@@ -317,19 +298,9 @@ class PeriodizationMixin:
         constraints_snapshot: str = "", all_constraints_snapshot: str = "",
         profile_snapshot: str = "", science_snapshot: str = "", summary: str = ""
     ) -> int:
-        """Saves a macrocycle and its nested mesocycles for the objective.
-
-        The `*_snapshot` arguments are JSON of the inputs the plan was generated from,
-        preserved so they can be shown and judged for drift after the live records change;
-        `db/schema.py` documents each at its column.
-
-        The previously-active macrocycle for the objective is *superseded* rather than
-        deleted (see DESIGN_plan_rollback.md): it and its mesocycles are kept so that
-        `plan rollback` can restore them, while the freshly-saved version becomes active.
-
-        Mesocycles pass through `repair_mesocycle_contiguity` before insertion, so within-plan
-        gaps and overlaps never reach the table (DOMAIN_MODEL.md §4).
-        """
+        """Saves a plan version and its mesocycles, repaired (docs/DOMAIN_MODEL.md §4), and
+        supersedes the goal's active version, kept for `plan rollback` (DESIGN_plan_rollback.md).
+        The `*_snapshot` arguments are JSON of the inputs it was generated from (`db/schema.py`)."""
         mesocycles, _ = repair_mesocycle_contiguity(mesocycles)
         created_at = clock.now().astimezone(timezone.utc).isoformat()
         with self._get_connection() as conn:
@@ -378,14 +349,9 @@ class PeriodizationMixin:
         constraints_snapshot: Optional[str] = None,
         science_snapshot: Optional[str] = None,
     ) -> None:
-        """Updates the config hash (and, when provided, the threshold and profile
-        snapshots, the goals, the plan-shaping constraints and the science documents) for
-        a specific macrocycle — the "keep current plan, accept new inputs" path.
-
-        The stamp has to clear everything the staleness check flags, or a kept plan flags
-        again tomorrow (DESIGN_plan_change_continuity.md §6.5). A value left as None is
-        not written, so a caller re-stamping only the hash cannot blank out what the plan
-        was generated against."""
+        """The "keep the plan, accept the new inputs" stamp: writes the config hash and each
+        other hash or snapshot given; a None is left as stored
+        (DESIGN_plan_change_continuity.md §6.5)."""
         sets, params = ["config_hash = ?"], [config_hash]
         for column, value in (('config_snapshot', config_snapshot),
                               ('profile_snapshot', profile_snapshot),

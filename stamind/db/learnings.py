@@ -54,8 +54,7 @@ class LearningsMixin:
         return learnings
 
     def get_learning(self, learning_id: int) -> Optional[Dict[str, Any]]:
-        """One record as `get_learnings` returns it, archived or not; None when there is
-        none with that id."""
+        """One record as `get_learnings` returns it, archived or not, or None."""
         return next((l for l in self.get_learnings() if l["id"] == learning_id), None)
 
     def get_learning_evidence(self, learning_id: int) -> List[Dict[str, Any]]:
@@ -190,29 +189,11 @@ class LearningsMixin:
         self, deltas: List[Dict[str, Any]],
         available_weeks: Optional[Iterable[str]] = None, source: str = "reflect"
     ) -> Dict[str, int]:
-        """Applies evidence-cited learning operations in one transaction, then recomputes the
-        confidence of every touched learning from its (updated) basis.
-
-        Each delta is one of (DESIGN_evidence_based_confidence.md §6):
-          {"op": "add", "text": "...", "sports"?: "...", "evidence"?: [weeks]}
-          {"op": "revise", "id": <int>, "text"?: "...", "sports"?: "...", "evidence"?: [weeks]}
-          {"op": "reinforce", "id": <int>, "evidence": [weeks]}   # no evidence ⇒ no-op
-          {"op": "contradict", "id": <int>, "evidence": [weeks], "reason"?: "..."}
-          {"op": "retire", "id": <int>}                            # archives it
-
-        The LLM no longer sets confidence — it only attributes observations to the
-        `week_commencing` weeks it was shown. Cited weeks are normalized to their Monday and,
-        when `available_weeks` is provided, validated against it (weeks outside the analysed
-        window are dropped, mirroring the skip-malformed philosophy). `last_reinforced_at` is
-        refreshed only when a *new* supporting week actually lands — so re-citing counted
-        weeks neither inflates confidence nor resets decay. Malformed deltas, and deltas
-        addressed to a missing or archived learning, are skipped.
-
-        Returns `{"applied": n, "skipped": n}`. Skipping stays silent here, but the count
-        does not: a response whose deltas ALL skip is indistinguishable from one that
-        authored none, and the caller has to be able to tell those apart
-        (DESIGN_backward_evaluation.md §13).
-        """
+        """Applies the model's deltas (`add`, `revise`, `reinforce`, `contradict`, `retire`) in one
+        transaction and re-derives each touched learning's confidence; cited weeks outside
+        `available_weeks` are dropped, malformed deltas or ones to a missing or archived learning
+        skipped (DESIGN_evidence_based_confidence.md §6). Returns `{"applied", "skipped"}`
+        (DESIGN_backward_evaluation.md §13)."""
         tally = {"applied": 0, "skipped": 0}
         if not deltas:
             return tally

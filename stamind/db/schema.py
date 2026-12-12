@@ -23,12 +23,8 @@ WORKOUTS_APPEND_ONLY_TRIGGERS = (
 
 
 class SchemaMixin:
-    """The DDL, and the stamp that makes it run once.
-
-    Every table is created at SCHEMA_VERSION and the version recorded; a later start reads
-    the stamp and does nothing. Each table is documented at its columns in ARCHITECTURE.md
-    §5, which is also where the CREATE-only policy is written down.
-    """
+    """The DDL and the version stamp that makes it run once; ARCHITECTURE.md §5 documents each
+    table and the CREATE-only policy."""
 
     def _schema_version(self, conn: sqlite3.Connection) -> int:
         """The version this database has been brought up to, 0 if never stamped."""
@@ -48,12 +44,8 @@ class SchemaMixin:
         )
 
     def _init_db(self) -> None:
-        """Creates every table at SCHEMA_VERSION, then does nothing on later starts.
-
-        CREATE-only: what the old in-place migrations built is folded into the statements
-        below, in the column order they produced (ARCHITECTURE.md §5). One exception, at the
-        end: version 36 deletes the queue rows of two removed kinds.
-        """
+        """Creates every table at SCHEMA_VERSION, then does nothing on later starts. CREATE-only
+        (ARCHITECTURE.md §5); version 36 also deletes the queue rows of two removed kinds."""
         with self._get_connection() as conn:
             if self._schema_version(conn) >= SCHEMA_VERSION:
                 return

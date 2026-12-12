@@ -13,25 +13,15 @@ from stamind.types import Workout
 
 
 class WorkoutHistoryMixin:
-    """What happened to a session, rather than what it is today.
-
-    Three things that are all the same question asked at different scales: every form one
-    session has ever had, the log of the changes that wrote them, and which Calendar event
-    a lineage currently holds (DESIGN_workout_revisions.md §5, DESIGN_calendar_lineage.md).
-    And what the athlete said about a session (DESIGN_session_notes.md).
+    """What happened to a session: its revisions, the changes that wrote them, the Calendar
+    event its lineage holds (DESIGN_workout_revisions.md §5, DESIGN_calendar_lineage.md), and
+    the athlete's notes on it (DESIGN_session_notes.md). A bare §N is DESIGN_workout_revisions.md.
     """
 
     def get_lineage_head(self, lineage_id: int) -> Optional[Workout]:
-        """A lineage's newest revision, whether or not it still owns its slot.
-
-        `get_workout_by_id` above answers "what session does this lineage hold now?" and
-        returns nothing once another session has been appended over its slot. The Calendar
-        reconcile asks a different question — "what is the last thing that happened to this
-        session?" — because a void written and then covered in the same slot is never the
-        slot's live row, and reading the slot would tear its marker down the instant it was
-        written (DESIGN_plan_change_continuity.md §5.2). `superseded` says which case this
-        is: True when the row no longer owns its slot.
-        """
+        """A lineage's newest revision, hydrated, even once another session covers its slot, and
+        then with `superseded` True: what the Calendar reconcile reads, so a covered void keeps
+        its marker (DESIGN_plan_change_continuity.md §5.2). None for an unknown lineage."""
         with self._get_connection() as conn:
             row = conn.execute(
                 "SELECT w.*, (w.id = (SELECT MAX(w2.id) FROM workouts w2 "
@@ -50,23 +40,18 @@ class WorkoutHistoryMixin:
             return {**hydrated[0], "superseded": not slot_live}  # type: ignore[return-value]
 
     def get_lineage_revisions(self, lineage_id: int) -> List[Dict[str, Any]]:
-        """Every form one session has ever had, oldest first, with its change joined.
-
-        The whole story of a single session rather than of a plan version — what the
-        Calendar event renders as its history (DESIGN_calendar_lineage.md §4)."""
+        """One session's revisions oldest first, each with its change: the Calendar event's
+        history (DESIGN_calendar_lineage.md §4)."""
         with self._get_connection() as conn:
             return self._lineage_revisions(conn, [lineage_id]).get(lineage_id, [])
 
     def get_slot_history(
         self, start: Optional[str] = None, end: Optional[str] = None
     ) -> Tuple[List[Dict[str, Any]], Dict[int, Dict[str, Any]]]:
-        """What the written week is walked from (DESIGN_week_as_written.md §3, §9), and what
-        `plan show` takes a plan version's sessions from (DESIGN_plan_rollback.md §7).
-
-        Returns every version dated from `start` to `end`, every one without a window, oldest
-        first, with its change's `kind` and `change_created_at`; and, keyed by lineage, the
-        live version that is not a void of each of their lineages, the rule `_speaking`
-        applies. Two queries, whatever the size of the window."""
+        """Every revision dated in the window (all without one), oldest first, with its change's
+        `kind` and `change_created_at`, and by lineage each one's live non-void revision: what
+        the written week (DESIGN_week_as_written.md §3, §9) and `plan show`
+        (DESIGN_plan_rollback.md §7) read."""
         window = (start or "0000-00-00", end or "9999-99-99")
         with self._get_connection() as conn:
             versions = [
@@ -97,18 +82,9 @@ class WorkoutHistoryMixin:
     def get_workout_changes(
         self, from_date: Optional[str] = None
     ) -> List[Dict[str, Any]]:
-        """Every change, newest first — the list `workout batches` renders (§10).
-
-        The batch key moved from `archived_at` (stamped on the rows a command killed) to
-        `change_id` (carried by the rows a command created), so every write is a batch and
-        every batch is undoable, adapts and tweaks included. A change that appended
-        nothing is listed too, flagged `held`.
-
-        Each entry: {id, created_at, kind, summary, note, workouts, first_date, last_date,
-        macrocycle_ids, held, waiting} plus, when `from_date` is given, `restorable` — how
-        many of its revisions are dated from there on. `waiting` says the athlete has not
-        been told about it yet (DESIGN_change_heads_up.md §8).
-        """
+        """Every change newest first, the list `workout batches` renders (§10), one that wrote
+        nothing flagged `held`, one not yet told `waiting` (DESIGN_change_heads_up.md §8); with
+        `from_date`, `restorable` counts its revisions dated from then on."""
         waiting = {c["id"] for c in self.waiting_changes()}
         with self._get_connection() as conn:
             rows = conn.execute(
@@ -250,7 +226,8 @@ class WorkoutHistoryMixin:
         return [dict(row) for row in rows if self.change_has_live_revisions(row["id"])]
 
     def changes_with_lines(self) -> List[Dict[str, Any]]:
-        """Every change with a line for the athlete, told or not, oldest first (§6)."""
+        """Every change with a line for the athlete, told or not, oldest first
+        (DESIGN_change_heads_up.md §6)."""
         with self._get_connection() as conn:
             rows = conn.execute(
                 "SELECT * FROM workout_changes "
@@ -260,7 +237,7 @@ class WorkoutHistoryMixin:
         return [dict(row) for row in rows]
 
     def mark_changes_told(self, change_ids: Sequence[int]) -> None:
-        """Records that the athlete was told about these changes (§6)."""
+        """Records that the athlete was told about these changes (DESIGN_change_heads_up.md §6)."""
         if not change_ids:
             return
         told_at = datetime.now(timezone.utc).isoformat()
@@ -286,15 +263,9 @@ class WorkoutHistoryMixin:
     def stood_down_sessions(
         self, macrocycle_ids: Sequence[int], from_date: str
     ) -> List[Dict[str, Any]]:
-        """The revisions a goal's live `stand-down` voids ended — what reinstating it
-        copies back (§10). The goal's voids are those of a `stand-down` change stamped with
-        one of its plan versions, whatever each void's own tag says.
-
-        Read off the live view, so a slot regenerated or edited since the stand-down no
-        longer has that void live and is skipped: something else owns it now. Each entry
-        is a raw revision plus `stood_down_at`, the void's change timestamp, which is what
-        the caller un-honors constraints against.
-        """
+        """What reinstating a goal copies back (§10): the revision each still-live void of a
+        `stand-down` change stamped with one of `macrocycle_ids` ended, dated from `from_date`,
+        plus `stood_down_at`, the change's timestamp, which constraints are un-honored against."""
         if not macrocycle_ids:
             return []
         with self._get_connection() as conn:
@@ -320,13 +291,9 @@ class WorkoutHistoryMixin:
             return sessions
 
     def claimed_calendar_event_ids(self) -> Set[str]:
-        """Every Calendar event a lineage still owns.
-
-        The state table is the ownership record: the reconcile clears a row when it tears
-        an event down, so a row that is still there means the event is still claimed. Read
-        here rather than off the live rows because a void that keeps its event is not
-        always its slot's live row — a marker written and then covered would otherwise
-        read as an orphan (DESIGN_plan_change_continuity.md §5.2/§5.6)."""
+        """Every Calendar event a lineage still owns, read from `workout_calendar_state`, not the
+        live rows, which miss a covered void's marker (DESIGN_plan_change_continuity.md §5.2,
+        §5.6)."""
         with self._get_connection() as conn:
             return {
                 row["google_event_id"] for row in conn.execute(
@@ -347,13 +314,9 @@ class WorkoutHistoryMixin:
         self, lineage_id: int, google_event_id: str, signature: str,
         adherence_signature: Optional[str] = None,
     ) -> None:
-        """Records a successful Google Calendar push: the event handle, the signature of
-        the content that was pushed, and the adherence signature of the planned-versus-done
-        mark it carried, NULL for a push with no mark. Freshness is derived by comparing
-        `signature` against the live content (see stamind.workout_state), so this is the
-        *only* method that marks a session `synced`. Keyed by lineage, because there is one
-        event per session and it must follow it across edits and date moves
-        (DESIGN_workout_revisions.md §8)."""
+        """Records a Calendar push by lineage: the event id, the pushed content's signature and
+        the verdict mark's, None when it carried none. The only writer of both, so the only
+        thing that makes a session `synced` (stamind.workout_state; §8)."""
         with self._get_connection() as conn:
             conn.execute(
                 "INSERT INTO workout_calendar_state (lineage_id, google_event_id, "
