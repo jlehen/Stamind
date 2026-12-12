@@ -402,8 +402,9 @@ Learnings and History. Each panel names the CLI command that would change it.
 **The Telegram bot** (`./sm-bot`) runs every message through the CLI as a
 subprocess, so it supports exactly what the CLI does. It is made for an athlete
 who does not want a command language. A persistent keyboard covers the daily
-surface: Today, Calendar (a month grid in a page, where a tap on a week shows
-how it went), Progress, Goals & plan (a timeline in a page), and Talk to me.
+surface: Today, Calendar (a month grid and a List tab of Done/Planned day
+cards in a page, where a tap on a week also opens its sheet), Progress,
+Goals & plan (a timeline in a page), and Talk to me.
 Free text goes through a small intent router on the fast model: "what's on
 today" shows the day, "I'm wrecked" goes to the coach, "no running until Friday"
 is saved as a constraint after a confirmation. The bot opens each day with a

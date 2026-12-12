@@ -18,6 +18,14 @@
     <h1 id="title">Calendar</h1>
     <button class="nav" id="next" type="button" aria-label="Next month">›</button>
   </div>
+  <div class="choices" id="view-tabs">
+    <button class="choice" id="tab-grid" type="button" aria-pressed="true">Grid</button>
+    <button class="choice" id="tab-list" type="button" aria-pressed="false">List</button>
+  </div>
+  <div class="choices spans" id="list-subs" hidden>
+    <button class="choice" id="tab-done" type="button" aria-pressed="true">Done</button>
+    <button class="choice" id="tab-planned" type="button" aria-pressed="false">Planned</button>
+  </div>
   <div class="head-sub">
     <span class="goal" id="goal"></span>
     <span class="stamp" id="stamp"></span>
@@ -61,6 +69,8 @@
   <p class="legend-head" id="legend-head">Underline colour: the day's mesocycle</p>
   <ul class="legend" id="legend"></ul>
 </main>
+
+<main id="list-view" hidden></main>
 
 <p class="problem" id="problem" hidden></p>
 

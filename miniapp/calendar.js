@@ -3,6 +3,8 @@
 // (DESIGN_miniapp_storage.md §7.1), and hands every question to `calendar_logic.js`.
 // "?v=dev" becomes the commit at deploy, like the addresses in calendar.html.
 import * as logic from "./calendar_logic.js?v=dev";
+import * as listLogic from "./calendar_list_logic.js?v=dev";
+import { renderList } from "./calendar_list.js?v=dev";
 import { loggedAddress } from "./logic.js?v=dev";
 import * as storage from "./storage.js?v=dev";
 
@@ -14,10 +16,17 @@ const ui = {
   title: document.getElementById("title"),
   prev: document.getElementById("prev"),
   next: document.getElementById("next"),
+  viewTabs: document.getElementById("view-tabs"),
+  tabGrid: document.getElementById("tab-grid"),
+  tabList: document.getElementById("tab-list"),
+  listSubs: document.getElementById("list-subs"),
+  tabDone: document.getElementById("tab-done"),
+  tabPlanned: document.getElementById("tab-planned"),
   goal: document.getElementById("goal"),
   stamp: document.getElementById("stamp"),
   stale: document.getElementById("stale"),
   gridView: document.getElementById("grid-view"),
+  listView: document.getElementById("list-view"),
   grid: document.getElementById("grid"),
   endNote: document.getElementById("end-note"),
   monthNote: document.getElementById("month-note"),
@@ -55,6 +64,10 @@ const arriving = {};
 // the day's ✕ goes back to (DESIGN_calendar_week_sheet.md §2); null otherwise.
 let fromWeek = null;
 let showingWeek = false;
+// Active main tab ("grid" | "list") and last-tapped List sub-tab ("done" | "planned")
+// (DESIGN_calendar_list_view.md §3.5).
+let activeTab = "grid";
+let tappedSub = "done";
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -167,11 +180,39 @@ function renderWeek(week) {
   return cell;
 }
 
+function renderTabs(month) {
+  const onList = activeTab === "list";
+  ui.tabGrid.setAttribute("aria-pressed", String(!onList));
+  ui.tabList.setAttribute("aria-pressed", String(onList));
+  ui.listSubs.hidden = !onList;
+  ui.gridView.hidden = onList;
+  ui.listView.hidden = !onList;
+  if (!onList) {
+    return null;
+  }
+  const state = listLogic.listState(snapshot, month, Boolean(files), tappedSub);
+  ui.tabDone.disabled = state.doneDisabled;
+  ui.tabPlanned.disabled = state.plannedDisabled;
+  ui.tabDone.setAttribute("aria-pressed", String(state.sub === "done"));
+  ui.tabPlanned.setAttribute("aria-pressed", String(state.sub === "planned"));
+  return state;
+}
+
 function renderMonth() {
   const month = months[shown];
   ui.title.textContent = logic.monthTitle(month);
   ui.prev.disabled = shown === 0;
   ui.next.disabled = shown === months.length - 1;
+  const listState = renderTabs(month);
+  if (activeTab === "list") {
+    renderList(ui.listView, snapshot, listState, {
+      element,
+      openSheet,
+      openGym: (logged) => { window.location.href = loggedAddress(logged); },
+      renderCard,
+    });
+    return;
+  }
   ui.grid.replaceChildren();
   for (const week of logic.monthWeeks(month)) {
     for (const iso of week) {
@@ -304,7 +345,7 @@ function showSheet() {
 }
 
 function closeSheet() {
-  // A day opened from a card goes back to its week; anything else goes back to the grid.
+  // A day opened from a week card goes back to its week; anything else closes the sheet.
   openDay = null;
   if (!showingWeek && fromWeek) {
     openWeek(fromWeek);
@@ -679,9 +720,10 @@ function openWeek(monday) {
   showSheet();
 }
 
-function renderCard(card, iso, monday) {
+function renderCard(card, iso, monday = null) {
   // One session against what the coach last asked: its title and word, the bar of done
-  // against asked, the numbers (DESIGN_calendar_week_sheet.md §3). A tap opens its day.
+  // against asked, the numbers (DESIGN_calendar_week_sheet.md §3), and the short line on a
+  // Planned card (DESIGN_calendar_list_view.md §3.4). A tap opens its day.
   const box = element("button", `card day-card g-${card.g}`);
   box.type = "button";
   const head = element("span", "day-card-head");
@@ -704,7 +746,16 @@ function renderCard(card, iso, monday) {
   if (card.n) {
     box.append(element("span", "day-card-numbers", card.n));
   }
-  box.addEventListener("click", () => openCard(iso, monday));
+  if (card.sub) {
+    box.append(element("span", "day-card-sub", card.sub));
+  }
+  box.addEventListener("click", () => {
+    if (monday) {
+      openCard(iso, monday);
+      return;
+    }
+    openSheet(iso);
+  });
   return box;
 }
 
@@ -749,6 +800,24 @@ function renderStale() {
   ui.stale.hidden = false;
 }
 
+function setTab(tab) {
+  if (activeTab === tab) {
+    return;
+  }
+  activeTab = tab;
+  renderMonth();
+  window.scrollTo(0, 0);
+}
+
+function setSub(sub) {
+  if (tappedSub === sub) {
+    return;
+  }
+  tappedSub = sub;
+  renderMonth();
+  window.scrollTo(0, 0);
+}
+
 function turn(step) {
   const target = shown + step;
   if (target < 0 || target >= months.length) {
@@ -756,6 +825,7 @@ function turn(step) {
   }
   shown = target;
   renderMonth();
+  window.scrollTo(0, 0);
   if (files) {
     loadMonth(months[shown]);
   }
@@ -764,6 +834,10 @@ function turn(step) {
 function wire() {
   ui.prev.addEventListener("click", () => turn(-1));
   ui.next.addEventListener("click", () => turn(1));
+  ui.tabGrid.addEventListener("click", () => setTab("grid"));
+  ui.tabList.addEventListener("click", () => setTab("list"));
+  ui.tabDone.addEventListener("click", () => setSub("done"));
+  ui.tabPlanned.addEventListener("click", () => setSub("planned"));
   ui.dayPrev.addEventListener("click", () => stepDay(-1));
   ui.dayNext.addEventListener("click", () => stepDay(1));
   ui.sheetClose.addEventListener("click", closeSheet);
@@ -789,7 +863,10 @@ function wire() {
 }
 
 function fail(message) {
+  ui.viewTabs.hidden = true;
+  ui.listSubs.hidden = true;
   ui.gridView.hidden = true;
+  ui.listView.hidden = true;
   ui.problem.textContent = message;
   ui.problem.hidden = false;
 }
@@ -812,11 +889,11 @@ async function start() {
     return;
   }
   snapshot.loaded = {};
+  files = storage.storageFromHash(window.location.hash);
   months = logic.reachableMonths(snapshot);
   shown = logic.monthOf(months, snapshot.today);
   renderHead();
   renderMonth();
-  files = storage.storageFromHash(window.location.hash);
   if (files) {
     loadIndex();
     loadMonth(months[shown]);

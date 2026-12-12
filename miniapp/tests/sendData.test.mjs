@@ -1408,3 +1408,196 @@ test("calendar shows RHR and HRV on grid cells, day sheet and week sheet at 390p
     assert.equal(await page.locator("#sheet-body .day-head-metrics .m-bad").count(), 2);
   });
 });
+
+// ---------------------------------------------------------------------------------------
+// Calendar List tab: [ Grid | List ] and [ Done | Planned ] (DESIGN_calendar_list_view.md).
+// ---------------------------------------------------------------------------------------
+
+test("calendar List tab: no-files fallback, Done/Planned cards, chips, sets, and day sheet",
+     async (t) => {
+  await onPhone(t, async (page, site) => {
+    const base = {
+      v: 1, at: "2026-12-15T13:15", today: "2026-12-15",
+      from: "2026-11-17", to: "2027-01-26", goal: null, goals: [], meso: [],
+      fit: ["2026-11-17", "2027-01-26"], days: {},
+    };
+
+    // 1. Without bucket files, Grid opens by default; List shows Grid pointer and disables subs.
+    await page.goto(`${site}/calendar.html#c=${await packed(base)}`,
+                    { waitUntil: "networkidle" });
+    assert.equal(await page.locator("#tab-grid").getAttribute("aria-pressed"), "true");
+    assert.equal(await page.locator("#list-subs").isVisible(), false);
+    assert.equal(await page.locator("#list-view").isVisible(), false);
+
+    await page.locator("#tab-list").click();
+    assert.equal(await page.locator("#list-subs").isVisible(), true);
+    assert.equal(await page.locator("#grid-view").isVisible(), false);
+    assert.equal(await page.locator("#list-view").isVisible(), true);
+    assert.equal(await page.locator("#tab-done").isDisabled(), true);
+    assert.equal(await page.locator("#tab-planned").isDisabled(), true);
+    assert.equal(await page.locator("#list-view .end-note").textContent(),
+                 "Switch to Grid to see the days near today.");
+
+    // 2. With encrypted bucket files, Done and Planned render cards, chips, sets, and compact rest.
+    const keyParam = "IiDj40QCoCdJWU3MtQSdXiIUxAfdHa2tsSjfchSeSAg";
+    const files = storage.storageFromHash(`#k=${keyParam}&b=test-b&f=123`);
+    const indexUrl = storage.fileUrl(files, await storage.fileName(files.key, storage.INDEX));
+    const decUrl = storage.fileUrl(files, await storage.fileName(files.key, "calendar/2026-12"));
+    const novUrl = storage.fileUrl(files, await storage.fileName(files.key, "calendar/2026-11"));
+
+    const indexBody = await sealFile(files.key, {
+      v: 1, at: "2026-12-15T13:15", today: "2026-12-15",
+      from: "2026-11-17", to: "2027-01-26", first: "2026-11", last: "2026-12",
+      goal: null, goals: [], meso: [], sig: ["illness"],
+    });
+    const novBody = await sealFile(files.key, {
+      v: 1,
+      days: {
+        "2026-11-30": {
+          x: [{ i: "🛌", g: "ok" }], u: [], c: 0,
+          sheet: [["Planned", ["Rest day — enjoy it 🎉"]]],
+        },
+      },
+      sheets: {
+        "2026-11-30": {
+          days: [["2026-11-30", [{ i: "🛌", t: "Rest day", w: "As asked", g: "ok", rest: 1 }]]],
+        },
+      },
+    });
+    const decBody = await sealFile(files.key, {
+      v: 1,
+      days: {
+        "2026-12-12": {
+          x: [{ i: "🛌", g: "ok" }], u: [], c: 0, s: ["🤒"], sig: [{ m: "illness" }],
+          sheet: [["Planned", ["Rest day — enjoy it 🎉"]]],
+        },
+        "2026-12-13": {
+          x: [{ i: "🚴", g: "more" }], u: [], c: 0,
+          changes: ["Long ride: cut from 150 to 120 min"],
+          sheet: [["Done", ["✅ 🚴 Long ride — 120 min (you did 135 min)"]]],
+        },
+        "2026-12-14": {
+          x: [{ i: "🏋️", g: "ok" }], u: [], c: 0,
+          gym: LOGGED_DAY.gym,
+          sheet: [["Done", ["✅ 🏋️ Strength — Legs — 50 min"]]],
+        },
+        "2026-12-15": {
+          x: [{ i: "🚴", g: "ahead" }], u: [], c: 0,
+          ahead: [{ i: "🚴", t: "Tempo Ride", g: "ahead", n: "75 min",
+                    sub: "3 × 12 min at tempo" }],
+          sheet: [["Planned", ["🚴 Today: Tempo Ride — 75 min"]]],
+        },
+        "2026-12-16": {
+          x: [], u: [], c: 0,
+          ahead: [{ i: "🛌", t: "Rest day", g: "ahead", rest: 1 }],
+          sheet: [["Planned", ["Rest day — enjoy it 🎉"]]],
+        },
+      },
+      sheets: {
+        "2026-12-07": {
+          days: [
+            ["2026-12-12", [{ i: "🛌", t: "Rest day", w: "As asked", g: "ok", rest: 1 }]],
+            ["2026-12-13", [{
+              i: "🚴", t: "Long ride", w: "Longer", g: "more", b: [135, 120],
+              n: "135 of 120 min · 58.1 km", m: ["↑ 610 m", "HR 131", "RPE 6", "Load 142"],
+            }]],
+          ],
+        },
+        "2026-12-14": {
+          now: 1,
+          days: [
+            ["2026-12-14", [{
+              i: "🏋️", t: "Strength — Legs", w: "As asked", g: "ok", b: [15, 15],
+              n: "15 of 15 sets · 52 min",
+              sets: { h: "15 of 15 planned sets · 6 of 6 exercises",
+                      rows: ["✅ Back Squat"] },
+            }]],
+          ],
+        },
+      },
+    });
+
+    await page.route("https://storage.googleapis.com/**", async (route) => {
+      const url = route.request().url();
+      if (url === indexUrl) {
+        await route.fulfill({ status: 200, body: indexBody });
+        return;
+      }
+      if (url === decUrl) {
+        await route.fulfill({ status: 200, body: decBody });
+        return;
+      }
+      if (url === novUrl) {
+        await route.fulfill({ status: 200, body: novBody });
+        return;
+      }
+      await route.fulfill({ status: 404 });
+    });
+
+    const hash = `#c=${await packed(base)}&k=${keyParam}&b=test-b&f=123`;
+    await page.goto(`${site}/calendar.html${hash}`, { waitUntil: "networkidle" });
+    // A new hash on the same path keeps the document; Telegram loads it afresh.
+    await page.reload({ waitUntil: "networkidle" });
+    await page.locator("#tab-list").click();
+    await page.waitForSelector("#list-view .list-summary");
+
+    // Done tab: summary bar, AS_ASKED heading, newest-first day labels, chips, sets, compact rest.
+    assert.equal(await page.locator("#list-view .list-summary").textContent(), "2/2 done");
+    assert.equal(await page.locator("#list-view .list-part").textContent(),
+                 "Day by day, against what the coach last requested");
+    assert.deepEqual(await page.locator("#list-view .list-day-label").allTextContents(),
+                     ["Yesterday · Mon 14 Dec", "Sun 13 Dec", "Sat 12 Dec"]);
+    assert.deepEqual(await page.locator("#list-view .list-chip").allTextContents(),
+                     ["↑ 610 m", "HR 131", "RPE 6", "Load 142"]);
+    assert.equal(await page.locator("#list-view .list-change").textContent(),
+                 "Long ride: cut from 150 to 120 min");
+    assert.equal(await page.locator("#list-view .list-rest-text").textContent(),
+                 "Sat 12 Dec 🤒 · 🛌 Rest day · As asked");
+
+    // Strength sets `<details>` opens comparison rows and gym log button (no literal ▾).
+    const summary = page.locator("#list-view .list-sets-summary");
+    assert.equal(await summary.textContent(), "15 of 15 planned sets · 6 of 6 exercises");
+    await summary.click();
+    assert.equal(await page.locator("#list-view .list-sets-row").textContent(), "✅ Back Squat");
+    assert.equal(await page.locator("#list-view .list-gym-btn").isVisible(), true);
+
+    // Tapping a session card opens the day sheet, and closing returns to List.
+    await page.locator("#list-view .day-card").nth(1).click();
+    assert.equal(await page.locator("#sheet-title").textContent(), "13 Dec");
+    await page.locator("#sheet-close").click();
+    assert.equal(await page.locator("#day-sheet").isVisible(), false);
+    assert.equal(await page.locator("#list-view").isVisible(), true);
+
+    // Planned tab: summary bar, chronological order, Still ahead today + sub, compact rest.
+    await page.locator("#tab-planned").click();
+    assert.equal(await page.locator("#list-view .list-summary").textContent(), "1 session planned");
+    assert.deepEqual(await page.locator("#list-view .list-day-label").allTextContents(),
+                     ["Today · Tue 15 Dec", "Tomorrow · Wed 16 Dec"]);
+    assert.equal(await page.locator("#list-view .day-card-word").first().textContent(),
+                 "Still ahead today");
+    assert.equal(await page.locator("#list-view .day-card-sub").first().textContent(),
+                 "3 × 12 min at tempo");
+    assert.equal(await page.locator("#list-view .list-rest-text").textContent(),
+                 "Tomorrow · Wed 16 Dec · 🛌 Rest day · Planned");
+
+    // Stepping back to November auto-selects Done and disables Planned; stepping back to
+    // December restores Planned (last tapped).
+    await page.locator("#prev").click();
+    await page.waitForFunction(
+      () => document.getElementById("list-view").textContent.includes("Mon 30 Nov"),
+    );
+    assert.equal(await page.locator("#tab-done").getAttribute("aria-pressed"), "true");
+    assert.equal(await page.locator("#tab-planned").isDisabled(), true);
+
+    await page.locator("#next").click();
+    assert.equal(await page.locator("#tab-planned").getAttribute("aria-pressed"), "true");
+    assert.equal(await page.locator("#tab-done").isDisabled(), false);
+
+    // 3. Unreadable calendar hides both header rows and #list-view.
+    await page.goto(`${site}/calendar.html`, { waitUntil: "networkidle" });
+    assert.equal(await page.locator("#view-tabs").isVisible(), false);
+    assert.equal(await page.locator("#list-subs").isVisible(), false);
+    assert.equal(await page.locator("#grid-view").isVisible(), false);
+    assert.equal(await page.locator("#list-view").isVisible(), false);
+  });
+});

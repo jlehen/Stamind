@@ -1,6 +1,7 @@
 # Design: integrating "Done lately" into the Calendar (`[ Grid | List ]`)
 
-**Status:** Draft · **Date:** 2026-12-11 · **Second version 2026-12-12, by Claude (Opus 5.5)**
+**Status:** Implemented 2026-12-12 · **Date:** 2026-12-11 · **Second version 2026-12-12,
+by Claude (Opus 5.5)**
 
 This version brings in ideas from `DESIGN_calendar_week_sheet.md`, the week's sheet, which is
 built and on main since 2026-12-11. The first file,

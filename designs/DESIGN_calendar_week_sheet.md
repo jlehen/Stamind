@@ -10,6 +10,9 @@ Amended the same day, after the athlete chose this design (D6). Three ideas and 
 completions come from another design for the same button, left as it is:
 `DESIGN_calendar_list_view_reviewed_by_claude.md`. §12 lists them.
 
+Amended 2026-12-12: each card carries three extra keys (`rest`, `m`, and `sets`) for the
+Calendar's List tab, which the week's sheet does not read (`DESIGN_calendar_list_view.md` §4.2).
+
 The athlete ruled on six things: D1 to D6 in the Decisions Log. Every other choice in this
 document is Claude's or Gemini's, and §7 lists each one for him to rule on.
 The mock-ups: https://claude.ai/artifact/KuAPw8sWrQMERV2dJoi1zm.

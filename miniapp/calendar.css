@@ -838,6 +838,7 @@ button.week-cell {
 .g-more .day-card-word { color: rgb(var(--more-rgb)); }
 .g-miss .day-card-word { color: var(--miss-line); }
 .g-extra .day-card-word { color: var(--hint); }
+.g-ahead .day-card-word { color: var(--hint); }
 
 /* Green for what was done of what was asked, then a blue end left or an orange end added. */
 .bar {
@@ -857,6 +858,14 @@ button.week-cell {
   display: block;
   margin-top: 2px;
   font-size: 14px;
+  color: var(--hint);
+}
+
+.day-card-sub {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 1.35;
   color: var(--hint);
 }
 
@@ -952,6 +961,10 @@ button.week-cell {
 .choice[aria-pressed="true"] {
   background: var(--accent);
   color: var(--tg-theme-button-text-color, #ffffff);
+}
+
+.choice:disabled {
+  opacity: 0.35;
 }
 
 .chart {
@@ -1290,4 +1303,123 @@ button.week-cell {
 
 .md-table-wrap th:last-child, .md-table-wrap td:last-child {
   border-right: 0;
+}
+
+/* ----- the List tab (DESIGN_calendar_list_view.md §3) ----- */
+
+.list-summary {
+  margin: 10px 0 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--hint);
+}
+
+.list-part {
+  margin: 8px 0 2px;
+}
+
+.list-day {
+  margin-top: 12px;
+}
+
+.list-day-head, .list-rest {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 36px;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  font-size: 14px;
+}
+
+.list-rest {
+  min-height: var(--tap);
+  padding: 6px 2px;
+}
+
+.list-day-label {
+  font-weight: 650;
+  color: var(--hint);
+}
+
+.list-today {
+  color: var(--accent);
+}
+
+.list-badges {
+  flex: none;
+  font-size: 13px;
+  color: var(--hint);
+}
+
+.list-chev {
+  margin-left: auto;
+  flex: none;
+  color: var(--hint);
+  font-size: 18px;
+  line-height: 1;
+}
+
+.list-rest-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.list-rest-word.g-ok { color: rgb(var(--ok-rgb)); }
+.list-rest-word.g-ahead { color: var(--hint); }
+
+.list-goal {
+  margin: 2px 0 4px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.list-change {
+  margin: 2px 0 4px;
+  font-size: 13px;
+  color: var(--hint);
+}
+
+.list-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 6px;
+}
+
+.list-chip {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--card);
+  font-size: 12px;
+  color: var(--hint);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.list-sets {
+  margin: 2px 0 8px;
+}
+
+.list-sets-summary {
+  padding: 8px 4px;
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.list-sets-body {
+  padding: 2px 0 4px 12px;
+}
+
+.list-sets-row {
+  font-size: 14px;
+}
+
+.list-gym-btn {
+  margin-top: 10px;
 }

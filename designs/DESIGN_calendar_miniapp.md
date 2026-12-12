@@ -2,6 +2,9 @@
 
 **Status:** Implemented · **Date:** 2026-09-25 · **Branch:** `worktree-calendar-miniapp-design`
 
+Amended 2026-12-12: the page gains a `[ Grid | List ]` header switch (with `[ Done | Planned ]`
+day cards under **List**); see `DESIGN_calendar_list_view.md`.
+
 This design comes out of an interview with the author, then one review pass and one pass that
 weighed each review finding against its cost. What was decided is written here as the
 contract. What was left out is in §11.

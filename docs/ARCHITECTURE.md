@@ -2104,8 +2104,8 @@ In the companion chat, `"🗓 Calendar"` and `"🎯 Goals & plan"` are the only 
 views of the multi-day schedule, the goals, and the plan, and where the pages are
 published `"📈 Progress"` is the one view of the weeks and the mesocycles
 (DESIGN_progress_page.md §5). The chat has no look back at the last days: the calendar's week
-sheet is it, and `/workout compare` typed in the chat prints the terminal's report
-(DESIGN_calendar_week_sheet.md §4). Keeping the older text views
+sheet and List tab are it, and `/workout compare` typed in the chat prints the terminal's report
+(DESIGN_calendar_week_sheet.md §4, DESIGN_calendar_list_view.md §5). Keeping the older text views
 beside them (`workout list` over several days, `goal list`, `plan show`, and `bot
 mesocycle`) left unused paths that disagreed with the rest of the chat. Typing `"my
 goals"` ran `goal list` without the `"🗑 Call one off"` button that `bot goals` draws.
@@ -2187,16 +2187,19 @@ and the gym page share the lifts file, `cli/render/strength_page.py`
 and each view words them itself: `cli/render/calendar_page.py` (the page's snapshot, the
 day's marks and sheet the files share, structured `day.sig` entries, compact `day.m` recovery
 readings, and `signal_action` validation), `cli/render/calendar_files.py` (the month files,
-each with `day.llm` from `strength/prescription.py::day_llm_export` and the sheet of every
-begun week touching its month, with per-day `metrics`, and the index file;
-DESIGN_calendar_week_sheet.md §6, DESIGN_gym_llm_export.md §5.1),
+each with `day.llm` from `strength/prescription.py::day_llm_export`, `day.ahead` and
+`day.changes`, and the sheet of every begun week touching its month — cards with `rest`, `m`
+metric chips, and `sets`, plus per-day `metrics` — and the index file;
+DESIGN_calendar_week_sheet.md §6, DESIGN_calendar_list_view.md §4.2, DESIGN_gym_llm_export.md
+§5.1),
 `cli/render/plan_page.py` ("Goals & plan", whose mesocycles come from
 `calendar_page.py::meso_entry`, deload date included, and whose bucket file carries the
 athlete's `science/` documents for the Guidelines tab, DESIGN_science_page.md §4.2),
 `cli/render/calendar_grid.py` (the terminal grid behind `cli/calendar.py`), and
 `cli/render/progress_page.py` (the Progress page's file, DESIGN_progress_page.md §4). The
-pages are `miniapp/calendar.html`, `plan.html` (with `science_logic.js` for the Guidelines
-tab), `details.html` (a proposal or day in full, DESIGN_short_messages.md §6) and
+pages are `miniapp/calendar.html` (with `calendar_list_logic.js` and `calendar_list.js` for the
+List tab, DESIGN_calendar_list_view.md §6), `plan.html` (with `science_logic.js` for the
+Guidelines tab), `details.html` (a proposal or day in full, DESIGN_short_messages.md §6) and
 `progress.html`, and their `*_logic.js` under node tests, with `storage.js` the bucket read
 they share. `page_files/sync.py` adds the bucket parameters to the buttons and uploads the
 files that changed after every command (`after_command`, from `run_once`). On the bot's
