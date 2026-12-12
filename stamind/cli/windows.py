@@ -1,13 +1,7 @@
-"""Which days a selector covers (DESIGN_cli_selectors.md).
-
-`cli/selectors.py` parses `-d/-m/-M/-g` into ranges without touching anything. This file
-turns those ranges into one (start_date, end_date) pair, which needs the database: a
-mesocycle ID, a macrocycle ID and a goal ID each have to be looked up to learn the days
-they span. `resolve_goal`, `goal_span_start` and `goal_range_for_window` answer the same
-question from the goal side — which goal, and where its own span opens.
-
-Each command declares its own default window and direction when it registers the flags,
-so no handler re-implements "no filter means the last N days".
+"""Which days a selector covers (DESIGN_cli_selectors.md): the ranges `cli/selectors.py` parsed,
+made one (start_date, end_date) pair by looking up mesocycle, macrocycle and goal IDs.
+`resolve_goal`, `goal_span_start` and `goal_range_for_window` answer from the goal side: which
+goal, and where its span opens.
 """
 import argparse
 import sys
@@ -198,16 +192,9 @@ def goal_span_start(goal: Optional[dict]) -> Optional[str]:
 
 
 def goal_range_for_window(start: str, end: str) -> Optional[IdRange]:
-    """The `-g` selector naming every upcoming goal whose own span overlaps [start, end].
-
-    What a constraint-triggered replan targets: the plans that actually cover the
-    disrupted days, never the next goal on the calendar (DESIGN_constraints.md §7).
-    None when no goal's span holds any of them — a window wholly behind us, or one
-    dated past the last goal — where there is no plan to reshape.
-
-    Goals partition the timeline, so the overlap is contiguous and an IdRange over its
-    two ends re-derives exactly this set through the shared grammar (§9).
-    """
+    """The `-g` range of every upcoming goal whose span overlaps [start, end], or None: what a
+    constraint's replan rebuilds (DESIGN_constraints.md §7). Goals partition the timeline, so
+    an IdRange of the two ends names exactly the overlapping goals (§9)."""
     overlapping = [
         g for g in runtime.db.upcoming_objectives()
         if str(g['target_date']) >= start and str(goal_span_start(g)) <= end

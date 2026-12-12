@@ -1,8 +1,6 @@
 """`strength write`: replace a gym session with one the athlete typed or pasted
-(DESIGN_typed_strength_session.md).
-
-Never imports `cli/queue.py` (the queue imports this kind; `queue_kind.py` docstring) and keeps
-`strength.planner` deferred inside the functions that call it (ARCHITECTURE.md §14).
+(DESIGN_typed_strength_session.md). Never imports `cli/queue.py`, which imports this kind, and
+imports `strength.planner` only inside the functions that call it (ARCHITECTURE.md §14).
 """
 import itertools
 from typing import Any, Dict, List, Optional, Sequence, Tuple

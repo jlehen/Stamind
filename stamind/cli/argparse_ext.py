@@ -16,12 +16,9 @@ from stamind.output import warn
 
 
 class UsageExit(SystemExit):
-    """A command line that never became a command: argparse printed usage or help and
-    stopped, and nothing else happened.
-
-    A SystemExit subclass, so every handler that already treats an argparse exit as one
-    keeps working; the CLI catches it first to keep the run out of the journal
-    (DESIGN_logging.md §3)."""
+    """argparse printed usage or help and stopped before any command ran. A SystemExit, so a
+    handler of argparse's exit still catches it; the CLI catches it first to keep the run out
+    of the journal (DESIGN_logging.md §3)."""
 
 
 def _fill(text: str, width: int, initial: str = "", subsequent: str = "") -> str:
@@ -34,17 +31,9 @@ def _fill(text: str, width: int, initial: str = "", subsequent: str = "") -> str
 
 
 class WrapAwareHelpFormatter(argparse.HelpFormatter):
-    """argparse help formatter that respects the prose wrap width.
-
-    argparse keys its layout off an 80-col terminal: option help is indented to a
-    fixed deep column (``max_help_position`` 24), which on a phone-width client
-    wastes most of every line on the gap between an option and its help. A client
-    states its width in STAMIND_WRAP_WIDTH; we pin the
-    total width to that and, once narrow, collapse the help column so each option's
-    help sits on the next line at a shallow indent instead of far to the right.
-    On a real terminal (default width) we defer entirely to argparse's familiar
-    two-column layout. The usage line, descriptions and flag names get wrapping
-    argparse doesn't do for them either — DESIGN_cli_noargs.md §e."""
+    """argparse help wrapped to the client's width (STAMIND_WRAP_WIDTH). Below 70 columns an
+    option's help moves to the next line at a shallow indent; a terminal keeps argparse's two
+    columns. Usage, descriptions and flag names wrap too (DESIGN_cli_noargs.md §e)."""
 
     def __init__(self, prog):
         width = default_wrap_width()
@@ -99,18 +88,9 @@ class WrapAwareHelpFormatter(argparse.HelpFormatter):
         return "\n\n".join(paragraphs)
 
 class _DescFromHelpSubParsersAction(argparse._SubParsersAction):
-    """Mirror help into description, and hide ``advanced=True`` sub-commands.
-
-    Two behaviours:
-
-    * ``add_parser(help=...)`` only feeds the *parent* listing, so a leaf sub-parser
-      has no ``description`` and ``<cmd> -h`` prints usage+options but never says what
-      the command does. Mirror help into description so both read the same summary.
-    * ``add_parser(..., advanced=True)`` registers a maintenance/bootstrap command
-      that still parses, dispatches, and answers ``<cmd> -h`` — but is kept out of
-      the default ``-h`` listing and the ``help`` tree so the everyday surface stays
-      uncluttered. It surfaces only under ``help --all`` (via ``advanced_choices``).
-    """
+    """Copies `help` into `description`, so `<cmd> -h` says what the command does. An
+    `advanced=True` command still parses and answers `-h`, but shows in no listing except
+    `help --all` (`advanced_choices`, DESIGN_cli_noargs.md §c)."""
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -150,14 +130,9 @@ class _DescFromHelpSubParsersAction(argparse._SubParsersAction):
 
 
 class WrapAwareArgumentParser(argparse.ArgumentParser):
-    """ArgumentParser that defaults to :class:`WrapAwareHelpFormatter`.
-
-    Used for the root parser so every sub-parser created via ``add_subparsers`` /
-    ``add_parser`` inherits the same formatter (argparse propagates the parser
-    class but not ``formatter_class``), making all help — top-level and nested —
-    wrap to the active client width. Also registers a sub-parsers action that
-    defaults each sub-command's description from its help, so every ``<cmd> -h``
-    states what the command does; the registration propagates to nested levels."""
+    """The root parser. argparse gives sub-parsers the parser's class but not its
+    `formatter_class`, so the class sets the wrap-aware formatter and the sub-parsers action
+    for every level."""
 
     def __init__(self, *args, **kwargs):
         kwargs.setdefault("formatter_class", WrapAwareHelpFormatter)
@@ -197,13 +172,10 @@ def _needs_equals(value: Optional[str]) -> bool:
 
 
 def pull_flags(default: Any = False) -> argparse.ArgumentParser:
-    """The parent parser of every command that reads Garmin: `--no-pull` and `--force-pull`,
-    the two ends of one throttle, so mutually exclusive.
-
-    `default=argparse.SUPPRESS` is for the sub-commands of a group that takes the flags too: a
-    sub-command's defaults overwrite what the group already parsed, so `progress --no-pull
-    weeks` would pull (DESIGN_progress_page.md §6). One parser per default, because argparse
-    shares a parent's actions with every child."""
+    """The parent parser of every command that reads Garmin: `--no-pull` or `--force-pull`.
+    A sub-command of a group that takes them too passes `argparse.SUPPRESS`, else its default
+    overwrites the group's and `progress --no-pull weeks` pulls. A new parser per call:
+    argparse shares a parent's actions with every child."""
     parser = argparse.ArgumentParser(add_help=False)
     group = parser.add_mutually_exclusive_group()
     group.add_argument(
@@ -223,15 +195,9 @@ def _canonical_option(action: argparse.Action) -> str:
     return max(action.option_strings, key=len)
 
 def _build_keyword_spec(parser: argparse.ArgumentParser) -> dict:
-    """Map every dashless option spelling -> its action for one parser level.
-
-    ``--from``/``--from-date`` both register (``from``, ``from-date``); ``-y`` registers
-    ``y``. Positionals, the sub-parsers action, and ``-h/--help`` are excluded, and so is
-    an action marked ``dashless = False``, whose spelling a command at its level took
-    (`sm progress weeks`, DESIGN_progress_page.md §6). Two distinct actions claiming one
-    keyword in the same command is an authoring bug, so we warn rather than silently
-    shadow.
-    """
+    """Map every dashless spelling of one level's options to its action (`--from-date` gives
+    `from-date`, `-y` gives `y`). An action marked `dashless = False` is left out: a command at
+    its level took the word (`sm progress weeks`, DESIGN_progress_page.md §6)."""
     spec: dict = {}
     for action in parser._actions:
         if isinstance(action, (argparse._HelpAction, argparse._SubParsersAction)):
@@ -262,13 +228,9 @@ def _subparser_choices(parser: argparse.ArgumentParser) -> dict:
 
 
 def _resolve_subcommand(action, token: str, exact_only: bool = False) -> Optional[str]:
-    """Map a typed sub-command token to its canonical name, or None if it matches nothing.
-
-    Exact canonical name or registered alias first; failing that, any prefix that
-    matches exactly one canonical name (DESIGN_cli_noargs.md §d). Hidden
-    ``advanced=True`` commands take part in matching — they dispatch like any other.
-    An ambiguous prefix is a user error, reported like argparse's own (exit 2).
-    """
+    """A typed sub-command token's canonical name, or None: the exact name or an alias, then
+    (unless `exact_only`) a prefix of one canonical name. An ambiguous prefix exits 2
+    (DESIGN_cli_noargs.md §d)."""
     names = getattr(action, "canonical_names", None) or list(action.choices)
     if token in names:
         return token
@@ -289,15 +251,8 @@ def _resolve_subcommand(action, token: str, exact_only: bool = False) -> Optiona
 def _print_command_tree(
     parser: argparse.ArgumentParser, indent: int = 0, include_advanced: bool = False
 ) -> None:
-    """Recursively prints every command/sub-command with its one-line help.
-
-    argparse's own --help only renders one level (a command's immediate
-    sub-commands); the 'help' command walks the whole sub-parser tree so the
-    entire surface area is visible without drilling into each command.
-
-    ``include_advanced`` (``help --all``) also lists the hidden maintenance
-    commands, dimmed and tagged, right under their visible siblings.
-    """
+    """Print every command below `parser` with its one-line help, where argparse's `-h` shows
+    one level. `include_advanced` (`help --all`) adds the hidden commands after their siblings."""
     for action in parser._actions:
         if not isinstance(action, argparse._SubParsersAction):
             continue
@@ -317,11 +272,7 @@ def _print_command_tree(
 
 
 def _reorder_subparsers_action(action: argparse._SubParsersAction, order: list) -> None:
-    """Reorder one sub-parsers action's display to match ``order`` (canonical names).
-
-    Sorts the help listing (``_choices_actions``, shared by ``-h`` and the ``help``
-    tree). Names not in ``order`` sort stably to the end.
-    """
+    """Sort one level's help listing by `order`; names not in it keep their order, last."""
     rank = {name: i for i, name in enumerate(order)}
     end = len(order)
     action._choices_actions.sort(key=lambda ca: rank.get(ca.dest, end))
@@ -349,14 +300,8 @@ def sort_command_tree(parser: argparse.ArgumentParser, order_map: dict, path: st
 
 
 class _HelpAllAction(argparse.Action):
-    """A ``--helpall`` flag, on every command level, mirroring ``help --all``.
-
-    ``help --all`` is the only way to see the hidden maintenance commands, but
-    it's easy to miss; a real flag lands in each command's ``-h`` so it's
-    discoverable everywhere. Prints the current command's full sub-tree (hidden
-    included) and exits like ``-h``; on a leaf with no sub-commands it just falls
-    back to that command's own ``-h``.
-    """
+    """`--helpall` on every level: prints this command's whole sub-tree, hidden commands
+    included, as `help --all` does; on a leaf it prints the command's `-h`."""
 
     def __init__(self, option_strings, dest=argparse.SUPPRESS,
                  default=argparse.SUPPRESS, help=None):
@@ -377,26 +322,11 @@ class _HelpAllAction(argparse.Action):
 
 
 def translate_dashless_argv(parser: argparse.ArgumentParser, tokens: list) -> list:
-    """Rewrite network-appliance-style dashless options back into ``--flag`` form.
-
-    The dashless syntax (``workout adapt message "..." no-pull``) and the classic
-    ``--flag`` syntax funnel through the *same* argparse tree: this preprocessor consults
-    the tree itself (per-command option specs) to expand bare keywords, then hands the
-    result to ``parse_args`` which still does all validation/help/choices. Both syntaxes —
-    even mixed — therefore keep working, and the command handlers are untouched.
-
-    The loop below is the rule list, in precedence order. Three of its choices are
-    deliberate rather than mechanical:
-
-      * a known keyword binds the very next token as its value *unconditionally*, so a
-        value colliding with a keyword name — a goal literally titled ``date`` — is still
-        taken as the value.
-      * an unambiguous sub-command *prefix* descends only after every exact-keyword rule
-        has missed, so no existing spelling changes meaning (DESIGN_cli_noargs.md §d).
-      * a sub-command is emitted as its canonical name before the remainder is translated
-        in that sub-parser's context, so the dispatcher in ``stamind_cli`` compares
-        canonical names only.
-    """
+    """Rewrite dashless options (`workout adapt message "..." no-pull`) into `--flag` form by
+    reading the parser tree; `parse_args` still validates, so both syntaxes work, even mixed.
+    The loop is the rules in precedence order. A known keyword takes the next token as its
+    value whatever it is (a goal titled `date`). Exact sub-commands resolve before keywords,
+    prefixes after, each emitted by its canonical name (DESIGN_cli_noargs.md §d)."""
     spec = _build_keyword_spec(parser)
     sub_action = _subparsers_action(parser)
     sub_choices = sub_action.choices if sub_action is not None else {}

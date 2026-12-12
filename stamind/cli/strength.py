@@ -1,11 +1,7 @@
-"""`strength`: the surgery on a strength activity's sets (DESIGN_strength_tracking.md §7).
-
-`strength name` shows a day's sets and names the ones picked, `strength reset` reads a day's
-sets again from Garmin, and `strength discard` keeps a day's activity out of the strength
-history. On a day with two strength activities, reset and discard ask which one. The other
-three commands of the family are in files of their own: `strength log` and `strength
-exercises` in `strength_log.py`, and `strength write` in `strength_write.py`. The hidden `bot
-strength_ingest` handler lives beside them in `strength_ingest.py`.
+"""`strength name`, `reset` (read the sets again from Garmin) and `discard` (keep the activity
+out of the strength history): the surgery on a strength activity's sets
+(DESIGN_strength_tracking.md §7). On a day with two strength activities, reset and discard ask
+which one. `log` and `exercises` are in `strength_log.py`, `write` in `strength_write.py`.
 """
 import argparse
 from datetime import date

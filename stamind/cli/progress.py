@@ -1,14 +1,8 @@
 """`sm progress`: the Fitness, Weeks, Mesocycles, Intensity and Strength views, one word each,
-as the Progress page's five tabs (DESIGN_progress_page.md §6, DESIGN_strength_progress.md §7). A
-bare `sm progress` is Fitness.
-
-This file is the command: the argparse tree, the Fitness view's handler and chart delivery,
-and `render_progress`, which assembles the Fitness view from `cli/progress_load.py`
-(DESIGN_progress_timeline.md §7.1). The Weeks and Mesocycles views are
-`cli/progress_weeks.py`, the Intensity view `cli/progress_zones.py`, the Strength view
-`cli/progress_strength.py`. Fitness and Intensity
-are fed the `assemble_timeline` payload (§6.0), so the formatting is unit-testable without a
-database."""
+as the Progress page's five tabs; a bare `sm progress` is Fitness (DESIGN_progress_page.md §6).
+This file holds the argparse tree and the Fitness view, built by `cli/progress_load.py` from the
+`assemble_timeline` payload (DESIGN_progress_timeline.md §6.0, §7.1). The other views are
+`cli/progress_weeks.py`, `cli/progress_zones.py` and `cli/progress_strength.py`."""
 import argparse
 import sys
 from typing import Any, Dict, List, Optional
@@ -155,13 +149,9 @@ DEFAULT_CHART_PATH = "./progress.png"
 
 
 def emit_chart(chart_arg: Any, payload: Dict[str, Any], caption: str) -> None:
-    """Renders the §2 two-panel chart and delivers it per front-end (§7.2): a sentinel
-    photo line under the bot's json frontend (temp file, bot-owned cleanup), else a
-    plain overwritten file path printed to stdout.
-
-    Rendering happens *before* any file is created, so a missing matplotlib fails with
-    an install hint and leaves nothing behind — no orphaned temp file for the bot to
-    clean up (it never learns of one, since no photo sentinel is emitted)."""
+    """Render the two-panel chart and deliver it (DESIGN_progress_timeline.md §7.2): to the bot
+    as a photo in a temp file the bot deletes, else to a file whose path is printed. Rendered
+    before any file exists, so a missing matplotlib leaves no temp file behind."""
     try:
         png = chart.render_timeline_png(payload)
     except ImportError:

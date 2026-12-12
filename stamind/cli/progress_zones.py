@@ -1,10 +1,6 @@
-"""`sm progress intensity`: time in zone, by week and by mesocycle
-(DESIGN_progress_page.md §6, DESIGN_intensity_distribution.md §9.6).
-
-It lives here rather than in `analytics/zone_tables.py` because it shares the load table's
-week column and band walk (`cli/progress_load.py`), within its own `TABLE_WIDTH`.
-`analytics/zone_tables.py` keeps the prompt-width table the coach reads, and
-`analytics/intensity.py` the aggregation under both."""
+"""`sm progress intensity`: time in zone, by week and by mesocycle (DESIGN_progress_page.md §6,
+DESIGN_intensity_distribution.md §9.6). It shares the load table's week column and band walk
+(`cli/progress_load.py`); `analytics/zone_tables.py` keeps the table the coach reads."""
 import argparse
 import textwrap
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -51,13 +47,7 @@ CURRENCY_MISMATCH = "~mismatch"
 
 
 def fmt_zone_cell(seconds: float) -> str:
-    """A zone's time capped to four characters — `55m`, `5h00`, `12h`, `—` for none.
-
-    `zone_tables.fmt_duration` renders `12h30` at five characters, and a 7-zone power table
-    of five-character cells is 55 columns — it overruns the budget precisely for the
-    high-volume cyclist the power table exists to serve. Z3 and above never reach ten
-    hours in a week, so nothing above tempo loses precision anywhere (§9.6).
-    """
+    """A zone's time in four characters at most: `55m`, `5h00`, `12h`, `—` for none (§9.6)."""
     minutes = int(round((seconds or 0.0) / 60.0))
     if minutes <= 0:
         return NOT_TRAINED
@@ -82,16 +72,9 @@ def _zone_cells_row(label: str, cells: Sequence[str]) -> str:
 def zone_week_cells(
     week: Dict[str, Any], sport: str, currency: str, n_zones: int
 ) -> Tuple[List[str], bool]:
-    """`(cells, undercounted)` for one week of one sport's table.
-
-    Three states, not two (§9.6): no duration is not-trained and renders `—` unmarked;
-    duration with nothing recorded in this currency renders `—` and takes a `!`, because
-    asserting the athlete simply did not train would be §7's meaning turned exactly
-    backwards; a real row renders its minutes and takes a `!` below the display bar.
-
-    The unrecorded branch reads the JUDGEABLE duration, so one 5-minute unrecorded
-    activity does not light the week — §11's floor, applied to both `!` paths.
-    """
+    """`(cells, undercounted)` for one past week of one sport: `—` when not trained, `—` and a
+    `!` for time with no zone record, else the minutes, with a `!` below the coverage bar
+    (§9.6, §11)."""
     state = intensity.week_zone_state(week, sport, currency)
     if state.seconds is None:
         return [NOT_TRAINED] * n_zones, state.undercounted
@@ -101,13 +84,8 @@ def zone_week_cells(
 def planned_week_cells(
     week: Dict[str, Any], sport: str, currency: str, n_zones: int
 ) -> Tuple[List[str], bool]:
-    """`(cells, currency_mismatch)` for a FUTURE week — what the plan prescribes (§9.8).
-
-    Comparison is offered only when the planned currency matches the displayed one.
-    Power Z6 (anaerobic) and Z7 (neuromuscular) have no HR equivalent, so collapsing
-    seven onto five would be banding by the back door and §5 forbids it. A mismatch
-    therefore renders `—` and says why in the footer rather than converting.
-    """
+    """`(cells, currency_mismatch)` for a future week, what its sessions prescribe; `—` when the
+    planned currency is not the one shown, never converted (§9.8)."""
     state = intensity.week_zone_state(week, sport, currency, is_future=True)
     if state.seconds is not None:
         return [fmt_zone_cell(s) for s in state.seconds], False
@@ -127,15 +105,8 @@ def zone_table(
     sport_seconds: float, window_seconds: float, coverage: float,
     today: Optional[str] = None,
 ) -> Tuple[List[str], set]:
-    """One sport's weekly zone table plus the set of glyphs it actually used: header,
-    column row, band rules, one row per week.
-
-    Past and in-progress weeks carry what was MEASURED; weeks beyond today carry what the
-    plan PRESCRIBES, ghost rows under today exactly like the load table's ghost bars
-    (§9.8). The current week sits inline with full weeks, marked `*`: the marker is what
-    §4's argument asks for at weekly grain, and a separate section for one week would cost
-    more than it saves.
-    """
+    """One sport's weekly zone table and the set of glyphs it used: measured weeks up to today,
+    the current one marked `*`, then what the sessions prescribe (§9.6, §9.8)."""
     spec = intensity.CURRENCY_BY_KEY[currency]
     n_zones = len(spec.labels)
     tag = "pwr" if currency == "power" else "HR"
@@ -192,17 +163,9 @@ def zone_section(
     hidden_weeks: int = 0, today: Optional[str] = None,
     stats_weeks: Optional[List[Dict[str, Any]]] = None,
 ) -> List[str]:
-    """Every zone table plus the shared footer, or the empty-state line.
-
-    `weeks` is the whole displayed window, past and future (§9.8); `stats_weeks` is the past
-    half, since every filter reads MEASURED coverage. The default stacks one table
-    per qualifying sport, because fixing the grain to a single sport buys legibility at
-    the price of a new lie: an athlete who swapped two planned runs for two rides of equal
-    TSS reads a running-only table as whole-athlete load held flat beside a collapsed
-    aerobic base — the exact signature of intensity creep, on a week where nothing went
-    wrong. The cycling table rising as the running table falls makes "they rode instead"
-    self-evident (§9.6).
-    """
+    """One zone table per qualifying sport and the shared footer, or the empty-state line
+    (§9.6). `weeks` is the whole window, past and future (§9.8); `stats_weeks` the past half,
+    since every filter reads measured coverage."""
     # The sport filter, the 10% floor and the currency choice all read MEASURED coverage,
     # so they are computed over the past weeks even when future ones are drawn (§9.6).
     stats = window_sport_stats(weeks if stats_weeks is None else stats_weeks)
@@ -285,14 +248,8 @@ def zone_section(
 
 
 def unknown_sport_preferences(preferences: Sequence[str]) -> List[str]:
-    """Warnings for `sport_preferences` entries that are not canonical sports (§9.6).
-
-    A warning and not an error: `SPORT_MAPPING` has no `swimming` or `rowing` entry and a
-    genuinely new sport must still round-trip. Emitted here, where the list is consumed,
-    and not in `Config.__init__` — `config.py` has no validation pass and is imported in
-    every process, so a warning there would greet `sm --help` and the Telegram bot alike,
-    neither of which reads this list.
-    """
+    """Warnings, not errors, for `sport_preferences` entries that are not canonical sports;
+    given where the list is read, not at config load (§9.6)."""
     import difflib
     out = []
     for name in preferences:
@@ -311,15 +268,8 @@ def unknown_sport_preferences(preferences: Sequence[str]) -> List[str]:
 def _orphan_week_note(
     weeks: List[Dict[str, Any]], reported: List[Dict[str, Any]]
 ) -> List[str]:
-    """The weeks in the window that belong to no reported mesocycle, named.
-
-    `--mesocycles` reproduces the very loss §9.6 exists to prevent, and by more than one
-    route: weeks belonging to no mesocycle are silently absent, and `rate_window`
-    additionally excludes each mesocycle's partial tail from both sides of its division —
-    correctly, and invisibly, dropping up to six more days per mesocycle. Silence would be
-    the mesocycle-grained blindness this section was written about, reintroduced by the flag
-    that opts into mesocycle grain.
-    """
+    """The note naming the window's weeks that belong to no reported mesocycle, and saying each
+    mesocycle's partial last week is left out of its rate (§9.6)."""
     orphans = []
     for week in weeks:
         mon = week["week_commencing"]
@@ -343,18 +293,8 @@ def render_mesocycle_section(
     dbh, payload: Dict[str, Any], weeks_window: Any, today: str,
     explicit: Sequence[str], preferences: Sequence[str],
 ) -> List[str]:
-    """`--mesocycles`: the graded view, per mesocycle instead of per week (§9.6).
-
-    Two grains, two questions — the week table answers *when did it change*, the mesocycle
-    table answers *did the mesocycle do what it said*. Only the mesocycle has a stated intent to
-    be graded against, which is why the weekly table carries no verdict and no focus. It
-    REPLACES the weekly zone table rather than appending to it: the flag is a choice of
-    grain, not an extra section.
-
-    Single-sport, because N sports x M mesocycles is not a view. And it trades brevity for
-    grain rather than the other way round — a single mesocycle runs about 25 lines at phone
-    width — so the help text says so.
-    """
+    """`--mesocycles`: one sport's zone rates graded per mesocycle, in place of the weekly
+    tables (§9.6)."""
     weeks, _, _ = timeline.select_weeks(payload["weeks"], weeks_window, today)
     if not weeks:
         return []

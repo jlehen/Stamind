@@ -1,11 +1,6 @@
-"""Handlers for the `constraint` command (DESIGN_constraints.md). A constraint is anything
-the athlete asks the coach to work around, at any horizon: hard availability,
-capacity/intensity caps, soft preferences, or big disruptions. It replaces `lifeevent` and
-gives `workout adapt --message` a typed home to land in.
-
-Plan-invalidation is never an authoring-time category: after `add`/`edit`,
-`cli/constraints_plan.py` proposes a human-confirmed replan when the constraint is big enough
-(§7).
+"""Handlers for the `constraint` command (DESIGN_constraints.md): what the athlete asks the coach
+to work around, from one date to another. Whether one reshapes the plan is asked after `add` or
+`edit`, in `cli/constraints_plan.py` (§7).
 """
 import argparse
 import sys

@@ -1,11 +1,7 @@
 """The load half of `sm progress`: the fitness line and the weekly load table
-(DESIGN_progress_timeline.md §7.1).
-
-Pure formatting over the `assemble_timeline` payload — no database, no dispatch — laid
-out at a fixed `LOAD_TABLE_WIDTH`, whatever the terminal. Widths are measured with
-`visible_len` (emoji are double-width), never `len`. The zone grid drawn under this
-table is `cli/progress_zones.py`, which shares this file's week column and band walk
-and keeps its own narrower `TABLE_WIDTH`."""
+(DESIGN_progress_timeline.md §7.1). Formatting only, over the `assemble_timeline` payload, at a
+fixed `LOAD_TABLE_WIDTH` measured with `visible_len` (emoji are double width), never `len`.
+`cli/progress_zones.py` draws its zone grid with this file's week column and band walk."""
 from typing import Any, Dict, List, Optional
 
 from stamind.analytics import progression, zone_tables
@@ -32,11 +28,7 @@ NO_BAND = object()  # sentinel: no band emitted yet (a real meso_label may be No
 
 
 def short_date(date_str: str) -> str:
-    """'2026-07-31' -> '07-31'.
-
-    The one place a displayed day carries no weekday: the table's week column has no
-    room for four more characters per label. The footer notes spell the weekday out
-    where a plan edge actually matters."""
+    """'2026-07-31' -> '07-31': no weekday, which the table's week column has no room for."""
     return date_str[5:]
 
 
@@ -117,15 +109,9 @@ def format_form_line(
     source: Optional[str], ctl: Optional[float], atl: Optional[float],
     tsb: Optional[float],
 ) -> str:
-    """'FORM today (actual)  CTL 55  ATL 61  TSB -6' — the numbers-first answer to
-    'am I on track', tagging where today's load came from (§7.1): `(actual)` once
-    today's session has synced, `(planned)` while the fold counts the planned session
-    in its place. TSB is coloured by `color_tsb`, reusing `sm status`'s conventions.
-    Returns the still-warming message when today has no PMC value (§4).
-
-    One decimal on all three, matching `sm status` — `color_tsb` has always printed
-    TSB to 1 dp, so rounding CTL/ATL to whole numbers beside it made one line carry
-    two precisions. Single-space separation keeps the trio on one short line."""
+    """'FORM today (actual) CTL 55.0 ATL 61.0 TSB -6.0', `(planned)` while today's session is
+    not synced, or the still-warming line with no PMC value (§4, §7.1). One decimal on all
+    three, as `color_tsb` prints TSB, so one line never carries two precisions."""
     if ctl is None or atl is None or tsb is None:
         return dim("FORM today   PMC still warming — not enough history yet")
     tag = f" ({source})" if source else ""

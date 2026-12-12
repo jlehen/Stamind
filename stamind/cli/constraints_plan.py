@@ -1,9 +1,7 @@
-"""What a constraint just added or edited means for the plan and for the schedule.
-
-`maybe_replan` derives the constraint's magnitude against the active plan and, past a
-conservative threshold, proposes a human-confirmed replan (DESIGN_constraints.md §7).
-`point_at_honor` names where a constraint lands when daily adapt cannot reach it
-(DESIGN_constraint_honoring.md §4). Nothing here regenerates a plan without a `y`.
+"""What a constraint just added or edited means for the plan and the schedule. `maybe_replan`
+offers a replan the athlete must confirm (DESIGN_constraints.md §7); `point_at_honor` names
+where the constraint lands when `workout adapt` cannot reach it (DESIGN_constraint_honoring.md
+§4.1).
 """
 import argparse
 from typing import Optional
@@ -18,17 +16,11 @@ import stamind.cli.plans.generate as _generate
 
 
 def point_at_honor(constraint_id: int) -> None:
-    """Names the mesocycle a constraint lands in when it is past daily adapt's reach, and
-    says what would build it into the schedule now (DESIGN_constraint_honoring.md §4).
-
-    Reached through `runtime.render.constraint_honor_hint`, which draws nothing in
-    companion chat: every route named below is operator work
-    (DESIGN_bot_simple_frontend.md §12.9).
-
-    Its own function called AFTER `maybe_replan`, not a branch appended to it: that
-    function returns early on a magnitude below the threshold, which is exactly the case
-    this message exists for, so anything at its foot would be dead code here.
-    """
+    """Name the mesocycle a constraint lands in when `workout adapt` cannot reach it, and what
+    would build it into the schedule now (DESIGN_constraint_honoring.md §4.1). Called after
+    `maybe_replan`, not inside it: that returns early below the replan threshold, the very case
+    this is for. Reached through `runtime.render.constraint_honor_hint`, silent in the chat
+    (DESIGN_bot_simple_frontend.md §12.9)."""
     constraint = runtime.db.get_constraint(constraint_id)
     if not constraint:
         return
@@ -103,12 +95,10 @@ def _report_past_plan_end(constraint: dict) -> None:
 
 
 def maybe_replan(constraint_id: int, title: str, replan_flag: Optional[bool]) -> None:
-    """Handles the §7 plan-invalidation decision after an add/edit.
-
-    `replan_flag` pre-answers the proposal: True (--replan) escalates and enters the
-    regen flow; False (--no-replan) declines. When it is None, the constraint's magnitude
-    against the active plan decides whether to *ask*; only a human `y` sets replan = 1 and
-    regenerates."""
+    """After an add or an edit, decide whether the constraint reshapes the plan, and store the
+    answer in `replan` (DESIGN_constraints.md §7). `replan_flag` True (`--replan`) or False
+    (`--no-replan`) answers; None asks when the constraint is big enough. Only `--replan` or a
+    "y" stores 1 and runs `plan generate`."""
     if replan_flag is False:
         runtime.db.update_constraint(constraint_id, replan=0)
         return
@@ -150,8 +140,7 @@ def maybe_replan(constraint_id: int, title: str, replan_flag: Optional[bool]) ->
 
 
 def _replan_targets(constraint: dict) -> Optional[IdRange]:
-    """The goals a replan of this constraint would rebuild — the ones whose own span holds
-    the disrupted days (DESIGN_constraints.md §7). None when no goal's span does."""
+    """The goals whose span holds the constraint's days, or None (DESIGN_constraints.md §7)."""
     return goal_range_for_window(constraint['start_date'], constraint['end_date'])
 
 
@@ -174,12 +163,9 @@ def _report_nothing_to_replan(constraint: dict) -> None:
 
 
 def _run_replan_flow(title: str, constraint: dict) -> None:
-    """Escalates a constraint to plan-shaping and runs the existing plan-generate confirm
-    flow (each step of which still confirms before applying).
-
-    It rebuilds the goals whose own span holds the disrupted days, so a window straddling
-    a race replans both of the plans it breaks — one strategy call, preview and `y` each
-    (DESIGN_constraints.md §7)."""
+    """Once `maybe_replan` has stored 1 in `replan`, run `plan generate`, which still asks
+    before it writes, over every goal whose span holds the constraint's days: a window across a
+    race rebuilds both plans (DESIGN_constraints.md §7)."""
     targets = _replan_targets(constraint)
     if targets is None:
         _report_nothing_to_replan(constraint)

@@ -1,9 +1,6 @@
-"""`bot strength_ingest`: the gym log the Mini App sent, stored as an activity's sets
-(DESIGN_gym_logger.md §5).
-
-The rows land exactly where Garmin's own would, every set named by the athlete, so the
-strength history, the strength planner's habit count and `workout compare` read them
-unchanged. The next pull then hands them to Garmin's activity for that day (§5).
+"""`bot strength_ingest`: the gym log the Mini App sent, stored as an activity's sets where
+Garmin's would land, so every reader takes them unchanged; the next pull hands them to that
+day's Garmin activity (DESIGN_gym_logger.md §5).
 """
 import argparse
 from datetime import datetime, timedelta

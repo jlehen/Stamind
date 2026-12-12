@@ -1,14 +1,7 @@
-"""`queue`, the questions and messages waiting for the athlete (DESIGN_athlete_queue.md §5),
-and `bot queue`, the hidden command a tap on one of them runs (§6.2).
-
-`stamind/athlete_queue.py` holds the kinds, the line and the actions, and `cli/queue.py`
-shows and sends them. This file is the commands. On a terminal `queue answer` asks through
-the blocking chooser, one item at a time. In chat nothing waits: one item at a time goes out
-as a message of its own, its buttons run `bot queue`, and the tap sends the next (§13.2).
-
-An answer can start a long run, which goes on in the same command once its item is closed
-(DESIGN_long_runs_beside_chat.md §6). The commands it runs import the queue, so the list of
-kinds cannot reach them: they are reached from here.
+"""`queue`, the questions and messages waiting for the athlete (DESIGN_athlete_queue.md §5), and
+`bot queue`, the hidden command a tap runs (§6.2, §13.2). An answer may start a long run, which
+goes on in this command (DESIGN_long_runs_beside_chat.md §6); the commands it runs import the
+queue, so they are reached from here, not from the list of kinds.
 """
 import argparse
 from typing import Any, Dict, List, Optional
@@ -39,11 +32,8 @@ STAYS_OPEN_LABEL = "skip — it stays open"
 
 
 def _hand_off_to_coach(item: Dict[str, Any]) -> None:
-    """"Yes" to the hand-off: runs `workout adapt -m` with the athlete's original words, in
-    this process. The coach reads what they wrote, which is the whole point of this lane
-    (DESIGN_bot_simple_frontend.md §12.3, DESIGN_long_runs_beside_chat.md §5). "Yes" to
-    adjusting the week runs it with no message: the coach reads the stored row
-    (DESIGN_chat_questions.md §4)."""
+    """Run `workout adapt` in this process: with the athlete's words for "Pass it to your
+    coach", with none for "Adjust your week" (DESIGN_chat_questions.md §4)."""
     _adapt.run_workout_adapt(argparse.Namespace(
         date=None, no_pull=False, force_pull=False, auto=False,
         message=item["payload"].get("message"), lookback=None,
