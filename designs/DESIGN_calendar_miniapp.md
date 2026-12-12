@@ -300,6 +300,11 @@ mesocycle row in the Calendar's legend via `#m=<start>&k=...&b=...&f=...` withou
 snapshot, scrolls to and opens that mesocycle's detail sheet, and shows a `‹ Calendar` back
 button in its header.
 
+Amended 2026-12-12 (DESIGN_plan_markdown.md §4): each goal in the `plan` bucket file carries
+its active macrocycle `strategy` as `"s"` (omitted from `#c=` to preserve the 2 KB button
+budget). Tapping a mesocycle renders its `focus` as Markdown, and tapping any goal renders its
+**Plan strategy** as Markdown via `miniapp/md_dom.js`.
+
 ## 4. One list of days
 
 A new module, `stamind/calendar_days.py`, gathers the facts for a range of dates. It reads

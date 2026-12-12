@@ -155,7 +155,7 @@ function renderTimeline(mesocycles, planFeedback) {
             detailsName.innerText = m.name;
             detailsDates.innerText =
                 `${fmtSpan(m.start_date, m.end_date)} (${duration} days)`;
-            detailsFocus.innerText = m.focus;
+            renderMarkdownInto(detailsFocus, m.focus);
             const filed = (planFeedback || []).filter(n => n.mesocycle_id === m.id);
             detailsFeedback.innerHTML = filed.length
                 ? `<div class="si-heading"><i class="fa-solid fa-comment-medical"></i> `
@@ -195,7 +195,7 @@ async function loadPlanVersions() {
                 ? new Date(v.created_at).toLocaleDateString("en-US",
                     { weekday: "short", month: "short", day: "numeric", year: "numeric" })
                 : "?";
-            let excerpt = (v.strategy || "").replace(/\s+/g, " ").trim();
+            let excerpt = (v.summary || v.strategy || "").replace(/\s+/g, " ").trim();
             if (excerpt.length > 90) excerpt = excerpt.slice(0, 89) + "…";
             const badge = active
                 ? `<span class="badge badge-success">ACTIVE</span>`

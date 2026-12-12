@@ -33,7 +33,14 @@ def _meso_rows(mesocycles: List[Dict[str, Any]], with_focus: bool = False) -> Li
     return rows
 
 
-def _goal_rows(cal: Calendar) -> List[Dict[str, Any]]:
+def _goal_strategy(cal: Calendar, goal_id: int) -> str:
+    macro = cal.macrocycles.get(goal_id)
+    if not macro:
+        return ""
+    return (macro.get("strategy") or "").strip()
+
+
+def _goal_rows(cal: Calendar, with_strategy: bool = False) -> List[Dict[str, Any]]:
     goals: List[Dict[str, Any]] = []
     for g in cal.goals:
         row: Dict[str, Any] = {"t": simple_goal_line(g, cal.today), "d": str(g["target_date"])}
@@ -41,11 +48,19 @@ def _goal_rows(cal: Calendar) -> List[Dict[str, Any]]:
             row["x"] = g["description"].strip()
         if goal_state(g, cal.today) == GOAL_COMPLETED:
             row["k"] = 1
+        if with_strategy:
+            strategy = _goal_strategy(cal, g["id"])
+            if strategy:
+                row["s"] = strategy
         goals.append(row)
     for g, ended_date in cal.called_off_goals:
         row = {"t": simple_called_off_goal_line(g, ended_date), "d": ended_date, "c": 1}
         if (g.get("description") or "").strip():
             row["x"] = g["description"].strip()
+        if with_strategy:
+            strategy = _goal_strategy(cal, g["id"])
+            if strategy:
+                row["s"] = strategy
         goals.append(row)
     goals.sort(key=lambda row: row["d"])
     return goals
@@ -58,7 +73,7 @@ def snapshot(cal: Calendar, at: datetime) -> Dict[str, Any]:
     mesos, offset = window_mesocycles(cal)
     payload: Dict[str, Any] = {
         "v": VERSION, "at": at.strftime("%Y-%m-%dT%H:%M"), "today": cal.today,
-        "meso": _meso_rows(mesos), "goals": _goal_rows(cal),
+        "meso": _meso_rows(mesos), "goals": _goal_rows(cal, with_strategy=False),
     }
     if offset > 0:
         payload["mo"] = offset
@@ -83,11 +98,13 @@ def plan_file(cal: Calendar, at: datetime,
               docs: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
     """The plan file: the full mesocycle timeline, each mesocycle carrying its whole long text
     as `f` (DESIGN_miniapp_storage.md §4, §7.2, DESIGN_keep_past_plans.md §4.1), the goals
-    (called-off included), and the athlete's `science/` documents when present
+    (called-off included) with each goal's macrocycle strategy as `s`
+    (DESIGN_plan_markdown.md §4.1), and the athlete's `science/` documents when present
     (DESIGN_science_page.md §4.2)."""
     payload: Dict[str, Any] = {
         "v": VERSION, "at": at.strftime("%Y-%m-%dT%H:%M"), "today": cal.today,
-        "meso": _meso_rows(cal.mesocycles, with_focus=True), "goals": _goal_rows(cal),
+        "meso": _meso_rows(cal.mesocycles, with_focus=True),
+        "goals": _goal_rows(cal, with_strategy=True),
     }
     if docs:
         payload["docs"] = [{"name": name, "body": body} for name, body in sorted(docs.items())]

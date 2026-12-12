@@ -1,6 +1,6 @@
 # Design: Markdown for macrocycle strategy and mesocycle focus
 
-**Status:** Draft · **Date:** 2026-12-12 · **Branch:** `markdown-plan`
+**Status:** Implemented · **Date:** 2026-12-12 · **Branch:** `markdown-plan`
 
 Ask the coach inside `plan generate` to write each macrocycle's `strategy` and each mesocycle's
 `focus` in Markdown, show each goal's macrocycle `strategy` inside its goal sheet on Telegram's

@@ -3,13 +3,12 @@
 // (DESIGN_miniapp_storage.md §7.2), and shows the Guidelines tab when the plan file carries
 // `docs` (DESIGN_science_page.md §3). "?v=dev" becomes the commit at deploy.
 import * as calendar from "./calendar_logic.js?v=dev";
+import { appendMarkdownBlocks, renderMarkdown } from "./md_dom.js?v=dev";
 import * as logic from "./plan_logic.js?v=dev";
 import * as science from "./science_logic.js?v=dev";
 import * as storage from "./storage.js?v=dev";
 
 const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
-// `telegram-web-app.js` loads in a plain browser too, and there it reports platform "unknown".
-const inTelegram = Boolean(tg && tg.platform && tg.platform !== "unknown");
 
 const ui = {
   back: document.getElementById("back"),
@@ -48,6 +47,15 @@ function openSheet(row) {
   ui.sheetBody.replaceChildren();
   for (const line of found.lines) {
     ui.sheetBody.append(element("p", "line", line));
+  }
+  if ((found.markdown || "").trim()) {
+    if (found.lines.length) {
+      ui.sheetBody.append(element("hr", "sheet-divider"));
+    }
+    if (found.markdownHeading) {
+      ui.sheetBody.append(element("h3", "part", found.markdownHeading));
+    }
+    ui.sheetBody.append(renderMarkdown(found.markdown, { className: "md md-sheet" }));
   }
   ui.sheet.hidden = false;
 }
@@ -118,108 +126,6 @@ function renderPlan(snapshot, target = null) {
 // Guidelines tab (DESIGN_science_page.md §3).
 // ---------------------------------------------------------------------------------------
 
-function appendInline(parent, tokens) {
-  for (const tok of tokens) {
-    if (tok.kind === "text") {
-      parent.append(document.createTextNode(tok.text));
-      continue;
-    }
-    if (tok.kind === "code") {
-      parent.append(element("code", "", tok.text));
-      continue;
-    }
-    if (tok.kind === "link") {
-      const a = element("a");
-      a.href = tok.url;
-      a.target = "_blank";
-      a.rel = "noopener";
-      appendInline(a, tok.children);
-      if (inTelegram && typeof tg.openLink === "function") {
-        a.addEventListener("click", (event) => {
-          event.preventDefault();
-          tg.openLink(tok.url);
-        });
-      }
-      parent.append(a);
-      continue;
-    }
-    const node = element(tok.kind === "strong" ? "strong" : "em");
-    appendInline(node, tok.children);
-    parent.append(node);
-  }
-}
-
-function renderList(block) {
-  const list = element(block.ordered ? "ol" : "ul");
-  for (const item of block.items) {
-    const li = element("li");
-    appendInline(li, item.children);
-    for (const sub of item.nested) {
-      li.append(renderList(sub));
-    }
-    list.append(li);
-  }
-  return list;
-}
-
-function renderBlock(block) {
-  if (block.kind === "heading") {
-    const h = element(`h${block.level}`, "md-h");
-    h.id = block.id;
-    appendInline(h, block.children);
-    return h;
-  }
-  if (block.kind === "paragraph") {
-    const p = element("p");
-    appendInline(p, block.children);
-    return p;
-  }
-  if (block.kind === "list") {
-    return renderList(block);
-  }
-  if (block.kind === "quote") {
-    const quote = element("blockquote");
-    for (const para of block.paragraphs) {
-      const p = element("p");
-      appendInline(p, para);
-      quote.append(p);
-    }
-    return quote;
-  }
-  if (block.kind === "hr") {
-    return element("hr");
-  }
-  if (block.kind === "code") {
-    const pre = element("pre");
-    pre.append(element("code", "", block.text));
-    return pre;
-  }
-  const wrap = element("div", "md-table-wrap");
-  const table = element("table");
-  const thead = element("thead");
-  const headRow = element("tr");
-  for (const cell of block.headers) {
-    const th = element("th");
-    appendInline(th, cell);
-    headRow.append(th);
-  }
-  thead.append(headRow);
-  table.append(thead);
-  const tbody = element("tbody");
-  for (const row of block.rows) {
-    const tr = element("tr");
-    for (const cell of row) {
-      const td = element("td");
-      appendInline(td, cell);
-      tr.append(td);
-    }
-    tbody.append(tr);
-  }
-  table.append(tbody);
-  wrap.append(table);
-  return wrap;
-}
-
 function openDocSheet() {
   ui.sheetTitle.textContent = "Guidelines";
   ui.sheetBody.replaceChildren();
@@ -284,9 +190,7 @@ function renderScience() {
     ui.scienceView.append(picker);
   }
   const article = element("article", "md");
-  for (const block of state.parsed.blocks) {
-    article.append(renderBlock(block));
-  }
+  appendMarkdownBlocks(article, state.parsed.blocks, { headingIds: true });
   ui.scienceView.append(article);
   ui.tocBtn.hidden = state.parsed.headings.length < 2;
 }

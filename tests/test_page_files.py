@@ -19,7 +19,7 @@ from tests.helpers import (
 from stamind import calendar_days, settings
 from stamind.cli import status
 from stamind.cli.data import publish
-from stamind.cli.render import calendar_files, calendar_page
+from stamind.cli.render import calendar_files, calendar_page, plan_page
 from stamind.config import config
 from stamind.db import Database
 from stamind.db.strength import ACTIVE, GARMIN, STRENGTH_TYPE
@@ -405,6 +405,52 @@ class BuildTest(FilesTestCase):
         self.assertEqual(build["f"],
                          "Build the engine.\n\nMost of it easy, one quality day a week.")
         self.assertNotIn("docs", plan)
+
+    def test_plan_file_carries_goal_strategy_and_button_snapshot_omits_it(self):
+        """DESIGN_plan_markdown.md §4.1: `plan_file` emits `s` for upcoming, completed, and
+        called-off goals with a plan and omits `s` when a goal has no plan; `plan_url` and
+        `snapshot` omit `s` to keep the 2 KB button budget untouched."""
+        past = test_db.add_objective(title="Summer Half", target_date="2026-07-15",
+                                     sport_type="running")
+        test_db.save_macrocycle(
+            objective_id=past, strategy="### Summer\n\nHold steady.", summary="Hold steady.",
+            goals_hash="hp", constraints_hash="c",
+            mesocycles=[{"name": "Past Base", "start_date": "2026-06-01",
+                         "end_date": "2026-07-15", "focus": "Easy."}],
+        )
+        called = test_db.add_objective(title="Cancelled Climb", target_date="2026-11-20",
+                                       sport_type="cycling")
+        test_db.save_macrocycle(
+            objective_id=called, strategy="### Climb\n\nThreshold focus.",
+            goals_hash="hc", constraints_hash="c",
+            mesocycles=[{"name": "Climb Base", "start_date": "2026-09-10",
+                         "end_date": "2026-11-20", "focus": "Watts."}],
+        )
+        test_db.update_objective(called, status="archived")
+        unplanned = test_db.add_objective(title="Unplanned Goal", target_date="2026-12-20",
+                                          sport_type="running")
+        self.assertIsNotNone(unplanned)
+
+        plan = sync.build(test_db, TODAY)[sync.PLAN]
+        by_title = {
+            next(name for name in ("Summer Half", "Autumn 10k", "Cancelled Climb",
+                                   "Unplanned Goal") if name in g["t"]): g
+            for g in plan["goals"]
+        }
+        self.assertEqual(by_title["Summer Half"]["s"], "### Summer\n\nHold steady.")
+        self.assertEqual(by_title["Autumn 10k"]["s"], "s")
+        self.assertEqual(by_title["Cancelled Climb"]["s"], "### Climb\n\nThreshold focus.")
+        self.assertNotIn("s", by_title["Unplanned Goal"])
+        self.assertTrue(all("m" not in g for g in plan["goals"]))
+
+        start, end = calendar_page.window(TODAY)
+        cal = calendar_days.gather(test_db, start, end, TODAY)
+        snap = plan_page.snapshot(cal, datetime(2026, 9, 30, 7, 2))
+        url_payload = calendar_page.unpack(
+            plan_page.plan_url(cal, datetime(2026, 9, 30, 7, 2)).split("#c=")[1]
+        )
+        self.assertTrue(all("s" not in g for g in snap["goals"]))
+        self.assertTrue(all("s" not in g for g in url_payload["goals"]))
 
     def test_the_plan_file_carries_sorted_science_documents_when_present(self):
         with tempfile.TemporaryDirectory() as s_dir:

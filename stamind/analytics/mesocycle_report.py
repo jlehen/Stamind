@@ -179,7 +179,7 @@ def format_header(meso: Dict[str, Any], as_of: str, with_focus: bool = True) -> 
         parts.append(f"plus {spare} day{'s' if spare != 1 else ''}")
     if not with_focus:
         return f"{meso['name']} ({', '.join(parts)})"
-    focus = meso.get("focus") or "unstated"
+    focus = (meso.get("summary") or "").strip() or (meso.get("focus") or "").strip() or "unstated"
     return f"{meso['name']} — focus \"{focus}\" ({', '.join(parts)})"
 
 

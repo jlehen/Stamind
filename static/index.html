@@ -167,7 +167,7 @@
                                   style="font-size: 0.72rem; color: var(--text-muted);">
                             </span>
                         </div>
-                        <p id="strategy-philosophy"></p>
+                        <div id="strategy-philosophy" class="md-body"></div>
                         <div id="strategy-feedback" class="strategy-feedback"></div>
                         <div id="strategy-inputs" class="strategy-inputs"></div>
                         <details class="strategy-inputs-details plan-versions" id="plan-versions">
@@ -185,7 +185,7 @@
                             <span class="cycle-details-title" id="cycle-details-name"></span>
                             <span class="cycle-details-dates" id="cycle-details-dates"></span>
                         </div>
-                        <div class="cycle-details-focus" id="cycle-details-focus"></div>
+                        <div class="cycle-details-focus md-body" id="cycle-details-focus"></div>
                         <div class="cycle-details-feedback" id="cycle-details-feedback"></div>
                     </div>
                     <div class="cli-guidance">
@@ -405,6 +405,12 @@
     <!-- Script assets: six scripts cut along the tabs, sharing one global scope, with no
          module system and no bundler. common.js goes first because it declares the names
          the other five read. ARCHITECTURE.md §8 has the two rules this order must keep. -->
+    <!-- Shared browser Markdown DOM renderer (DESIGN_plan_markdown.md §5): module scripts
+         execute deferred before DOMContentLoaded, when dashboard.js calls fetchStatus(). -->
+    <script type="module">
+        import { renderMarkdownInto } from "/miniapp/md_dom.js";
+        window.stamindRenderMarkdownInto = renderMarkdownInto;
+    </script>
     <script src="common.js"></script>
     <script src="dashboard.js"></script>
     <script src="plan.js"></script>

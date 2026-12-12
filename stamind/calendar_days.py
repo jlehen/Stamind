@@ -70,7 +70,9 @@ class Calendar(NamedTuple):
     `schedule_end` is the last day the written schedule covers, the date `workout list` marks
     as its end. `weeks` are `graded_weeks`' for the range: each ended week's Monday and its
     grade per sport (DESIGN_calendar_as_written.md §2). `signal_metrics` is the athlete's
-    known signal categories in vocabulary order (DESIGN_calendar_signals.md §4.1)."""
+    known signal categories in vocabulary order (DESIGN_calendar_signals.md §4.1).
+    `macrocycles` maps `objective_id` to each active macrocycle across `goals` and
+    `called_off_goals` (DESIGN_plan_markdown.md §4.1)."""
     start: str
     end: str
     today: str
@@ -81,6 +83,7 @@ class Calendar(NamedTuple):
     schedule_end: Optional[str]
     weeks: List[Tuple[str, List[SportGrade]]]
     signal_metrics: List[str]
+    macrocycles: Dict[int, Dict[str, Any]]
 
 
 def _covering(rows: List[Dict[str, Any]], day: str) -> List[Dict[str, Any]]:
@@ -207,6 +210,11 @@ def gather(dbh, start: str, end: str, today: str) -> Calendar:
             continue
         called_off_goals.append((g, max(str(m["end_date"]) for m in kept)))
     called_off_goals.sort(key=lambda pair: pair[1])
+    macrocycles: Dict[int, Dict[str, Any]] = {}
+    for g in goals + [goal for goal, _ in called_off_goals]:
+        macro = dbh.get_macrocycle_for_objective(g["id"])
+        if macro:
+            macrocycles[g["id"]] = macro
     return Calendar(
         start=start, end=end, today=today, days=days,
         mesocycles=mesocycles,
@@ -217,6 +225,7 @@ def gather(dbh, start: str, end: str, today: str) -> Calendar:
         signal_metrics=signals.known_metrics(
             signals.signal_metrics(), dbh.list_signal_metrics()
         ),
+        macrocycles=macrocycles,
     )
 
 

@@ -47,30 +47,61 @@ test("a mesocycle opens its dates and its summary", () => {
   assert.deepEqual(logic.rowSheet(base), {
     title: "Aerobic base",
     lines: ["29 Sep – 25 Oct", "Rebuild the aerobic base and start sprint intervals."],
+    markdown: "",
+    markdownHeading: "",
   });
   assert.deepEqual(logic.rowSheet(build), {
     title: "Build",
     lines: ["1 Sep – 28 Sep"],
+    markdown: "",
+    markdownHeading: "",
   });
   assert.equal("why" in logic.rowSheet(base), false);
 });
 
-test("a goal opens its line and its description", () => {
+test("a goal opens its line, description, and Plan strategy heading", () => {
   const rows = logic.planRows(SNAPSHOT);
   assert.deepEqual(logic.rowSheet(rows[4]), {
     title: "🎯 Goal",
     lines: ["🏃 Sylvesterlauf — on Sun Dec 13 (in 11 weeks)", "Run under 50 minutes."],
+    markdown: "",
+    markdownHeading: "Plan strategy",
   });
   assert.equal(logic.rowSheet(rows[1]).title, "✅ Goal reached");
+  assert.equal(logic.rowSheet(rows[1]).markdown, "");
+  assert.equal(logic.rowSheet(rows[1]).markdownHeading, "Plan strategy");
 });
 
-test("from the plan file, a mesocycle shows its long text", () => {
-  const file = { ...SNAPSHOT, meso: SNAPSHOT.meso.map((meso) => ({ ...meso, f: "Why it is." })) };
-  const row = logic.planRows(file).find((r) => r.kind === "meso" && r.name === "Aerobic base");
-  assert.deepEqual(logic.rowSheet(row), {
+test("from the plan file, mesocycles carry focus and goals carry strategy markdown", () => {
+  const file = {
+    ...SNAPSHOT,
+    meso: SNAPSHOT.meso.map((meso) => ({ ...meso, f: "### Focus\n\nWhy it is." })),
+    goals: [
+      { ...SNAPSHOT.goals[0], s: "### Past plan\n\nReached it." },
+      { ...SNAPSHOT.goals[1], s: "### Strategy\n\nBuild **aerobic** base." },
+    ],
+  };
+  const rows = logic.planRows(file);
+  const base = rows.find((r) => r.kind === "meso" && r.name === "Aerobic base");
+  assert.deepEqual(logic.rowSheet(base), {
     title: "Aerobic base",
-    lines: ["29 Sep – 25 Oct", "Rebuild the aerobic base and start sprint intervals.",
-            "Why it is."],
+    lines: ["29 Sep – 25 Oct", "Rebuild the aerobic base and start sprint intervals."],
+    markdown: "### Focus\n\nWhy it is.",
+    markdownHeading: "",
+  });
+  const upcoming = rows[4];
+  assert.deepEqual(logic.rowSheet(upcoming), {
+    title: "🎯 Goal",
+    lines: ["🏃 Sylvesterlauf — on Sun Dec 13 (in 11 weeks)", "Run under 50 minutes."],
+    markdown: "### Strategy\n\nBuild **aerobic** base.",
+    markdownHeading: "Plan strategy",
+  });
+  const reached = rows[1];
+  assert.deepEqual(logic.rowSheet(reached), {
+    title: "✅ Goal reached",
+    lines: ["🏃 Autumn 10k — on Sun Sep 27 (passed)"],
+    markdown: "### Past plan\n\nReached it.",
+    markdownHeading: "Plan strategy",
   });
 });
 
@@ -126,7 +157,7 @@ test("a called-off goal sits faded on its last mesocycle's rail with its own she
     ],
     goals: [
       { t: "🚴 Alpe du Zwift — Tue Dec 8 (called off)", d: "2026-12-08", c: 1,
-        x: "Sub 60 min." },
+        x: "Sub 60 min.", s: "### Climb plan\n\nSteady threshold blocks." },
       { t: "🎿 Final ski — on Fri Apr 9 (in 17 weeks)", d: "2027-04-09" },
     ],
   };
@@ -139,9 +170,12 @@ test("a called-off goal sits faded on its last mesocycle's rail with its own she
   assert.deepEqual(logic.rowSheet(calledOff), {
     title: "🚫 Goal called off",
     lines: ["🚴 Alpe du Zwift — Tue Dec 8 (called off)", "Sub 60 min."],
+    markdown: "### Climb plan\n\nSteady threshold blocks.",
+    markdownHeading: "Plan strategy",
   });
-  // Upcoming goal is not called off.
+  // Upcoming goal without a plan still returns empty markdown and is not called off.
   assert.equal(rows[4].calledOff, false);
+  assert.equal(logic.rowSheet(rows[4]).markdown, "");
 });
 
 test("wantedMeso reads a valid m=YYYY-MM-DD and rejects missing or malformed values", () => {

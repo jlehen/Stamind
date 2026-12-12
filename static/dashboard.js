@@ -50,8 +50,10 @@ async function fetchStatus() {
         if (data.macrocycle && data.mesocycles && data.mesocycles.length > 0) {
             strategyCard.style.display = "block";
             if (noStrategyCard) noStrategyCard.style.display = "none";
-            document.getElementById("strategy-philosophy").innerText =
-                data.macrocycle.strategy;
+            renderMarkdownInto(
+                document.getElementById("strategy-philosophy"),
+                data.macrocycle.strategy
+            );
             renderStrategyInputs(data.macrocycle);
             renderPlanFeedback(data.plan_feedback);
             renderTimeline(data.mesocycles, data.plan_feedback);

@@ -71,10 +71,22 @@ def _journal_failure(exc: Exception) -> Any:
 
 
 # --- Static Routes ---
+_SHARED_MINIAPP_JS = ("science_logic.js", "md_dom.js")
+
+
 @app.route("/")
 def index() -> Any:
     """Serves the front-end dashboard index.html page."""
     return send_from_directory("static", "index.html")
+
+
+@app.route("/miniapp/<filename>", methods=["GET"])
+def serve_miniapp_js(filename: str) -> Any:
+    """Serves the allow-listed shared browser Markdown ES modules
+    (DESIGN_plan_markdown.md §5)."""
+    if filename not in _SHARED_MINIAPP_JS:
+        return jsonify({"error": "Not found."}), 404
+    return send_from_directory("miniapp", filename, mimetype="application/javascript")
 
 
 # --- Helpers ---

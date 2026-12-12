@@ -10,7 +10,7 @@ the athlete produced (§9.2a), and the width the whole report has to fit inside 
 import unittest
 
 from stamind.analytics.mesocycle_report import (
-    current_week_window, measured_window, mesocycle_report, rate_window,
+    current_week_window, format_header, measured_window, mesocycle_report, rate_window,
 )
 
 
@@ -379,6 +379,18 @@ class TestPromptWidthContract(unittest.TestCase):
         for line in text.split("\n"):
             self.assertLessEqual(len(line), 48, msg=repr(line))
         self.assertIn("Change vs", flat(text))
+
+    def test_format_header_prefers_plain_summary_over_markdown_focus(self):
+        with_summary = {
+            **MESOCYCLE,
+            "summary": "Build aerobic volume.",
+            "focus": "### Overview\n\n- Long Markdown focus.",
+        }
+        self.assertIn('focus "Build aerobic volume."', format_header(with_summary, "2026-06-15"))
+        without_summary = {**MESOCYCLE, "summary": "  ", "focus": "aerobic volume"}
+        self.assertIn('focus "aerobic volume"', format_header(without_summary, "2026-06-15"))
+        neither = {"name": "Base", "start_date": "2026-06-01", "end_date": "2026-06-28"}
+        self.assertIn('focus "unstated"', format_header(neither, "2026-06-15"))
 
 
 if __name__ == "__main__":

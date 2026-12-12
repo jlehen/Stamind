@@ -7,6 +7,7 @@ from stamind.analytics.pmc import (
 )
 from stamind.analytics.baselines import classify_metric, is_anomalous, UNKNOWN
 from stamind.config import config
+from stamind.markdown_cli import render_markdown
 from stamind.text import (
     asides_enabled, bold, cmd, cyan, default_wrap_width, dim, format_labeled_paragraph, gray,
     green, magenta, red, yellow,
@@ -163,7 +164,11 @@ def run_status(args) -> None:
                 if active_meso.get('deload_start'):
                     progress = deload_progress(active_meso, _today_str())
                     print(f"{deload_span(active_meso)}, {progress}")
-                print(format_labeled_paragraph(f"{bold('Cycle Focus')}:", active_meso['focus']))
+                rendered = render_markdown(
+                    active_meso.get('focus') or "", width=default_wrap_width(), indent="  "
+                )
+                if rendered:
+                    print(f"{bold('Cycle Focus')}:\n{rendered}")
                 # What the mesocycle ACTUALLY measured, beside what it was for
                 # (DESIGN_intensity_distribution.md §9). Already wrapped to the target
                 # width — never re-wrap it, the zone table is column-aligned.

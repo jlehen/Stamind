@@ -103,9 +103,15 @@ def resolve_versions(
 
 
 def split_sentences(text: Optional[str]) -> List[str]:
-    """Splits prose into sentences so a diff lands on meaning-sized units rather than on
-    wrap-width artefacts."""
-    return [s.strip() for s in _SENTENCE_SPLIT.split((text or "").strip()) if s.strip()]
+    """Splits prose into sentences (line-first so Markdown headings, list items, and table
+    rows stay separate units, DESIGN_plan_markdown.md §6.3)."""
+    units: List[str] = []
+    for line in (text or "").splitlines():
+        stripped = line.strip()
+        if not stripped:
+            continue
+        units.extend(s.strip() for s in _SENTENCE_SPLIT.split(stripped) if s.strip())
+    return units
 
 
 def diff_prose(old: Optional[str], new: Optional[str]) -> Dict[str, Any]:
