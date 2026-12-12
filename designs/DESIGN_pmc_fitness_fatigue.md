@@ -377,9 +377,9 @@ backstop; the pad is the *data* backstop — they are complementary, and the pad
 can't cover a DB whose entire history is younger than the pad, which is what
 §3.3(b)'s flag is for.)
 
-**As built: a function, not a constant.** It is `_derivation_pad_days()`
-(`garmin/client.py`), returning `max(28, ceil(1.5 * config.pmc_ctl_days))` — same 63 at
-defaults. Two corrections to the text above:
+**As built: a function, not a constant.** It is `derivation_pad_days()`
+(`analytics/pmc.py`), returning `max(config.baseline_days, ceil(1.5 * config.pmc_ctl_days))`
+— same 63 at defaults. Two corrections to the text above:
 
 - It is **not** a module-level `DERIVATION_PAD_DAYS`. A constant is evaluated at import,
   which is precisely the frozen-constant drift this section deletes `CHRONIC_WEEKS` over;
