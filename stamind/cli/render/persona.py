@@ -1,8 +1,6 @@
-"""Which voice a CLI process speaks in: the one place STAMIND_RENDER is interpreted
-(DESIGN_render_persona.md §2, §4).
-
-A module of its own, not the package's `__init__`, so that importing a line builder does not
-import the two renderers, whose expert half reaches into the commands (§7).
+"""Which voice a CLI process speaks in: the one place STAMIND_RENDER is read
+(DESIGN_render_persona.md §2, §4). Not the package's `__init__`, so importing a line builder
+does not import the two renderers, whose expert half reaches into the commands (§7).
 """
 import os
 from typing import Optional

@@ -1,10 +1,6 @@
-"""The default voice: reports, tables, IDs, operator nudges
-(DESIGN_render_persona.md §4).
-
-One method per thing a command has to say. The tables themselves stay in the command
-modules and this class delegates to them (§7 step 3), so the import runs one way: this
-file reaches into the commands, and a command reaches this voice only through
-`runtime.render`."""
+"""The default voice: reports, tables, IDs, operator nudges (DESIGN_render_persona.md §4), one
+method per thing a command says. The tables stay in the command modules and this class calls
+them (§7), so a command reaches this voice only through `runtime.render`."""
 from typing import Any, Dict, List, Optional, Tuple
 
 from stamind.coach.proposals import RevisionProposal
@@ -264,12 +260,9 @@ class ExpertRenderer:
     # -- constraints an edit can reach (§12.4) --
 
     def constraint_replan_offer(self, impact: Dict[str, Any]) -> Optional[str]:
-        """States a constraint's magnitude and returns the question that offers to build
-        it into the plan — or None where that escalation is not the reader's to make.
-
-        Returning the question rather than asking it keeps voice and transport apart
-        (§4); returning None is how the companion says the fact and stops, since
-        `plan generate` is operator work (DESIGN_bot_simple_frontend.md §12.9)."""
+        """State a constraint's size and return the question offering to build it into the
+        plan, or None where that is not the reader's to do (§4; DESIGN_bot_simple_frontend.md
+        §12.9)."""
         notice(
             f"This {impact['days']}-day constraint displaces "
             f"~{impact['displaced_pct']:.0f}% of a typical week's planned load."

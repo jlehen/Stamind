@@ -1,9 +1,6 @@
-"""The athlete's voice, on top of the expert one (DESIGN_render_persona.md §2, §3).
-
-`CompanionRenderer` extends `ExpertRenderer`, so the set of methods it overrides IS the
-list of surfaces companion mode has opted into; anything it does not override falls back
-to the expert form. Each override is the *when* — which line builder in
-`session_lines.py` or `plan_lines.py` says this, and with what."""
+"""The athlete's voice, on top of the expert one (DESIGN_render_persona.md §2, §3). The methods
+`CompanionRenderer` overrides are the surfaces companion mode opted into, each choosing the
+line builder that says it; the rest fall back to the expert form."""
 from typing import Any, Dict, List, Optional, Tuple
 
 from stamind import runtime, signals
@@ -55,12 +52,8 @@ def _whose_day(day: str, today: str) -> str:
 
 
 class CompanionRenderer(ExpertRenderer):
-    """The athlete's voice: prose, day words, no IDs, no commands they cannot type.
-
-    Overrides only what it words differently; everything else falls through to the
-    expert form, which is what makes that fallback structural rather than a discipline
-    (DESIGN_bot_simple_frontend.md §6). Tone rule: lead with what is next, state gaps as
-    neutral facts after the lead, never open with a miss."""
+    """The athlete's voice: prose, day words, no IDs, no commands they cannot type, and never
+    opening with a miss (DESIGN_bot_simple_frontend.md §6)."""
 
     # -- workout adapt --
 
@@ -129,8 +122,7 @@ class CompanionRenderer(ExpertRenderer):
         print(wrap_text(simple_preference_words(text)))
 
     def constraint_plan_shaping(self, constraint_id: int, impact: Dict[str, Any]) -> None:
-        """The same fact, without the commands: the question whether to adjust the week
-        follows this capture, and `plan generate` is operator work the athlete cannot run
+        """The same fact without the commands: `plan generate` is operator work
         (DESIGN_bot_simple_frontend.md §12.10)."""
         print(wrap_text(simple_plan_shaping_line(impact)))
 
@@ -290,9 +282,7 @@ class CompanionRenderer(ExpertRenderer):
         return None
 
     def constraint_honor_hint(self, constraint_id: int) -> None:
-        """Draws nothing: every route it names — `workout generate`, `plan generate` —
-        is operator work the athlete cannot run (§12.9). The same shape as
-        `runway_hint`, and for the same reason."""
+        """Draws nothing: its routes are operator work (DESIGN_bot_simple_frontend.md §12.9)."""
 
     # -- settings --
 

@@ -1,10 +1,6 @@
-"""The Progress page's file and its address (DESIGN_progress_page.md §3, §4, §5): the days
-and weeks `sm progress` draws, each ended week's grade, the records, the chart's bands and
-goals, and each sport's time in zone by week and by mesocycle.
-
-The words are the terminal's, built by the functions it prints them with and never wrapped
-(choice 9, §4.1); the page formats only numbers. `timeline_rows` is imported inside
-`progress_file`, as `cli/progress.py` does, so no command loads the Garmin package at start.
+"""The Progress page's file and its address (DESIGN_progress_page.md §3, §4, §5): what
+`sm progress` draws, in its words and never wrapped (§4.1); the page formats only numbers.
+`timeline_rows` is imported inside `progress_file`, so no command loads Garmin at start.
 """
 from datetime import datetime
 from typing import Any, Dict, List, Optional
