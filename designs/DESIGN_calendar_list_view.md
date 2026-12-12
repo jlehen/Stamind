@@ -1,7 +1,10 @@
 # Design: integrating "Done lately" into the Calendar (`[ Grid | List ]`)
 
 **Status:** Implemented 2026-12-12 · **Date:** 2026-12-11 · **Second version 2026-12-12,
-by Claude (Opus 5.5)**
+by Claude (Opus 5.5)** · **Amended 2026-12-12:** List tab parity with Grid (clickable mesocycle
+headers linking into `plan.html`, per-day mesocycle left colour bar dashed on deload, `Deload`
+pill, RHR/HRV readouts on day headers including Today on Planned when recorded, and the
+end-of-schedule note at the foot of Planned).
 
 This version brings in ideas from `DESIGN_calendar_week_sheet.md`, the week's sheet, which is
 built and on main since 2026-12-11. The first file,
@@ -155,12 +158,22 @@ Sun 13 Dec                                                   ›
 Sat 12 Dec · 🛌 Rest day · As asked
 ```
 
+- **Mesocycle headers, left bar, and Deload pill:** whenever consecutive days enter a different
+  mesocycle, a mesocycle header (`[swatch] <name> · <start> – <end> ›`) sits above that group; on a
+  published Calendar it is a tappable button that opens `plan.html#m=<meso.s>&<files.query>`
+  directly on that mesocycle's sheet (`DESIGN_calendar_clickable_meso.md`). Each day inside a
+  mesocycle carries a 3px left colour bar in that mesocycle's slot (dashed vertically on deload
+  days, matching `.rail.deload` on **🎯 Goals & plan**), and deload days show a `Deload` pill
+  beside the date label. Days outside any mesocycle carry no header and no left bar.
 - **The label line:** day label (`Today · Tue 15 Dec`, `Yesterday · Mon 14 Dec`, `Tomorrow · Wed
-  16 Dec`, else `Sun 13 Dec`), signal emoji badges (`🤒`), constraint diamond (`◆`), and a `›`
-  chevron. Today's label is in the accent colour. On a goal's date its line (or lines, from
-  `goalsOn`) sits under the label. Tapping the label line opens the existing bottom **day sheet**
-  (`openSheet(iso)`), giving the full planned text, coach-change reasons, signals, constraints,
-  and gym log link. Closing the day sheet shows the List again.
+  16 Dec`, else `Sun 13 Dec`), signal emoji badges (`🤒`), constraint diamond (`◆`), optional
+  `Deload` pill, right-aligned RHR/HRV recovery readout (`RHR 46 · HRV 41↓`, green within baseline,
+  red `↑`/`↓` when unusual, grey when no baseline yet — matching the week sheet, shown on both
+  **Done** and **Planned** whenever `day.m` is recorded, such as Today's morning recovery before a
+  scheduled session), and a `›` chevron. Today's label is in the accent colour. On a goal's date
+  its line (or lines, from `goalsOn`) sits under the label. Tapping the label line opens the
+  existing bottom **day sheet** (`openSheet(iso)`), giving the full planned text, coach-change
+  reasons, signals, constraints, and gym log link. Closing the day sheet shows the List again.
 - **A session card on Done** is the week's sheet's card as built (its §3):
   - The title, and one word in the card's colour (choice 9): `As asked` (green); the line's
     own gap words with a capital, `Shorter`, `Longer but easier`, `Fewer sets`, `Harder`
@@ -188,9 +201,10 @@ Sat 12 Dec · 🛌 Rest day · As asked
     button, and a button cannot hold a toggle.
 - **Compact rest cards:** a day card whose only item is a kept or planned rest item (`card.rest`
   and `g` is `ok` or `ahead`, never `Trained` which is `more`) is one slim tappable line that
-  opens the day sheet: the label line with its badges, then the rest card's title and word
-  (`Tue 8 Dec 🤒 · 🛌 Rest day · As asked`). Rest days stay visible without wasting vertical
-  space. Any goal line or change note sits under it.
+  opens the day sheet: the label line with its badges (and optional `Deload` pill), then the rest
+  card's title and word (`Tue 8 Dec 🤒 · 🛌 Rest day · As asked`), plus a compact second line for
+  RHR/HRV when `day.m` is present. Rest days stay visible without wasting vertical space. Any goal
+  line or change note sits under it.
 - **Change note:** when a session written for the day was dropped, replaced, cut or moved
   (`day.changes` non-empty), a muted one-line summary sits under the label line on both tabs
   (for example, `Easy Aerobic Ride: replaced by Rest Day`, or `Long ride: cut from 150 to 120
@@ -227,6 +241,9 @@ end, `72 of 40 min`, and its change note under the label. Its Grid cell is blue.
   When a month's file could not be had — or on an instance with no files — List never says
   `Nothing in <Month> yet.`: both sub-tabs are disabled and List shows the one-line pointer to
   **Grid** (§4.3).
+- **End-of-schedule note:** on **Planned**, when the shown month runs past `snapshot.end`
+  (`endNoteShown(snapshot, month)`), `That's the end of the current schedule.` sits at the foot of
+  the list, matching **Grid**.
 - **Month stepping (`‹` / `›`):** works identically on **Grid** and **List**, calling
   `loadMonth()` as today. Switching tabs or months scrolls to the top.
 - **Touch swipe:** horizontal month swipe stays bound to `#grid-view` only, so vertical
@@ -403,20 +420,23 @@ The week's sheet built the file module, the cards and the chat part (DESIGN_cale
     after `snapshot.today`, or on `snapshot.today` when `today` is not in **Done**, in date
     order (§3.2).
   - `listState(snapshot, month, hasFiles, tapped)` returns `{ sub, doneDisabled, plannedDisabled,
-    note, done, planned }`: handles `!hasFiles` (`sub: null`, both disabled, Grid pointer),
-    `FAILED` (`sub: null`, both disabled, failed pointer), `undefined`/`LOADING` (`sub: tapped`,
-    both enabled, `Loading…`), empty `LOADED` (`sub: null`, both disabled, `Nothing in <Month>
-    yet.`), and non-empty `LOADED` (`tapped` when non-empty else the other, empty side disabled,
-    `note: ""`).
+    note, endNote, done, planned }`: handles `!hasFiles` (`sub: null`, both disabled, Grid
+    pointer), `FAILED` (`sub: null`, both disabled, failed pointer), `undefined`/`LOADING`
+    (`sub: tapped`, both enabled, `Loading…`), empty `LOADED` (`sub: null`, both disabled,
+    `Nothing in <Month> yet.`), and non-empty `LOADED` (`tapped` when non-empty else the other,
+    empty side disabled, `note: ""`, `endNote` set to `END_NOTE` on `planned` when
+    `endNoteShown(snapshot, month)` is true).
   - `monthSummary(days, sub)` and `cardModel(snapshot, iso, sub)` (builds a day's label line,
-    badges, `goals` from `goalsOn(snapshot, iso)`, change notes, and cards — filling `w` on each
-    `ahead` item as `"Still ahead today"` when `iso === snapshot.today`, else `"Planned"`).
-  - `withMonth` already joins the sheets of every file the page fetched; `barParts` stays where
-    it is.
-- **`miniapp/calendar_list.js`** *(new)*: the List's DOM (label lines, chips, toggles, summary
-  bar): drawing the Grid and drawing the List are two jobs, and `miniapp/calendar.js` is 779
-  lines today. It is handed `element`, `openSheet`, the gym-log opener and `renderCard`, and
-  imports nothing back from `calendar.js`.
+    badges, `meso` via `mesoOn(snapshot, iso)`, `metrics` via `dayMetrics(day)`, `goals` from
+    `goalsOn(snapshot, iso)`, change notes, and cards — filling `w` on each `ahead` item as
+    `"Still ahead today"` when `iso === snapshot.today`, else `"Planned"`).
+  - `withMonth` already joins the sheets of every file the page fetched; `barParts`, `mesoOn`,
+    `metricClass` and `STRIPS` live in `calendar_logic.js`.
+- **`miniapp/calendar_list.js`** *(new)*: the List's DOM (mesocycle headers, left colour bars,
+  Deload pill, label lines with RHR/HRV readouts, chips, toggles, summary bar, Planned end note):
+  drawing the Grid and drawing the List are two jobs, and `miniapp/calendar.js` is 779 lines
+  today. It is handed `element`, `openSheet`, `openGym`, `openMeso` and `renderCard`, and imports
+  nothing back from `calendar.js`.
 - **`miniapp/calendar.html`**, **`miniapp/calendar.js`**, **`miniapp/calendar.css`**:
   - The `[ Grid | List ]` and `[ Done | Planned ]` header controls and `#list-view`.
   - `start()` reads `files = storage.storageFromHash(window.location.hash)` before the first

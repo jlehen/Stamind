@@ -624,3 +624,27 @@ test("weekSheet reads sheet.metrics and handles legacy sheets without metrics", 
   const legacy = logic.weekSheet({ sheets: { "2026-11-30": ENDED } }, "2026-11-30");
   assert.equal(legacy.days[0].metrics, undefined);
 });
+
+test("mesoOn and metricClass resolve mesocycle colour, deload, and metric status classes", () => {
+  const snap = {
+    mo: 2,
+    meso: [
+      { n: "Base 1", s: "2026-11-16", e: "2026-12-13", d: "2026-12-07" },
+      { n: "Build 1", s: "2026-12-14", e: "2027-01-10" },
+    ],
+  };
+  assert.equal(logic.mesoOn(snap, "2026-11-15"), null);
+  assert.deepEqual(logic.mesoOn(snap, "2026-12-06"), {
+    meso: snap.meso[0], index: 2, deload: false,
+  });
+  assert.deepEqual(logic.mesoOn(snap, "2026-12-07"), {
+    meso: snap.meso[0], index: 2, deload: true,
+  });
+  assert.deepEqual(logic.mesoOn(snap, "2026-12-14"), {
+    meso: snap.meso[1], index: 3, deload: false,
+  });
+  assert.equal(logic.metricClass({ status: "ok" }), "m-ok");
+  assert.equal(logic.metricClass({ status: "bad" }), "m-bad");
+  assert.equal(logic.metricClass({ status: "unknown" }), "m-unk");
+  assert.equal(logic.metricClass(null), "m-unk");
+});

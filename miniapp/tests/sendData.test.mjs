@@ -1722,3 +1722,128 @@ test("calendar mesocycle legend: unpublished, published Goals & plan sheet, Back
     await page.waitForURL(/calendar\.html/);
   });
 });
+
+test("calendar List tab shows mesocycle banners, deload, RHR/HRV, end note, and links to plan",
+     async (t) => {
+  await onPhone(t, async (page, site) => {
+    const baseMeso = {
+      n: "Base 1", s: "2026-11-16", e: "2026-12-13", d: "2026-12-07",
+      m: "Aerobic base.", f: "Steady volume.", a: "build",
+    };
+    const buildMeso = {
+      n: "Build 1", s: "2026-12-14", e: "2027-01-10",
+      m: "Threshold build.", f: "Two quality days per week.", a: "hold",
+    };
+    const keyParam = "IiDj40QCoCdJWU3MtQSdXiIUxAfdHa2tsSjfchSeSAg";
+    const files = storage.storageFromHash(`#k=${keyParam}&b=test-b&f=123`);
+    const indexUrl = storage.fileUrl(files, await storage.fileName(files.key, storage.INDEX));
+    const decUrl = storage.fileUrl(files, await storage.fileName(files.key, "calendar/2026-12"));
+    const planUrl = storage.fileUrl(files, await storage.fileName(files.key, storage.PLAN));
+
+    const cal = {
+      v: 1, at: "2026-12-15T08:00", today: "2026-12-15",
+      from: "2026-12-01", to: "2026-12-31", end: "2026-12-20",
+      goal: null, goals: [],
+      meso: [
+        { n: baseMeso.n, s: baseMeso.s, e: baseMeso.e, d: baseMeso.d },
+        { n: buildMeso.n, s: buildMeso.s, e: buildMeso.e },
+      ],
+      fit: ["2026-12-01", "2026-12-31"], days: {},
+    };
+    const indexBody = await sealFile(files.key, {
+      v: 1, at: "2026-12-15T08:15", today: "2026-12-15",
+      from: "2026-12-01", to: "2026-12-31", first: "2026-12", last: "2026-12",
+      end: "2026-12-20", goal: null, goals: [], meso: cal.meso,
+    });
+    const decBody = await sealFile(files.key, {
+      v: 1,
+      weeks: {},
+      sheets: {
+        "2026-12-07": {
+          days: [
+            ["2026-12-12", [{ i: "🛌", t: "Rest day", w: "As asked", g: "ok", rest: 1 }]],
+            ["2026-12-13", [{ i: "🚴", t: "Long ride", w: "As asked", g: "ok" }]],
+          ],
+        },
+        "2026-12-14": {
+          now: 1,
+          days: [["2026-12-14", [{ i: "🏋️", t: "Legs", w: "As asked", g: "ok" }]]],
+        },
+      },
+      days: {
+        "2026-12-12": { x: [], s: ["🤒"], m: { r: [54, "bad", 46], h: [34, "bad", 58] } },
+        "2026-12-13": { x: [{ i: "🚴", g: "ok" }], m: { r: [48, "ok", 46] } },
+        "2026-12-14": { x: [{ i: "🏋️", g: "ok" }], m: { r: [46, "ok", 46], h: [63, "ok", 58] } },
+        "2026-12-15": {
+          x: [{ i: "🚴", g: "ahead" }],
+          m: { r: [52, "bad", 46], h: [41, "bad", 58] },
+          ahead: [{ i: "🚴", t: "Tempo Ride", g: "ahead", n: "75 min" }],
+        },
+        "2026-12-16": {
+          x: [],
+          ahead: [{ i: "🛌", t: "Rest day", g: "ahead", rest: 1 }],
+        },
+      },
+    });
+    const planBody = await sealFile(files.key, {
+      v: 1, at: "2026-12-15T08:15", today: "2026-12-15",
+      meso: [baseMeso, buildMeso], goals: [],
+    });
+
+    await page.route("https://storage.googleapis.com/**", async (route) => {
+      const url = route.request().url();
+      if (url === indexUrl) {
+        await route.fulfill({ status: 200, body: indexBody });
+        return;
+      }
+      if (url === decUrl) {
+        await route.fulfill({ status: 200, body: decBody });
+        return;
+      }
+      if (url === planUrl) {
+        await route.fulfill({ status: 200, body: planBody });
+        return;
+      }
+      await route.fulfill({ status: 404 });
+    });
+
+    await page.goto(`${site}/calendar.html#c=${await packed(cal)}&${files.query}`,
+                    { waitUntil: "networkidle" });
+    await page.locator("#tab-list").click();
+    await page.waitForSelector("#list-view button.list-meso");
+
+    // Done tab: two mesocycle banners, dashed bars + Deload pill on 13 & 12 Dec, RHR/HRV readouts.
+    assert.deepEqual(
+      await page.locator("#list-view .list-meso-text").allTextContents(),
+      ["Build 1 · 14 Dec – 10 Jan", "Base 1 · 16 Nov – 13 Dec"],
+    );
+    assert.equal(await page.locator("#list-view .list-meso-bar.deload").count(), 2);
+    assert.equal(await page.locator("#list-view .list-deload").count(), 2);
+    assert.deepEqual(
+      await page.locator("#list-view .list-day-metrics").allTextContents(),
+      ["RHR 46 · HRV 63", "RHR 48"],
+    );
+    assert.equal(await page.locator("#list-view .list-rest-metrics").textContent(),
+                 "RHR 54↑ · HRV 34↓");
+    assert.equal(await page.locator("#list-view .list-rest-metrics .m-bad").count(), 2);
+    assert.equal(await page.locator("#list-view .end-note").count(), 0);
+
+    // Planned tab: Today carries morning RHR/HRV, Tomorrow has none, and end-of-schedule note sits
+    // at the bottom.
+    await page.locator("#tab-planned").click();
+    assert.equal(await page.locator("#list-view .list-day-metrics").textContent(),
+                 "RHR 52↑ · HRV 41↓");
+    assert.equal(await page.locator("#list-view .list-rest-metrics").count(), 0);
+    assert.equal(await page.locator("#list-view .end-note").textContent(),
+                 "That's the end of the current schedule.");
+
+    // Tapping the List mesocycle banner opens plan.html on Build 1's sheet with ‹ Calendar.
+    await page.locator("#list-view button.list-meso").first().click();
+    await page.waitForURL(new RegExp(`plan\\.html#m=${buildMeso.s}&`));
+    await page.waitForSelector("#row-sheet:not([hidden])");
+    assert.equal(await page.locator("#sheet-title").textContent(), "Build 1");
+    assert.equal(await page.locator("#back").isVisible(), true);
+    await page.locator("#back").click();
+    await page.waitForURL(/calendar\.html/);
+  });
+});

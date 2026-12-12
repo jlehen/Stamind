@@ -44,8 +44,6 @@ const ui = {
   sheetClose: document.getElementById("sheet-close"),
 };
 
-// The strip colours, numbered along the one list of mesocycles (§4). Past six they repeat.
-const STRIPS = 6;
 // How far a finger has to travel sideways for a swipe to turn the month.
 const SWIPE_PX = 50;
 
@@ -81,14 +79,11 @@ function element(tag, className, text) {
 }
 
 function stripClass(index) {
-  return index < 0 ? "strip" : `strip meso-${index % STRIPS}`;
+  return index < 0 ? "strip" : `strip meso-${index % logic.STRIPS}`;
 }
 
-function metricClass(metric) {
-  if (!metric || metric.status === "unknown") {
-    return "m-unk";
-  }
-  return metric.status === "bad" ? "m-bad" : "m-ok";
+function openMeso(meso) {
+  window.location.href = `./plan.html#m=${meso.s}&${files.query}`;
 }
 
 function renderCell(iso) {
@@ -145,8 +140,8 @@ function renderCell(iso) {
   if (metrics) {
     const bar = element("div", "cell-metrics");
     bar.append(
-      element("span", metricClass(metrics.rhr), metrics.rhr ? metrics.rhr.cell : "—"),
-      element("span", metricClass(metrics.hrv), metrics.hrv ? metrics.hrv.cell : "—"),
+      element("span", logic.metricClass(metrics.rhr), metrics.rhr ? metrics.rhr.cell : "—"),
+      element("span", logic.metricClass(metrics.hrv), metrics.hrv ? metrics.hrv.cell : "—"),
     );
     cell.append(bar);
   }
@@ -209,6 +204,7 @@ function renderMonth() {
       element,
       openSheet,
       openGym: (logged) => { window.location.href = loggedAddress(logged); },
+      openMeso: files ? openMeso : null,
       renderCard,
     });
     return;
@@ -232,7 +228,7 @@ function renderLegend(month) {
   ui.legend.replaceChildren();
   for (const { meso, index } of logic.legendFor(snapshot, month)) {
     const row = element("li");
-    const swatch = element("span", `swatch meso-${index % STRIPS}`);
+    const swatch = element("span", `swatch meso-${index % logic.STRIPS}`);
     const text = element("span", "", `${meso.n} · ${logic.shortDay(meso.s)} – `
       + logic.shortDay(meso.e));
     if (files) {
@@ -243,9 +239,7 @@ function renderLegend(month) {
       const chev = element("span", "list-chev", "›");
       chev.setAttribute("aria-hidden", "true");
       btn.append(swatch, text, chev);
-      btn.addEventListener("click", () => {
-        window.location.href = `./plan.html#m=${meso.s}&${files.query}`;
-      });
+      btn.addEventListener("click", () => openMeso(meso));
       row.append(btn);
     } else {
       row.append(swatch, text);
@@ -255,7 +249,7 @@ function renderLegend(month) {
       continue;
     }
     const deload = element("li");
-    deload.append(element("span", `swatch meso-${index % STRIPS} deload`));
+    deload.append(element("span", `swatch meso-${index % logic.STRIPS} deload`));
     deload.append(element("span", "", `Deload · ${logic.deloadDates(meso)}`));
     ui.legend.append(deload);
   }
@@ -326,7 +320,7 @@ function renderRecoverySection(metrics) {
   for (const item of [metrics.rhr, metrics.hrv].filter(Boolean)) {
     const row = element("div", "rec-line");
     const left = element("span", "");
-    left.append(`${item.label}: `, element("strong", metricClass(item), item.detail));
+    left.append(`${item.label}: `, element("strong", logic.metricClass(item), item.detail));
     row.append(left);
     if (item.base) {
       row.append(element("span", "rec-base", item.base));
@@ -720,7 +714,7 @@ function openWeek(monday) {
         if (idx > 0) {
           readout.append(" · ");
         }
-        readout.append(`${item.label} `, element("span", metricClass(item), item.cell));
+        readout.append(`${item.label} `, element("span", logic.metricClass(item), item.cell));
       });
       head.append(readout);
     }

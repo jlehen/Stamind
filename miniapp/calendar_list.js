@@ -1,7 +1,40 @@
 // DOM renderer for the Calendar page's List tab (DESIGN_calendar_list_view.md §3, §6).
 // Imports only pure logic modules; `calendar.js` hands in DOM helpers and callbacks.
-import { AS_ASKED } from "./calendar_logic.js?v=dev";
+import { AS_ASKED, STRIPS, metricClass, shortDay } from "./calendar_logic.js?v=dev";
 import { cardModel, monthSummary } from "./calendar_list_logic.js?v=dev";
+
+function renderMetricsReadout(metrics, className, element) {
+  const items = [metrics.rhr, metrics.hrv].filter(Boolean);
+  if (!items.length) {
+    return null;
+  }
+  const readout = element("span", className);
+  items.forEach((item, idx) => {
+    if (idx > 0) {
+      readout.append(" · ");
+    }
+    readout.append(`${item.label} `, element("span", metricClass(item), item.cell));
+  });
+  return readout;
+}
+
+function renderMesoBanner({ meso, index }, { element, openMeso }) {
+  const label = `${meso.n} · ${shortDay(meso.s)} – ${shortDay(meso.e)}`;
+  const swatch = element("span", `swatch meso-${index % STRIPS}`);
+  const text = element("span", "list-meso-text", label);
+  if (!openMeso) {
+    const box = element("div", "list-meso");
+    box.append(swatch, text);
+    return box;
+  }
+  const btn = element("button", "list-meso");
+  btn.type = "button";
+  const chev = element("span", "list-chev", "›");
+  chev.setAttribute("aria-hidden", "true");
+  btn.append(swatch, text, chev);
+  btn.addEventListener("click", () => openMeso(meso));
+  return btn;
+}
 
 function renderSetsBlock(item, gym, { element, openGym }) {
   const details = element("details", "list-sets");
@@ -22,7 +55,13 @@ function renderSetsBlock(item, gym, { element, openGym }) {
 
 function renderDayCard(model, deps) {
   const { element, openSheet, renderCard } = deps;
-  const dayNode = element("section", "list-day");
+  const dayNode = element("section", model.meso ? "list-day has-meso" : "list-day");
+  if (model.meso) {
+    const deload = model.meso.deload ? " deload" : "";
+    const bar = element("span", `list-meso-bar meso-${model.meso.index % STRIPS}${deload}`);
+    bar.setAttribute("aria-hidden", "true");
+    dayNode.append(bar);
+  }
 
   const head = element("button", model.compact ? "list-rest" : "list-day-head");
   head.type = "button";
@@ -35,11 +74,28 @@ function renderDayCard(model, deps) {
     }
     labelHost.append(element("span", "list-badges", model.badges.join(" ")));
   }
+  if (model.meso && model.meso.deload) {
+    if (model.compact) {
+      labelHost.append(" ");
+    }
+    labelHost.append(element("span", "list-deload", "Deload"));
+  }
   if (model.compact) {
     const rest = model.cards[0];
     labelHost.append(` · ${rest.i} ${rest.t} · `,
                      element("span", `list-rest-word g-${rest.g}`, rest.w));
+    if (model.metrics) {
+      const readout = renderMetricsReadout(model.metrics, "list-rest-metrics", element);
+      if (readout) {
+        labelHost.append(readout);
+      }
+    }
     head.append(labelHost);
+  } else if (model.metrics) {
+    const readout = renderMetricsReadout(model.metrics, "list-day-metrics", element);
+    if (readout) {
+      head.append(readout);
+    }
   }
   const chev = element("span", "list-chev", "›");
   chev.setAttribute("aria-hidden", "true");
@@ -90,7 +146,16 @@ export function renderList(container, snapshot, state, deps) {
   if (state.sub === "done" && models.length) {
     container.append(element("h3", "part list-part", AS_ASKED));
   }
+  let lastMeso = null;
   for (const model of models) {
+    const mesoKey = model.meso ? `${model.meso.meso.s}..${model.meso.meso.e}` : null;
+    if (model.meso && mesoKey !== lastMeso) {
+      container.append(renderMesoBanner(model.meso, deps));
+    }
+    lastMeso = mesoKey;
     container.append(renderDayCard(model, deps));
+  }
+  if (state.endNote) {
+    container.append(element("p", "end-note", state.endNote));
   }
 }

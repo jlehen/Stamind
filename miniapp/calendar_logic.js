@@ -13,6 +13,9 @@ const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "Ju
 // Shown under every month that holds a day past the end of the schedule (§5).
 export const END_NOTE = "That's the end of the current schedule.";
 
+// The strip colours, numbered along the one list of mesocycles (§4). Past six they repeat.
+export const STRIPS = 6;
+
 // ---------------------------------------------------------------------------------------
 // The snapshot (§5): zlib, then base64url, after `c=` in the part of the address after '#'.
 // ---------------------------------------------------------------------------------------
@@ -251,6 +254,13 @@ export function dayMetrics(day) {
   return parseMetrics(day && day.m);
 }
 
+export function metricClass(metric) {
+  if (!metric || metric.status === "unknown") {
+    return "m-unk";
+  }
+  return metric.status === "bad" ? "m-bad" : "m-ok";
+}
+
 export function recoveryLines(metrics) {
   // Plain-text recovery lines for `details_logic.js` ("RHR: 52 bpm ↑ elevated (base 46.2)").
   return [metrics && metrics.rhr, metrics && metrics.hrv].filter(Boolean)
@@ -282,18 +292,35 @@ export function legendFor(snapshot, month) {
     .filter(({ meso }) => meso.s <= last && first <= meso.e);
 }
 
+export function mesoOn(snapshot, iso) {
+  // The mesocycle holding `iso`, its colour slot in the full list (`mo` offsets a
+  // window-sliced button snapshot, DESIGN_keep_past_plans.md §4.1), and whether `iso` sits
+  // inside its deload week; null outside every mesocycle.
+  const list = snapshot.meso || [];
+  const index = list.findIndex((meso) => meso.s <= iso && iso <= meso.e);
+  if (index < 0) {
+    return null;
+  }
+  const meso = list[index];
+  return {
+    meso,
+    index: (snapshot.mo || 0) + index,
+    deload: Boolean(meso.d && meso.d <= iso),
+  };
+}
+
 export function mesoIndex(snapshot, iso) {
   // The strip's colour is the mesocycle's place in the full list; -1 outside them all
   // (DESIGN_keep_past_plans.md §4.1).
-  const index = (snapshot.meso || []).findIndex((meso) => meso.s <= iso && iso <= meso.e);
-  return index < 0 ? -1 : (snapshot.mo || 0) + index;
+  const found = mesoOn(snapshot, iso);
+  return found ? found.index : -1;
 }
 
 export function deloadOn(snapshot, iso) {
   // The mesocycle whose deload holds the day, from its `d` to its last day, or null
   // (DESIGN_deload_weeks.md §5.1, §11.2).
-  const meso = (snapshot.meso || []).find((one) => one.s <= iso && iso <= one.e);
-  return meso && meso.d && meso.d <= iso ? meso : null;
+  const found = mesoOn(snapshot, iso);
+  return found && found.deload ? found.meso : null;
 }
 
 export function deloadDates(meso) {

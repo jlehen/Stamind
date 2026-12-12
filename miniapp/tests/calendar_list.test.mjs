@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { AS_ASKED, FAILED, LOADED, LOADING } from "../calendar_logic.js";
+import { AS_ASKED, END_NOTE, FAILED, LOADED, LOADING } from "../calendar_logic.js";
 import * as list from "../calendar_list_logic.js";
 import { renderList } from "../calendar_list.js";
 
@@ -200,7 +200,7 @@ test("listState handles 1st-of-month, step-to-past-and-back, empty, loading, fai
     const empty = list.listState(snap, { year: 2027, month: 1 }, true, "done");
     assert.deepEqual(empty, {
       sub: null, doneDisabled: true, plannedDisabled: true,
-      note: "Nothing in February 2027 yet.", done: [], planned: [],
+      note: "Nothing in February 2027 yet.", endNote: "", done: [], planned: [],
     });
 
     // Loading (`undefined` or `LOADING`): both sub-tabs enabled, last-tapped pressed, Loading….
@@ -209,6 +209,7 @@ test("listState handles 1st-of-month, step-to-past-and-back, empty, loading, fai
     assert.equal(unseen.doneDisabled, false);
     assert.equal(unseen.plannedDisabled, false);
     assert.equal(unseen.note, "Loading…");
+    assert.equal(unseen.endNote, "");
 
     const loading = list.listState(baseSnapshot({ loaded: { "2026-12": LOADING } }), DEC, true,
                                    "done");
@@ -216,6 +217,7 @@ test("listState handles 1st-of-month, step-to-past-and-back, empty, loading, fai
     assert.equal(loading.doneDisabled, false);
     assert.equal(loading.plannedDisabled, false);
     assert.equal(loading.note, "Loading…");
+    assert.equal(loading.endNote, "");
 
     // Failed download -> Grid pointer, never "Nothing in ... yet."
     const failed = list.listState(baseSnapshot({ loaded: { "2026-12": FAILED } }), DEC, true,
@@ -223,7 +225,7 @@ test("listState handles 1st-of-month, step-to-past-and-back, empty, loading, fai
     assert.deepEqual(failed, {
       sub: null, doneDisabled: true, plannedDisabled: true,
       note: "This month could not be loaded. Switch to Grid for the days near today.",
-      done: [], planned: [],
+      endNote: "", done: [], planned: [],
     });
 
     // No bucket files -> Grid pointer, both disabled.
@@ -231,8 +233,20 @@ test("listState handles 1st-of-month, step-to-past-and-back, empty, loading, fai
     assert.deepEqual(noFiles, {
       sub: null, doneDisabled: true, plannedDisabled: true,
       note: "Switch to Grid to see the days near today.",
-      done: [], planned: [],
+      endNote: "", done: [], planned: [],
     });
+
+    // End-of-schedule note shows on Planned when the month passes snapshot.end, never on Done.
+    const ending = baseSnapshot({
+      ...snap,
+      end: "2027-01-18",
+    });
+    assert.equal(list.listState(ending, JAN, true, "planned").endNote, END_NOTE);
+    assert.equal(list.listState(ending, DEC, true, "planned").endNote, "");
+    assert.equal(list.listState(ending, DEC, true, "done").endNote, "");
+    const endInDec = baseSnapshot({ ...snap, end: "2026-12-20" });
+    assert.equal(list.listState(endInDec, DEC, true, "planned").endNote, END_NOTE);
+    assert.equal(list.listState(endInDec, DEC, true, "done").endNote, "");
   });
 
 test("monthSummary counts done/due and planned sessions while excluding rest and extra", () => {
@@ -501,3 +515,131 @@ test("renderList renders notes, Done cards with chips/sets/gym/rest, and Planned
   assert.equal(collectText(findAll(box, (n) => n.className === "list-rest")[0]),
                "Tomorrow · Wed 16 Dec · 🛌 Rest day · Planned›");
 });
+
+test("cardModel and renderList render mesocycle banners, bars, deload, RHR/HRV, and endNote",
+  () => {
+    const baseMeso = { n: "Base 1", s: "2026-11-16", e: "2026-12-13", d: "2026-12-07" };
+    const buildMeso = { n: "Build 1", s: "2026-12-14", e: "2027-01-10" };
+    const snap = baseSnapshot({
+      mo: 1,
+      end: "2026-12-20",
+      meso: [baseMeso, buildMeso],
+      sheets: {
+        "2026-11-30": {
+          days: [
+            ["2026-12-01", [{ i: "🏃", t: "Easy run", w: "As asked", g: "ok" }]],
+          ],
+        },
+        "2026-12-07": {
+          days: [
+            ["2026-12-12", [{ i: "🛌", t: "Rest day", w: "As asked", g: "ok", rest: 1 }]],
+            ["2026-12-13", [{ i: "🚴", t: "Long ride", w: "As asked", g: "ok" }]],
+          ],
+        },
+        "2026-12-14": {
+          days: [
+            ["2026-12-14", [{ i: "🏋️", t: "Legs", w: "As asked", g: "ok" }]],
+          ],
+        },
+      },
+      days: {
+        "2026-12-12": { s: ["🤒"], m: { r: [54, "bad", 46.0], h: [34, "bad", 58.0] } },
+        "2026-12-13": { m: { r: [48, "ok", 46.0] } },
+        "2026-12-14": { m: { r: [46, "ok", 46.0], h: [63, "ok", 58.0] } },
+        "2026-12-15": {
+          m: { r: [52, "bad", 46.0], h: [41, "bad", 58.0] },
+          ahead: [{ i: "🚴", t: "Tempo Ride", g: "ahead", n: "75 min" }],
+        },
+        "2026-12-16": {
+          ahead: [{ i: "🛌", t: "Rest day", g: "ahead", rest: 1 }],
+        },
+      },
+    });
+
+    // cardModel attaches meso (with mo offset and deload) and metrics on both Done and Planned.
+    const deloadDay = list.cardModel(snap, "2026-12-13", "done");
+    assert.deepEqual(deloadDay.meso, { meso: baseMeso, index: 1, deload: true });
+    assert.equal(deloadDay.metrics.rhr.cell, "48");
+    assert.equal(deloadDay.metrics.hrv, null);
+
+    const todayPlanned = list.cardModel(snap, "2026-12-15", "planned");
+    assert.deepEqual(todayPlanned.meso, { meso: buildMeso, index: 2, deload: false });
+    assert.equal(todayPlanned.metrics.rhr.cell, "52↑");
+    assert.equal(todayPlanned.metrics.hrv.cell, "41↓");
+
+    const tomorrowPlanned = list.cardModel(snap, "2026-12-16", "planned");
+    assert.equal(tomorrowPlanned.metrics, null);
+
+    const openedMesos = [];
+    const deps = {
+      element: fakeNode,
+      openSheet: () => {},
+      openGym: () => {},
+      openMeso: (meso) => openedMesos.push(meso),
+      renderCard: (card) => fakeNode("button", `card day-card g-${card.g}`, card.t),
+    };
+    const box = fakeNode("main");
+
+    // Done tab: Build 1 banner (14 Dec), then Base 1 banner (13 Dec, 12 Dec, 1 Dec).
+    const doneState = list.listState(snap, DEC, true, "done");
+    renderList(box, snap, doneState, deps);
+
+    const banners = findAll(box, (n) => n.className === "list-meso");
+    assert.equal(banners.length, 2);
+    assert.equal(banners[0].tag, "button");
+    assert.equal(collectText(banners[0]), "Build 1 · 14 Dec – 10 Jan›");
+    assert.equal(collectText(banners[1]), "Base 1 · 16 Nov – 13 Dec›");
+    banners[0].listeners.click();
+    assert.deepEqual(openedMesos, [buildMeso]);
+
+    // Left bars: 14 Dec solid meso-2, 13 & 12 Dec dashed meso-1 deload, 1 Dec solid meso-1.
+    const bars = findAll(box, (n) => n.className.includes("list-meso-bar"));
+    assert.deepEqual(bars.map((b) => b.className), [
+      "list-meso-bar meso-2",
+      "list-meso-bar meso-1 deload",
+      "list-meso-bar meso-1 deload",
+      "list-meso-bar meso-1",
+    ]);
+    assert.equal(findAll(box, (n) => n.className === "list-deload").length, 2);
+
+    // RHR/HRV on regular headers (14 Dec both, 13 Dec RHR only) and compact rest (12 Dec).
+    const dayMetrics = findAll(box, (n) => n.className === "list-day-metrics");
+    assert.deepEqual(dayMetrics.map(collectText), [
+      "RHR 46 · HRV 63",
+      "RHR 48",
+    ]);
+    const restMetrics = findAll(box, (n) => n.className === "list-rest-metrics");
+    assert.deepEqual(restMetrics.map(collectText), ["RHR 54↑ · HRV 34↓"]);
+    assert.equal(findAll(box, (n) => n.className === "end-note").length, 0);
+
+    // Without openMeso callback, banners render as plain non-clickable divs with no chevron.
+    renderList(box, snap, doneState, { ...deps, openMeso: null });
+    const plainBanners = findAll(box, (n) => n.className === "list-meso");
+    assert.equal(plainBanners[0].tag, "div");
+    assert.equal(collectText(plainBanners[0]), "Build 1 · 14 Dec – 10 Jan");
+
+    // Planned tab: Build 1 banner, Today's RHR/HRV readout, Tomorrow clean, and endNote.
+    const plannedState = list.listState(snap, DEC, true, "planned");
+    renderList(box, snap, plannedState, deps);
+    assert.equal(findAll(box, (n) => n.className === "list-meso").length, 1);
+    assert.deepEqual(
+      findAll(box, (n) => n.className === "list-day-metrics").map(collectText),
+      ["RHR 52↑ · HRV 41↓"],
+    );
+    assert.equal(findAll(box, (n) => n.className === "list-rest-metrics").length, 0);
+    assert.deepEqual(
+      findAll(box, (n) => n.className === "end-note").map((n) => n.textContent),
+      [END_NOTE],
+    );
+
+    // Day outside any mesocycle gets no banner and no left bar.
+    const noMesoSnap = baseSnapshot({
+      meso: [],
+      sheets: {
+        "2026-12-14": { days: [["2026-12-14", [{ i: "🏋️", t: "Legs", w: "As asked", g: "ok" }]]] },
+      },
+    });
+    renderList(box, noMesoSnap, list.listState(noMesoSnap, DEC, true, "done"), deps);
+    assert.equal(findAll(box, (n) => n.className === "list-meso").length, 0);
+    assert.equal(findAll(box, (n) => n.className.includes("has-meso")).length, 0);
+  });

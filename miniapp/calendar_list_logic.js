@@ -1,7 +1,8 @@
 // Pure logic for the Calendar page's List tab (DESIGN_calendar_list_view.md §3, §4, §6).
 // No DOM here, so `node --test` runs it directly.
 import {
-  FAILED, LOADED, addDays, cellContent, goalsOn, monthKey, monthTitle, parseDay, shortDay,
+  END_NOTE, FAILED, LOADED, addDays, cellContent, dayMetrics, endNoteShown, goalsOn, mesoOn,
+  monthKey, monthTitle, parseDay, shortDay,
 } from "./calendar_logic.js?v=dev";
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -55,13 +56,13 @@ export function splitMonthDays(snapshot, month) {
 }
 
 export function listState(snapshot, month, hasFiles, tapped) {
-  // Resolves the active sub-tab, button disabled states, status note, and date lists (§3.5,
-  // §4.3, §6).
+  // Resolves the active sub-tab, button disabled states, status note, date lists, and the
+  // end-of-schedule note (§3.5, §4.3, §6).
   if (!hasFiles) {
     return {
       sub: null, doneDisabled: true, plannedDisabled: true,
       note: "Switch to Grid to see the days near today.",
-      done: [], planned: [],
+      endNote: "", done: [], planned: [],
     };
   }
   const state = (snapshot.loaded || {})[monthKey(month)];
@@ -69,20 +70,20 @@ export function listState(snapshot, month, hasFiles, tapped) {
     return {
       sub: null, doneDisabled: true, plannedDisabled: true,
       note: "This month could not be loaded. Switch to Grid for the days near today.",
-      done: [], planned: [],
+      endNote: "", done: [], planned: [],
     };
   }
   if (state !== LOADED) {
     return {
       sub: tapped, doneDisabled: false, plannedDisabled: false, note: "Loading…",
-      done: [], planned: [],
+      endNote: "", done: [], planned: [],
     };
   }
   const { done, planned } = splitMonthDays(snapshot, month);
   if (!done.length && !planned.length) {
     return {
       sub: null, doneDisabled: true, plannedDisabled: true,
-      note: `Nothing in ${monthTitle(month)} yet.`, done, planned,
+      note: `Nothing in ${monthTitle(month)} yet.`, endNote: "", done, planned,
     };
   }
   let sub = tapped === "planned" ? "planned" : "done";
@@ -91,8 +92,10 @@ export function listState(snapshot, month, hasFiles, tapped) {
   } else if (sub === "planned" && !planned.length) {
     sub = "done";
   }
+  const endNote = sub === "planned" && endNoteShown(snapshot, month) ? END_NOTE : "";
   return {
-    sub, doneDisabled: !done.length, plannedDisabled: !planned.length, note: "", done, planned,
+    sub, doneDisabled: !done.length, plannedDisabled: !planned.length, note: "", endNote,
+    done, planned,
   };
 }
 
@@ -181,6 +184,8 @@ export function cardModel(snapshot, iso, sub) {
     label: dayLabel(iso, snapshot.today),
     isToday,
     badges: dayBadges(day),
+    meso: mesoOn(snapshot, iso),
+    metrics: dayMetrics(day),
     goals: goalsOn(snapshot, iso).map((goal) => goal.t),
     changes: (day && Array.isArray(day.changes)) ? day.changes : [],
     cards,

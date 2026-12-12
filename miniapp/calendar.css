@@ -1377,8 +1377,53 @@ button.week-cell {
   margin: 8px 0 2px;
 }
 
+.list-meso {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin: 14px 0 2px;
+  padding: 6px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+button.list-meso {
+  min-height: var(--tap);
+}
+
+.list-meso-text {
+  flex: 1;
+  min-width: 0;
+}
+
 .list-day {
   margin-top: 12px;
+}
+
+.list-day.has-meso {
+  position: relative;
+  padding-left: 10px;
+}
+
+.list-meso-bar {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 0;
+  width: 3px;
+  border-radius: 2px;
+}
+
+/* Vertical dashes for deload days, matching `.rail.deload` on Goals & plan. */
+.list-meso-bar.deload {
+  -webkit-mask-image: repeating-linear-gradient(180deg, #000 0 5px, transparent 5px 8px);
+  mask-image: repeating-linear-gradient(180deg, #000 0 5px, transparent 5px 8px);
 }
 
 .list-day-head, .list-rest {
@@ -1392,6 +1437,10 @@ button.week-cell {
   background: transparent;
   text-align: left;
   font-size: 14px;
+}
+
+.list-day-head {
+  flex-wrap: wrap;
 }
 
 .list-rest {
@@ -1414,6 +1463,31 @@ button.week-cell {
   color: var(--hint);
 }
 
+.list-deload {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--card);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--hint);
+  white-space: nowrap;
+}
+
+.list-day-metrics {
+  flex: none;
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--hint);
+  white-space: nowrap;
+}
+
+.list-day-metrics + .list-chev {
+  margin-left: 0;
+}
+
 .list-chev {
   margin-left: auto;
   flex: none;
@@ -1425,6 +1499,16 @@ button.week-cell {
 .list-rest-text {
   flex: 1;
   min-width: 0;
+}
+
+.list-rest-metrics {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--hint);
+  white-space: nowrap;
 }
 
 .list-rest-word.g-ok { color: rgb(var(--ok-rgb)); }

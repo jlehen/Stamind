@@ -197,8 +197,9 @@ No Python files change. `miniapp/calendar_logic.js` stays untouched.
   past month, opens a mesocycle, and taps `‹ Calendar`, bfcache restores that month when the
   WebView keeps it; if the WebView reloads `calendar.html` from scratch, it reopens on today's
   month (the same behaviour as returning from a past gym log in `app.js`).
-- **Day sheet and List tab:** neither currently displays a mesocycle header; only the Grid tab's
-  mesocycle legend becomes clickable.
+- **Day sheet:** does not display a mesocycle header. (Amended 2026-12-12: the **List** tab's
+  mesocycle headers also link to `plan.html` via the same `#m=<meso.s>&<files.query>` address;
+  `DESIGN_calendar_list_view.md §3.4`.)
 
 ---
 

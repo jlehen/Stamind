@@ -2174,8 +2174,8 @@ why they are not in `cli/render/`).
 ## 17. Calendar (Telegram Mini App and `sm calendar`)
 
 The calendar shows the sessions, what Garmin recorded (including per-day RHR and HRV graded
-against the rolling baseline on the Mini App's cells, day sheet and week sheet), the goals,
-the constraints, the signals and the mesocycles. Sessions, goals, constraints and mesocycles
+against the rolling baseline on the Mini App's cells, List tab, day sheet and week sheet), the
+goals, the constraints, the signals and the mesocycles. Sessions, goals, constraints and mesocycles
 are read-only; inside Telegram, the day sheet lets the athlete add, update and remove daily
 signals directly (DESIGN_calendar_signals.md). The calendar contract is
 DESIGN_calendar_miniapp.md (§9 says where things live, §11 what it leaves out); the encrypted
@@ -2202,7 +2202,7 @@ tab, DESIGN_science_page.md §4.2, DESIGN_plan_markdown.md §4.1),
 `cli/render/calendar_grid.py` (the terminal grid behind `cli/calendar.py`), and
 `cli/render/progress_page.py` (the Progress page's file, DESIGN_progress_page.md §4). The
 pages are `miniapp/calendar.html` (with `calendar_list_logic.js` and `calendar_list.js` for the
-List tab, DESIGN_calendar_list_view.md §6, and clickable mesocycle legend rows linking into
+List tab, DESIGN_calendar_list_view.md §6, and clickable mesocycles on Grid and List linking into
 `plan.html`, DESIGN_calendar_clickable_meso.md), `plan.html` (with `science_logic.js` and
 shared `md_dom.js` for Markdown sheets and Guidelines, also reused by `progress.js` and the Web
 Dashboard, DESIGN_plan_markdown.md §4–§5), `details.html` (a proposal or day in full,
