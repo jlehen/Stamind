@@ -316,6 +316,23 @@ class ActivitiesMixin:
             row = cursor.fetchone()
             return dict(row) if row else None  # type: ignore
 
+    def get_baselines(
+        self, start_date: str, end_date: str
+    ) -> List[AthleteBaseline]:
+        """Every baseline row in `(start_date, end_date]` plus the closest row on or
+        before `start_date`, in date order — one query for a window's lookup."""
+        with self._get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                "SELECT * FROM athlete_baselines "
+                "WHERE date >= COALESCE("
+                "  (SELECT MAX(date) FROM athlete_baselines WHERE date <= ?), ?"
+                ") AND date <= ? "
+                "ORDER BY date ASC",
+                (start_date, start_date, end_date),
+            )
+            return [dict(row) for row in cursor.fetchall()]  # type: ignore
+
     # --- Sync watermark ---
     def get_sync_state(self, key: str = "garmin") -> Optional[Dict[str, Any]]:
         """Returns the {through_date, last_pull_utc, sync_token} state for a source,

@@ -507,3 +507,80 @@ test("adjacentDay steps across days, months, years, and leap days inside reachab
   assert.equal(logic.adjacentDay(leap, "2028-02-28", 1), "2028-02-29");
   assert.equal(logic.adjacentDay(leap, "2028-02-29", 1), null);
 });
+
+// ---------------------------------------------------------------------------------------
+// RHR and HRV recovery readings on cells, day sheet and week sheet.
+// ---------------------------------------------------------------------------------------
+
+test("dayMetrics and recoveryLines handle normal, unusual, unknown and partial readings", () => {
+  assert.equal(logic.dayMetrics(undefined), null);
+  assert.equal(logic.dayMetrics({ m: {} }), null);
+  const bad = logic.dayMetrics({ m: { r: [52, "bad", 46.2], h: [41, "bad", 58] } });
+  assert.deepEqual(bad, {
+    rhr: { label: "RHR", value: 52, status: "bad", cell: "52↑",
+           detail: "52 bpm ↑ elevated", base: "base 46.2" },
+    hrv: { label: "HRV", value: 41, status: "bad", cell: "41↓",
+           detail: "41 ms ↓ suppressed", base: "base 58.0" },
+  });
+  assert.deepEqual(logic.recoveryLines(bad), [
+    "RHR: 52 bpm ↑ elevated (base 46.2)",
+    "HRV: 41 ms ↓ suppressed (base 58.0)",
+  ]);
+
+  const ok = logic.dayMetrics({ m: { r: [46, "ok", 46.2], h: [63, "ok", 58] } });
+  assert.equal(ok.rhr.cell, "46");
+  assert.equal(ok.hrv.cell, "63");
+  assert.deepEqual(logic.recoveryLines(ok), [
+    "RHR: 46 bpm · normal (base 46.2)",
+    "HRV: 63 ms · normal (base 58.0)",
+  ]);
+
+  const rhrOnly = logic.dayMetrics({ m: { r: [48] } });
+  assert.equal(rhrOnly.rhr.status, "unknown");
+  assert.equal(rhrOnly.rhr.cell, "48");
+  assert.equal(rhrOnly.hrv, null);
+  assert.deepEqual(logic.recoveryLines(rhrOnly), ["RHR: 48 bpm"]);
+
+  const hrvOnly = logic.dayMetrics({ m: { h: [60, "ok", 58] } });
+  assert.equal(hrvOnly.rhr, null);
+  assert.equal(hrvOnly.hrv.cell, "60");
+  assert.deepEqual(logic.recoveryLines(hrvOnly), ["HRV: 60 ms · normal (base 58.0)"]);
+
+  const partialBase = logic.dayMetrics({ m: { r: [46, "ok", 46.2], h: [55] } });
+  assert.deepEqual(logic.recoveryLines(partialBase), [
+    "RHR: 46 bpm · normal (base 46.2)",
+    "HRV: 55 ms",
+  ]);
+});
+
+test("sheetFor opens a metrics-only day and keeps metrics alongside missing details", () => {
+  const snap = {
+    today: "2026-12-12", from: "2026-11-14", to: "2027-01-23",
+    fit: ["2026-12-01", "2027-01-01"], goals: [], meso: [],
+    days: {
+      "2026-12-10": { x: [], m: { r: [52, "bad", 46.2], h: [41, "bad", 58] } },
+      "2026-11-20": { x: [], m: { r: [46, "ok", 46.2] } },
+    },
+  };
+  assert.deepEqual(logic.sheetFor(snap, "2026-12-10"), {
+    parts: [],
+    signals: [],
+    metrics: logic.dayMetrics(snap.days["2026-12-10"]),
+  });
+  const far = logic.sheetFor(snap, "2026-11-20");
+  assert.equal(far.missing.startsWith("This day's"), true);
+  assert.deepEqual(far.metrics, logic.dayMetrics(snap.days["2026-11-20"]));
+});
+
+test("weekSheet reads sheet.metrics and handles legacy sheets without metrics", () => {
+  const withMetrics = {
+    ...ENDED,
+    metrics: { "2026-11-30": { r: [51, "bad", 46.0], h: [44, "bad", 58.0] } },
+  };
+  const week = logic.weekSheet({ sheets: { "2026-11-30": withMetrics } }, "2026-11-30");
+  assert.deepEqual(week.days[0].metrics,
+                   logic.dayMetrics({ m: withMetrics.metrics["2026-11-30"] }));
+  assert.equal(week.days[1].metrics, undefined);
+  const legacy = logic.weekSheet({ sheets: { "2026-11-30": ENDED } }, "2026-11-30");
+  assert.equal(legacy.days[0].metrics, undefined);
+});

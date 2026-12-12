@@ -114,8 +114,9 @@ def cards(cal: Calendar, day: Day) -> List[Dict[str, Any]]:
 
 def week_sheets(cal: Calendar) -> Dict[str, Dict[str, Any]]:
     """The sheet of every week of `cal` that has begun, by Monday (§2, §6): the grade of an
-    ended week, `now` on the week under way, then its days from Monday to the earlier of
-    Sunday and today, each day that has a card with its cards."""
+    ended week, `now` on the week under way, its days from Monday to the earlier of Sunday
+    and today (each day that has a card with its cards), and `metrics` for any of those days
+    with recovery readings."""
     grades = dict(cal.weeks)
     under_way = week_start(cal.today)
     sheets: Dict[str, Dict[str, Any]] = {}
@@ -132,6 +133,9 @@ def week_sheets(cal: Calendar) -> Dict[str, Dict[str, Any]]:
         found = cards(cal, day)
         if found:
             sheets[monday]["days"].append([day.date, found])
+            rec = calendar_page.recovery_entry(day)
+            if rec:
+                sheets[monday].setdefault("metrics", {})[day.date] = rec
     return sheets
 
 

@@ -11,6 +11,7 @@ from typing import Any, Dict, List, NamedTuple, Optional, Set, Tuple
 
 from stamind import signals
 from stamind.analytics.adherence import MINOR, MISSED, classify_adherence, unplanned_kind
+from stamind.analytics.baselines import classify_metric
 from stamind.analytics.compare import adherence_window, compare_days
 from stamind.analytics.runway import plan_end
 from stamind.analytics.written_week import (
@@ -24,6 +25,13 @@ from stamind.sports import canonical_sport
 from stamind.strength.comparison import carries_gym_log
 
 
+class Reading(NamedTuple):
+    """One recovery reading (RHR or HRV), graded against its rolling baseline."""
+    value: int
+    status: str
+    baseline: Optional[float]
+
+
 class Day(NamedTuple):
     """One date's facts.
 
@@ -33,8 +41,9 @@ class Day(NamedTuple):
     gets no colour from it (DESIGN_calendar_as_written.md §2). `unplanned` pairs each
     activity that matched no session with its `unplanned_kind`, minor ones included, so each
     view decides what it leaves out. `dropped` are the sessions written for the day that
-    count as dropped, `changes` what became of each one the coach changed (§3), and
-    `changed` whether the coach changed the day at all, which earns it a corner (§2)."""
+    count as dropped, `changes` what became of each one the coach changed (§3), `changed`
+    whether the coach changed the day at all, which earns it a corner (§2), and `recovery`
+    the day's resting HR and overnight HRV graded against its rolling baseline."""
     date: str
     results: List[Dict[str, Any]]
     unplanned: List[Tuple[Dict[str, Any], str]]
@@ -43,6 +52,7 @@ class Day(NamedTuple):
     dropped: List[Dict[str, Any]]
     changes: List[Changed]
     changed: bool
+    recovery: Optional[Dict[str, Reading]] = None
 
     def worth_showing(self) -> List[Dict[str, Any]]:
         """The unplanned activities the companion mentions: every kind but minor (§3.3)."""
@@ -110,6 +120,22 @@ def _dropped(session: WrittenSession, standing: Set[str]) -> bool:
     return session.now is None or canonical_sport(session.now["sport_type"]) != sport
 
 
+def _recovery(
+    metric: Optional[Dict[str, Any]], baseline: Optional[Dict[str, Any]]
+) -> Optional[Dict[str, Reading]]:
+    """Graded RHR and HRV for one day, or None when neither was recorded."""
+    if not metric:
+        return None
+    found: Dict[str, Reading] = {}
+    for kind in ("rhr", "hrv"):
+        value = metric.get(kind)
+        if value is None:
+            continue
+        mean = baseline.get(f"{kind}_baseline_mean") if baseline else None
+        found[kind] = Reading(value, classify_metric(kind, value, baseline), mean)
+    return found or None
+
+
 def gather(dbh, start: str, end: str, today: str) -> Calendar:
     """The facts for `[start, end]` as of `today`, read from `dbh`."""
     window = adherence_window(dbh, start, end, today)
@@ -119,6 +145,8 @@ def gather(dbh, start: str, end: str, today: str) -> Calendar:
     by_date = {day: (results, unplanned) for day, results, unplanned in walked}
     constraints = dbh.get_constraints(start, end)
     day_signals = dbh.get_daily_signals(start, end)
+    metrics_by_date = {m["date"]: m for m in dbh.get_metrics_cache(start, end)}
+    baselines = dbh.get_baselines(start, end)
     # Whole weeks, so a session moved into the first days keeps its written version.
     written = written_week(dbh, week_start(start), shift(week_start(end), 6))
     by_now = {s.now["id"]: s for s in written if s.now is not None}
@@ -133,7 +161,12 @@ def gather(dbh, start: str, end: str, today: str) -> Calendar:
             changed_days.add(session.now["date"])
 
     days = []
+    baseline_idx = 0
+    active_baseline: Optional[Dict[str, Any]] = None
     for day in date_range(start, end):
+        while baseline_idx < len(baselines) and baselines[baseline_idx]["date"] <= day:
+            active_baseline = baselines[baseline_idx]
+            baseline_idx += 1
         results, unplanned = by_date.get(day, ([], []))
         graded = []
         for r in results:
@@ -156,6 +189,7 @@ def gather(dbh, start: str, end: str, today: str) -> Calendar:
             dropped=[s.written for s in own if _dropped(s, standing)],
             changes=[c for c in map(calendar_change, own) if c is not None],
             changed=day in changed_days,
+            recovery=_recovery(metrics_by_date.get(day), active_baseline),
         ))
 
     goals = [g for g in dbh.get_objectives() if g.get("status") != ARCHIVED]

@@ -1,6 +1,6 @@
 // The details page's logic (DESIGN_short_messages.md §6): what the button asks for, a proposal
 // or a day, and what the page shows of the file. No DOM here, so `node --test` runs it.
-import { LOADED, sheetFor, shortDay, signalLine } from "./calendar_logic.js?v=dev";
+import { LOADED, recoveryLines, sheetFor, shortDay, signalLine } from "./calendar_logic.js?v=dev";
 
 // What the page says when it has nothing to show (§6.2, §6.3).
 export const COULD_NOT_LOAD =
@@ -61,13 +61,19 @@ export function dayView(file, day) {
     return { problem: NOTHING_PLANNED };
   }
   const parts = [...(found.parts || [])];
+  const inserted = [];
+  if (found.metrics) {
+    inserted.push(["Recovery", recoveryLines(found.metrics)]);
+  }
   if (found.signals && found.signals.length) {
-    const signalsPart = ["Signals", found.signals.map(signalLine)];
+    inserted.push(["Signals", found.signals.map(signalLine)]);
+  }
+  if (inserted.length) {
     const at = parts.findIndex(([heading]) => heading === "Constraints");
     if (at >= 0) {
-      parts.splice(at, 0, signalsPart);
+      parts.splice(at, 0, ...inserted);
     } else {
-      parts.push(signalsPart);
+      parts.push(...inserted);
     }
   }
   if (!parts.length) {

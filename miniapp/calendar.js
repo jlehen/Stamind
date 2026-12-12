@@ -71,6 +71,13 @@ function stripClass(index) {
   return index < 0 ? "strip" : `strip meso-${index % STRIPS}`;
 }
 
+function metricClass(metric) {
+  if (!metric || metric.status === "unknown") {
+    return "m-unk";
+  }
+  return metric.status === "bad" ? "m-bad" : "m-ok";
+}
+
 function renderCell(iso) {
   if (!iso) {
     return element("div", "cell blank");
@@ -121,6 +128,15 @@ function renderCell(iso) {
   }
   cell.append(icons);
   cell.append(element("div", "label", content.label));
+  const metrics = logic.dayMetrics(day);
+  if (metrics) {
+    const bar = element("div", "cell-metrics");
+    bar.append(
+      element("span", metricClass(metrics.rhr), metrics.rhr ? metrics.rhr.cell : "—"),
+      element("span", metricClass(metrics.hrv), metrics.hrv ? metrics.hrv.cell : "—"),
+    );
+    cell.append(bar);
+  }
   const deload = logic.deloadOn(snapshot, iso) ? " deload" : "";
   cell.append(element("div", stripClass(logic.mesoIndex(snapshot, iso)) + deload));
   cell.addEventListener("click", () => openSheet(iso));
@@ -249,6 +265,20 @@ async function fetchMonth(month, key) {
   }
 }
 
+function renderRecoverySection(metrics) {
+  ui.sheetBody.append(element("h3", "part", "Recovery"));
+  for (const item of [metrics.rhr, metrics.hrv].filter(Boolean)) {
+    const row = element("div", "rec-line");
+    const left = element("span", "");
+    left.append(`${item.label}: `, element("strong", metricClass(item), item.detail));
+    row.append(left);
+    if (item.base) {
+      row.append(element("span", "rec-base", item.base));
+    }
+    ui.sheetBody.append(row);
+  }
+}
+
 function renderSignalsSection(iso, signals) {
   ui.sheetBody.append(element("h3", "part", "Signals"));
   for (const sig of signals) {
@@ -341,11 +371,23 @@ function openSheet(iso, week = null, { allowEmpty = false } = {}) {
     ui.sheetBody.append(element("p", "sheet-note", logic.EMPTY_DAY));
   }
   const signals = (found && found.signals) || [];
-  let signalsShown = false;
-  for (const [heading, lines] of (found && found.parts) || []) {
-    if (heading === "Constraints" && signals.length && !signalsShown) {
+  const metrics = (found && found.metrics) || null;
+  let extrasShown = false;
+  function renderExtras() {
+    if (extrasShown) {
+      return;
+    }
+    extrasShown = true;
+    if (metrics) {
+      renderRecoverySection(metrics);
+    }
+    if (signals.length) {
       renderSignalsSection(iso, signals);
-      signalsShown = true;
+    }
+  }
+  for (const [heading, lines] of (found && found.parts) || []) {
+    if (heading === "Constraints") {
+      renderExtras();
     }
     ui.sheetBody.append(element("h3", "part", heading));
     for (const line of lines) {
@@ -353,9 +395,7 @@ function openSheet(iso, week = null, { allowEmpty = false } = {}) {
       ui.sheetBody.append(element("p", "line", line));
     }
   }
-  if (signals.length && !signalsShown) {
-    renderSignalsSection(iso, signals);
-  }
+  renderExtras();
   // Only a page opened from the keyboard button can send; a browser has no bot (§6).
   if (inTelegram && logic.asksForFullDay(snapshot, iso)) {
     const ask = element("button", "full-day", "💬 Full day in chat");
@@ -621,7 +661,20 @@ function openWeek(monday) {
     ui.sheetBody.append(element("h3", "part", logic.AS_ASKED));
   }
   for (const day of week.days) {
-    ui.sheetBody.append(element("p", "day-name", day.name));
+    const head = element("div", "day-head");
+    head.append(element("span", "day-name", day.name));
+    if (day.metrics) {
+      const readout = element("span", "day-head-metrics");
+      const items = [day.metrics.rhr, day.metrics.hrv].filter(Boolean);
+      items.forEach((item, idx) => {
+        if (idx > 0) {
+          readout.append(" · ");
+        }
+        readout.append(`${item.label} `, element("span", metricClass(item), item.cell));
+      });
+      head.append(readout);
+    }
+    ui.sheetBody.append(head);
     for (const card of day.cards) {
       ui.sheetBody.append(renderCard(card, day.iso, monday));
     }

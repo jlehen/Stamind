@@ -635,5 +635,101 @@ class CalendarCommandTest(CalendarTestCase):
         self.assertEqual(calendar_grid.cell_lines(day, TODAY, deload=True)[0], " 22 ◆🔋🍷😴")
 
 
+class RecoveryTest(CalendarTestCase):
+    """Per-day RHR and HRV on the Calendar Mini App, graded against rolling baselines."""
+
+    def test_get_baselines_includes_closest_prior_and_matches_get_baseline(self):
+        self.assertEqual(test_db.get_baselines("2026-09-19", "2026-09-27"), [])
+        test_db.save_baseline("2026-09-05", 45.0, 1.4, 60.0, 5.5, 81.0, 4.0)
+        test_db.save_baseline("2026-09-10", 46.0, 1.5, 58.0, 6.0, 80.0, 5.0)
+        test_db.save_baseline("2026-09-22", 47.0, 1.8, 56.0, 5.0, 79.0, 6.0)
+        test_db.save_baseline("2026-09-28", 48.0, 1.9, 54.0, 5.0, 78.0, 6.0)
+        rows = test_db.get_baselines("2026-09-19", "2026-09-25")
+        self.assertEqual([r["date"] for r in rows], ["2026-09-10", "2026-09-22"])
+        # Boundary: a row on start_date anchors itself and excludes older rows.
+        on_start = test_db.get_baselines("2026-09-10", "2026-09-25")
+        self.assertEqual([r["date"] for r in on_start], ["2026-09-10", "2026-09-22"])
+        # When no row exists on or before start_date, only in-window rows return.
+        early = test_db.get_baselines("2026-09-01", "2026-09-15")
+        self.assertEqual([r["date"] for r in early], ["2026-09-05", "2026-09-10"])
+        # Walking `get_baselines` matches `get_baseline(day)` for every date in range.
+        idx, active = 0, None
+        for day in ("2026-09-19", "2026-09-20", "2026-09-21", "2026-09-22", "2026-09-25"):
+            while idx < len(rows) and rows[idx]["date"] <= day:
+                active = rows[idx]
+                idx += 1
+            self.assertEqual(active, test_db.get_baseline(day))
+
+    def test_gather_grades_recovery_and_packs_snapshot_without_changing_sm_calendar(self):
+        # Prior baseline anchored before the window, a partial baseline on 23 Sep (HRV
+        # baseline absent), and a shifted full baseline on 24 Sep.
+        test_db.save_baseline("2026-09-18", 46.24, 1.5, 58.04, 6.0, 80.0, 5.0)
+        test_db.save_baseline("2026-09-23", 46.24, 1.5, None, None, 80.0, 5.0)
+        test_db.save_baseline("2026-09-24", 50.0, 1.5, 58.04, 6.0, 80.0, 5.0)
+        # 21 Sep: empty calendar day with normal readings only (verifies has_marks keeps it).
+        test_db.save_metric_cache("2026-09-21", rhr=47, hrv=61, sleep_score=82, stress=18)
+        # 22 Sep: elevated RHR (> 46.24 + 3.0) and suppressed HRV (< 58.04 - 6.0).
+        test_db.save_metric_cache("2026-09-22", rhr=52, hrv=44, sleep_score=65, stress=45)
+        # 23 Sep: partial baseline -> RHR normal, HRV unknown.
+        test_db.save_metric_cache("2026-09-23", rhr=47, hrv=44, sleep_score=75, stress=25)
+        # 24 Sep: baseline shifted up to 50.0, so RHR 52 is now normal; HRV absent.
+        test_db.save_metric_cache("2026-09-24", rhr=52, hrv=None, sleep_score=None, stress=None)
+        # 25 Sep: pulled row with both metrics null -> no recovery entry.
+        test_db.save_metric_cache("2026-09-25", rhr=None, hrv=None, sleep_score=None, stress=None)
+
+        cal = self.gather()
+        by_date = {d.date: d for d in cal.days}
+        self.assertEqual(by_date["2026-09-21"].recovery["rhr"].status, "normal")
+        self.assertEqual(by_date["2026-09-21"].recovery["hrv"].status, "normal")
+        self.assertEqual(by_date["2026-09-22"].recovery["rhr"].status, "elevated")
+        self.assertEqual(by_date["2026-09-22"].recovery["hrv"].status, "suppressed")
+        self.assertEqual(by_date["2026-09-23"].recovery["rhr"].status, "normal")
+        self.assertEqual(by_date["2026-09-23"].recovery["hrv"].status, "unknown")
+        self.assertEqual(by_date["2026-09-24"].recovery["rhr"].status, "normal")
+        self.assertNotIn("hrv", by_date["2026-09-24"].recovery)
+        self.assertIsNone(by_date["2026-09-25"].recovery)
+        self.assertIsNone(by_date["2026-09-26"].recovery)
+
+        payload, sheets = calendar_page.snapshot(cal, AT)
+        self.assertEqual(
+            payload["days"]["2026-09-21"]["m"],
+            {"r": [47, "ok", 46.2], "h": [61, "ok", 58.0]},
+        )
+        self.assertEqual(
+            payload["days"]["2026-09-22"]["m"],
+            {"r": [52, "bad", 46.2], "h": [44, "bad", 58.0]},
+        )
+        self.assertEqual(
+            payload["days"]["2026-09-23"]["m"],
+            {"r": [47, "ok", 46.2], "h": [44]},
+        )
+        self.assertEqual(payload["days"]["2026-09-24"]["m"], {"r": [52, "ok", 50.0]})
+        self.assertNotIn("m", payload["days"].get("2026-09-25", {}))
+
+        # Tight budget drops a metrics-only day's sheet without deleting its `m` entry.
+        only_21 = {
+            **payload, "today": "2026-09-21",
+            "days": {"2026-09-21": dict(payload["days"]["2026-09-21"])},
+        }
+        fitted = calendar_page.unpack(calendar_page.fit(only_21, sheets, budget=10))
+        self.assertNotIn("sheet", fitted["days"]["2026-09-21"])
+        self.assertEqual(
+            fitted["days"]["2026-09-21"]["m"],
+            {"r": [47, "ok", 46.2], "h": [61, "ok", 58.0]},
+        )
+
+        # Month files keep a metrics-only day even outside the written schedule.
+        test_db.save_metric_cache("2026-08-20", rhr=46, hrv=60, sleep_score=80, stress=20)
+        aug_cal = calendar_days.gather(test_db, "2026-08-01", "2026-08-31", TODAY)
+        aug_days = calendar_files.month_files(aug_cal)["calendar/2026-08"]["days"]
+        self.assertEqual(aug_days["2026-08-20"]["m"], {"r": [46], "h": [60]})
+
+        # Terminal `sm calendar` stays two lines per cell with no RHR/HRV digits.
+        cell = calendar_grid.cell_lines(by_date["2026-09-22"], TODAY)
+        self.assertEqual(len(cell), 2)
+        self.assertNotIn("52", "\n".join(cell))
+        self.assertNotIn("44", "\n".join(cell))
+
+
 if __name__ == "__main__":
     unittest.main()

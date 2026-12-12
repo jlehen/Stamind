@@ -233,7 +233,7 @@ One line per module; the rule each keeps is the part worth knowing before openin
 | `rpe_reminder.py` | — | The `rpe_reminder` queue kind: enter an RPE in Garmin ([§15](#15-design-rationale--history)) |
 | `retrospective_question.py` | — | The `retrospective` queue kind (DESIGN_cycle_retrospective.md §4) |
 | `constraint_ending.py` | — | The `constraint_ending` queue kind, "is that end date still right?", and its `date_check`, which the morning message and `workout adapt` run on today's date: a constraint of `coach.long_constraint_days` or more, ending within 3 days, is asked about once per end date; an extension writes `end_date` and clears `honored_at` (DESIGN_constraint_ending.md §3) |
-| `calendar_days.py` | — | The one list of days the calendar page and `sm calendar` draw: `gather` → a `Calendar` of `Day`s (`signal_metrics` included, DESIGN_calendar_signals.md §4.1), facts only, reads and never pulls (DESIGN_calendar_miniapp.md §4); each day also held against what `workout generate` wrote: a session's `fill`, the written sessions `dropped`, `changes`, `changed`, and the ended weeks' grades (DESIGN_calendar_as_written.md §6) |
+| `calendar_days.py` | — | The one list of days the calendar page and `sm calendar` draw: `gather` → a `Calendar` of `Day`s (`signal_metrics` included, DESIGN_calendar_signals.md §4.1; per-day RHR/HRV `recovery` graded via `analytics/baselines.py`), facts only, reads and never pulls (DESIGN_calendar_miniapp.md §4); each day also held against what `workout generate` wrote: a session's `fill`, the written sessions `dropped`, `changes`, `changed`, and the ended weeks' grades (DESIGN_calendar_as_written.md §6) |
 | `timeline_rows.py` | — | The one row fetch behind `sm progress` and `/api/timeline.png`; outside `analytics/` because it reads the database |
 | `benchmarks.py` | — | The fitness-test anchor kinds per sport (`SPORT_ANCHORS`, `anchors_for_sport`) ([§5](#benchmark_results)) |
 | `signals.py` | — | The daily-signal vocabulary and its emojis (`SIGNAL_EMOJI`), and `write_signal_days` ([§13](#13-daily-signals-calendar-ingest)) |
@@ -550,8 +550,8 @@ signatures are read off the mixin in `stamind/db/`. Only what the convention doe
   athlete's words with a session (DESIGN_session_notes.md).
 - **Completed Activities** (`activities.py`): `save_completed_activity` upserts on
   `activity_id` naming its columns, so it never touches the strength columns;
-  `get_baseline(date)` returns the closest prior baseline; `clear_baselines` empties the
-  table for the recompute sweep.
+  `get_baseline(date)` and `get_baselines(start, end)` return the closest prior baseline(s);
+  `clear_baselines` empties the table for the recompute sweep.
 - **Strength sets** (`strength.py`): `name_exercise_sets` is the only writer of
   `named_by = athlete`; `strength_set_rows` is the one query the strength history is built
   from; every write that changes what the history shows calls `bump_strength_history`
@@ -2164,23 +2164,26 @@ why they are not in `cli/render/`).
 
 ## 17. Calendar (Telegram Mini App and `sm calendar`)
 
-The calendar shows the sessions, what Garmin recorded, the goals, the constraints, the signals
-and the mesocycles. Sessions, goals, constraints and mesocycles are read-only; inside Telegram,
-the day sheet lets the athlete add, update and remove daily signals directly
-(DESIGN_calendar_signals.md). The calendar contract is DESIGN_calendar_miniapp.md (§9 says
-where things live, §11 what it leaves out); the encrypted month files both pages read from a
-bucket are DESIGN_miniapp_storage.md (§12 says where things live). A cell's colour compares
-with what `workout generate` wrote, its corner with what the coach asked, and an eighth column
-holds each ended week's numbers (DESIGN_calendar_as_written.md §2, §6 says where things live).
-The Progress page's Strength tab and the gym page share the lifts file,
-`cli/render/strength_page.py` (DESIGN_strength_progress.md §8).
+The calendar shows the sessions, what Garmin recorded (including per-day RHR and HRV graded
+against the rolling baseline on the Mini App's cells, day sheet and week sheet), the goals,
+the constraints, the signals and the mesocycles. Sessions, goals, constraints and mesocycles
+are read-only; inside Telegram, the day sheet lets the athlete add, update and remove daily
+signals directly (DESIGN_calendar_signals.md). The calendar contract is
+DESIGN_calendar_miniapp.md (§9 says where things live, §11 what it leaves out); the encrypted
+month files both pages read from a bucket are DESIGN_miniapp_storage.md (§12 says where things
+live). A cell's colour compares with what `workout generate` wrote, its corner with what the
+coach asked, and an eighth column holds each ended week's numbers
+(DESIGN_calendar_as_written.md §2, §6 says where things live). The Progress page's Strength tab
+and the gym page share the lifts file, `cli/render/strength_page.py`
+(DESIGN_strength_progress.md §8).
 
 **Where the code is.** `stamind/calendar_days.py` gathers the facts, one `Day` per date,
 and each view words them itself: `cli/render/calendar_page.py` (the page's snapshot, the
-day's marks and sheet the files share, structured `day.sig` entries, and `signal_action`
-validation), `cli/render/calendar_files.py` (the month files, each with `day.llm` from
-`strength/prescription.py::day_llm_export` and the sheet of every begun week touching its
-month, and the index file; DESIGN_calendar_week_sheet.md §6, DESIGN_gym_llm_export.md §5.1),
+day's marks and sheet the files share, structured `day.sig` entries, compact `day.m` recovery
+readings, and `signal_action` validation), `cli/render/calendar_files.py` (the month files,
+each with `day.llm` from `strength/prescription.py::day_llm_export` and the sheet of every
+begun week touching its month, with per-day `metrics`, and the index file;
+DESIGN_calendar_week_sheet.md §6, DESIGN_gym_llm_export.md §5.1),
 `cli/render/plan_page.py` ("Goals & plan", whose mesocycles come from
 `calendar_page.py::meso_entry`, deload date included, and whose bucket file carries the
 athlete's `science/` documents for the Guidelines tab, DESIGN_science_page.md §4.2),

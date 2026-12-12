@@ -279,6 +279,21 @@ class WeekSheetsTest(_Case):
         packed = calendar_page.calendar_url(cal, AT).split("#c=")[1]
         self.assertNotIn("sheets", calendar_page.unpack(packed))
 
+    def test_week_sheets_carry_recovery_metrics_across_months(self):
+        self.assertNotIn("metrics", self.sheets["2026-11-30"])
+        test_db.save_baseline("2026-11-29", 46.0, 1.5, 58.0, 6.0, 80.0, 5.0)
+        test_db.save_metric_cache("2026-11-30", rhr=51, hrv=44, sleep_score=70, stress=30)
+        test_db.save_metric_cache("2026-12-01", rhr=45, hrv=62, sleep_score=85, stress=20)
+        cal = self.gather()
+        files = calendar_files.month_files(cal)
+        nov_sheet = files["calendar/2026-11"]["sheets"]["2026-11-30"]
+        dec_sheet = files["calendar/2026-12"]["sheets"]["2026-11-30"]
+        self.assertEqual(nov_sheet, dec_sheet)
+        self.assertEqual(dec_sheet["metrics"], {
+            "2026-11-30": {"r": [51, "bad", 46.0], "h": [44, "bad", 58.0]},
+            "2026-12-01": {"r": [45, "ok", 46.0], "h": [62, "ok", 58.0]},
+        })
+
 
 if __name__ == "__main__":
     unittest.main()

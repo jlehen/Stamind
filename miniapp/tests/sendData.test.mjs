@@ -1318,3 +1318,93 @@ test("changed session notice shows on a newer revision, hides on Start over, ret
     assert.equal(await page.locator("#changed-note").isVisible(), false);
   });
 });
+
+// ---------------------------------------------------------------------------------------
+// RHR and HRV on Calendar Mini App grid cells, day sheet and week sheet.
+// ---------------------------------------------------------------------------------------
+
+test("calendar shows RHR and HRV on grid cells, day sheet and week sheet at 390px", async (t) => {
+  await onPhone(t, async (page, site) => {
+    const snap = {
+      v: 1, at: "2026-12-12T07:15", today: "2026-12-12",
+      from: "2026-11-14", to: "2027-01-23", goal: null, goals: [], meso: [],
+      fit: ["2026-11-14", "2027-01-23"],
+      sheets: {
+        "2026-12-07": {
+          now: 1,
+          days: [
+            ["2026-12-09", [{ i: "🏋️", t: "Strength", w: "As asked", g: "ok" }]],
+            ["2026-12-10", [{ i: "🏃", t: "Easy run", w: "Shorter", g: "less",
+                              b: [28, 45], n: "28 of 45 min" }]],
+          ],
+          metrics: {
+            "2026-12-09": { r: [45, "ok", 46.2], h: [104, "ok", 98.0] },
+            "2026-12-10": { r: [52, "bad", 46.2], h: [41, "bad", 58.0] },
+          },
+        },
+      },
+      days: {
+        "2026-12-08": { x: [], u: [], c: 0, m: { r: [48] } },
+        "2026-12-09": { x: [{ i: "🏋️", l: "Upper", g: "ok" }], u: [], c: 0,
+                        m: { r: [45, "ok", 46.2], h: [104, "ok", 98.0] } },
+        "2026-12-10": {
+          x: [{ i: "🏃", l: "Easy", g: "less", r: 0.62 }], u: [], c: 1,
+          s: ["🤒"], sig: [{ m: "illness", t: "sore throat" }],
+          m: { r: [52, "bad", 46.2], h: [41, "bad", 58.0] },
+          sheet: [["Planned", ["🏃 Easy run — 45 min"]], ["Constraints", ["Rest only"]]],
+        },
+        "2026-12-12": {
+          x: [{ i: "🏃", l: "Easy", g: "ahead" }], u: [], c: 0,
+          m: { r: [52, "bad", 46.2], h: [101, "bad", 115.0] },
+        },
+      },
+    };
+    await page.goto(`${site}/calendar.html#c=${await packed(snap)}`,
+                    { waitUntil: "networkidle" });
+
+    // 3-digit HRV with both arrows on .today (2px border) fits at 390px without overflow.
+    const cell12 = page.locator(".cell:has(.num:text-is('12'))");
+    assert.deepEqual(await cell12.locator(".cell-metrics span").allTextContents(),
+                     ["52↑", "101↓"]);
+    const overflow12 = await cell12.locator(".cell-metrics")
+      .evaluate((el) => el.scrollWidth > el.clientWidth + 1);
+    assert.equal(overflow12, false);
+
+    // 3-digit HRV on 9 Dec fits cleanly inside the 390px phone cell without overflow.
+    const cell9 = page.locator(".cell:has(.num:text-is('9'))");
+    assert.deepEqual(await cell9.locator(".cell-metrics span").allTextContents(), ["45", "104"]);
+    assert.equal(await cell9.locator(".cell-metrics .m-ok").count(), 2);
+    const overflow = await cell9.locator(".cell-metrics")
+      .evaluate((el) => el.scrollWidth > el.clientWidth + 1);
+    assert.equal(overflow, false);
+
+    // Single-metric day (8 Dec) shows neutral RHR and "—" for HRV.
+    const cell8 = page.locator(".cell:has(.num:text-is('8'))");
+    assert.deepEqual(await cell8.locator(".cell-metrics span").allTextContents(), ["48", "—"]);
+    assert.equal(await cell8.locator(".cell-metrics .m-unk").count(), 2);
+
+    // Unusual day (10 Dec) shows red arrows on grid and Recovery before Signals & Constraints.
+    const cell10 = page.locator(".cell:has(.num:text-is('10'))");
+    assert.deepEqual(await cell10.locator(".cell-metrics span").allTextContents(),
+                     ["52↑", "41↓"]);
+    assert.equal(await cell10.locator(".cell-metrics .m-bad").count(), 2);
+    await cell10.click();
+    assert.deepEqual(await page.locator("#sheet-body .part").allTextContents(),
+                     ["Planned", "Recovery", "Signals", "Constraints"]);
+    assert.deepEqual(await page.locator("#sheet-body .rec-line").allTextContents(), [
+      "RHR: 52 bpm ↑ elevatedbase 46.2",
+      "HRV: 41 ms ↓ suppressedbase 58.0",
+    ]);
+    assert.equal(await page.locator("#sheet-body .rec-line .m-bad").count(), 2);
+    await page.locator("#sheet-close").click();
+
+    // Week sheet shows compact coloured RHR and HRV beside each day name.
+    await page.locator("button.week-cell", { hasText: "so far" }).click();
+    assert.deepEqual(await page.locator("#sheet-body .day-head-metrics").allTextContents(), [
+      "RHR 45 · HRV 104",
+      "RHR 52↑ · HRV 41↓",
+    ]);
+    assert.equal(await page.locator("#sheet-body .day-head-metrics .m-ok").count(), 2);
+    assert.equal(await page.locator("#sheet-body .day-head-metrics .m-bad").count(), 2);
+  });
+});

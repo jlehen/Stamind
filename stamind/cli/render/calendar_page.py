@@ -20,6 +20,7 @@ from stamind import signals
 from stamind.analytics.adherence import (
     DURATION, LOAD, MISSED, PARTIAL, REST_VIOLATION, SETS, off_plan_gaps,
 )
+from stamind.analytics.baselines import NORMAL, UNKNOWN
 from stamind.analytics.written_week import SESSIONS, SportGrade, changed_words, percent
 from stamind.calendar_days import Calendar, Day, next_goal
 from stamind.clock import day_str, parse_date, shift
@@ -155,11 +156,29 @@ def _signal_entry(row: Dict[str, Any]) -> Dict[str, Any]:
     return entry
 
 
+def recovery_entry(day: Day) -> Optional[Dict[str, Any]]:
+    """Compact recovery metrics for `day.m`: `{"r": [52, "bad", 46.2], "h": [41, "bad", 58.0]}`.
+    A reading without a baseline packs as `[value]`; an absent reading is omitted."""
+    if not day.recovery:
+        return None
+    entry: Dict[str, Any] = {}
+    for key, kind in (("r", "rhr"), ("h", "hrv")):
+        reading = day.recovery.get(kind)
+        if reading is None:
+            continue
+        if reading.status == UNKNOWN or reading.baseline is None:
+            entry[key] = [reading.value]
+            continue
+        code = "ok" if reading.status == NORMAL else "bad"
+        entry[key] = [reading.value, code, round(reading.baseline, 1)]
+    return entry
+
+
 def day_marks(day: Day, today: str) -> Dict[str, Any]:
     """The cell: sessions with their fill's grade, faded icons, whether a constraint covers
     it, its distinct signal emojis (`s`) and structured signals (`sig`) when non-empty
-    (DESIGN_calendar_signals.md §4.2), dropped sessions (`d`) and coach grades (`k`)
-    (DESIGN_calendar_as_written.md §6)."""
+    (DESIGN_calendar_signals.md §4.2), dropped sessions (`d`), coach grades (`k`)
+    (DESIGN_calendar_as_written.md §6), and recovery readings (`m`)."""
     planned = [r["planned"] for r in day.results]
     label = session_label(planned)
     sessions = []
@@ -185,11 +204,14 @@ def day_marks(day: Day, today: str) -> Dict[str, Any]:
     coach = corner(day, today)
     if coach:
         marks["k"] = coach
+    rec = recovery_entry(day)
+    if rec:
+        marks["m"] = rec
     return marks
 
 
 def has_marks(marks: Dict[str, Any]) -> bool:
-    return any(marks.get(key) for key in ("x", "u", "c", "s", "d"))
+    return any(marks.get(key) for key in ("x", "u", "c", "s", "d", "m"))
 
 
 def week_marks(grade: List[SportGrade]) -> List[List[Any]]:

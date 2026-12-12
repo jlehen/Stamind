@@ -215,6 +215,48 @@ export function cellContent(day) {
   };
 }
 
+const METRICS = [
+  { label: "RHR", unit: "bpm", arrow: "↑", bad: "↑ elevated" },
+  { label: "HRV", unit: "ms", arrow: "↓", bad: "↓ suppressed" },
+];
+
+function parseMetric(raw, meta) {
+  if (!Array.isArray(raw) || typeof raw[0] !== "number") {
+    return null;
+  }
+  const value = raw[0];
+  const status = raw[1] === "ok" || raw[1] === "bad" ? raw[1] : "unknown";
+  const cell = status === "bad" ? `${value}${meta.arrow}` : String(value);
+  let detail = `${value} ${meta.unit}`;
+  if (status === "bad") {
+    detail += ` ${meta.bad}`;
+  } else if (status === "ok") {
+    detail += " · normal";
+  }
+  const base = typeof raw[2] === "number" ? `base ${raw[2].toFixed(1)}` : "";
+  return { label: meta.label, value, status, cell, detail, base };
+}
+
+function parseMetrics(raw) {
+  if (!raw || typeof raw !== "object") {
+    return null;
+  }
+  const rhr = parseMetric(raw.r, METRICS[0]);
+  const hrv = parseMetric(raw.h, METRICS[1]);
+  return (rhr || hrv) ? { rhr, hrv } : null;
+}
+
+export function dayMetrics(day) {
+  // Compact recovery readings from `day.m`: { rhr, hrv } or null when neither is present.
+  return parseMetrics(day && day.m);
+}
+
+export function recoveryLines(metrics) {
+  // Plain-text recovery lines for `details_logic.js` ("RHR: 52 bpm ↑ elevated (base 46.2)").
+  return [metrics && metrics.rhr, metrics && metrics.hrv].filter(Boolean)
+    .map((item) => `${item.label}: ${item.detail}${item.base ? ` (${item.base})` : ""}`);
+}
+
 export function weekMonday(week) {
   // The Monday of a row of `monthWeeks`, whose first days may belong to another month.
   const index = week.findIndex((iso) => iso);
@@ -315,11 +357,15 @@ export function sheetFor(snapshot, iso) {
   const parts = [...opening, ...((found && found.parts) || [])];
   const day = snapshot.days && snapshot.days[iso];
   const signals = (day && Array.isArray(day.sig) && day.sig.length) ? day.sig : [];
+  const metrics = dayMetrics(day);
   const missing = found && found.missing ? found.missing : undefined;
-  if (!parts.length && !signals.length && !missing) {
+  if (!parts.length && !signals.length && !metrics && !missing) {
     return null;
   }
   const result = { parts, signals };
+  if (metrics) {
+    result.metrics = metrics;
+  }
   if (missing) {
     result.missing = missing;
   }
@@ -636,7 +682,14 @@ export function weekSheet(snapshot, monday) {
   if (!sheet) {
     return null;
   }
-  const days = sheet.days.map(([iso, cards]) => ({ iso, name: dayName(iso), cards }));
+  const sheetMetrics = sheet.metrics || {};
+  const days = sheet.days.map(([iso, cards]) => {
+    const metrics = parseMetrics(sheetMetrics[iso]);
+    if (metrics) {
+      return { iso, name: dayName(iso), cards, metrics };
+    }
+    return { iso, name: dayName(iso), cards };
+  });
   let empty = "";
   if (!days.length) {
     empty = sheet.now ? NOTHING_YET : NOTHING_RECORDED;
