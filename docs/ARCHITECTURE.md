@@ -1139,7 +1139,7 @@ structure, `short` (`data reflect`) only how the athlete responded (§10.3). Thr
 `stamind/timeline_rows.py` (the `~` bands, `long` only, DESIGN_progress_timeline.md §6.1)
 and `data show-analysis`. None checks the fingerprint, which the writing flow alone
 consults; `_maybe_warn_stale_analysis()` says when the window falls
-`coach.analysis_staleness_days` behind (§10.2).
+`analysis_staleness_days` (a top-level key in config.yaml) behind (§10.2).
 
 | Column           | Type       | Notes                                              |
 |------------------|------------|----------------------------------------------------|
