@@ -1075,3 +1075,50 @@ test("optional cards append '· optional' and keep the mark across a swap", () =
   assert.equal(logic.prescriptionLine(fromLog.x[0]), "2×12–15 · optional");
   assert.equal(logic.cueOf(fromLog.x[0]), "");
 });
+
+test("importPayload trims text and checks Telegram's 4,096-byte UTF-8 cap", () => {
+  const day = "2026-12-12";
+  for (const blank of ["", "   \n\t  ", null, undefined]) {
+    const empty = logic.importPayload(day, blank);
+    assert.equal(empty.text, "");
+    assert.equal(empty.ok, false);
+  }
+
+  const valid = logic.importPayload(day, "  Goblet squat 3x10 @ 24 kg\nRow 3x10  ");
+  assert.equal(valid.ok, true);
+  assert.equal(valid.text, "Goblet squat 3x10 @ 24 kg\nRow 3x10");
+  assert.deepEqual(JSON.parse(valid.payload), {
+    [logic.IMPORT_REQUEST]: { d: day, text: "Goblet squat 3x10 @ 24 kg\nRow 3x10" },
+  });
+  assert.equal(valid.bytes, logic.byteLength(valid.payload));
+
+  // Exact 4,096-byte boundary fits; 4,097 bytes overflows.
+  const overhead = logic.importPayload(day, "").bytes;
+  const exact = logic.importPayload(day, "a".repeat(logic.MAX_LOG_BYTES - overhead));
+  assert.equal(exact.bytes, logic.MAX_LOG_BYTES);
+  assert.equal(exact.ok, true);
+
+  const over = logic.importPayload(day, "a".repeat(logic.MAX_LOG_BYTES - overhead + 1));
+  assert.equal(over.bytes, logic.MAX_LOG_BYTES + 1);
+  assert.equal(over.ok, false);
+
+  // Multi-byte UTF-8 ("×" is 2 UTF-8 bytes per JS code unit) trips the byte cap while
+  // string length stays well below 4,096.
+  const multi = "×".repeat(Math.ceil((logic.MAX_LOG_BYTES - overhead + 1) / 2));
+  assert.ok(multi.length < logic.MAX_LOG_BYTES - overhead);
+  const multiResult = logic.importPayload(day, multi);
+  assert.ok(multiResult.bytes > logic.MAX_LOG_BYTES);
+  assert.equal(multiResult.ok, false);
+});
+
+test("sessionChanged flags in-progress cards from another revision and hides once finished", () => {
+  const session = logic.sessionFromHash(EXAMPLE_HASH);
+  const state = logic.newState(session);
+  assert.equal(logic.sessionChanged(state, session), false);
+
+  const newer = { ...session, r: session.r + 1 };
+  assert.equal(logic.sessionChanged(state, newer), true);
+
+  const finished = logic.markFinished(state, END);
+  assert.equal(logic.sessionChanged(finished, newer), false);
+});

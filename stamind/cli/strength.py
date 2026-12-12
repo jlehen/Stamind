@@ -240,9 +240,10 @@ def run_strength_discard(args: argparse.Namespace) -> None:
 
 def run_strength_write(args: argparse.Namespace) -> None:
     """Replaces a planned gym session with one the athlete typed or pasted
-    (DESIGN_typed_strength_session.md §4, §6)."""
+    (DESIGN_typed_strength_session.md §4, §6; DESIGN_gym_import.md §4.4)."""
     strength_write.write_session(
-        " ".join(args.text).strip(), auto=args.yes, llm_model=getattr(args, "llm_model", None),
+        " ".join(args.text).strip(), auto=args.yes, date=args.date,
+        llm_model=getattr(args, "llm_model", None),
     )
     send_own_questions()
 
@@ -317,7 +318,12 @@ def add_strength_parser(subparsers):
             "day from today on."
         ),
     )
-    # Keep bare "y" and "yes" in unquoted session text from becoming `--yes`.
+    # Keep bare "d", "date", "y" and "yes" in unquoted session text from becoming flags.
+    s_write.add_argument(
+        "-d", "--date", metavar="DATE", type=parse_single_date, default=None,
+        help="Target day (YYYY-MM-DD, 'today', or an offset like +1d); overrides any day in "
+             "the text",
+    ).dashless = False
     s_write.add_argument(
         "-y", "--yes", action="store_true",
         help="Write the session without asking (plain Yes, leaving unknown loads blank)",

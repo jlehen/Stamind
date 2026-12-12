@@ -42,8 +42,8 @@ async function browser() {
 }
 
 // Runs `drive(page, site)` on a phone-sized page inside the stub Telegram, with `miniapp/`
-// served at `site`.
-async function onPhone(t, drive) {
+// served at `site`. Pass `initScript: null` (or a custom one) for a plain-browser run.
+async function onPhone(t, drive, { initScript = STUB_TELEGRAM } = {}) {
   const engine = await browser();
   if (!engine) {
     t.skip("playwright or chromium is missing");
@@ -56,7 +56,9 @@ async function onPhone(t, drive) {
       .newPage();
     // The real script would replace the stub, and it is not needed to drive the page.
     await page.route("**/telegram-web-app.js", (route) => route.abort());
-    await page.addInitScript(STUB_TELEGRAM);
+    if (initScript) {
+      await page.addInitScript(initScript);
+    }
     await drive(page, `http://127.0.0.1:${port}`);
   } finally {
     await engine.close();
@@ -1160,4 +1162,158 @@ test("calendar day arrows step across empty days outside Telegram without closin
     await engine.close();
     server.kill();
   }
+});
+
+// ---------------------------------------------------------------------------------------
+// Importing a gym workout from text in the Gym Logger (DESIGN_gym_import.md §3, §6).
+// ---------------------------------------------------------------------------------------
+
+test("gym logger Import from text: visibility in Telegram, plain browser, and past log",
+     async (t) => {
+  // 1. Inside Telegram on a live session without bucket files: visible immediately.
+  //    On a past log opened from the calendar: hidden both locked and unlocked.
+  await onPhone(t, async (page, site) => {
+    const session = { ...logic.demoSession(), r: 727, d: "2026-12-12" };
+    await page.goto(`${site}/index.html#z=${await packed(session)}`, { waitUntil: "networkidle" });
+    await page.waitForSelector(".card");
+    assert.equal(await page.locator("#import-text").isVisible(), true);
+
+    const log = {
+      v: 2, r: 727, d: "2026-12-12", st: "18:00", en: "19:00",
+      x: [{ n: "SQUAT/BELT_SQUAT", p: 2, sets: [[6, 140, 60]], w: [] }],
+    };
+    const pastUrl = `${site}/index.html#s=${logic.encodeSession(session)}`
+      + `&l=${logic.encodeSession(log)}`;
+    await page.goto(pastUrl, { waitUntil: "networkidle" });
+    await page.waitForSelector(".card");
+    assert.equal(await page.locator("#import-text").isVisible(), false);
+    await tapHeader(page, "#edit");
+    assert.equal(await page.locator("#import-text").isVisible(), false);
+  });
+
+  // 2. Plain browser (`platform: "unknown"`, `!inTelegram`): stays hidden.
+  const plainBrowser = () => {
+    window.Telegram = { WebApp: { platform: "unknown", ready: () => {}, expand: () => {} } };
+  };
+  await onPhone(t, async (page, site) => {
+    await page.goto(`${site}/`, { waitUntil: "networkidle" });
+    await page.waitForSelector(".card");
+    assert.equal(await page.locator("#import-text").isVisible(), false);
+  }, { initScript: plainBrowser });
+});
+
+test("gym logger Import from text sheet: validation, sendData payload, and MainButton",
+     async (t) => {
+  await onPhone(t, async (page, site) => {
+    const session = { ...logic.demoSession(), r: 42, d: "2026-12-15" };
+    await page.goto(`${site}/index.html#z=${await packed(session)}`, { waitUntil: "networkidle" });
+    await page.waitForSelector(".card");
+    assert.equal(await page.evaluate(() => window.__mainButton), true);
+
+    // Opening the sheet hides MainButton, shows the day's note, and keeps Import disabled.
+    await page.locator("#import-text").click();
+    assert.equal(await page.locator("#import-sheet").isVisible(), true);
+    assert.equal(await page.evaluate(() => window.__mainButton), false);
+    assert.equal(
+      await page.locator("#import-note").textContent(),
+      "Paste a workout to replace Tue Dec 15's session. Stamind will read it in chat and ask "
+      + "before replacing.",
+    );
+    assert.equal(await page.locator("#import-send").isDisabled(), true);
+    assert.equal(await page.locator("#import-error").isVisible(), false);
+
+    // Whitespace-only input keeps Import disabled with no error.
+    await page.locator("#import-input").fill("   \n  ");
+    assert.equal(await page.locator("#import-send").isDisabled(), true);
+    assert.equal(await page.locator("#import-error").isVisible(), false);
+
+    // Oversized paste shows the byte-cap error and keeps Import disabled.
+    await page.locator("#import-input").fill("a".repeat(4200));
+    assert.equal(await page.locator("#import-send").isDisabled(), true);
+    assert.equal(await page.locator("#import-error").isVisible(), true);
+    assert.match(
+      await page.locator("#import-error").textContent(),
+      new RegExp(
+        "^Too long for Telegram \\(4,\\d{3} of 4,096 bytes\\)\\. "
+        + "Trim extra notes, or paste it straight in chat\\.$",
+      ),
+    );
+
+    // Valid text clears the error, enables Import, and sends the trimmed gym_import payload.
+    await page.locator("#import-input").fill("  Goblet squat 3x10 @ 24 kg\nRow 3x10 @ 40 kg  ");
+    assert.equal(await page.locator("#import-error").isVisible(), false);
+    assert.equal(await page.locator("#import-send").isDisabled(), false);
+    await page.locator("#import-send").click();
+    const sent = await page.evaluate(() => window.__sent);
+    assert.equal(sent.length, 1);
+    assert.deepEqual(JSON.parse(sent[0]), {
+      gym_import: {
+        d: "2026-12-15",
+        text: "Goblet squat 3x10 @ 24 kg\nRow 3x10 @ 40 kg",
+      },
+    });
+
+    // Closing the sheet restores Telegram's MainButton.
+    await page.locator("#import-close").click();
+    assert.equal(await page.locator("#import-sheet").isVisible(), false);
+    assert.equal(await page.evaluate(() => window.__mainButton), true);
+  });
+});
+
+test("changed session notice shows on a newer revision, hides on Start over, returns on Undo",
+     async (t) => {
+  await onPhone(t, async (page, site) => {
+    const rev1 = {
+      v: 2, r: 10, d: "2026-12-15", t: "Gym: lower", notes: "",
+      x: [{ n: "SQUAT/BELT_SQUAT", s: 3, lo: 5, hi: 5, kg: 140 }],
+    };
+    const rev2 = {
+      v: 2, r: 11, d: "2026-12-15", t: "Gym: lower", notes: "",
+      x: [{ n: "SQUAT/GOBLET_SQUAT", s: 3, lo: 10, hi: 10, kg: 24 }],
+    };
+
+    // Start logging rev 1 and tick one set.
+    await page.goto(`${site}/index.html#z=${await packed(rev1)}`, { waitUntil: "networkidle" });
+    await page.waitForSelector(".card");
+    await page.locator(".card").first().locator(".set").first().locator(".tick").click();
+    assert.equal(await page.locator("#tally").textContent(), "· 1 set done");
+    assert.equal(await page.locator("#changed-note").isVisible(), false);
+
+    // Reopening on the same revision keeps the ticked set and shows no notice.
+    await page.reload();
+    await page.waitForSelector(".card");
+    assert.equal(await page.locator("#tally").textContent(), "· 1 set done");
+    assert.equal(await page.locator("#changed-note").isVisible(), false);
+
+    // Reopening on rev 2 keeps the ticked set and shows the changed-session line.
+    await page.goto(`${site}/index.html#z=${await packed(rev2)}`);
+    await page.reload();
+    await page.waitForSelector(".card");
+    assert.equal(await page.locator("#tally").textContent(), "· 1 set done");
+    assert.deepEqual(await page.locator(".card .chip").allTextContents(), ["🦵 [Squat] Belt squat"]);
+    assert.equal(await page.locator("#changed-note").isVisible(), true);
+    assert.equal(
+      await page.locator("#changed-note").textContent(),
+      "Your session changed since you started. Start over loads the new one; Undo brings these "
+      + "cards back.",
+    );
+
+    // Start over loads rev 2 with zero sets ticked and hides the notice.
+    page.once("dialog", (dialog) => dialog.accept());
+    await tapHeader(page, "#reset");
+    assert.equal(await page.locator("#tally").textContent(), "· 0 sets done");
+    assert.deepEqual(await page.locator(".card .chip").allTextContents(),
+                     ["🦵 [Squat] Goblet squat"]);
+    assert.equal(await page.locator("#changed-note").isVisible(), false);
+
+    // Undo brings back the ticked set on rev 1 and the notice with it.
+    await page.locator("#undo").click();
+    assert.equal(await page.locator("#tally").textContent(), "· 1 set done");
+    assert.deepEqual(await page.locator(".card .chip").allTextContents(), ["🦵 [Squat] Belt squat"]);
+    assert.equal(await page.locator("#changed-note").isVisible(), true);
+
+    // Finishing hides the notice (finished cards are a changing-room edit, not a stale draft).
+    await page.evaluate(() => window.__finish());
+    assert.equal(await page.locator("#changed-note").isVisible(), false);
+  });
 });

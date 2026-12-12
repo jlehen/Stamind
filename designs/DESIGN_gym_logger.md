@@ -25,6 +25,9 @@ logs from a button built before the coach made the lift light, and sends the log
 summary brings a button that carries the light revision. Tapped, it opens the log just sent,
 not the light session: a saved state the athlete has started (clock running or a set ticked)
 wins over a newer revision of its day. One nobody has started gives way to it, with no undo.
+When the kept cards are not finished and their revision differs from the button's, a line under
+the header (`#changed-note`) says the session changed since they started and points at Start
+over; Undo brings the old cards and the line back (DESIGN_gym_import.md §3.3).
 
 Each card has an "Insert" button. It puts the new exercise right after that card, so a
 face pull added after the rows does not have to climb up from the bottom one tap at a time.
@@ -337,10 +340,12 @@ activities. The summary opens with "Updated the log of", as for any second send.
   session: Full-Body Strength (Light, Non-Failure)." or "🏋️ The gym button is gone: no gym
   session in the next seven days." The same line comes the morning after a gym day, when
   that morning's messages all have buttons: 🏋️ would still open the day just done.
-- A `MessageHandler(filters.StatusUpdate.WEB_APP_DATA, ...)` receives the log. It checks
-  the chat is allowed, writes the data to `logs/gym_logs/<date>-<hhmmss>.json`, and
-  runs `bot strength_ingest <file>` through `_start_command`, so the summary reaches the chat
-  the way every command's output does.
+- A `MessageHandler(filters.StatusUpdate.WEB_APP_DATA, ...)` receives page messages. After
+  checking the allowlist and busy guard, it dispatches `calendar_day`, `calendar_signal`, and
+  `gym_import` (validated by `logger.import_action` into `strength write -d`,
+  DESIGN_gym_import.md §4.3); any other message is a gym log written to
+  `logs/gym_logs/<date>-<hhmmss>.json` and handed to `bot strength_ingest <file>` through
+  `_start_command`, so the summary reaches the chat the way every command's output does.
 - A typed message that starts with `{` is a log the athlete copied from the page and
   pasted (§1). It goes the same way as the page's own message. A broken paste gets the
   ingest's own error in the chat.

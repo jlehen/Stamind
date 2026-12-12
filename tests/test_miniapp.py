@@ -10,7 +10,7 @@ import json
 import os
 import unittest
 
-from stamind.strength import vocabulary
+from stamind.strength import logger, vocabulary
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MINIAPP_DIR = os.path.join(REPO_ROOT, "miniapp")
@@ -78,6 +78,15 @@ class ExerciseCatalogTest(unittest.TestCase):
         # The id the sandbag squat was given through a name that had lost its implement
         # is dropped (§3.7).
         self.assertNotIn("f", rows["SANDBAG/BACK_SQUAT"])
+
+
+class LoggerConstantsTest(unittest.TestCase):
+    """Pins the Gym Logger's JS request key to Python (DESIGN_gym_import.md §4.1)."""
+
+    def test_import_request_key_matches_python(self):
+        with open(os.path.join(MINIAPP_DIR, "logic.js"), encoding="utf-8") as handle:
+            js = handle.read()
+        self.assertIn(f'export const IMPORT_REQUEST = "{logger.IMPORT_REQUEST}";', js)
 
 
 if __name__ == "__main__":

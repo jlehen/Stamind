@@ -207,10 +207,12 @@ moves to another day is checked at its new day in the same way.
 
 ## 6. The command, and the way in from the chat
 
-**The command** is `strength write [-y] TEXT…`. `TEXT` is the session as typed, its words joined
-like `queue tell`'s; a quoted string holds a paste of several lines. The day is the one the text
-names, else today. `-y` answers a plain "Yes". Everything else is §2 to §4. The chat runs this
-same command, so the chat and the terminal read a session the same way.
+**The command** is `strength write [-d DATE] [-y] TEXT…`. `TEXT` is the session as typed, its
+words joined like `queue tell`'s; a quoted string holds a paste of several lines. `-d DATE`
+pins the target day and overrides any date the text mentions (used by the Gym Logger's **Import
+from text** button, DESIGN_gym_import.md §4.4); without it, the day is the one the text names,
+else today. `-y` answers a plain "Yes". Everything else is §2 to §4. The chat runs this same
+command, so the chat and the terminal read a session the same way.
 
 **In the chat, a message holding three or more set counts goes straight to `strength
 write`**, without the router. A set count is two numbers joined by "x", "×" or "sets of": "3x5",
@@ -268,8 +270,9 @@ kept the brief's closing sentence (§4) and the fill as it is, missing loads onl
 ## 8. Not handled
 
 - **Typing after the page's clock started for that day.** The page keeps a started log over a
-  newer version of its session (DESIGN_gym_logger.md §1). The athlete types before tapping
-  Start, or taps "Reset timer" and opens the page again.
+  newer version of its session (DESIGN_gym_logger.md §1) and shows `#changed-note` pointing at
+  Start over (DESIGN_gym_import.md §3.3). Tapping Start over loads the new cards; Undo brings
+  the old cards back.
 - **"As written, but the squat at 135."** That is a change to a session. It goes to the coach
   (`workout tweak`), as §6's sentence says.
 - **A question to the coach read as a session.** It is Tuesday 19:00 and Thursday holds a gym

@@ -331,7 +331,10 @@ def _read_message(text: str, today: str, llm_model: Optional[str]) -> Optional[d
             openrouter_client.reset_model()
 
 
-def write_session(text: str, auto: bool = False, llm_model: Optional[str] = None) -> None:
+def write_session(
+    text: str, auto: bool = False, llm_model: Optional[str] = None,
+    date: Optional[str] = None,
+) -> None:
     """Reads `text`, validates it, fills loads from history, and queues or confirms the write."""
     if not text:
         notice("Write the session after " + cmd("strength write") + ".")
@@ -341,8 +344,9 @@ def write_session(text: str, auto: bool = False, llm_model: Optional[str] = None
     if not isinstance(data, dict):
         _nothing_written("I could not read that session right now.", text)
         return
-    raw_date = data.get("date")
-    if raw_date is None or str(raw_date).strip() == "":
+    if date is not None:
+        day = date
+    elif (raw_date := data.get("date")) is None or str(raw_date).strip() == "":
         day = today
     else:
         day = valid_date(raw_date)

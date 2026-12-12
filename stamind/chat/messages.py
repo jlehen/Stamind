@@ -31,6 +31,7 @@ from stamind.cli.render import calendar_page
 from stamind.config import config
 from stamind.page_files import sync as page_files
 from stamind.sentinels import prompt_answer
+from stamind.strength import logger
 
 # Told to anything arriving while a command is still going, whichever door it came in by:
 # a typed message, or the Mini App's data message.
@@ -282,13 +283,14 @@ class MessagesMixin:
 
     async def on_web_app_data(self, update, context) -> None:
         """A message from one of the pages: the calendar asking for a day in full, the
-        calendar logging or removing a daily signal, or the gym logger's log when the
-        athlete taps "Finish".
+        calendar logging or removing a daily signal, the gym logger importing a workout from
+        text, or the gym logger's log when the athlete taps "Finish".
 
         The calendar's day runs `workout show -d <day>` (DESIGN_calendar_miniapp.md §6,
         DESIGN_short_messages.md §4). A `calendar_signal` message runs `signal add` or
-        `signal rm` (DESIGN_calendar_signals.md §5.3). Any other message is written to a
-        file and handed to `bot strength_ingest` (DESIGN_gym_logger.md §6)."""
+        `signal rm` (DESIGN_calendar_signals.md §5.3). A `gym_import` message runs
+        `strength write -d <day> -- <text>` (DESIGN_gym_import.md §4.3). Any other message is
+        written to a file and handed to `bot strength_ingest` (DESIGN_gym_logger.md §6)."""
         message = update.effective_message
         chat = update.effective_chat
         if message is None or chat is None or message.web_app_data is None:
@@ -324,6 +326,21 @@ class MessagesMixin:
         if signal_argv is not None:
             self._log(chat.id, "  ", f"calendar signal: {shlex.join(signal_argv)}")
             await self._start_command(chat.id, signal_argv)
+            return
+
+        try:
+            import_argv = logger.import_action(data)
+        except ValueError:
+            self._log(chat.id, "--", "invalid gym_import payload")
+            await self._send_keyed(
+                chat.id, "Could not read that workout — try again from the gym logger.",
+                send=message.reply_text,
+            )
+            return
+        if import_argv is not None:
+            self._log(chat.id, "  ", f"gym import: {import_argv[3]}")
+            await context.bot.send_chat_action(chat_id=chat.id, action="typing")
+            await self._start_command(chat.id, import_argv)
             return
 
         await self._ingest_gym_log(chat.id, data)

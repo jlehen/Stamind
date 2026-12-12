@@ -628,6 +628,129 @@ class StrengthWriteTest(unittest.TestCase):
                          ("m", "1–2 RIR; tall", 1, 32.0))
         self.assertIn("2×30–40m/side @ 32 kg (optional) — 1–2 RIR; tall", saved["description"])
 
+    def test_date_flag_overrides_model_date_and_invalid_model_date(self):
+        started_from(self, "chat")
+        self._gym(self.MONDAY)
+        self._gym(self.THURSDAY, title="Thursday Lower Strength")
+        for model_date in (self.MONDAY, "someday", None):
+            with self.subTest(model_date=model_date):
+                clear_all_tables(test_db)
+                self._gym(self.MONDAY)
+                self._gym(self.THURSDAY, title="Thursday Lower Strength")
+                reply = {
+                    "date": model_date,
+                    "exercises": [{"exercise": "SQUAT/BELT_SQUAT", "sets": 3, "reps_low": 5,
+                                   "reps_high": 5, "load_kg": 140}],
+                    "unknown": [], "incomplete": [], "notes": None,
+                }
+                out, _ = self._run_write(reply, extra_args=("-d", self.THURSDAY))
+                [queued] = queue_lines(out)
+                self.assertIn("Thursday's gym session, as you wrote it:", queued["text"])
+                self.assertIn("Thursday Lower Strength", queued["text"])
+                stored = test_db.get_queue_item(queued["id"])
+                self.assertEqual(stored["payload"]["date"], self.THURSDAY)
+
+    def test_date_flag_still_refuses_past_missing_and_completed_days(self):
+        reply = {
+            "date": self.MONDAY,
+            "exercises": [{"exercise": "SQUAT/BELT_SQUAT", "sets": 3, "reps_low": 5,
+                           "reps_high": 5, "load_kg": 140}],
+            "unknown": [], "incomplete": [], "notes": None,
+        }
+        # Past date
+        started_from(self, "terminal")
+        self._gym(self.MONDAY)
+        out, _ = self._run_write(reply, extra_args=("-d", "2026-12-06"))
+        self.assertIn("before today", out)
+
+        # Day with no gym session
+        started_from(self, "chat")
+        out, _ = self._run_write(reply, extra_args=("-d", self.THURSDAY))
+        [item] = queue_lines(out)
+        self.assertIn("Thursday has no gym session", item["text"])
+        self.assertEqual(test_db.get_queue_item(item["id"])["payload"]["date"], self.THURSDAY)
+
+        # Already completed session
+        clear_all_tables(test_db)
+        self._gym(self.MONDAY)
+        self._save_activity("done-mon", self.MONDAY, start="07:00:00")
+        out, _ = self._run_write(reply, extra_args=("-d", self.MONDAY))
+        [item] = queue_lines(out)
+        self.assertIn("Monday's gym session is already done", item["text"])
+
+    def test_date_flag_keeps_bare_d_and_date_words_in_unquoted_text(self):
+        started_from(self, "terminal")
+        self._gym(self.MONDAY)
+        reply = {
+            "date": self.MONDAY,
+            "exercises": [{"exercise": "SQUAT/BELT_SQUAT", "sets": 3, "reps_low": 5,
+                           "reps_high": 5, "load_kg": 140}],
+        }
+        fake_prompt = MagicMock()
+        fake_prompt.confirm.return_value = False
+        with patch.object(runtime, "prompt", fake_prompt), \
+                patch("stamind.cli.strength_write.capture_call", return_value=reply) as called:
+            code, out, err = run_cli(
+                ["strength", "write", "squat", "3x5", "d", "date", "bench", "4x7"]
+            )
+        self.assertEqual(code, 0, err)
+        self.assertIn("Okay, I left Monday's session as it is.", out)
+        self.assertEqual(called.call_args.args[1], "squat 3x5 d date bench 4x7")
+
+
+class GymImportActionTest(unittest.TestCase):
+    """`logger.import_action` validation (DESIGN_gym_import.md §4.2)."""
+
+    def test_valid_payload_returns_strength_write_argv_with_trimmed_text(self):
+        from stamind.strength import logger
+        payload = json.dumps({
+            logger.IMPORT_REQUEST: {
+                "d": "2026-12-12",
+                "text": "  - Belt squat 3x5 @ 140\n- Bench press 4x7 @ 65  \n",
+            }
+        })
+        self.assertEqual(
+            logger.import_action(payload),
+            ["strength", "write", "-d", "2026-12-12", "--",
+             "- Belt squat 3x5 @ 140\n- Bench press 4x7 @ 65"],
+        )
+
+    def test_other_messages_and_non_json_return_none(self):
+        from stamind.strength import logger
+        others = [
+            json.dumps({"v": 2, "r": 1, "d": "2026-12-12", "st": "18:00", "en": "19:00", "x": []}),
+            json.dumps({"calendar_day": "2026-12-12"}),
+            json.dumps({"calendar_signal": {"op": "rm", "date": "2026-12-12", "metric": "sauna"}}),
+            json.dumps({"gym_import": {"d": "2026-12-12", "text": "x"}, "extra": 1}),
+            json.dumps(["gym_import"]),
+            "not json at all",
+            "",
+        ]
+        for raw in others:
+            with self.subTest(raw=raw):
+                self.assertIsNone(logger.import_action(raw))
+
+    def test_malformed_import_payloads_raise_value_error(self):
+        from stamind.strength import logger
+        bad_bodies = [
+            "not a dict",
+            [],
+            None,
+            {"text": "squat 3x5"},
+            {"d": "2026-02-30", "text": "squat 3x5"},
+            {"d": "tomorrow", "text": "squat 3x5"},
+            {"d": 20261212, "text": "squat 3x5"},
+            {"d": "2026-12-12"},
+            {"d": "2026-12-12", "text": ""},
+            {"d": "2026-12-12", "text": "   \n\t "},
+            {"d": "2026-12-12", "text": 42},
+            {"d": "2026-12-12", "text": "squat 3x5\x00bench 4x6"},
+        ]
+        for body in bad_bodies:
+            with self.subTest(body=body):
+                with self.assertRaises(ValueError):
+                    logger.import_action(json.dumps({logger.IMPORT_REQUEST: body}))
+
 
 if __name__ == "__main__":
     unittest.main()

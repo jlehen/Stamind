@@ -3,6 +3,9 @@
 import { base64urlBytes, inflate } from "./calendar_logic.js?v=dev";
 
 export const MAX_LOG_BYTES = 4096;
+// Top-level key for Import from text messages (DESIGN_gym_import.md §4.1); pinned to
+// `stamind/strength/logger.py::IMPORT_REQUEST` by `tests/test_miniapp.py`.
+export const IMPORT_REQUEST = "gym_import";
 export const KG_STEP = 2.5;
 export const REP_STEP = 1;
 export const TIMED_STEP = 5;
@@ -270,6 +273,12 @@ export function savedDays(index, todayKey, today) {
 export function keepsSaved(saved, session) {
   return saved.r === session.r || saved.startedAt !== null
     || saved.x.some((card) => card.sets.some((set) => set.done));
+}
+
+// Whether the kept cards belong to an older revision of the session and are still in progress,
+// so the page points at Start over (DESIGN_gym_import.md §3.3).
+export function sessionChanged(state, session) {
+  return !state.finishedAt && state.r !== session.r;
 }
 
 // First prescribed unit ("s" or "m") among the card's lines, or null for ordinary reps (§1).
@@ -729,6 +738,15 @@ export function finish(state, now) {
   const text = logText(log);
   const bytes = byteLength(text);
   return { log, text, bytes, fits: bytes <= MAX_LOG_BYTES };
+}
+
+// The message Import from text sends to the bot (DESIGN_gym_import.md §4.1): trimmed workout
+// text pinned to the opened session's day, checked against Telegram's 4,096-byte cap.
+export function importPayload(day, rawText) {
+  const text = String(rawText ?? "").trim();
+  const payload = JSON.stringify({ [IMPORT_REQUEST]: { d: day, text } });
+  const bytes = byteLength(payload);
+  return { payload, text, bytes, ok: text.length > 0 && bytes <= MAX_LOG_BYTES };
 }
 
 export function doneSetCount(state) {

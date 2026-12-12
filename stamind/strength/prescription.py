@@ -17,11 +17,15 @@ from stamind.text import capitalized
 # kept session carrying it (DESIGN_typed_strength_session.md §4, §5).
 ATHLETE_WRITTEN_MARKER = "Written by the athlete:"
 
-# Framing paragraph at the top of an exported strength session (DESIGN_gym_llm_export.md §4.1).
+# Framing paragraph at the top of an exported strength session
+# (DESIGN_gym_llm_export.md §4.1, DESIGN_gym_import.md §4.5).
 LLM_PROMPT_HEADER = (
     "I am in a new gym and some equipment for this scheduled strength session may not be "
     "available. Suggest substitutions that keep the same training stimulus, respect my "
-    "injuries and preferences, and fit the session's role in my plan."
+    "injuries and preferences, and fit the session's role in my plan. Answer with the whole "
+    "session as I should do it, the exercises I keep included: its date on the first line, "
+    "then one exercise per line, such as \"Goblet squat 3x10 @ 24 kg\". Put any explanation "
+    "after the session."
 )
 _WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
