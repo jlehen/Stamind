@@ -228,7 +228,8 @@ def weekly_aggregates(
             "zone_rows": intensity.zone_rows(week_acts),
             "sport_seconds": intensity.sport_durations(week_acts),
             # The same durations over activities big enough to grade: what the "trained but
-            # nothing recorded" `!` reads, so the floor applies there too (§11).
+            # nothing recorded" `!` reads, so the floor applies there too
+            # (DESIGN_intensity_distribution.md §11).
             "judged_sport_seconds": intensity.sport_durations(
                 [a for a in week_acts if intensity.judgeable(a)]
             ),

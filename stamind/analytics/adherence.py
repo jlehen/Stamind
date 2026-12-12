@@ -320,7 +320,7 @@ def analyze_adherence(
     covered_ranges: Optional[List[Tuple[str, str]]] = None,
     pending_from: Optional[str] = None,
     rejected_matches: Optional[Set[Tuple[str, str]]] = None,
-) -> Tuple[List[str], List[Dict[str, Any]], List[Dict[str, Any]]]:
+) -> Tuple[List[Discrepancy], List[Dict[str, Any]], List[Dict[str, Any]]]:
     """Pairs planned sessions with activities day by day, over `history_days` from
     `start_date_obj`. Returns the `Discrepancy` list, one row per session carrying its verdict,
     and the unmatched, non-minor activities outside every `covered_ranges` span (None: all

@@ -194,7 +194,8 @@ class WorkoutsMixin:
             "modification_reason": None if void else row["reason"],
             "adaptation_summary": describing.get("change_summary"),
             "change_kind": describing.get("kind") if revisions else None,
-            # The window this revision was written under, not the one standing now (§5.2).
+            # The window this revision was written under, not the one standing now
+            # (DESIGN_plan_change_continuity.md §5.2).
             "commitment_end": describing.get("commitment_end"),
             "google_event_id": calendar.get("google_event_id"),
             "removed": void,
