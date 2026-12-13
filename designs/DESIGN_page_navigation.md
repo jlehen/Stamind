@@ -80,6 +80,8 @@ anything to the bot. So in this window the calendar shows no "📌 Add a signal"
 - Tapping a tab replaces the page on screen. It adds no step to ← (§3.2).
 - The 🏋️ Gym tab shows exactly when the 🏋️ keyboard button would: when a gym session is coming
   in the next 7 days (§3.3). A window opened from the details page never has one.
+- A past log is not the coming session, so on it the 🏋️ Gym tab is not marked, and it opens
+  the coming session.
 - An open sheet covers the tab bar, like the rest of the page.
 
 ### 3.2 ←
@@ -124,16 +126,18 @@ A tab or a link opens a page with no keyboard button behind it.
   tab, and the Gym tab opens `index.html#z=<gym>`. The key is not `z=` itself: the gym page
   reads `z=` before `s=`, so a past log's link would open the wrong session.
 
-The bot rebuilds the whole keyboard on every send, and sends a fresh one when the coming gym
-session changes (`_refresh_gym_button`). So the Gym tab always opens the session the 🏋️
-button opens, and it works with no network, since the session rides in the address and her
-ticked sets are on the phone.
+The bot rebuilds the whole keyboard on every send. After a chat command whose reply went out,
+it also sends a fresh one when the 🏋️ button's session changed (`_refresh_gym_button`). So
+the Gym tab opens the session the 🏋️ button of the same keyboard opens. It works with no
+network, since the session rides in the address and her ticked sets are on the phone. A
+window keeps the keyboard it was opened from (§10).
 
-The calendar button's address grows by the session, up to about 1.9 KB. Telegram refuses a
+The calendar button's address grows by `gym=`, up to about 1.9 KB. Telegram refuses a
 keyboard past about 9.9 KB in all (DESIGN_calendar_miniapp.md §8). Where the pages are
-published, the "Goals & plan" button and its 2 KB leave the keyboard, so
-`calendar_page.calendar_url` gets that 2 KB added to its budget, and the keyboard's total stays
-about the same. Without it, the calendar's snapshot would drop days' sheets to make room.
+published, the "Goals & plan" button and its 2 KB leave the keyboard. `calendar_page.calendar_url`
+gets those 2 KB added to its budget and counts `gym=` inside it, as it counts the storage keys.
+The snapshot keeps the room it has today, and the keyboard's total stays the same. Counted
+outside the budget, `gym=` could push the keyboard past the limit, and every send would fail.
 
 ### 3.4 A window that cannot send
 
@@ -206,9 +210,13 @@ through `nav.js`:
   today. A swipe on the window's header still closes it.
 
 The closing question "Close anyway?" (`enableClosingConfirmation`, Bot API 6.2) is set by the
-gym page alone: on while a started session has not been sent, off otherwise. "Started" means
+gym page alone, on the coming session: on while a started session has not been sent, off
+otherwise. A past log leaves it as it found it. "Started" means
 the clock was started or a set ticked, two of the signs `logic.keepsSaved` already reads.
-Telegram keeps it for the rest of the window. So on Tuesday at 18:40, with two sets ticked and
+Telegram is expected to keep it for the rest of the window. It does not document this, and
+`telegram-web-app.js` sends it only when a page calls it. If the phone check of §11 shows that
+Telegram drops it on a page load, the question guards the gym page only, and that is not
+handled. So on Tuesday at 18:40, with two sets ticked and
 Progress on screen, closing the window still asks first. Without the question, Wednesday's
 🏋️ would open Friday's session, and Tuesday's log would stay on the phone, never sent.
 
@@ -341,8 +349,9 @@ Ruled by the author on 2026-12-13:
    day's sheet linking to "Goals & plan", and "🏋️ Log this session" on a day's sheet.
 6. "Goals & plan" gets all four links: mesocycle to calendar, mesocycle to its record, goal
    to calendar, the Today line to calendar.
-7. Progress links a week to the calendar, a mesocycle to "Goals & plan", and a Strength day to
-   the calendar's day sheet, not straight to the gym log.
+7. Progress links a week to the calendar, a mesocycle to "Goals & plan" from both the
+   Mesocycles and the Intensity tab, and a Strength day to the calendar's day sheet, not
+   straight to the gym log.
 8. The details page links each day to the calendar, shows no tab bar, and its window never
    sends.
 
@@ -377,6 +386,9 @@ Chosen for the author, to rule:
 - The scroll position on return. Only a link's target is scrolled into view.
 - The Fitness and Intensity charts' bars are not links: they are too thin to tap.
 - Opening the gym page for any session but the coming one.
+- A window kept open across a change to the coming gym session opens the old session from the
+  Gym tab, as a 🏋️ window kept open does today. `#changed-note` does not see it: the window
+  holds only the old revision.
 - With no network, a tab other than Gym opens a page that cannot load. Only the page a
   keyboard button opened has the button's snapshot to fall back on.
 
@@ -413,7 +425,8 @@ Chosen for the author, to rule:
    Gym tab.
 6. The Gym tab opens the session `gym=` carries; with no `gym=` there is no Gym tab.
 7. Every page loaded after the gym page hides Telegram's bottom button.
-8. The past log opened from a day's sheet shows ← and the tab bar.
+8. The past log opened from a day's sheet shows ← and the tab bar, and its Gym tab opens the
+   coming session.
 9. The calendar opened by a tab with an index file that cannot be had says so.
 
 **On a phone** (cannot be tested here):
