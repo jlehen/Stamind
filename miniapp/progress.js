@@ -10,8 +10,9 @@ import * as logic from "./progress_logic.js?v=dev";
 import * as storage from "./storage.js?v=dev";
 import * as lines from "./strength_lines.js?v=dev";
 import { keepStrengthView, savedStrengthView } from "./device_storage.js?v=dev";
+import { initNav } from "./nav.js?v=dev";
 
-const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+let nav = null;
 
 const ui = {
   tabs: document.getElementById("tabs"),
@@ -225,6 +226,13 @@ function showWeeks() {
   ui.view.append(list);
 }
 
+function closeSheet() {
+  ui.sheet.hidden = true;
+  if (nav) {
+    nav.syncBack();
+  }
+}
+
 function openSheet(sheet) {
   ui.sheetTitle.textContent = sheet.title;
   ui.sheetBody.replaceChildren(...sheet.lines.map((line) => element("p", "line", line)));
@@ -235,6 +243,9 @@ function openSheet(sheet) {
     ui.sheetBody.append(renderMarkdown(sheet.markdown, "md md-sheet"));
   }
   ui.sheet.hidden = false;
+  if (nav) {
+    nav.syncBack();
+  }
 }
 
 function showMesocycles() {
@@ -467,21 +478,22 @@ function fail(message) {
 }
 
 function wire() {
-  ui.sheetClose.addEventListener("click", () => { ui.sheet.hidden = true; });
+  ui.sheetClose.addEventListener("click", closeSheet);
   ui.sheet.addEventListener("click", (event) => {
     if (event.target === ui.sheet) {
-      ui.sheet.hidden = true;
+      closeSheet();
     }
   });
 }
 
 async function start() {
-  if (tg) {
-    tg.ready();
-    tg.expand();
-  }
+  nav = initNav({
+    page: "progress",
+    isSheetOpen: () => !ui.sheet.hidden,
+    closeSheet,
+  });
   wire();
-  const files = storage.storageFromHash(window.location.hash);
+  const files = nav.files;
   if (!files) {
     fail(logic.NO_BUTTON);
     return;

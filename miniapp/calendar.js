@@ -7,11 +7,10 @@ import * as listLogic from "./calendar_list_logic.js?v=dev";
 import { renderList } from "./calendar_list.js?v=dev";
 import { element } from "./dom.js?v=dev";
 import { loggedAddress } from "./logic.js?v=dev";
+import { initNav } from "./nav.js?v=dev";
 import * as storage from "./storage.js?v=dev";
 
-const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
-// `telegram-web-app.js` loads in a plain browser too, and there it reports platform "unknown".
-const inTelegram = Boolean(tg && tg.platform && tg.platform !== "unknown");
+let nav = null;
 
 const ui = {
   title: document.getElementById("title"),
@@ -67,6 +66,9 @@ let showingWeek = false;
 // (DESIGN_calendar_list_view.md §3.5).
 let activeTab = "grid";
 let tappedSub = "done";
+// Initial place waiting for `loadIndex()` to widen `months` past the `#c=` window
+// (DESIGN_page_navigation.md §4).
+let pendingPlace = null;
 
 function stripClass(index) {
   return index < 0 ? "strip" : `strip meso-${index % logic.STRIPS}`;
@@ -90,8 +92,22 @@ function renderMetrics(metrics) {
   return readout;
 }
 
+function currentPlace() {
+  return {
+    mo: months[shown] ? logic.monthKey(months[shown]) : null,
+    t: activeTab === "list" ? "list" : null,
+    sub: activeTab === "list" && tappedSub === "planned" ? "planned" : null,
+    d: openDay,
+    w: fromWeek,
+  };
+}
+
 function openMeso(meso) {
-  window.location.href = `./plan.html#m=${meso.s}&${files.query}`;
+  nav.openLink("plan.html", { m: meso.s });
+}
+
+function openGym(logged) {
+  nav.openUrl(loggedAddress(logged, nav.linkTail()));
 }
 
 function renderCell(iso) {
@@ -211,7 +227,7 @@ function renderMonth() {
     renderList(ui.listView, snapshot, listState, {
       element,
       openSheet,
-      openGym: (logged) => { window.location.href = loggedAddress(logged); },
+      openGym,
       openMeso,
       renderCard,
       renderMetrics,
@@ -282,6 +298,12 @@ async function loadIndex() {
   const month = months[shown];
   snapshot = logic.withIndex(snapshot, index);
   months = logic.reachableMonths(snapshot);
+  if (pendingPlace) {
+    const place = pendingPlace;
+    pendingPlace = null;
+    applyPlace(place);
+    return;
+  }
   shown = logic.monthOf(months, `${logic.monthKey(month)}-01`);
   renderHead();
   renderMonth();
@@ -342,7 +364,7 @@ function renderSignalsSection(iso, signals) {
   ui.sheetBody.append(element("h3", "part", "Signals"));
   for (const sig of signals) {
     const text = logic.signalLine(sig);
-    if (!inTelegram) {
+    if (!nav.canSend) {
       ui.sheetBody.append(element("p", "line", text));
       continue;
     }
@@ -360,6 +382,7 @@ function showSheet() {
   // (DESIGN_calendar_week_sheet.md §2).
   ui.sheet.hidden = false;
   ui.sheetBox.scrollTop = 0;
+  nav.syncBack();
 }
 
 function closeSheet() {
@@ -372,6 +395,7 @@ function closeSheet() {
   fromWeek = null;
   showingWeek = false;
   ui.sheet.hidden = true;
+  nav.syncBack();
 }
 
 function setDayNav(iso) {
@@ -407,8 +431,9 @@ function stepDay(delta) {
 
 function openSheet(iso, week = null, { allowEmpty = false } = {}) {
   // The day's sheet; `week` is the Monday of the week whose card opened it.
+  pendingPlace = null;
   const found = logic.sheetFor(snapshot, iso);
-  if (!found && !inTelegram && !allowEmpty) {
+  if (!found && !nav.canSend && !allowEmpty) {
     return;
   }
   openDay = iso;
@@ -426,7 +451,7 @@ function openSheet(iso, week = null, { allowEmpty = false } = {}) {
   const note = status || (found && found.missing);
   if (note) {
     ui.sheetBody.append(element("p", "sheet-note", note));
-  } else if (!found && !inTelegram) {
+  } else if (!found && !nav.canSend) {
     ui.sheetBody.append(element("p", "sheet-note", logic.EMPTY_DAY));
   }
   const metrics = (found && found.metrics) || null;
@@ -449,11 +474,11 @@ function openSheet(iso, week = null, { allowEmpty = false } = {}) {
   if (signals.length && !signalsShown) {
     renderSignalsSection(iso, signals);
   }
-  // Only a page opened from the keyboard button can send; a browser has no bot (§6).
-  if (inTelegram && logic.asksForFullDay(snapshot, iso)) {
+  // Only a page opened from the keyboard button can send; a browser or `ro=1` window cannot.
+  if (nav.canSend && logic.asksForFullDay(snapshot, iso)) {
     const ask = element("button", "full-day", "💬 Full day in chat");
     ask.type = "button";
-    ask.addEventListener("click", () => tg.sendData(logic.fullDayMessage(iso)));
+    ask.addEventListener("click", () => nav.tg.sendData(logic.fullDayMessage(iso)));
     ui.sheetBody.append(ask);
   }
   // A day's gym log comes with its month's file, and opens in the gym logger, locked
@@ -462,7 +487,7 @@ function openSheet(iso, week = null, { allowEmpty = false } = {}) {
   if (logged) {
     const open = element("button", "full-day", "🏋️ Open the gym log");
     open.type = "button";
-    open.addEventListener("click", () => { window.location.href = loggedAddress(logged); });
+    open.addEventListener("click", () => openGym(logged));
     ui.sheetBody.append(open);
   }
   const llm = (snapshot.days[iso] || {}).llm;
@@ -472,7 +497,7 @@ function openSheet(iso, week = null, { allowEmpty = false } = {}) {
     exp.addEventListener("click", () => openExportSheet(iso, llm));
     ui.sheetBody.append(exp);
   }
-  if (inTelegram) {
+  if (nav.canSend) {
     const loggedMetrics = new Set(signals.map((sig) => sig.m));
     const available = logic.signalCatalog(snapshot)
       .filter((item) => !loggedMetrics.has(item.key));
@@ -651,7 +676,7 @@ function openSignalForm(iso, existing) {
     if (!check.ok) {
       return;
     }
-    tg.sendData(logic.signalAddMessage(
+    nav.tg.sendData(logic.signalAddMessage(
       check.start, check.end, check.metric, check.value, check.note,
     ));
   });
@@ -670,7 +695,7 @@ function openSignalForm(iso, existing) {
       if (armed) {
         clearTimeout(timer);
         disarmRemove();
-        tg.sendData(logic.signalRemoveMessage(iso, existing.m));
+        nav.tg.sendData(logic.signalRemoveMessage(iso, existing.m));
         return;
       }
       armed = true;
@@ -689,6 +714,7 @@ function openSignalForm(iso, existing) {
 function openWeek(monday) {
   // The week's sheet, in the box the day's sheet uses (DESIGN_calendar_week_sheet.md §2):
   // the week's grade, then each day's name above its cards.
+  pendingPlace = null;
   const week = logic.weekSheet(snapshot, monday);
   if (!week) {
     return;
@@ -801,16 +827,17 @@ function renderStale() {
     return;
   }
   ui.stale.append(element("p", "stale-note", note));
-  if (inTelegram) {
+  if (nav.canSend) {
     const ask = element("button", "full-day", "📅 Today's sessions");
     ask.type = "button";
-    ask.addEventListener("click", () => tg.sendData(logic.fullDayMessage(phoneDay)));
+    ask.addEventListener("click", () => nav.tg.sendData(logic.fullDayMessage(phoneDay)));
     ui.stale.append(ask);
   }
   ui.stale.hidden = false;
 }
 
 function setTab(tab) {
+  pendingPlace = null;
   if (activeTab === tab) {
     return;
   }
@@ -820,6 +847,7 @@ function setTab(tab) {
 }
 
 function setSub(sub) {
+  pendingPlace = null;
   if (tappedSub === sub) {
     return;
   }
@@ -829,6 +857,7 @@ function setSub(sub) {
 }
 
 function turn(step) {
+  pendingPlace = null;
   const target = shown + step;
   if (target < 0 || target >= months.length) {
     return;
@@ -881,12 +910,43 @@ function fail(message) {
   ui.problem.hidden = false;
 }
 
-async function start() {
-  if (tg) {
-    tg.ready();
-    tg.expand();
+function applyPlace(place) {
+  const targetMonth = place.mo || (place.day ? place.day.slice(0, 7) : null);
+  const found = targetMonth ? logic.findMonth(months, targetMonth) : -1;
+  shown = found >= 0 ? found : logic.monthOf(months, snapshot.today);
+  renderHead();
+  renderMonth();
+  if (files) {
+    loadMonth(months[shown]);
   }
+  if (place.day && logic.findMonth(months, place.day.slice(0, 7)) >= 0) {
+    const dayDate = logic.parseDay(place.day);
+    if (files) {
+      loadMonth({ year: dayDate.getFullYear(), month: dayDate.getMonth() });
+    }
+    openSheet(place.day, null, { allowEmpty: true });
+  }
+}
+
+async function start() {
+  nav = initNav({
+    page: "calendar",
+    isSheetOpen: () => !ui.sheet.hidden,
+    closeSheet: () => {
+      if (!ui.sheetBack.hidden && ui.sheetBack.onclick) {
+        ui.sheetBack.onclick();
+        return;
+      }
+      closeSheet();
+    },
+    placeKeys: ["mo", "t", "sub", "d", "w"],
+    getPlace: currentPlace,
+  });
   wire();
+  const place = logic.parsePlace(window.location.hash);
+  activeTab = place.tab;
+  tappedSub = place.sub;
+  files = nav.files;
   try {
     snapshot = await logic.snapshotFromHash(window.location.hash);
   } catch (problem) {
@@ -894,19 +954,48 @@ async function start() {
     fail("This calendar could not be read. Send any message to the bot for a fresh button.");
     return;
   }
-  if (!snapshot) {
+  if (!snapshot && !files) {
     fail("Open the calendar from the bot's 🗓 Calendar button.");
     return;
   }
+  if (!snapshot) {
+    // Started from a tab or link with no `#c=`: load the index file first (§3.3).
+    ui.viewTabs.hidden = true;
+    ui.listSubs.hidden = true;
+    ui.gridView.hidden = true;
+    ui.listView.hidden = true;
+    ui.problem.textContent = "Loading…";
+    ui.problem.hidden = false;
+    let index;
+    try {
+      index = await storage.fetchFile(files, storage.INDEX);
+    } catch (problem) {
+      console.warn("the index file could not be had", problem);
+      fail("This could not be loaded. Try again in a moment.");
+      return;
+    }
+    snapshot = logic.fromIndex(index);
+    ui.problem.hidden = true;
+    ui.viewTabs.hidden = false;
+    months = logic.reachableMonths(snapshot);
+    applyPlace(place);
+    return;
+  }
   snapshot.loaded = {};
-  files = storage.storageFromHash(window.location.hash);
   months = logic.reachableMonths(snapshot);
-  shown = logic.monthOf(months, snapshot.today);
-  renderHead();
-  renderMonth();
+  const wantedMonth = place.mo || (place.day ? place.day.slice(0, 7) : null);
+  const inSnapshot = !wantedMonth || logic.findMonth(months, wantedMonth) >= 0;
+  if (inSnapshot || !files) {
+    applyPlace(place);
+  } else {
+    pendingPlace = place;
+    shown = logic.monthOf(months, snapshot.today);
+    renderHead();
+    renderMonth();
+    loadMonth(months[shown]);
+  }
   if (files) {
     loadIndex();
-    loadMonth(months[shown]);
   }
 }
 

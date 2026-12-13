@@ -335,13 +335,35 @@ class CalendarKeyboardTest(unittest.TestCase):
         self.assertTrue(plan[1].startswith(plan_page.PAGE_URL + "#c="), plan[1])
         self.assertEqual(rows, keyboards.simple_keyboard_rows(calendar=(label, url), plan=plan))
 
-    def test_where_the_pages_are_published_progress_opens_its_page(self):
-        """No snapshot, only the way to the file, in place of the command
-        (DESIGN_progress_page.md §5). Unpublished, the case above keeps the command."""
-        with mock.patch.object(page_files, "button_params", return_value="&k=key&b=pages&f=1"):
+    def test_where_the_pages_are_published_keyboard_trims_to_calendar_and_carries_gym(self):
+        """DESIGN_page_navigation.md §3.3, §3.6: Plan and Progress leave the published
+        keyboard for the tab bar, and Calendar carries the coming gym session as `gym=`."""
+        save_workout(
+            self.db, date=clock.today_str(), sport_type="strength_training",
+            title="Gym A", prescribed_sets=[GymKeyboardTest.BELT_SQUAT],
+        )
+        storage = "&k=key&b=pages&f=1"
+        with mock.patch.object(page_files, "button_params", return_value=storage):
             _kind, rows = build_chat_bot(self)._keyboard(42)
-        self.assertEqual(rows[1][0], (keyboards.PROGRESS_LABEL,
-                                      progress_page.PAGE_URL + "#k=key&b=pages&f=1"))
+        self.assertEqual(len(rows), 3)
+        gym_label, gym_url = rows[0][0]
+        self.assertEqual(gym_label, "🏋️ Log today's gym")
+        expected_packed = gym_url.split("#z=")[1].split("&k=")[0]
+        self.assertEqual(rows[1][0], "📅 Today")
+        cal_label, cal_url = rows[1][1]
+        self.assertEqual(cal_label, keyboards.CALENDAR_LABEL)
+        self.assertIn(f"{storage}&gym={expected_packed}", cal_url)
+        self.assertEqual(rows[2], ["💬 Talk to me"])
+
+    def test_where_the_pages_are_published_without_gym_calendar_carries_no_gym_param(self):
+        storage = "&k=key&b=pages&f=1"
+        with mock.patch.object(page_files, "button_params", return_value=storage):
+            _kind, rows = build_chat_bot(self)._keyboard(42)
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[0][0], "📅 Today")
+        self.assertEqual(rows[0][1][0], keyboards.CALENDAR_LABEL)
+        self.assertNotIn("&gym=", rows[0][1][1])
+        self.assertEqual(rows[1], ["💬 Talk to me"])
 
 
 class BackAfterRestartTest(unittest.IsolatedAsyncioTestCase):

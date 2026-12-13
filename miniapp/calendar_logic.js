@@ -138,6 +138,33 @@ export function monthOf(months, iso) {
   return Math.max(0, found);
 }
 
+export function findMonth(months, key) {
+  // Index of `YYYY-MM` in `months`, or -1 when outside them.
+  return months.findIndex((m) => monthKey(m) === key);
+}
+
+function isMonthKey(raw) {
+  if (typeof raw !== "string" || !/^\d{4}-\d{2}$/.test(raw)) {
+    return false;
+  }
+  const month = Number(raw.slice(5, 7));
+  return month >= 1 && month <= 12;
+}
+
+export function parsePlace(hash) {
+  // Calendar place keys from the hash (DESIGN_page_navigation.md §5).
+  const mo = hashValue(hash, "mo");
+  const d = hashValue(hash, "d");
+  const w = hashValue(hash, "w");
+  return {
+    mo: isMonthKey(mo) ? mo : null,
+    tab: hashValue(hash, "t") === "list" ? "list" : "grid",
+    sub: hashValue(hash, "sub") === "planned" ? "planned" : "done",
+    day: isIsoDay(d) ? d : null,
+    week: isIsoDay(w) ? w : null,
+  };
+}
+
 export function monthWeeks(month) {
   // The month as weeks of seven dates, Monday first; a day of another month is null (§1).
   const first = new Date(month.year, month.month, 1, 12);
@@ -355,7 +382,7 @@ export function endNoteShown(snapshot, month) {
 // ---------------------------------------------------------------------------------------
 
 export function inWindow(snapshot, iso) {
-  return snapshot.from <= iso && iso <= snapshot.to;
+  return !snapshot.fromIndex && snapshot.from <= iso && iso <= snapshot.to;
 }
 
 export function isOutside(snapshot, iso) {
@@ -631,6 +658,15 @@ export function monthLabel(month) {
 
 function monthLoaded(snapshot, iso) {
   return (snapshot.loaded || {})[iso.slice(0, 7)] === LOADED;
+}
+
+export function fromIndex(index) {
+  // Starts the calendar with no `#c=` snapshot, from the bucket's index file alone
+  // (DESIGN_page_navigation.md §3.3). `fromIndex` keeps `inWindow` false until each month's
+  // file arrives.
+  return {
+    ...index, mo: index.mo || 0, days: {}, weeks: {}, sheets: {}, loaded: {}, fromIndex: true,
+  };
 }
 
 export function withIndex(data, index) {

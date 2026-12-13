@@ -43,6 +43,9 @@ DAYS_AHEAD = 42
 # Packed-bytes URL budget; reserves 256 B (DESIGN_progress_page.md §5) and 128 B
 # (DESIGN_strength_progress.md §8) out of the 5 KB share (DESIGN_calendar_miniapp.md §8).
 BUDGET_BYTES = 5 * 1024 - 256 - 128
+# Where published, "Goals & plan" leaves the keyboard and hands its 2 KB budget to the
+# calendar button so `&gym=` fits inside it (DESIGN_page_navigation.md §3.3).
+PUBLISHED_BUDGET_BYTES = BUDGET_BYTES + 2 * 1024
 
 # The keys of the messages the calendar sends back (§6, DESIGN_calendar_signals.md §5.1).
 DAY_REQUEST = "calendar_day"
@@ -408,10 +411,13 @@ def _drop_sheet(payload: Dict[str, Any], day: str) -> None:
         del payload["days"][day]
 
 
-def calendar_url(cal: Calendar, at: datetime, storage: str = "") -> str:
-    """The page URL carrying `#c=` and optional `storage` params (DESIGN_miniapp_storage.md §8)."""
+def calendar_url(cal: Calendar, at: datetime, storage: str = "", gym: str = "") -> str:
+    """The page URL carrying `#c=`, optional `storage` params (DESIGN_miniapp_storage.md §8)
+    and the coming gym session (`gym=`) where published (DESIGN_page_navigation.md §3.3)."""
     payload, sheets = snapshot(cal, at)
-    return f"{PAGE_URL}#c={fit(payload, sheets, BUDGET_BYTES - len(storage))}{storage}"
+    tail = storage + (f"&gym={gym}" if gym else "")
+    budget = PUBLISHED_BUDGET_BYTES if storage else BUDGET_BYTES
+    return f"{PAGE_URL}#c={fit(payload, sheets, budget - len(tail))}{tail}"
 
 
 def month_label(month: str) -> str:

@@ -94,15 +94,20 @@ def session_payload(workout: Workout) -> Dict[str, Any]:
     }
 
 
+def pack_session(workout: Workout) -> str:
+    """The session payload compressed with zlib and base64url-encoded without padding, for
+    `#z=` on the gym button and `&gym=` on the calendar button (DESIGN_page_navigation.md §3.3)."""
+    blob = json.dumps(
+        session_payload(workout), separators=(",", ":"), ensure_ascii=False
+    ).encode("utf-8")
+    return base64.urlsafe_b64encode(zlib.compress(blob, 9)).decode("ascii").rstrip("=")
+
+
 def session_url(workout: Workout, storage: str = "") -> str:
     """The page's address with the zlib-compressed session in its hash fragment (`#z=`),
     which a browser never sends to the host serving the page (§3), then `storage`, the way
     to the lifts file (`page_files.sync.button_params`, DESIGN_strength_progress.md §8)."""
-    blob = json.dumps(
-        session_payload(workout), separators=(",", ":"), ensure_ascii=False
-    ).encode("utf-8")
-    packed = base64.urlsafe_b64encode(zlib.compress(blob, 9)).decode("ascii").rstrip("=")
-    return f"{PAGE_URL}#z={packed}{storage}"
+    return f"{PAGE_URL}#z={pack_session(workout)}{storage}"
 
 
 def parse_log(text: str) -> Log:

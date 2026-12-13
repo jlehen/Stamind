@@ -1122,3 +1122,23 @@ test("sessionChanged flags in-progress cards from another revision and hides onc
   const finished = logic.markFinished(state, END);
   assert.equal(logic.sessionChanged(finished, newer), false);
 });
+
+test("loggedAddress appends shared nav tail and needsClosingConfirm tracks unsent work", () => {
+  const session = logic.sessionFromHash(EXAMPLE_HASH);
+  const state = logic.newState(session);
+  assert.equal(logic.needsClosingConfirm(state), false);
+
+  const started = logic.startClock(state, START);
+  assert.equal(logic.needsClosingConfirm(started), true);
+  assert.equal(logic.needsClosingConfirm(logic.markFinished(started, END)), false);
+  assert.equal(logic.needsClosingConfirm(logic.resumeClock(logic.markFinished(started, END))),
+               true);
+  assert.equal(logic.needsClosingConfirm(logic.resetClock(started)), false);
+
+  const ticked = logic.toggleDone(state, 0, 0, 10);
+  assert.equal(logic.needsClosingConfirm(ticked), true);
+
+  const gym = { s: session, l: logic.buildLog(ticked, END) };
+  assert.match(logic.loggedAddress(gym, "k=K&b=B&f=F&bk=1"),
+               /^\.\/index\.html#s=[^&]+&l=[^&]+&k=K&b=B&f=F&bk=1$/);
+});

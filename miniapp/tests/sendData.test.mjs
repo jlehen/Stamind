@@ -12,14 +12,34 @@ import { freePort, servePage } from "./serve.mjs";
 // A Telegram client that answers every call and then does nothing with the log.
 const STUB_TELEGRAM = () => {
   window.__sent = [];
+  window.__backButton = false;
+  window.__backHandlers = [];
+  window.__verticalSwipesOff = false;
+  window.__closingConfirm = false;
+  window.__backClick = () => {
+    for (const handler of [...window.__backHandlers]) {
+      handler();
+    }
+  };
   window.Telegram = {
     WebApp: {
       platform: "android",
       initData: "",
-      isVersionAtLeast: () => false,
+      isVersionAtLeast: () => true,
       ready: () => {},
       expand: () => {},
+      disableVerticalSwipes: () => { window.__verticalSwipesOff = true; },
+      enableClosingConfirmation: () => { window.__closingConfirm = true; },
+      disableClosingConfirmation: () => { window.__closingConfirm = false; },
       showAlert: (message) => { window.__alert = message; },
+      BackButton: {
+        show: () => { window.__backButton = true; },
+        hide: () => { window.__backButton = false; },
+        onClick: (handler) => { window.__backHandlers.push(handler); },
+        offClick: (handler) => {
+          window.__backHandlers = window.__backHandlers.filter((one) => one !== handler);
+        },
+      },
       MainButton: {
         setText: () => {},
         show: () => { window.__mainButton = true; },
@@ -322,10 +342,11 @@ test("a gym log opens from the calendar locked, and Edit lets it be sent again",
     // (DESIGN_strength_progress.md §6).
     assert.deepEqual(sent.x[1], { ...LOGGED_DAY.gym.l.x[1], w: [] });
 
-    // Lock puts the cards out of reach again, and Back returns to the calendar.
+    // Lock puts the cards out of reach again, and Telegram's ← returns to the calendar.
     await tapHeader(page, "#edit");
     assert.equal(await page.locator(".step").first().isVisible(), false);
-    await tapHeader(page, "#back");
+    assert.equal(await page.evaluate(() => window.__backButton), true);
+    await page.evaluate(() => window.__backClick());
     await page.waitForURL(/calendar\.html/);
   });
 });
@@ -337,7 +358,7 @@ test("the plan page's deload row cannot be tapped, and its rail is dashed", asyn
                             { n: "Peak", s: "2026-11-09", e: "2026-11-29" }] };
   await onPhone(t, async (page, site) => {
     await page.goto(`${site}/plan.html#c=${await packed(snapshot)}`, { waitUntil: "networkidle" });
-    assert.equal(await page.locator("#back").isVisible(), false);
+    assert.equal(await page.evaluate(() => window.__backButton), false);
     assert.equal(await page.locator("#row-sheet").isVisible(), false);
     const row = page.locator(".plan-deload");
     assert.equal(await row.textContent(), "🔋 Deload · 2 Nov – 8 Nov");
@@ -1681,12 +1702,11 @@ test("calendar mesocycle legend: unpublished, published Goals & plan sheet, Back
     assert.equal(await page.locator("#legend li").nth(1).locator("button").count(), 0);
     assert.match(await page.locator("#legend li").nth(1).textContent(), /Deload/);
 
-    // Tapping the mesocycle opens plan.html on that mesocycle's sheet with ‹ Calendar.
+    // Tapping the mesocycle opens plan.html on that mesocycle's sheet with Telegram's ←.
     await mesoBtn.click();
     await page.waitForURL(new RegExp(`plan\\.html#m=${meso.s}&`));
     await page.waitForSelector("#row-sheet:not([hidden])");
-    assert.equal(await page.locator("#back").isVisible(), true);
-    assert.equal(await page.locator("#back").textContent(), "‹ Calendar");
+    assert.equal(await page.evaluate(() => window.__backButton), true);
     assert.equal(await page.locator("#plan-view").isVisible(), true);
     assert.equal(await page.locator("#problem").isVisible(), false);
     assert.equal(await page.locator("#stamp").textContent(), "as of Sat 08:15");
@@ -1698,15 +1718,15 @@ test("calendar mesocycle legend: unpublished, published Goals & plan sheet, Back
       "Long aerobic volume with strength hold.",
     ]);
 
-    // Closing the sheet leaves the full timeline visible; ‹ Calendar returns to calendar.html.
+    // Closing the sheet leaves the full timeline visible; Telegram's ← returns to calendar.html.
     await page.locator("#sheet-close").click();
     assert.equal(await page.locator("#row-sheet").isVisible(), false);
     assert.equal(await page.locator("#plan .plan-row").count(), 3);
     assert.match(await page.locator("#plan").textContent(), /strength holds/);
-    await page.locator("#back").click();
+    await page.evaluate(() => window.__backClick());
     await page.waitForURL(/calendar\.html/);
 
-    // 3. Failed plan fetch shows the load error and keeps ‹ Calendar working.
+    // 3. Failed plan fetch shows the load error and keeps Telegram's ← working.
     planResponse = { status: 500 };
     await page.locator("#legend button.legend-meso").click();
     await page.waitForURL(new RegExp(`plan\\.html#m=${meso.s}&`));
@@ -1714,11 +1734,11 @@ test("calendar mesocycle legend: unpublished, published Goals & plan sheet, Back
       () => document.getElementById("problem").textContent.includes("could not be loaded"),
     );
     assert.equal(await page.locator("#problem").textContent(),
-                 "The plan could not be loaded. Go back and tap again in a moment.");
+                 "The plan could not be loaded. Try again in a moment.");
     assert.equal(await page.locator("#plan-view").isVisible(), false);
     assert.equal(await page.locator("#row-sheet").isVisible(), false);
-    assert.equal(await page.locator("#back").isVisible(), true);
-    await page.locator("#back").click();
+    assert.equal(await page.evaluate(() => window.__backButton), true);
+    await page.evaluate(() => window.__backClick());
     await page.waitForURL(/calendar\.html/);
   });
 });
@@ -1843,13 +1863,17 @@ test("calendar List tab shows mesocycle banners, deload, RHR/HRV, end note, and 
     assert.equal(await page.locator("#list-view .end-note").textContent(),
                  "That's the end of the current schedule.");
 
-    // Tapping the List mesocycle banner opens plan.html on Build 1's sheet with ‹ Calendar.
+    // Tapping the List mesocycle banner opens plan.html on Build 1's sheet; Telegram's ← closes
+    // the sheet first, then returns to calendar.html.
     await page.locator("#list-view button.list-meso").first().click();
     await page.waitForURL(new RegExp(`plan\\.html#m=${buildMeso.s}&`));
     await page.waitForSelector("#row-sheet:not([hidden])");
     assert.equal(await page.locator("#sheet-title").textContent(), "Build 1");
-    assert.equal(await page.locator("#back").isVisible(), true);
-    await page.locator("#back").click();
+    assert.equal(await page.evaluate(() => window.__backButton), true);
+    await page.evaluate(() => window.__backClick());
+    assert.equal(await page.locator("#row-sheet").isVisible(), false);
+    assert.equal(await page.evaluate(() => window.__backButton), true);
+    await page.evaluate(() => window.__backClick());
     await page.waitForURL(/calendar\.html/);
   });
 });

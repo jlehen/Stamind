@@ -8,11 +8,11 @@ import { element } from "./dom.js?v=dev";
 import * as logic from "./plan_logic.js?v=dev";
 import * as science from "./science_logic.js?v=dev";
 import * as storage from "./storage.js?v=dev";
+import { initNav } from "./nav.js?v=dev";
 
-const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+let nav = null;
 
 const ui = {
-  back: document.getElementById("back"),
   tabs: document.getElementById("tabs"),
   stamp: document.getElementById("stamp"),
   tocBtn: document.getElementById("toc-btn"),
@@ -31,6 +31,13 @@ const STRIPS = 6;
 const TABS = [{ key: "plan", label: "Plan" }, { key: "guidelines", label: "Guidelines" }];
 const state = { tab: "plan", docs: [], docIndex: 0, parsed: null };
 
+function closeSheet() {
+  ui.sheet.hidden = true;
+  if (nav) {
+    nav.syncBack();
+  }
+}
+
 function openSheet(row) {
   const found = logic.rowSheet(row);
   ui.sheetTitle.textContent = found.title;
@@ -48,6 +55,9 @@ function openSheet(row) {
     ui.sheetBody.append(renderMarkdown(found.markdown, "md md-sheet"));
   }
   ui.sheet.hidden = false;
+  if (nav) {
+    nav.syncBack();
+  }
 }
 
 function rail(row) {
@@ -129,7 +139,7 @@ function openDocSheet() {
     }
     btn.addEventListener("click", () => {
       state.docIndex = index;
-      ui.sheet.hidden = true;
+      closeSheet();
       renderScience();
       window.scrollTo(0, 0);
     });
@@ -138,6 +148,9 @@ function openDocSheet() {
   });
   ui.sheetBody.append(list);
   ui.sheet.hidden = false;
+  if (nav) {
+    nav.syncBack();
+  }
 }
 
 function openTocSheet() {
@@ -152,7 +165,7 @@ function openTocSheet() {
     const btn = element("button", `toc-item toc-l${h.level}`, h.text);
     btn.type = "button";
     btn.addEventListener("click", () => {
-      ui.sheet.hidden = true;
+      closeSheet();
       const target = document.getElementById(h.id);
       if (target) {
         target.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -163,6 +176,9 @@ function openTocSheet() {
   }
   ui.sheetBody.append(list);
   ui.sheet.hidden = false;
+  if (nav) {
+    nav.syncBack();
+  }
 }
 
 function renderScience() {
@@ -211,12 +227,11 @@ function selectTab(tab) {
 }
 
 function wire() {
-  ui.back.addEventListener("click", () => window.history.back());
   ui.tocBtn.addEventListener("click", openTocSheet);
-  ui.sheetClose.addEventListener("click", () => { ui.sheet.hidden = true; });
+  ui.sheetClose.addEventListener("click", closeSheet);
   ui.sheet.addEventListener("click", (event) => {
     if (event.target === ui.sheet) {
-      ui.sheet.hidden = true;
+      closeSheet();
     }
   });
 }
@@ -229,17 +244,15 @@ function fail(message) {
 }
 
 async function start() {
-  if (tg) {
-    tg.ready();
-    tg.expand();
-  }
+  nav = initNav({
+    page: "plan",
+    isSheetOpen: () => !ui.sheet.hidden,
+    closeSheet,
+  });
   wire();
   const hash = window.location.hash;
   const target = logic.wantedMeso(hash);
-  const files = storage.storageFromHash(hash);
-  // Opened from a Calendar legend mesocycle: show Back and wait for the plan file
-  // (DESIGN_calendar_clickable_meso.md §3.2).
-  ui.back.hidden = !target;
+  const files = nav.files;
   let snapshot;
   try {
     snapshot = await calendar.snapshotFromHash(hash);
@@ -269,7 +282,7 @@ async function start() {
   } catch (problem) {
     console.warn("the plan file could not be had", problem);
     if (!snapshot) {
-      fail("The plan could not be loaded. Go back and tap again in a moment.");
+      fail("The plan could not be loaded. Try again in a moment.");
     }
     return;
   }

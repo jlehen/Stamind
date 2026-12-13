@@ -12,7 +12,10 @@ from typing import List, Optional
 
 from stamind import clock, runtime, settings
 from stamind.chat import runner, telegram_api
-from stamind.chat.keyboards import SIMPLE_HELP, SIMPLE_WELCOME, keyboard_action, typed_tap
+from stamind.chat.keyboards import (
+    PUBLISHED_SIMPLE_HELP, PUBLISHED_SIMPLE_WELCOME, SIMPLE_HELP, SIMPLE_WELCOME,
+    keyboard_action, typed_tap,
+)
 from stamind.chat.routing import (
     CAPTURE_PROMPT, CAPTURE_RESCUE_ECHO, MORNING_RUN, ROUTER_CAPTURE_INTENTS, ROUTER_ECHO,
     PUBLISHED_PAGE_REPLIES, ROUTER_FALLBACK, ROUTER_INTENT_ARGV, ROUTER_MESSAGE_ARGV,
@@ -42,6 +45,16 @@ def unauthorized_notice(chat_id: int) -> str:
 
 class MessagesMixin:
     """`ChatBot`'s half that answers a message the athlete typed or tapped a label for."""
+
+    def _welcome(self) -> str:
+        if page_files.pages_published(runtime.db):
+            return PUBLISHED_SIMPLE_WELCOME
+        return SIMPLE_WELCOME
+
+    def _help(self) -> str:
+        if page_files.pages_published(runtime.db):
+            return PUBLISHED_SIMPLE_HELP
+        return SIMPLE_HELP
 
     async def _send_echo(self, chat_id: int, text: str) -> None:
         await self.bot.send_message(
@@ -90,7 +103,7 @@ class MessagesMixin:
             await self._send_keyed(chat_id, ROUTER_PAGE_REPLIES[intent])
             return None
         elif intent == "help":
-            await self._send_keyed(chat_id, SIMPLE_HELP)
+            await self._send_keyed(chat_id, self._help())
             return None
         else:
             if not armed_tap:
@@ -173,12 +186,12 @@ class MessagesMixin:
             await message.reply_text(await self._cancel(chat.id))
             return
         if token_low == "start":
-            await self._send_keyed(chat.id, SIMPLE_WELCOME, send=message.reply_text)
+            await self._send_keyed(chat.id, self._welcome(), send=message.reply_text)
             return
         if token_low == "help":
             # Bare help gets the companion card; `/help <cmd>` still reaches the CLI
             # tree for the operator (§5.1).
-            await self._send_keyed(chat.id, SIMPLE_HELP, send=message.reply_text)
+            await self._send_keyed(chat.id, self._help(), send=message.reply_text)
             return
         if token_low == "restart":
             await self._restart(chat.id)

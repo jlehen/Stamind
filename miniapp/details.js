@@ -6,8 +6,9 @@
 import * as logic from "./details_logic.js?v=dev";
 import { element } from "./dom.js?v=dev";
 import * as storage from "./storage.js?v=dev";
+import { initNav } from "./nav.js?v=dev";
 
-const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+let nav = null;
 
 const ui = {
   title: document.getElementById("title"),
@@ -96,11 +97,8 @@ async function download(files, label) {
 }
 
 async function start() {
-  if (tg) {
-    tg.ready();
-    tg.expand();
-  }
-  const files = storage.storageFromHash(window.location.hash);
+  nav = initNav({ page: "details", showTabs: false });
+  const files = nav.files;
   const proposal = logic.wantedProposal(window.location.hash);
   const day = logic.wantedDay(window.location.hash);
   if (!files || !(proposal || day)) {

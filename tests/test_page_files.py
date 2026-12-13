@@ -755,14 +755,21 @@ class ButtonTest(FilesTestCase):
         sync.after_command()
         self.assertEqual(FakeBucket.uploads, [])
 
-    def test_what_storage_adds_comes_out_of_the_budget(self):
+    def test_what_storage_and_gym_add_come_out_of_the_published_budget(self):
         start, end = calendar_page.window(TODAY)
         cal = calendar_days.gather(test_db, start, end, TODAY)
-        extra = "&k=" + "x" * 4000
-        url = calendar_page.calendar_url(cal, datetime(2026, 9, 30, 7, 2), extra)
+        storage = "&k=" + "x" * 100
+        gym = "g" * 1900
+        url = calendar_page.calendar_url(cal, datetime(2026, 9, 30, 7, 2), storage, gym=gym)
         packed, tail = url.split("#c=")[1].split("&k=")
-        self.assertLessEqual(len(packed) + len(extra), calendar_page.BUDGET_BYTES)
-        self.assertEqual("&k=" + tail, extra)
+        full_tail = "&k=" + tail
+        self.assertEqual(full_tail, f"{storage}&gym={gym}")
+        self.assertLessEqual(
+            len(packed) + len(full_tail), calendar_page.PUBLISHED_BUDGET_BYTES,
+        )
+        # Whole published keyboard stays under Telegram's ~9.9 KB limit with max gym + calendar.
+        gym_url = f"https://jlehen.github.io/Stamind/miniapp/#z={gym}{storage}"
+        self.assertLess(len(url.encode()) + len(gym_url.encode()), 9500)
 
     def test_no_bucket_means_no_status_line(self):
         use_storage(self, bucket_name=None)

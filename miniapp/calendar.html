@@ -7,6 +7,7 @@
 <!-- Served beside the gym logger, so every asset is relative (DESIGN_calendar_miniapp §6).
      The deploy turns "?v=dev" into the commit, so a phone never mixes two versions' files. -->
 <link rel="stylesheet" href="./calendar.css?v=dev">
+<link rel="stylesheet" href="./nav.css?v=dev">
 <link rel="icon" href="data:,">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 </head>
@@ -88,6 +89,8 @@
     <div id="sheet-body"></div>
   </div>
 </div>
+
+<nav class="tab-bar" id="tab-bar" aria-label="Pages" hidden></nav>
 
 <script type="module" src="./calendar.js?v=dev"></script>
 </body>

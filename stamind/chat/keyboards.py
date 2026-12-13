@@ -45,17 +45,21 @@ PLAN_SLOT = 3
 
 def simple_keyboard_rows(
     gym: Any = None, calendar: Any = None, plan: Any = None, progress: Any = None,
+    published: bool = False,
 ) -> List[List[Any]]:
     """The §5.1 reply keyboard's labels in the rows the bot attaches. `gym`, a label or a
     (label, url) pair, takes the first row alone (DESIGN_gym_logger.md §6); `calendar`,
     `plan` and `progress` are page cells in their slots (DESIGN_calendar_miniapp.md §6,
-    §3.7; DESIGN_progress_page.md §5)."""
+    §3.7; DESIGN_progress_page.md §5). Where `published`, Plan and Progress leave the
+    keyboard for the pages' tab bar (DESIGN_page_navigation.md §3.6)."""
     cells: List[Any] = [label for label, _ in SIMPLE_KEYBOARD]
-    if progress is not None:
+    if published:
+        cells.remove(PROGRESS_LABEL)
+    elif progress is not None:
         cells[cells.index(PROGRESS_LABEL)] = progress
     if calendar is not None:
         cells.insert(CALENDAR_SLOT, calendar)
-    if plan is not None:
+    if plan is not None and not published:
         cells.insert(PLAN_SLOT, plan)
     rows: List[List[Any]] = [cells[i:i + KEYBOARD_LABELS_PER_ROW]
                              for i in range(0, len(cells), KEYBOARD_LABELS_PER_ROW)]
@@ -135,12 +139,22 @@ SIMPLE_WELCOME = (
     "Or just write to me in your own words."
 )
 
+PUBLISHED_SIMPLE_WELCOME = (
+    "Hi! I'm your training coach 🏃\n\n"
+    "Use the buttons below:\n"
+    "📅 Today — today's session\n"
+    "🗓 Calendar — your weeks at a glance; the bar at its bottom opens 🎯 Plan and "
+    "📈 Progress\n"
+    "💬 Talk to me — anything I should know (tired, busy, sore…)\n\n"
+    "Or just write to me in your own words."
+)
+
 # The two lanes, taught rather than discovered (§12.3). The surface has exactly two
 # teachers — this card and the per-message router echoes — and both say the same thing:
 # what you want remembered is recorded here, after a question; what is about how you are
 # doing goes to the coach in your own words. No line promises verbatim delivery on a tap,
 # because no tap delivers it.
-SIMPLE_HELP = SIMPLE_WELCOME + (
+_SIMPLE_HELP_TAIL = (
     "\n\nWhen you write to me, one of two things happens:\n"
     "• Something to remember — a constraint, a rough night, a new goal, a change of date, "
     "a test result — I write it down and ask you first.\n"
@@ -150,6 +164,8 @@ SIMPLE_HELP = SIMPLE_WELCOME + (
     "Write out a gym session with its sets (like 3x5) and I read it as your session, "
     "asking before replacing the written one."
 )
+SIMPLE_HELP = SIMPLE_WELCOME + _SIMPLE_HELP_TAIL
+PUBLISHED_SIMPLE_HELP = PUBLISHED_SIMPLE_WELCOME + _SIMPLE_HELP_TAIL
 
 # The Telegram command menu lists only what the athlete needs; every CLI command still
 # works when typed with a leading slash.

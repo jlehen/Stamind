@@ -644,3 +644,38 @@ test("mesoOn resolves mesocycle colour, mo offset, and deload flag", () => {
     meso: snap.meso[1], index: 3, deload: false,
   });
 });
+
+test("fromIndex starts with no snapshot so unloaded days stay outside without did-not-fit", () => {
+  const index = {
+    v: 1, at: "2026-12-13T08:00", today: "2026-12-13",
+    from: "2026-11-15", to: "2027-01-24", first: "2026-10", last: "2027-01",
+    goal: null, goals: [], meso: [],
+  };
+  const data = logic.fromIndex(index);
+  assert.equal(data.fromIndex, true);
+  assert.deepEqual(data.days, {});
+  assert.equal(logic.inWindow(data, "2026-12-13"), false);
+  assert.equal(logic.isOutside(data, "2026-12-13"), true);
+  assert.equal(logic.sheetFor(data, "2026-12-13"), null);
+
+  const loaded = logic.withMonth(data, "2026-12", {
+    weeks: {}, sheets: {},
+    days: { "2026-12-13": { x: [{ i: "🏃", g: "ok" }], sheet: [["Planned", ["Easy run"]]] } },
+  });
+  assert.equal(logic.isOutside(loaded, "2026-12-13"), false);
+  assert.deepEqual(logic.sheetFor(loaded, "2026-12-13").parts, [["Planned", ["Easy run"]]]);
+});
+
+test("parsePlace and findMonth read calendar place keys and ignore malformed values", () => {
+  assert.deepEqual(
+    logic.parsePlace("#mo=2026-11&t=list&sub=planned&d=2026-11-15&w=2026-11-09"),
+    { mo: "2026-11", tab: "list", sub: "planned", day: "2026-11-15", week: "2026-11-09" },
+  );
+  assert.deepEqual(
+    logic.parsePlace("#mo=2026-13&d=not-a-date&w=2026-02-31"),
+    { mo: null, tab: "grid", sub: "done", day: null, week: null },
+  );
+  const months = logic.monthsBetween("2026-10-01", "2027-01-01");
+  assert.equal(logic.findMonth(months, "2026-11"), 1);
+  assert.equal(logic.findMonth(months, "2026-09"), -1);
+});

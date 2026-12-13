@@ -128,10 +128,15 @@ ROUTER_PAGE_REPLIES = {
     "show_goals": "Open 🎯 Goals & plan below to see your goals.",
 }
 
-# The Progress page is on the keyboard only where the pages are published; elsewhere its
-# intent runs `ROUTER_INTENT_ARGV`'s command (DESIGN_progress_page.md §5).
+# Where the pages are published, Plan and Progress leave the keyboard for the tab bar
+# inside 🗓 Calendar; elsewhere `show_progress` runs `ROUTER_INTENT_ARGV` and Plan/Goals
+# use `ROUTER_PAGE_REPLIES` (DESIGN_page_navigation.md §3.6).
 PUBLISHED_PAGE_REPLIES = {
-    "show_progress": "Open 📈 Progress below to see how your weeks went.",
+    "show_progress": (
+        "Open 🗓 Calendar below, then 📈 Progress at its bottom, to see how your weeks went."
+    ),
+    "show_plan": "Open 🗓 Calendar below, then 🎯 Plan at its bottom, to see your plan.",
+    "show_goals": "Open 🗓 Calendar below, then 🎯 Plan at its bottom, to see your goals.",
 }
 
 
