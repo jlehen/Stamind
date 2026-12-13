@@ -1296,7 +1296,6 @@ async function start() {
   // Read before `initNav` (past logs do not mark the Gym tab) and before the version check.
   opened = logFromUrl();
   nav = initNav({
-    page: "gym",
     activeTab: opened ? null : "gym",
     isSheetOpen: hasOpenSheet,
     closeSheet: closeOpenSheet,

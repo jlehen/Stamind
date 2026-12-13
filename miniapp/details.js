@@ -6,7 +6,7 @@
 import * as logic from "./details_logic.js?v=dev";
 import { element } from "./dom.js?v=dev";
 import * as storage from "./storage.js?v=dev";
-import { initNav } from "./nav.js?v=dev";
+import { initNav, linkRow } from "./nav.js?v=dev";
 
 let nav = null;
 
@@ -55,15 +55,9 @@ function card(found) {
     box.append(fold("🔴 As planned before", found.before, false));
   }
   if (nav && nav.files && found.d) {
-    const link = element("button", "link-row");
-    link.type = "button";
-    const chev = element("span", "list-chev", "›");
-    chev.setAttribute("aria-hidden", "true");
-    link.append(element("span", "", "🗓 Open the day"), chev);
-    link.addEventListener("click", () => {
+    box.append(linkRow("🗓 Open the day", () => {
       nav.openLink("calendar.html", { d: found.d }, { readOnly: true });
-    });
-    box.append(link);
+    }));
   }
   return box;
 }
@@ -117,7 +111,7 @@ async function download(files, label) {
 }
 
 async function start() {
-  nav = initNav({ page: "details", showTabs: false });
+  nav = initNav();
   const files = nav.files;
   const proposal = logic.wantedProposal(window.location.hash);
   const day = logic.wantedDay(window.location.hash);

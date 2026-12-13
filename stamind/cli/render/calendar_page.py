@@ -415,7 +415,7 @@ def calendar_url(cal: Calendar, at: datetime, storage: str = "", gym: str = "") 
     """The page URL carrying `#c=`, optional `storage` params (DESIGN_miniapp_storage.md §8)
     and the coming gym session (`gym=`) where published (DESIGN_page_navigation.md §3.3)."""
     payload, sheets = snapshot(cal, at)
-    tail = storage + (f"&gym={gym}" if gym else "")
+    tail = storage + (f"&gym={gym}" if storage and gym else "")
     budget = PUBLISHED_BUDGET_BYTES if storage else BUDGET_BYTES
     return f"{PAGE_URL}#c={fit(payload, sheets, budget - len(tail))}{tail}"
 

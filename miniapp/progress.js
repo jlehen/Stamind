@@ -10,7 +10,7 @@ import * as logic from "./progress_logic.js?v=dev";
 import * as storage from "./storage.js?v=dev";
 import * as lines from "./strength_lines.js?v=dev";
 import { keepStrengthView, savedStrengthView } from "./device_storage.js?v=dev";
-import { initNav } from "./nav.js?v=dev";
+import { initNav, linkRow } from "./nav.js?v=dev";
 
 let nav = null;
 
@@ -32,28 +32,6 @@ const FAILED = "failed";
 const state = { file: null, tab: logic.FIRST_TAB, span: logic.FIRST_SPAN,
                 grain: logic.FIRST_GRAIN, fatigue: false, lifts: null,
                 view: lines.viewOf(null) };
-let leavingWeek = null;
-let openIntensityMeso = null;
-
-function currentPlace() {
-  const place = { t: state.tab, sp: state.span };
-  if (state.tab === "weeks" && leavingWeek) {
-    place.w = leavingWeek;
-  } else if (state.tab === "intensity" && !ui.sheet.hidden && openIntensityMeso) {
-    place.m = openIntensityMeso;
-  }
-  return place;
-}
-
-function quietLinkRow(label, onClick) {
-  const btn = element("button", "link-row");
-  btn.type = "button";
-  const chev = element("span", "list-chev", "›");
-  chev.setAttribute("aria-hidden", "true");
-  btn.append(element("span", "", label), chev);
-  btn.addEventListener("click", onClick);
-  return btn;
-}
 
 // The calendar's strip colours, numbered along the file's list of mesocycles.
 const STRIPS = 6;
@@ -238,10 +216,8 @@ function showWeeks(target = null) {
       open.append(element("p", className.join(" ").trim(), line.text));
     }
     if (nav && nav.files && row.monday) {
-      open.append(quietLinkRow("🗓 Open the week", () => {
-        leavingWeek = row.monday;
-        nav.openLink("calendar.html", { w: row.monday });
-        leavingWeek = null;
+      open.append(linkRow("🗓 Open the week", () => {
+        nav.openLink("calendar.html", { w: row.monday }, { place: { w: row.monday } });
       }));
     }
     button.addEventListener("click", () => {
@@ -266,7 +242,6 @@ function showWeeks(target = null) {
 }
 
 function closeSheet() {
-  openIntensityMeso = null;
   ui.sheet.hidden = true;
   if (nav) {
     nav.syncBack();
@@ -311,16 +286,13 @@ function showMesocycles(target = null) {
     }
     if (card.sheet) {
       box.type = "button";
-      box.addEventListener("click", () => {
-        openIntensityMeso = null;
-        openSheet(card.sheet);
-      });
+      box.addEventListener("click", () => openSheet(card.sheet));
     }
     let node = box;
     if (nav && nav.files && !card.plan && card.start) {
       // Quiet row under each mesocycle card; plan-level records omit it (choice 29).
       const wrap = element("div", "record-wrap");
-      wrap.append(box, quietLinkRow("🎯 Open in Plan", () => {
+      wrap.append(box, linkRow("🎯 Open in Plan", () => {
         nav.openLink("plan.html", { m: card.start });
       }));
       node = wrap;
@@ -333,7 +305,6 @@ function showMesocycles(target = null) {
   if (match) {
     match.node.scrollIntoView({ block: "center" });
     if (match.card.sheet) {
-      openIntensityMeso = null;
       openSheet(match.card.sheet);
     }
   }
@@ -405,9 +376,11 @@ function showZoneMesocycles(chart, box, targetMeso = null) {
       row.append(element("span", "line record-status", "no time in these zones"));
     }
     const open = () => {
-      openIntensityMeso = item.start || null;
       const action = nav && nav.files && item.start
-        ? { label: "🎯 Open in Plan", onClick: () => nav.openLink("plan.html", { m: item.start }) }
+        ? {
+          label: "🎯 Open in Plan",
+          onClick: () => nav.openLink("plan.html", { m: item.start }, { place: { m: item.start } }),
+        }
         : null;
       openSheet({ title: item.name, lines: [item.dates], markdown: item.focus || "", action });
     };
@@ -578,11 +551,11 @@ function wire() {
 
 async function start() {
   nav = initNav({
-    page: "progress",
+    activeTab: "progress",
     isSheetOpen: () => !ui.sheet.hidden,
     closeSheet,
     placeKeys: ["t", "sp", "w", "m"],
-    getPlace: currentPlace,
+    getPlace: () => ({ t: state.tab, sp: state.span }),
   });
   wire();
   const place = logic.parsePlace(window.location.hash);

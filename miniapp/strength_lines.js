@@ -199,7 +199,9 @@ export function dayElement(block, sessionNote, onDayTap = null) {
     if (block.light) {
       text.append(element("span", "lift-light", " · light"));
     }
-    head.append(text, element("span", "list-chev", "›"));
+    const chev = element("span", "list-chev", "›");
+    chev.setAttribute("aria-hidden", "true");
+    head.append(text, chev);
     head.addEventListener("click", () => onDayTap(block.date));
   } else {
     head = element("p", "lift-day-head", block.day);

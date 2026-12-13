@@ -8,7 +8,7 @@ import { element } from "./dom.js?v=dev";
 import * as logic from "./plan_logic.js?v=dev";
 import * as science from "./science_logic.js?v=dev";
 import * as storage from "./storage.js?v=dev";
-import { initNav } from "./nav.js?v=dev";
+import { initNav, linkRow } from "./nav.js?v=dev";
 
 let nav = null;
 
@@ -29,38 +29,16 @@ const ui = {
 // The calendar's strip colours, numbered along the same list of mesocycles (§4).
 const STRIPS = 6;
 const TABS = [{ key: "plan", label: "Plan" }, { key: "guidelines", label: "Guidelines" }];
-const state = { tab: "plan", docs: [], docIndex: 0, parsed: null, today: "", openRow: null };
-
-function currentPlace() {
-  if (ui.sheet.hidden || !state.openRow) {
-    return {};
-  }
-  if (state.openRow.kind === "meso") {
-    return { m: state.openRow.date };
-  }
-  if (state.openRow.kind === "goal") {
-    return { goal: state.openRow.date };
-  }
-  return {};
-}
+const state = { tab: "plan", docs: [], docIndex: 0, parsed: null, today: "" };
 
 function closeSheet() {
-  state.openRow = null;
   ui.sheet.hidden = true;
   if (nav) {
     nav.syncBack();
   }
 }
 
-function appendSheetButton(label, targetPage, params) {
-  const btn = element("button", "full-day", label);
-  btn.type = "button";
-  btn.addEventListener("click", () => nav.openLink(targetPage, params));
-  ui.sheetBody.append(btn);
-}
-
 function openSheet(row) {
-  state.openRow = row;
   const found = logic.rowSheet(row);
   ui.sheetTitle.textContent = found.title;
   ui.sheetBody.replaceChildren();
@@ -77,20 +55,12 @@ function openSheet(row) {
     ui.sheetBody.append(renderMarkdown(found.markdown, "md md-sheet"));
   }
   if (nav && nav.files) {
-    if (row.kind === "meso") {
-      const month = logic.mesoCalendarLink(row, state.today);
-      if (month) {
-        appendSheetButton("🗓 Open in Calendar", "calendar.html", { mo: month });
-      }
-      const recordStart = logic.mesoRecordLink(row);
-      if (recordStart) {
-        appendSheetButton("📈 Its record", "progress.html", { t: "mesocycles", m: recordStart });
-      }
-    } else if (row.kind === "goal") {
-      const day = logic.goalCalendarLink(row, state.today);
-      if (day) {
-        appendSheetButton("🗓 Open the day", "calendar.html", { d: day });
-      }
+    const place = row.kind === "meso" ? { m: row.date } : { goal: row.date };
+    for (const link of logic.sheetLinks(row, state.today)) {
+      const btn = element("button", "full-day", link.label);
+      btn.type = "button";
+      btn.addEventListener("click", () => nav.openLink(link.page, link.params, { place }));
+      ui.sheetBody.append(btn);
     }
   }
   ui.sheet.hidden = false;
@@ -118,21 +88,18 @@ function renderPlan(snapshot, target = null) {
       const today = element("li", "plan-today");
       today.append(rail(row));
       if (nav && nav.files) {
-        const btn = element("button", "plan-today-link");
-        btn.type = "button";
-        const chev = element("span", "list-chev", "›");
-        chev.setAttribute("aria-hidden", "true");
-        btn.append(element("span", "", `Today, ${calendar.shortDay(row.date)}`), chev);
-        btn.addEventListener("click", () => nav.openLink("calendar.html", { d: row.date }));
-        today.append(btn);
+        today.append(linkRow(
+          `Today, ${calendar.shortDay(row.date)}`,
+          () => nav.openLink("calendar.html", { d: row.date }),
+          "plan-today-link",
+        ));
       } else {
         today.append(`Today, ${calendar.shortDay(row.date)}`);
       }
       ui.plan.append(today);
       continue;
     }
-    // A deload is a row of its own that cannot be tapped, like today's
-    // (DESIGN_deload_weeks.md §11.1).
+    // A deload is a row of its own that cannot be tapped (DESIGN_deload_weeks.md §11.1).
     if (row.kind === "deload") {
       const deload = element("li", row.done ? "plan-deload done" : "plan-deload", row.text);
       deload.prepend(rail(row));
@@ -182,7 +149,6 @@ function renderPlan(snapshot, target = null) {
 // ---------------------------------------------------------------------------------------
 
 function openDocSheet() {
-  state.openRow = null;
   ui.sheetTitle.textContent = "Guidelines";
   ui.sheetBody.replaceChildren();
   const list = element("ul", "toc-list");
@@ -213,7 +179,6 @@ function openTocSheet() {
   if (!state.parsed) {
     return;
   }
-  state.openRow = null;
   ui.sheetTitle.textContent = "Sections";
   ui.sheetBody.replaceChildren();
   const list = element("ul", "toc-list");
@@ -302,11 +267,10 @@ function fail(message) {
 
 async function start() {
   nav = initNav({
-    page: "plan",
+    activeTab: "plan",
     isSheetOpen: () => !ui.sheet.hidden,
     closeSheet,
     placeKeys: ["m", "goal"],
-    getPlace: currentPlace,
   });
   wire();
   const hash = window.location.hash;

@@ -3,6 +3,7 @@ hold, the files built from the database, the step after every command, the two c
 and their guard, the button and the status line. Google is an in-memory bucket here.
 """
 import base64
+import hashlib
 import json
 import os
 import tempfile
@@ -16,7 +17,7 @@ from tests.helpers import (
     clear_all_tables, pin_clock, rebind_test_db, run_cli, save_workout, started_from,
 )
 
-from stamind import calendar_days, settings
+from stamind import calendar_days, clock, settings
 from stamind.cli import status
 from stamind.cli.data import publish
 from stamind.cli.render import calendar_files, calendar_page, plan_page
@@ -300,9 +301,13 @@ class BuildTest(FilesTestCase):
         payload, _sheets = calendar_page.snapshot(cal, datetime(2026, 9, 30, 7, 2))
         self.assertNotIn("gym", payload["days"]["2026-09-24"])
         # The page reads the day's log under the name Python writes it.
-        self.assertIn("(snapshot.days[iso] || {}).gym", _read("miniapp", "calendar.js"))
-        self.assertIn("encodeSession(gym.s)}&l=${encodeSession(gym.l)}",
-                      _read("miniapp", "logic.js"))
+        cal_js = _read("miniapp", "calendar.js")
+        self.assertIn("(snapshot.days[iso] || {}).gym", cal_js)
+        self.assertIn(
+            'nav.openLink("index.html", '
+            "{ s: encodeSession(logged.s), l: encodeSession(logged.l) })",
+            cal_js,
+        )
         # A log written against another revision has no session to open beside it.
         _gym_log("2026-09-24", {**log, "r": session["revision_id"] + 1})
         day = sync.build(test_db, TODAY)["calendar/2026-09"]["days"]["2026-09-24"]
@@ -756,17 +761,36 @@ class ButtonTest(FilesTestCase):
         self.assertEqual(FakeBucket.uploads, [])
 
     def test_what_storage_and_gym_add_come_out_of_the_published_budget(self):
+        # Seed incompressible titles across the window so the snapshot exceeds
+        # PUBLISHED_BUDGET_BYTES and fit() must trim; subtracting len(tail) keeps the
+        # combined size within budget and trims more when gym= is present.
+        with test_db.workout_change(kind="generate") as change:
+            for offset in range(-20, 25):
+                day = clock.shift(TODAY, offset)
+                noise = "".join(
+                    hashlib.sha256(f"{day}-{i}".encode()).hexdigest() for i in range(6)
+                )
+                change.append(
+                    date=day, sport_type="running", title=noise,
+                    description="Steady.", duration_minutes=45, tss=50,
+                )
         start, end = calendar_page.window(TODAY)
         cal = calendar_days.gather(test_db, start, end, TODAY)
         storage = "&k=" + "x" * 100
         gym = "g" * 1900
+        base = calendar_page.calendar_url(cal, datetime(2026, 9, 30, 7, 2), storage)
         url = calendar_page.calendar_url(cal, datetime(2026, 9, 30, 7, 2), storage, gym=gym)
+        base_packed = base.split("#c=")[1].split("&k=")[0]
         packed, tail = url.split("#c=")[1].split("&k=")
         full_tail = "&k=" + tail
         self.assertEqual(full_tail, f"{storage}&gym={gym}")
+        self.assertLess(len(packed), len(base_packed))
         self.assertLessEqual(
             len(packed) + len(full_tail), calendar_page.PUBLISHED_BUDGET_BYTES,
         )
+        # Unpublished calendar ignores a stray gym argument.
+        unpub = calendar_page.calendar_url(cal, datetime(2026, 9, 30, 7, 2), "", gym=gym)
+        self.assertNotIn("&gym=", unpub)
         # Whole published keyboard stays under Telegram's ~9.9 KB limit with max gym + calendar.
         gym_url = f"https://jlehen.github.io/Stamind/miniapp/#z={gym}{storage}"
         self.assertLess(len(url.encode()) + len(gym_url.encode()), 9500)

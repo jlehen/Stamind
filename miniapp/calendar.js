@@ -6,7 +6,7 @@ import * as logic from "./calendar_logic.js?v=dev";
 import * as listLogic from "./calendar_list_logic.js?v=dev";
 import { renderList } from "./calendar_list.js?v=dev";
 import { element } from "./dom.js?v=dev";
-import { loggedAddress } from "./logic.js?v=dev";
+import { encodeSession } from "./logic.js?v=dev";
 import { initNav } from "./nav.js?v=dev";
 import * as storage from "./storage.js?v=dev";
 
@@ -67,9 +67,6 @@ let showingWeek = false;
 // (DESIGN_calendar_list_view.md §3.5).
 let activeTab = "grid";
 let tappedSub = "done";
-// Initial place waiting for `loadIndex()` to widen `months` past the `#c=` window
-// (DESIGN_page_navigation.md §4).
-let pendingPlace = null;
 
 function stripClass(index) {
   return index < 0 ? "strip" : `strip meso-${index % logic.STRIPS}`;
@@ -108,7 +105,7 @@ function openMeso(meso) {
 }
 
 function openGym(logged) {
-  nav.openUrl(loggedAddress(logged, nav.linkTail()));
+  nav.openLink("index.html", { s: encodeSession(logged.s), l: encodeSession(logged.l) });
 }
 
 function renderCell(iso) {
@@ -294,22 +291,11 @@ async function loadIndex() {
     index = await storage.fetchFile(files, storage.INDEX);
   } catch (problem) {
     console.warn("the index file could not be had", problem);
-    if (pendingPlace) {
-      const place = pendingPlace;
-      pendingPlace = null;
-      applyPlace(place);
-    }
     return;
   }
   const month = months[shown];
   snapshot = logic.withIndex(snapshot, index);
   months = logic.reachableMonths(snapshot);
-  if (pendingPlace) {
-    const place = pendingPlace;
-    pendingPlace = null;
-    applyPlace(place);
-    return;
-  }
   shown = logic.monthOf(months, `${logic.monthKey(month)}-01`);
   renderHead();
   renderMonth();
@@ -396,9 +382,9 @@ function showSheet() {
 }
 
 function closeSheet() {
-  // A day opened from a week card goes back to its week; anything else closes the sheet.
+  // A day opened from a week card goes back to its week when loaded; else closes the sheet.
   openDay = null;
-  if (!showingWeek && fromWeek) {
+  if (!showingWeek && fromWeek && logic.weekSheet(snapshot, fromWeek)) {
     openWeek(fromWeek);
     return;
   }
@@ -441,7 +427,6 @@ function stepDay(delta) {
 
 function openSheet(iso, week = null, { allowEmpty = false } = {}) {
   // The day's sheet; `week` is the Monday of the week whose card opened it.
-  pendingPlace = null;
   const found = logic.sheetFor(snapshot, iso);
   if (!found && !nav.canSend && !allowEmpty) {
     return;
@@ -742,7 +727,6 @@ function openSignalForm(iso, existing) {
 function openWeek(monday, { allowPending = false } = {}) {
   // The week's sheet, in the box the day's sheet uses (DESIGN_calendar_week_sheet.md §2):
   // the week's grade, then each day's name above its cards.
-  pendingPlace = null;
   const week = logic.weekSheet(snapshot, monday);
   if (!week) {
     if (!allowPending) {
@@ -892,7 +876,6 @@ function renderStale() {
 }
 
 function setTab(tab) {
-  pendingPlace = null;
   if (activeTab === tab) {
     return;
   }
@@ -902,7 +885,6 @@ function setTab(tab) {
 }
 
 function setSub(sub) {
-  pendingPlace = null;
   if (tappedSub === sub) {
     return;
   }
@@ -912,7 +894,6 @@ function setSub(sub) {
 }
 
 function turn(step) {
-  pendingPlace = null;
   ui.rangeNote.hidden = true;
   ui.rangeNote.textContent = "";
   const target = shown + step;
@@ -1002,7 +983,7 @@ function applyPlace(place) {
 
 async function start() {
   nav = initNav({
-    page: "calendar",
+    activeTab: "calendar",
     isSheetOpen: () => !ui.sheet.hidden,
     closeSheet: () => {
       if (!ui.sheetBack.hidden && ui.sheetBack.onclick) {
@@ -1032,12 +1013,7 @@ async function start() {
   }
   if (!snapshot) {
     // Started from a tab or link with no `#c=`: load the index file first (§3.3).
-    ui.viewTabs.hidden = true;
-    ui.listSubs.hidden = true;
-    ui.gridView.hidden = true;
-    ui.listView.hidden = true;
-    ui.problem.textContent = "Loading…";
-    ui.problem.hidden = false;
+    fail("Loading…");
     let index;
     try {
       index = await storage.fetchFile(files, storage.INDEX);
@@ -1058,16 +1034,24 @@ async function start() {
   const wantedMonth = place.mo
     || (place.day ? place.day.slice(0, 7) : null)
     || (place.week ? place.week.slice(0, 7) : null);
-  const inSnapshot = !wantedMonth || logic.findMonth(months, wantedMonth) >= 0;
-  if (inSnapshot || !files) {
+  const dayMonth = place.day ? place.day.slice(0, 7) : null;
+  const inSnapshot = (!wantedMonth || logic.findMonth(months, wantedMonth) >= 0)
+    && (!dayMonth || logic.findMonth(months, dayMonth) >= 0);
+  if (files && !inSnapshot) {
+    // Saved place lies outside `#c=`: wait for the index before drawing or clamping (§4).
+    fail("Loading…");
+    try {
+      snapshot = logic.withIndex(snapshot, await storage.fetchFile(files, storage.INDEX));
+      months = logic.reachableMonths(snapshot);
+    } catch (problem) {
+      console.warn("the index file could not be had", problem);
+    }
+    ui.problem.hidden = true;
+    ui.viewTabs.hidden = false;
     applyPlace(place);
-  } else {
-    pendingPlace = place;
-    shown = logic.monthOf(months, snapshot.today);
-    renderHead();
-    renderMonth();
-    loadMonth(months[shown]);
+    return;
   }
+  applyPlace(place);
   if (files) {
     loadIndex();
   }

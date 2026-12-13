@@ -118,14 +118,6 @@ class ChatBot(RunnerMixin, RepliesMixin, MessagesMixin, CallbacksMixin, Schedule
         )
         return gym_button(workouts, today)
 
-    def _gym_button(self) -> Optional[Tuple[str, str]]:
-        """The gym button's label and the address it opens, or None (§6)."""
-        found = self._gym_session()
-        if found is None:
-            return None
-        label, workout = found
-        return label, logger.session_url(workout, page_files.button_params(runtime.db))
-
     async def _refresh_gym_button(self, chat_id: int) -> None:
         """Sends one line under a fresh keyboard when the gym button the chat holds no longer
         opens the session it should: a reply with inline buttons brings no keyboard
@@ -145,9 +137,9 @@ class ChatBot(RunnerMixin, RepliesMixin, MessagesMixin, CallbacksMixin, Schedule
             journal.record("bot.event", f"gym button not refreshed: {exc}", lvl="warn",
                            chat=chat_id)
 
-    def _page_buttons(self, gym_packed: str = "") -> Tuple[
-        Tuple[str, str], Optional[Tuple[str, str]], Optional[Tuple[str, str]]
-    ]:
+    def _page_buttons(
+        self, storage: str = "", gym_packed: str = "",
+    ) -> Tuple[Tuple[str, str], Optional[Tuple[str, str]]]:
         """The reply keyboard's page cells. Unpublished: calendar and "Goals & plan"
         snapshots (DESIGN_calendar_miniapp.md §5, §3.7). Published: calendar alone, carrying
         storage params and `gym_packed` for the Gym tab (DESIGN_page_navigation.md §3.3, §3.6)."""
@@ -155,14 +147,12 @@ class ChatBot(RunnerMixin, RepliesMixin, MessagesMixin, CallbacksMixin, Schedule
         start, end = calendar_page.window(today)
         cal = calendar_days.gather(runtime.db, start, end, today)
         now = clock.now()
-        storage = page_files.button_params(runtime.db)
         if storage:
             cal_url = calendar_page.calendar_url(cal, now, storage, gym=gym_packed)
-            return (CALENDAR_LABEL, cal_url), None, None
+            return (CALENDAR_LABEL, cal_url), None
         return (
             (CALENDAR_LABEL, calendar_page.calendar_url(cal, now)),
             (PLAN_LABEL, plan_page.plan_url(cal, now)),
-            None,
         )
 
     def _keyboard(self, chat_id: int):
@@ -171,18 +161,17 @@ class ChatBot(RunnerMixin, RepliesMixin, MessagesMixin, CallbacksMixin, Schedule
         DESIGN_calendar_miniapp.md §5, DESIGN_page_navigation.md §3.3, §3.6). Records the gym
         button's address as the chat's: a keyboard Telegram refuses would be refused again
         under any later line."""
+        storage = page_files.button_params(runtime.db)
         found = self._gym_session()
         gym = None
         gym_packed = ""
         if found is not None:
             label, workout = found
             gym_packed = logger.pack_session(workout)
-            storage = page_files.button_params(runtime.db)
             gym = (label, f"{logger.PAGE_URL}#z={gym_packed}{storage}")
-        calendar, plan, progress = self._page_buttons(gym_packed)
-        published = plan is None and progress is None
+        calendar, plan = self._page_buttons(storage, gym_packed)
         keyboard = telegram_api.reply_keyboard(
-            simple_keyboard_rows(gym, calendar, plan, progress, published=published)
+            simple_keyboard_rows(gym, calendar, plan, published=bool(storage))
         )
         self.gym_shown[chat_id] = gym[1] if gym is not None else None
         return keyboard

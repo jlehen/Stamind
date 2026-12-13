@@ -1,6 +1,6 @@
-"""The Progress page's file and its address (DESIGN_progress_page.md §3, §4, §5): what
-`sm progress` draws, in its words and never wrapped (§4.1); the page formats only numbers.
-`timeline_rows` is imported inside `progress_file`, so no command loads Garmin at start.
+"""The Progress page's file (DESIGN_progress_page.md §3, §4): what `sm progress` draws, in
+its words and never wrapped (§4.1); the page formats only numbers. `timeline_rows` is
+imported inside `progress_file`, so no command loads Garmin at start.
 """
 from datetime import datetime
 from typing import Any, Dict, List, Optional
@@ -22,15 +22,6 @@ from stamind.db.retrospectives import PLAN
 from stamind.sports import canonical_sport
 from stamind.cli.render.calendar_page import VERSION
 from stamind.cli.render.session_lines import sport_emoji
-
-# The page the Pages deploy publishes beside the calendar (§3).
-PAGE_URL = "https://jlehen.github.io/Stamind/miniapp/progress.html"
-
-
-def progress_url(storage: str) -> str:
-    """The page's address: no snapshot, only the way to the file, which `storage` carries
-    (§5). The bot draws the button only where the pages are published."""
-    return f"{PAGE_URL}#{storage.lstrip('&')}"
 
 
 def sport(grade: SportGrade) -> Dict[str, Any]:

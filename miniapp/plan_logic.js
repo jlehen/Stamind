@@ -7,7 +7,7 @@ import {
 } from "./calendar_logic.js?v=dev";
 
 // Matches `calendar_page.DAYS_AHEAD` (DESIGN_page_navigation.md §4).
-export const CALENDAR_DAYS_AHEAD = 42;
+const CALENDAR_DAYS_AHEAD = 42;
 
 export function wantedMeso(hash) {
   // Mesocycle start date carried after `#m=`, as YYYY-MM-DD; null when absent or malformed
@@ -23,41 +23,28 @@ export function wantedGoal(hash) {
   return isIsoDay(goal) ? goal : null;
 }
 
-export function inCalendarRange(dateOrMonth, today) {
-  // Whether `dateOrMonth`'s month sits on or before the calendar's last month
-  // (`today + 42 days`, DESIGN_page_navigation.md §4, choice 26).
-  if (!dateOrMonth || !today) {
-    return false;
+export function sheetLinks(row, today) {
+  // Links at the foot of a published Plan sheet (DESIGN_page_navigation.md §4, choices 25–26).
+  const lastMonth = today ? addDays(today, CALENDAR_DAYS_AHEAD).slice(0, 7) : "";
+  if (row.kind === "meso") {
+    const links = [];
+    let month = row.date.slice(0, 7);
+    if (row.date <= today && today <= row.end) {
+      month = today.slice(0, 7);
+    }
+    if (lastMonth && month <= lastMonth) {
+      links.push({ label: "🗓 Open in Calendar", page: "calendar.html", params: { mo: month } });
+    }
+    if (row.done) {
+      links.push({ label: "📈 Its record", page: "progress.html",
+                   params: { t: "mesocycles", m: row.date } });
+    }
+    return links;
   }
-  const month = String(dateOrMonth).slice(0, 7);
-  const lastMonth = addDays(today, CALENDAR_DAYS_AHEAD).slice(0, 7);
-  return month <= lastMonth;
-}
-
-export function mesoCalendarMonth(row, today) {
-  // Today's month while the mesocycle runs, otherwise the month it starts (§4).
-  if (row.date <= today && today <= row.end) {
-    return today.slice(0, 7);
+  if (row.kind === "goal" && !row.calledOff && lastMonth && row.date.slice(0, 7) <= lastMonth) {
+    return [{ label: "🗓 Open the day", page: "calendar.html", params: { d: row.date } }];
   }
-  return row.date.slice(0, 7);
-}
-
-export function mesoCalendarLink(row, today) {
-  const month = mesoCalendarMonth(row, today);
-  return inCalendarRange(month, today) ? month : null;
-}
-
-export function mesoRecordLink(row) {
-  // "📈 Its record" shows only once the mesocycle has ended (choice 25).
-  return row.done ? row.date : null;
-}
-
-export function goalCalendarLink(row, today) {
-  // Called-off goals and goals past the calendar's last month omit the link (choice 26).
-  if (row.calledOff || !inCalendarRange(row.date, today)) {
-    return null;
-  }
-  return row.date;
+  return [];
 }
 
 // Stored aim -> display words (DESIGN_strength_season.md §6).

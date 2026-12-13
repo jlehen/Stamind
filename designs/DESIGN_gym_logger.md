@@ -391,9 +391,10 @@ it. Telegram closes the page, and the bot answers "Updated the log of 2026-09-24
 
 > **Amended 2026-12-13 (`DESIGN_page_navigation.md` §3.2, §3.4, §5):** The in-page "‹ Calendar"
 > button is removed; Telegram's `BackButton` (`←`) closes any open gym sheet first and returns to
-> the calendar on `bk=1`. `loggedAddress` now carries the shared navigation tail (`k`, `b`, `f`,
-> optional `gym=`, `ro=1`, `bk=1`) via `nav.js`, so past logs keep the tab bar and `←` (including
-> on out-of-date sessions), and `ro=1` windows treat sending as a browser copy sheet.
+> the calendar on `bk=1`. Calendar now opens past logs through `nav.openLink("index.html",
+> { s, l })`, carrying the shared navigation tail (`k`, `b`, `f`, optional `gym=`, `ro=1`, `bk=1`)
+> so past logs keep the tab bar and `←` (including on out-of-date sessions), and `ro=1` windows
+> treat sending as a browser copy sheet.
 
 **Where the log comes from.** The calendar's month file carries, on each day that has a
 gym log, `gym`: `{"s": …, "l": …}`, the session as §3 writes it and the log as §4 stored

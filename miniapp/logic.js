@@ -85,14 +85,6 @@ export function logFromHash(hash) {
   return decodeSession(encoded);
 }
 
-// The address the calendar's day sheet or List tab opens: `gym` is the day's `{ s, l }`, the
-// session and the log the bot holds for it (§8), and `tail` is the shared navigation suffix
-// built by `nav.js` (DESIGN_page_navigation.md §5).
-export function loggedAddress(gym, tail = "") {
-  const extra = tail ? `&${tail}` : "";
-  return `./index.html#s=${encodeSession(gym.s)}&l=${encodeSession(gym.l)}${extra}`;
-}
-
 // A button drawn before the exercise names became keys still carries a version 1 session, and
 // the page tells the athlete so instead of drawing it (DESIGN_exercise_table.md §8). So does a
 // past log from a month file built before then: its session is version 1 too.

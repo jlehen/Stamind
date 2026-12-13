@@ -823,11 +823,11 @@ test("a log stored before the names became keys opens once its names are convert
 
 test("a past log from a month file built before the names became keys is out of date", () => {
   // Such a file holds the old names and a version 1 session, so the page draws nothing.
-  const address = logic.loggedAddress({
-    s: { v: 1, r: 727, d: "2026-09-24", x: [{ n: "belt squat", s: 3, lo: 4, hi: 6, kg: 140 }] },
-    l: { ...SENT_LOG, v: 1, x: [{ n: "belt squat", p: 1, sets: [[5, 140, 40]] }] },
-  });
-  const hash = address.slice(address.indexOf("#"));
+  const s = {
+    v: 1, r: 727, d: "2026-09-24", x: [{ n: "belt squat", s: 3, lo: 4, hi: 6, kg: 140 }],
+  };
+  const l = { ...SENT_LOG, v: 1, x: [{ n: "belt squat", p: 1, sets: [[5, 140, 40]] }] };
+  const hash = `#s=${logic.encodeSession(s)}&l=${logic.encodeSession(l)}`;
   assert.equal(logic.isCurrent(logic.sessionFromHash(hash)), false);
   // The athlete tapped a day in the calendar, not a button, so the line says another thing.
   assert.equal(logic.outOfDateLine(logic.logFromHash(hash)),
@@ -907,9 +907,8 @@ test("an opened log keeps the W marks it carries, over the page's guess", () => 
 
 test("the calendar's address carries the session and the log, and a gym address no log", () => {
   const session = logic.sessionFromHash(EXAMPLE_HASH);
-  const address = logic.loggedAddress({ s: session, l: SENT_LOG });
-  assert.match(address, /^\.\/index\.html#s=/);
-  const hash = `${address.slice(address.indexOf("#"))}&tgWebAppVersion=8.0`;
+  const hash = `#s=${logic.encodeSession(session)}&l=${logic.encodeSession(SENT_LOG)}`
+    + "&tgWebAppVersion=8.0";
   assert.deepEqual(logic.sessionFromHash(hash), session);
   assert.deepEqual(logic.logFromHash(hash), SENT_LOG);
   assert.equal(logic.logFromHash(EXAMPLE_HASH), null);
@@ -1123,7 +1122,7 @@ test("sessionChanged flags in-progress cards from another revision and hides onc
   assert.equal(logic.sessionChanged(finished, newer), false);
 });
 
-test("loggedAddress appends shared nav tail and needsClosingConfirm tracks unsent work", () => {
+test("needsClosingConfirm tracks unsent started work", () => {
   const session = logic.sessionFromHash(EXAMPLE_HASH);
   const state = logic.newState(session);
   assert.equal(logic.needsClosingConfirm(state), false);
@@ -1137,8 +1136,4 @@ test("loggedAddress appends shared nav tail and needsClosingConfirm tracks unsen
 
   const ticked = logic.toggleDone(state, 0, 0, 10);
   assert.equal(logic.needsClosingConfirm(ticked), true);
-
-  const gym = { s: session, l: logic.buildLog(ticked, END) };
-  assert.match(logic.loggedAddress(gym, "k=K&b=B&f=F&bk=1"),
-               /^\.\/index\.html#s=[^&]+&l=[^&]+&k=K&b=B&f=F&bk=1$/);
 });

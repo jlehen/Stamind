@@ -15,8 +15,8 @@ from stamind.clock import day_str, parse_date
 from stamind.sports import canonical_sport
 from stamind.types import Workout
 
-# The Progress label: a page button where the pages are published, else this command
-# (DESIGN_progress_page.md §5).
+# The Progress label: dropped from the keyboard where published (tab bar reaches it),
+# else runs `progress --chart` (DESIGN_page_navigation.md §3.6).
 PROGRESS_LABEL = "📈 Progress"
 
 # Reply-keyboard label → fixed argv; None arms free-text capture (§5.1/§5.2).
@@ -44,19 +44,16 @@ PLAN_SLOT = 3
 
 
 def simple_keyboard_rows(
-    gym: Any = None, calendar: Any = None, plan: Any = None, progress: Any = None,
-    published: bool = False,
+    gym: Any = None, calendar: Any = None, plan: Any = None, published: bool = False,
 ) -> List[List[Any]]:
     """The §5.1 reply keyboard's labels in the rows the bot attaches. `gym`, a label or a
-    (label, url) pair, takes the first row alone (DESIGN_gym_logger.md §6); `calendar`,
-    `plan` and `progress` are page cells in their slots (DESIGN_calendar_miniapp.md §6,
-    §3.7; DESIGN_progress_page.md §5). Where `published`, Plan and Progress leave the
-    keyboard for the pages' tab bar (DESIGN_page_navigation.md §3.6)."""
+    (label, url) pair, takes the first row alone (DESIGN_gym_logger.md §6); `calendar` and
+    `plan` are page cells in their slots (DESIGN_calendar_miniapp.md §6, §3.7). Where
+    `published`, Plan and Progress leave the keyboard for the pages' tab bar
+    (DESIGN_page_navigation.md §3.6)."""
     cells: List[Any] = [label for label, _ in SIMPLE_KEYBOARD]
     if published:
         cells.remove(PROGRESS_LABEL)
-    elif progress is not None:
-        cells[cells.index(PROGRESS_LABEL)] = progress
     if calendar is not None:
         cells.insert(CALENDAR_SLOT, calendar)
     if plan is not None and not published:

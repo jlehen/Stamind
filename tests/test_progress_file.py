@@ -12,7 +12,7 @@ from tests.test_page_files import (
     BUCKET, FOLDER, KEY, TOKEN, TODAY, FakeBucket, FilesTestCase, test_db, use_storage,
 )
 
-from stamind.cli.render import calendar_page, progress_page
+from stamind.cli.render import calendar_page
 from stamind.config import config
 from stamind.page_files import recipe, sync
 
@@ -196,15 +196,10 @@ class ProgressFileTest(FilesTestCase):
         self.assertEqual(cycling["mesocycles"][1]["focus"], "Build the engine.\n\nMost of it "
                                                             "easy, one quality day a week.")
 
-    def test_the_button_fits_the_256_bytes_taken_from_the_calendar(self):
-        # DESIGN_progress_page.md §5: the keyboard's worst case does not grow.
+    def test_the_bucket_params_fit_the_128_bytes_reserved_for_gym(self):
+        # DESIGN_strength_progress.md §8: the gym button's bucket values fit 128 bytes.
         use_storage(self)
         run_cli(["data", "publish"])
-        url = progress_page.progress_url(sync.button_params(test_db))
-        self.assertEqual(url, f"{progress_page.PAGE_URL}#k={KEY}&b={BUCKET}&f={FOLDER}")
-        self.assertLessEqual(len(url.encode()) + len("📈 Progress".encode()), 256)
-        # The gym button's bucket values fit the 128 bytes after them
-        # (DESIGN_strength_progress.md §8).
         self.assertLessEqual(len(sync.button_params(test_db).encode()), 128)
         self.assertEqual(calendar_page.BUDGET_BYTES, 5 * 1024 - 256 - 128)
 

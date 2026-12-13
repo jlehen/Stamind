@@ -180,11 +180,10 @@ test("initNav wires BackButton, tab bar, place saving, same-page reload and Tele
   try {
     let sheetOpen = true;
     const handle = nav.initNav({
-      page: "gym",
       activeTab: null,
       isSheetOpen: () => sheetOpen,
       closeSheet: () => { sheetOpen = false; },
-      placeKeys: ["mo"],
+      placeKeys: ["mo", "w"],
       getPlace: () => ({ mo: "2026-12" }),
     });
     assert.equal(calls.swipesOff, 1);
@@ -207,10 +206,19 @@ test("initNav wires BackButton, tab bar, place saving, same-page reload and Tele
     assert.deepEqual(calls.replaced, [`./index.html#z=G1&${STORAGE}`]);
     assert.equal(calls.reloaded, 1);
 
-    // openLink writes place before navigating; closing confirmation deduplicates toggles.
-    handle.openLink("calendar.html", { d: "2026-12-13" });
-    assert.match(calls.stateReplaced[0], /^#mo=2026-12&s=P&l=L&/);
+    // openLink merges per-link place override onto getPlace before navigating.
+    handle.openLink("calendar.html", { d: "2026-12-13" }, { place: { w: "2026-12-07" } });
+    assert.match(calls.stateReplaced[0], /^#mo=2026-12&w=2026-12-07&s=P&l=L&/);
     assert.equal(location.href, `./calendar.html#d=2026-12-13&${STORAGE}&gym=G1&bk=1`);
+
+    // linkRow builds a quiet row button with an aria-hidden › chevron.
+    let rowClicks = 0;
+    const row = nav.linkRow("Open", () => { rowClicks += 1; });
+    assert.equal(row.tagName, "BUTTON");
+    assert.equal(row.textContent, "Open›");
+    assert.equal(row.children[1].getAttribute("aria-hidden"), "true");
+    row.click();
+    assert.equal(rowClicks, 1);
 
     handle.setClosingConfirmation(true);
     handle.setClosingConfirmation(true);

@@ -210,7 +210,7 @@ test("wantedGoal reads goal=YYYY-MM-DD and rejects malformed dates", () => {
   assert.equal(logic.wantedGoal("#m=2026-12-09"), null);
 });
 
-test("plan link helpers gate calendar range (+42d), running mesocycle, ended record and called-off",
+test("sheetLinks gates calendar range (+42d), running mesocycle, ended record and called-off",
      () => {
   const today = "2026-12-13"; // +42d = 2027-01-24 -> last month is 2027-01
   const rows = logic.planRows({
@@ -230,20 +230,23 @@ test("plan link helpers gate calendar range (+42d), running mesocycle, ended rec
   const byName = (name) => rows.find((r) => r.kind === "meso" && r.name === name);
   const byText = (text) => rows.find((r) => r.kind === "goal" && r.text === text);
 
-  assert.equal(logic.mesoCalendarLink(byName("Past"), today), "2026-10");
-  assert.equal(logic.mesoRecordLink(byName("Past")), "2026-10-05");
-
+  assert.deepEqual(logic.sheetLinks(byName("Past"), today), [
+    { label: "🗓 Open in Calendar", page: "calendar.html", params: { mo: "2026-10" } },
+    { label: "📈 Its record", page: "progress.html", params: { t: "mesocycles", m: "2026-10-05" } },
+  ]);
   // Running mesocycle opens today's month and has no record yet (choice 25).
-  assert.equal(logic.mesoCalendarLink(byName("Running"), today), "2026-12");
-  assert.equal(logic.mesoRecordLink(byName("Running")), null);
-
-  assert.equal(logic.mesoCalendarLink(byName("Near"), today), "2027-01");
-  assert.equal(logic.mesoRecordLink(byName("Near")), null);
-
+  assert.deepEqual(logic.sheetLinks(byName("Running"), today), [
+    { label: "🗓 Open in Calendar", page: "calendar.html", params: { mo: "2026-12" } },
+  ]);
+  assert.deepEqual(logic.sheetLinks(byName("Near"), today), [
+    { label: "🗓 Open in Calendar", page: "calendar.html", params: { mo: "2027-01" } },
+  ]);
   // Past today + 42d hides the calendar link (choice 26).
-  assert.equal(logic.mesoCalendarLink(byName("Far"), today), null);
+  assert.deepEqual(logic.sheetLinks(byName("Far"), today), []);
 
-  assert.equal(logic.goalCalendarLink(byText("Called off"), today), null);
-  assert.equal(logic.goalCalendarLink(byText("In range"), today), "2027-01-29");
-  assert.equal(logic.goalCalendarLink(byText("Too far"), today), null);
+  assert.deepEqual(logic.sheetLinks(byText("Called off"), today), []);
+  assert.deepEqual(logic.sheetLinks(byText("In range"), today), [
+    { label: "🗓 Open the day", page: "calendar.html", params: { d: "2027-01-29" } },
+  ]);
+  assert.deepEqual(logic.sheetLinks(byText("Too far"), today), []);
 });

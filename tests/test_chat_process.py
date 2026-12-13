@@ -199,7 +199,7 @@ class GymKeyboardTest(unittest.TestCase):
         self.db = bind_test_db(test_db_path("test_chat_process.db"))
         # The page cells have their own case below; here they are fixed cells.
         patcher = mock.patch.object(ChatBot, "_page_buttons",
-                                    return_value=(self.CALENDAR, self.PLAN, None))
+                                    return_value=(self.CALENDAR, self.PLAN))
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -247,7 +247,7 @@ class GymButtonRefreshTest(unittest.IsolatedAsyncioTestCase):
         self.db = bind_test_db(test_db_path("test_chat_process.db"))
         patcher = mock.patch.object(
             ChatBot, "_page_buttons",
-            return_value=(GymKeyboardTest.CALENDAR, GymKeyboardTest.PLAN, None))
+            return_value=(GymKeyboardTest.CALENDAR, GymKeyboardTest.PLAN))
         patcher.start()
         self.addCleanup(patcher.stop)
         self.today = clock.today_str()
@@ -277,7 +277,8 @@ class GymButtonRefreshTest(unittest.IsolatedAsyncioTestCase):
             "🏋️ The gym button now opens today's session: Light lift.",
         ])
         _kind, rows = self.chat_bot.bot.sent[-1][2]["reply_markup"]
-        self.assertEqual(rows[0][0], self.chat_bot._gym_button())
+        light = self.db.get_workout(self.today, "strength_training")
+        self.assertEqual(rows[0][0], ("🏋️ Log today's gym", logger.session_url(light)))
         await self.reply("Anything else?\n", self.with_a_button())
         self.assertEqual(len(self.chat_bot.bot.sent), 4)
 
@@ -300,7 +301,7 @@ class GymButtonRefreshTest(unittest.IsolatedAsyncioTestCase):
         storage = "&k=KEY&b=bucket&f=123"
         with mock.patch.object(app_module.page_files, "button_params", return_value=storage):
             await self.chat_bot._send_keyed(42, "Good morning.")
-            self.assertTrue(self.chat_bot._gym_button()[1].endswith(storage))
+            self.assertTrue(self.chat_bot.gym_shown[42].endswith(storage))
             await self.reply("Anything else?\n", self.with_a_button())
         self.assertEqual(len(self.chat_bot.bot.sent), 2)
 

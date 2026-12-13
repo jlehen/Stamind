@@ -1986,12 +1986,10 @@ const NAV_PROGRESS = {
 
 const NAV_PROPOSAL = {
   v: 1, id: 7,
-  page: {
-    summary: "Shifted for fatigue.",
-    cards: [{ d: "2026-12-15", line: "Tue 15 · Easy run, 40 min", why: "", changes: [],
-              text: "Easy run.", before: "", open: true }],
-    notice: "",
-  },
+  summary: "Shifted for fatigue.",
+  cards: [{ d: "2026-12-15", line: "Tue 15 · Easy run, 40 min", why: "", changes: [],
+            text: "Easy run.", before: "", open: true }],
+  notice: "",
 };
 
 test("tab bar shows on the four pages with current tab marked, and not on details", async (t) => {
@@ -2037,7 +2035,7 @@ test("calendar opened by a tab draws from index and month without did-not-fit wh
     await page.waitForSelector(".cell");
     assert.equal(await page.locator("#title").textContent(), "December 2026");
     assert.equal((await page.locator("body").textContent()).includes("did not fit"), false);
-    await page.locator('.cell[data-day="2026-12-02"]').click();
+    await page.locator(".cell:has(.num:text-is('2'))").click();
     assert.equal(await page.locator("#sheet-title").textContent(), "2 Dec");
     assert.match(await page.locator("#sheet-body").textContent(), /Tempo run/);
   });
@@ -2097,7 +2095,9 @@ test("returning via back restores Intensity meso sheet, cross-month day, and old
     await page.waitForSelector("#record-sheet:not([hidden])");
     await page.locator("#sheet-body button", { hasText: "Open in Plan" }).click();
     await page.waitForURL(/plan\.html#m=2026-10-05&/);
+    await page.waitForSelector("#row-sheet:not([hidden])");
     await page.evaluate(() => window.__backClick());
+    assert.equal(await page.locator("#row-sheet").isVisible(), false);
     await page.evaluate(() => window.__backClick());
     await page.waitForURL(/progress\.html#.*t=intensity.*m=2026-10-05/);
     await page.waitForSelector("#record-sheet:not([hidden])");
@@ -2107,8 +2107,20 @@ test("returning via back restores Intensity meso sheet, cross-month day, and old
     await page.goto(`${site}/calendar.html#mo=2026-11&w=2026-11-30&d=2026-12-02&${files.query}`,
                     { waitUntil: "networkidle" });
     await page.waitForSelector("#day-sheet:not([hidden])");
+    await page.waitForFunction(
+      () => document.getElementById("sheet-body").textContent.includes("Tempo run"),
+    );
     assert.equal(await page.locator("#title").textContent(), "November 2026");
     assert.equal(await page.locator("#sheet-title").textContent(), "2 Dec");
+    await page.locator("#sheet-body .sheet-meso").click();
+    await page.waitForURL(/plan\.html#m=2026-11-30&/);
+    await page.waitForSelector("#row-sheet:not([hidden])");
+    await page.evaluate(() => window.__backClick());
+    await page.evaluate(() => window.__backClick());
+    await page.waitForURL(/calendar\.html#.*mo=2026-11.*d=2026-12-02/);
+    await page.waitForFunction(
+      () => document.getElementById("sheet-body").textContent.includes("Tempo run"),
+    );
 
     // 3. Older month on a `#c=` calendar waits for index before placing.
     const snap = {
@@ -2116,8 +2128,8 @@ test("returning via back restores Intensity meso sheet, cross-month day, and old
       from: "2026-11-15", to: "2027-01-24", goal: null, goals: [], meso: NAV_MESOS,
       fit: ["2026-12-01", "2027-01-01"], days: {},
     };
-    await page.goto(`${site}/calendar.html#mo=2026-10&c=${await packed(snap)}&${files.query}`,
-                    { waitUntil: "networkidle" });
+    await page.goto(`${site}/calendar.html#mo=2026-10&c=${await packed(snap)}&${files.query}`);
+    await page.reload({ waitUntil: "networkidle" });
     await page.waitForFunction(
       () => document.getElementById("title").textContent === "October 2026",
     );
@@ -2132,13 +2144,27 @@ test("details window sets ro=1: calendar hides sends, no Gym tab, empty day open
       "calendar/2026-12": NAV_DEC,
       [storage.PROPOSAL]: NAV_PROPOSAL,
     });
+    // Proposal card link opens the empty day's sheet with ro=1 and no Gym tab.
     await page.goto(`${site}/details.html#p=7&${files.query}`, { waitUntil: "networkidle" });
     await page.locator(".link-row", { hasText: "Open the day" }).click();
     await page.waitForURL(/calendar\.html#d=2026-12-15&.*ro=1/);
     await page.waitForSelector("#day-sheet:not([hidden])");
+    await page.waitForFunction(
+      () => document.getElementById("sheet-body").textContent.includes("Nothing on this day."),
+    );
     assert.equal(await page.locator("#sheet-title").textContent(), "15 Dec");
-    assert.match(await page.locator("#sheet-body").textContent(), /Nothing on this day\./);
     assert.equal(await page.locator(".sig-add-btn").count(), 0);
+    assert.equal(await page.locator('#tab-bar .tab-btn[data-tab="gym"]').count(), 0);
+
+    // Day view link opens that day's month with ro=1 and keeps the day sheet closed (choice 28).
+    await page.goto(`${site}/details.html#d=2026-12-02&${files.query}`,
+                    { waitUntil: "networkidle" });
+    await page.locator("#details button.full-day", { hasText: "Open in Calendar" }).click();
+    await page.waitForURL(/calendar\.html#mo=2026-12&.*ro=1/);
+    await page.waitForFunction(
+      () => document.getElementById("title").textContent === "December 2026",
+    );
+    assert.equal(await page.locator("#day-sheet").isVisible(), false);
     assert.equal(await page.locator('#tab-bar .tab-btn[data-tab="gym"]').count(), 0);
   });
 });
@@ -2153,8 +2179,8 @@ test("Gym tab opens the session gym= carries and hides when gym= is absent", asy
     await page.goto(`${site}/calendar.html#${files.query}`, { waitUntil: "networkidle" });
     assert.equal(await page.locator('#tab-bar .tab-btn[data-tab="gym"]').count(), 0);
 
-    await page.goto(`${site}/calendar.html#${files.query}&gym=${gymPacked}`,
-                    { waitUntil: "networkidle" });
+    await page.goto(`${site}/calendar.html#${files.query}&gym=${gymPacked}`);
+    await page.reload({ waitUntil: "networkidle" });
     await page.locator('#tab-bar .tab-btn[data-tab="gym"]').click();
     await page.waitForURL(/index\.html#z=/);
     await page.waitForSelector(".card");
@@ -2200,7 +2226,7 @@ test("past gym log shows back and tab bar, Gym tab opens coming session, back cl
     });
     await page.goto(`${site}/calendar.html#${files.query}&gym=${gymPacked}`,
                     { waitUntil: "networkidle" });
-    await page.locator('.cell[data-day="2026-12-10"]').click();
+    await page.locator(".cell:has(.num:text-is('10'))").click();
     await page.locator("#sheet-body button", { hasText: "Open the gym log" }).click();
     await page.waitForURL(/index\.html#s=.*bk=1/);
     await page.waitForSelector(".card");
@@ -2215,8 +2241,11 @@ test("past gym log shows back and tab bar, Gym tab opens coming session, back cl
     assert.equal(await page.locator("#order-sheet").isVisible(), false);
     assert.match(page.url(), /index\.html#s=/);
 
-    // Tapping the Gym tab replaces the past log with the coming gym session.
-    await page.locator('#tab-bar .tab-btn[data-tab="gym"]').click();
+    // Tapping the Gym tab replaces the past log with the coming gym session and reloads.
+    await Promise.all([
+      page.waitForEvent("load"),
+      page.locator('#tab-bar .tab-btn[data-tab="gym"]').click(),
+    ]);
     await page.waitForURL(/index\.html#z=/);
     await page.waitForSelector(".card");
     assert.equal(await page.locator("#title").textContent(), "Gym: lower body strength");

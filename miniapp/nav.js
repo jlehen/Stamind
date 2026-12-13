@@ -118,14 +118,23 @@ function telegramHas(tg, version) {
   return Boolean(tg && typeof tg.isVersionAtLeast === "function" && tg.isVersionAtLeast(version));
 }
 
+export function linkRow(label, onClick, className = "link-row") {
+  // Quiet secondary row button with a decorative trailing `›` (DESIGN_page_navigation.md §4).
+  const btn = element("button", className);
+  btn.type = "button";
+  const chev = element("span", "list-chev", "›");
+  chev.setAttribute("aria-hidden", "true");
+  btn.append(element("span", "", label), chev);
+  btn.addEventListener("click", onClick);
+  return btn;
+}
+
 export function initNav({
-  page = "",
-  activeTab = page,
+  activeTab = null,
   isSheetOpen = () => false,
   closeSheet = () => {},
   getPlace = null,
   placeKeys = [],
-  showTabs = true,
 } = {}) {
   const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
   const inTelegram = Boolean(tg && tg.platform && tg.platform !== "unknown");
@@ -185,8 +194,8 @@ export function initNav({
   syncBack();
 
   // Bottom tab bar (§3.1): shown on the four main pages when published.
-  const tabs = showTabs ? visibleTabs(context) : [];
   const bar = document.getElementById("tab-bar");
+  const tabs = bar ? visibleTabs(context) : [];
   if (bar && tabs.length) {
     bar.replaceChildren();
     for (const tab of tabs) {
@@ -218,27 +227,19 @@ export function initNav({
     document.body.classList.add("has-tab-bar");
   }
 
-  function savePlace() {
-    if (!getPlace) {
+  function savePlace(extra = null) {
+    if (!placeKeys.length) {
       return;
     }
-    const nextHash = replacePlaceHash(window.location.hash, placeKeys, getPlace());
+    const place = { ...(getPlace ? getPlace() : {}), ...(extra || {}) };
+    const nextHash = replacePlaceHash(window.location.hash, placeKeys, place);
     const url = nextHash || (window.location.pathname + window.location.search);
     window.history.replaceState(null, "", url);
   }
 
   function openLink(targetPage, params = {}, options = {}) {
-    savePlace();
+    savePlace(options.place);
     window.location.href = linkAddress(targetPage, params, context, options);
-  }
-
-  function openUrl(url) {
-    savePlace();
-    window.location.href = url;
-  }
-
-  function linkTail(options = {}) {
-    return sharedTail(context, { back: true, ...options });
   }
 
   let closingConfirm = null;
@@ -267,8 +268,6 @@ export function initNav({
     canSend: sendAllowed,
     syncBack,
     openLink,
-    openUrl,
-    linkTail,
     setClosingConfirmation,
   };
 }

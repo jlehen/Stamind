@@ -275,19 +275,15 @@ class GymButtonTest(unittest.TestCase):
         self.assertIsNone(keyboards.keyboard_action(keyboards.CALENDAR_LABEL))
         self.assertIsNone(keyboards.keyboard_action(keyboards.PLAN_LABEL))
 
-    def test_where_the_pages_are_published_progress_is_a_page_cell_in_its_place(self):
-        """DESIGN_progress_page.md §5: the page in place of the command; without it, the
-        command button, which an old keyboard's tap still runs."""
-        progress = (keyboards.PROGRESS_LABEL, "https://x/progress.html#k=a&b=b&f=f")
-        rows = keyboards.simple_keyboard_rows(progress=progress)
-        self.assertEqual(rows[0], ["📅 Today", progress])
+    def test_progress_stays_a_command_unpublished_and_leaves_the_published_keyboard(self):
+        """DESIGN_progress_page.md §5, DESIGN_page_navigation.md §3.6: unpublished keeps the
+        command button; published drops Plan and Progress for the bottom tab bar."""
         self.assertEqual(keyboards.simple_keyboard_rows()[0], ["📅 Today", "📈 Progress"])
         self.assertEqual(
             keyboards.keyboard_action(keyboards.PROGRESS_LABEL), ("run", ["progress", "--chart"])
         )
         self.assertIn("📈 Progress — how your weeks and mesocycles went",
                       keyboards.SIMPLE_WELCOME)
-        # Published navigation drops Plan and Progress for the in-page tab bar (§3.6).
         cal = (keyboards.CALENDAR_LABEL, "https://x/calendar.html#c=eJw")
         gym = ("🏋️ Log today's gym", "https://x/#z=e30")
         self.assertEqual(

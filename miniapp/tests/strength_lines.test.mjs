@@ -200,6 +200,7 @@ test("dayElement renders plain <p> without onDayTap and tappable <button> with â
      () => {
   function fakeNode(tag) {
     const handlers = {};
+    const attrs = {};
     return {
       tagName: tag.toUpperCase(),
       children: [],
@@ -207,6 +208,8 @@ test("dayElement renders plain <p> without onDayTap and tappable <button> with â
       get textContent() {
         return this.children.map((c) => (typeof c === "string" ? c : c.textContent)).join("");
       },
+      setAttribute(k, v) { attrs[k] = v; },
+      getAttribute(k) { return attrs[k]; },
       append(...nodes) { this.children.push(...nodes); },
       addEventListener(type, fn) { handlers[type] = fn; },
       click() { if (handlers.click) { handlers.click(); } },
@@ -223,6 +226,7 @@ test("dayElement renders plain <p> without onDayTap and tappable <button> with â
     const linked = lines.dayElement(block, false, (date) => tapped.push(date));
     assert.equal(linked.children[0].tagName, "BUTTON");
     assert.equal(linked.children[0].textContent, "Fri 4 Dec Â· lightâ€º");
+    assert.equal(linked.children[0].children[1].getAttribute("aria-hidden"), "true");
     linked.children[0].click();
     assert.deepEqual(tapped, ["2026-12-04"]);
   } finally {
