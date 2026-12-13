@@ -2294,3 +2294,124 @@ test("calendar opened by a tab with missing index says Try again without going b
     assert.equal(text.toLowerCase().includes("go back"), false);
   });
 });
+
+test("calendar upcoming gym opens live logger, keeps Export, handles Gym tab and ro=1",
+     async (t) => {
+  await onPhone(t, async (page, site) => {
+    const tuesdaySession = {
+      v: 2, r: 901, d: "2026-12-15", t: "Tuesday Strength",
+      x: [{ n: "SQUAT/BELT_SQUAT", s: 3, lo: 4, hi: 6, kg: 140 }],
+      notes: "Stay crisp.",
+    };
+    const fridaySession = {
+      v: 2, r: 902, d: "2026-12-18", t: "Friday Strength",
+      x: [{ n: "PULL_UP/PULL_UP", s: 3, lo: 6, hi: 8, kg: null }],
+      notes: "Full range.",
+    };
+    const dec = {
+      v: 1, weeks: {}, sheets: {},
+      days: {
+        "2026-12-10": {
+          x: [{ i: "🏋️", g: "ok", l: "50′" }],
+          sheet: [["Done", ["🏋️ Past gym · 50 min"]]],
+          gym: LOGGED_DAY.gym,
+          gym_session: LOGGED_DAY.gym.s,
+        },
+        "2026-12-15": {
+          x: [{ i: "🏋️", l: "50′" }],
+          sheet: [["Planned", ["🏋️ Tuesday Strength — 50 min"]]],
+          gym_session: tuesdaySession,
+          llm: { r: 901, text: "Prompt for Tuesday" },
+        },
+        "2026-12-18": {
+          x: [{ i: "🏋️", l: "45′" }],
+          sheet: [["Planned", ["🏋️ Friday Strength — 45 min"]]],
+          gym_session: fridaySession,
+          llm: { r: 902, text: "Prompt for Friday" },
+        },
+      },
+    };
+    const gymPacked = await packed(tuesdaySession);
+    const files = await setupNavBucket(page, {
+      [storage.INDEX]: NAV_INDEX,
+      "calendar/2026-12": dec,
+    });
+    await page.goto(`${site}/calendar.html#${files.query}&gym=${gymPacked}`,
+                    { waitUntil: "networkidle" });
+
+    // A day that already has a saved gym log shows only "Open the gym log", not the logger button.
+    await page.locator(".cell:has(.num:text-is('10'))").click();
+    assert.equal(await page.getByRole("button", { name: "🏋️ Open the gym log" }).count(), 1);
+    assert.equal(await page.getByRole("button", { name: "🏋️ Open the gym logger" }).count(), 0);
+    await page.locator("#sheet-close").click();
+
+    // Friday (not the nearest gym day) shows both "Open the gym logger" and "Export gym for LLM".
+    await page.locator(".cell:has(.num:text-is('18'))").click();
+    assert.equal(await page.getByRole("button", { name: "🏋️ Open the gym logger" }).count(), 1);
+    assert.equal(await page.getByRole("button", { name: "📋 Export gym for LLM" }).count(), 1);
+
+    await page.getByRole("button", { name: "🏋️ Open the gym logger" }).click();
+    await page.waitForURL(/index\.html#s=.*bk=1/);
+    await page.waitForSelector(".card");
+    assert.equal(await page.locator("#title").textContent(), "Friday Strength");
+    assert.equal(await page.locator("#import-text").isVisible(), true);
+    assert.equal(await page.evaluate(() => window.__mainButton), true);
+    assert.equal(await page.evaluate(() => window.__backButton), true);
+    await page.waitForFunction(() => !document.getElementById("export-llm").hidden);
+    // Gym tab stays unmarked on Friday because Tuesday is the nearest coming session.
+    assert.equal(
+      await page.locator('#tab-bar .tab-btn[data-tab="gym"]').getAttribute("aria-current"),
+      null,
+    );
+
+    // ← returns to Calendar with Friday's day sheet open.
+    await page.evaluate(() => window.__backClick());
+    await page.waitForURL(/calendar\.html#/);
+    await page.waitForFunction(
+      () => document.getElementById("sheet-title").textContent === "18 Dec",
+    );
+
+    // Reopen Friday and tap the Gym tab: switches to Tuesday's coming session and marks Gym.
+    await page.getByRole("button", { name: "🏋️ Open the gym logger" }).click();
+    await page.waitForURL(/index\.html#s=.*bk=1/);
+    await page.waitForSelector(".card");
+    await Promise.all([
+      page.waitForEvent("load"),
+      page.locator('#tab-bar .tab-btn[data-tab="gym"]').click(),
+    ]);
+    await page.waitForURL(/index\.html#z=/);
+    await page.waitForSelector(".card");
+    assert.equal(await page.locator("#title").textContent(), "Tuesday Strength");
+    assert.equal(
+      await page.locator('#tab-bar .tab-btn[data-tab="gym"]').getAttribute("aria-current"),
+      "page",
+    );
+
+    // Opening the coming day itself (Tuesday) from Calendar marks Gym active and keeps ←.
+    await page.goto(`${site}/calendar.html#${files.query}&gym=${gymPacked}`,
+                    { waitUntil: "networkidle" });
+    await page.locator(".cell:has(.num:text-is('15'))").click();
+    await page.getByRole("button", { name: "🏋️ Open the gym logger" }).click();
+    await page.waitForURL(/index\.html#s=.*bk=1/);
+    await page.waitForSelector(".card");
+    assert.equal(await page.locator("#title").textContent(), "Tuesday Strength");
+    assert.equal(await page.evaluate(() => window.__backButton), true);
+    assert.equal(
+      await page.locator('#tab-bar .tab-btn[data-tab="gym"]').getAttribute("aria-current"),
+      "page",
+    );
+
+    // Read-only window (ro=1 from "Tell me more") still shows the button for browsing,
+    // hiding Import from text and Telegram's MainButton while keeping the in-page Finish copy.
+    await page.goto(`${site}/calendar.html#${files.query}&ro=1`, { waitUntil: "networkidle" });
+    await page.locator(".cell:has(.num:text-is('18'))").click();
+    await page.getByRole("button", { name: "🏋️ Open the gym logger" }).click();
+    await page.waitForURL(/index\.html#s=.*ro=1.*bk=1/);
+    await page.waitForSelector(".card");
+    assert.equal(await page.locator("#title").textContent(), "Friday Strength");
+    assert.equal(await page.locator("#import-text").isVisible(), false);
+    assert.equal(await page.locator("#finish").isVisible(), true);
+    assert.equal(await page.evaluate(() => window.__mainButton), false);
+    assert.equal(await page.evaluate(() => window.__backButton), true);
+  });
+});

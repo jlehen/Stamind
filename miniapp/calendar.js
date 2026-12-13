@@ -108,6 +108,10 @@ function openGym(logged) {
   nav.openLink("index.html", { s: encodeSession(logged.s), l: encodeSession(logged.l) });
 }
 
+function openGymSession(session) {
+  nav.openLink("index.html", { s: encodeSession(session) });
+}
+
 function renderCell(iso) {
   if (!iso) {
     return element("div", "cell blank");
@@ -501,12 +505,18 @@ function openSheet(iso, week = null, { allowEmpty = false } = {}) {
     ui.sheetBody.append(ask);
   }
   // A day's gym log comes with its month's file, and opens in the gym logger, locked
-  // (DESIGN_gym_logger.md §8).
+  // (DESIGN_gym_logger.md §8). An upcoming unlogged gym day opens live in the gym logger.
   const logged = (snapshot.days[iso] || {}).gym;
+  const gymSession = (snapshot.days[iso] || {}).gym_session;
   if (logged) {
     const open = element("button", "full-day", "🏋️ Open the gym log");
     open.type = "button";
     open.addEventListener("click", () => openGym(logged));
+    ui.sheetBody.append(open);
+  } else if (gymSession) {
+    const open = element("button", "full-day", "🏋️ Open the gym logger");
+    open.type = "button";
+    open.addEventListener("click", () => openGymSession(gymSession));
     ui.sheetBody.append(open);
   }
   const llm = (snapshot.days[iso] || {}).llm;

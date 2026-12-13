@@ -1137,3 +1137,47 @@ test("needsClosingConfirm tracks unsent started work", () => {
   const ticked = logic.toggleDone(state, 0, 0, 10);
   assert.equal(logic.needsClosingConfirm(ticked), true);
 });
+
+test("isComingSession marks #z= and matching gym= day, never past logs or other days",
+     async () => {
+  const tuesday = { v: 2, r: 101, d: "2026-12-15", t: "Gym A", x: [] };
+  const friday = { v: 2, r: 102, d: "2026-12-18", t: "Gym B", x: [] };
+  const packedTue = deflateSync(Buffer.from(JSON.stringify(tuesday), "utf-8"))
+    .toString("base64url");
+
+  assert.equal(await logic.isComingSession(`#z=${packedTue}`, tuesday, null), true);
+  assert.equal(
+    await logic.isComingSession(`#s=${logic.encodeSession(tuesday)}&gym=${packedTue}&bk=1`,
+                                tuesday, null),
+    true,
+  );
+  // Newer revision on the same coming day still marks the Gym tab so tapping it stays put.
+  const tuesdayRevised = { ...tuesday, r: 202 };
+  assert.equal(
+    await logic.isComingSession(`#s=${logic.encodeSession(tuesdayRevised)}&gym=${packedTue}&bk=1`,
+                                tuesdayRevised, null),
+    true,
+  );
+  // A different upcoming day leaves the Gym tab unmarked so tapping it jumps to Tuesday.
+  assert.equal(
+    await logic.isComingSession(`#s=${logic.encodeSession(friday)}&gym=${packedTue}&bk=1`,
+                                friday, null),
+    false,
+  );
+  // Past logs never mark the Gym tab even if their date matches `gym=`.
+  assert.equal(
+    await logic.isComingSession(`#s=${logic.encodeSession(tuesday)}&l=e30&gym=${packedTue}&bk=1`,
+                                tuesday, { v: 2, d: "2026-12-15", x: [] }),
+    false,
+  );
+  // No `gym=` (read-only window or >7 days out) or malformed `gym=` returns false cleanly.
+  assert.equal(
+    await logic.isComingSession(`#s=${logic.encodeSession(friday)}&ro=1&bk=1`, friday, null),
+    false,
+  );
+  assert.equal(
+    await logic.isComingSession(`#s=${logic.encodeSession(friday)}&gym=not-zlib&bk=1`,
+                                friday, null),
+    false,
+  );
+});

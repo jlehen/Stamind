@@ -395,6 +395,14 @@ it. Telegram closes the page, and the bot answers "Updated the log of 2026-09-24
 > { s, l })`, carrying the shared navigation tail (`k`, `b`, `f`, optional `gym=`, `ro=1`, `bk=1`)
 > so past logs keep the tab bar and `←` (including on out-of-date sessions), and `ro=1` windows
 > treat sending as a browser copy sheet.
+>
+> **Amended 2026-12-13 (upcoming gym days from the calendar):** Unlogged scheduled gym days from
+> today onward also carry `gym_session` (`logger.session_payload(workout)`) in the month file. The
+> calendar day sheet shows **"🏋️ Open the gym logger"** beside **"📋 Export gym for LLM"** (omitted
+> once the day has a saved `gym` log) and opens the live logger via `nav.openLink("index.html",
+> { s: encodeSession(session) })`, in both normal and `ro=1` windows. The bottom **🏋️ Gym** tab
+> stays unmarked on any day other than the coming session (`logic.isComingSession`), so tapping it
+> still jumps to the coming session, while `←` returns to that day's sheet on the calendar.
 
 **Where the log comes from.** The calendar's month file carries, on each day that has a
 gym log, `gym`: `{"s": …, "l": …}`, the session as §3 writes it and the log as §4 stored

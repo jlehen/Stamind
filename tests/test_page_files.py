@@ -808,10 +808,24 @@ class ButtonTest(FilesTestCase):
         first = sync.build(test_db, TODAY)
         second = sync.build(test_db, TODAY)
         oct_file = first["calendar/2026-10"]
-        llm = oct_file["days"]["2026-10-02"]["llm"]
+        day = oct_file["days"]["2026-10-02"]
+        llm = day["llm"]
         self.assertEqual(llm["r"], gym["revision_id"])
         self.assertIn("- Squat: belt squat — 3×4–6 @ 140 kg", llm["text"])
         self.assertNotIn("## Injuries & preferences", llm["text"])
+        self.assertEqual(day["gym_session"]["v"], 2)
+        self.assertEqual(day["gym_session"]["r"], gym["revision_id"])
+        self.assertEqual(day["gym_session"]["d"], "2026-10-02")
+        self.assertEqual(day["gym_session"]["x"],
+                         [{"n": "SQUAT/BELT_SQUAT", "s": 3, "lo": 4, "hi": 6, "kg": 140.0}])
+        # The button's own snapshot does not carry `gym_session`, keeping its budget free.
+        cal = calendar_days.gather(test_db, *calendar_page.window(TODAY), TODAY)
+        snap, _sheets = calendar_page.snapshot(cal, datetime(2026, 9, 30, 7, 2))
+        self.assertNotIn("gym_session", snap["days"]["2026-10-02"])
+        # The calendar page reads `gym_session` under the name Python writes it.
+        cal_js = _read("miniapp", "calendar.js")
+        self.assertIn("(snapshot.days[iso] || {}).gym_session", cal_js)
+        self.assertIn('nav.openLink("index.html", { s: encodeSession(session) })', cal_js)
         self.assertEqual(sync.fingerprint(first["calendar/2026-10"]),
                          sync.fingerprint(second["calendar/2026-10"]))
 

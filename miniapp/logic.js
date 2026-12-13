@@ -65,14 +65,45 @@ export function carriesSession(hash) {
   return /(?:^|[#&])[zs]=/.test(hash || "");
 }
 
+// Reads a zlib-compressed session payload (`z=` or `gym=`) from a base64url string.
+export async function readPackedSession(packed) {
+  if (!packed) {
+    return null;
+  }
+  return JSON.parse(await inflate(base64urlBytes(packed)));
+}
+
 // Reads either a zlib-compressed session (`#z=`, §3) or an uncompressed one (`#s=`, used by
-// past logs opened from the calendar and pre-deploy buttons).
+// past logs and upcoming gym days opened from the calendar).
 export async function readSession(hash) {
   const packed = hashValue(hash, "z");
   if (packed) {
-    return JSON.parse(await inflate(base64urlBytes(packed)));
+    return readPackedSession(packed);
   }
   return sessionFromHash(hash);
+}
+
+// Whether `index.html` shows the coming session that the bottom Gym tab opens
+// (DESIGN_page_navigation.md §3.1): true for `#z=` (the Gym button/tab) and for an upcoming
+// session opened from the calendar whose date matches `gym=`; false for past logs and other
+// days so the Gym tab stays tappable to jump back to the coming session.
+export async function isComingSession(hash, session, opened) {
+  if (opened) {
+    return false;
+  }
+  if (hashValue(hash, "z")) {
+    return true;
+  }
+  const gym = hashValue(hash, "gym");
+  if (!gym || !session || !session.d) {
+    return false;
+  }
+  try {
+    const coming = await readPackedSession(gym);
+    return Boolean(coming && coming.d === session.d);
+  } catch (_ignored) {
+    return false;
+  }
 }
 
 // A past log rides after `l=`, encoded like the session, when the calendar opens the page on

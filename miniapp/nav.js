@@ -216,7 +216,7 @@ export function initNav({
         const next = tabAddress(tab.key, context);
         const samePage = new URL(next, window.location.href).pathname === window.location.pathname;
         window.location.replace(next);
-        // Switching from a past log on index.html to the live Gym tab changes only the hash.
+        // Switching from another session on index.html to the live Gym tab changes only the hash.
         if (samePage) {
           window.location.reload();
         }

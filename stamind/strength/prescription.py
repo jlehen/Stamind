@@ -245,6 +245,20 @@ def llm_export(
     return "\n\n".join(sections)
 
 
+def scheduled_gym(workouts: Sequence[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """The day's live `strength_training` workout with prescribed sets, or None when absent
+    (DESIGN_gym_llm_export.md §5.1, DESIGN_gym_logger.md §8)."""
+    for workout in workouts:
+        if workout.get("removed"):
+            continue
+        if canonical_sport(str(workout.get("sport_type") or "")) != "strength_training":
+            continue
+        if not workout.get("prescribed_sets"):
+            continue
+        return workout
+    return None
+
+
 def day_llm_export(
     workouts: Sequence[Dict[str, Any]],
     day_date: str,
@@ -255,16 +269,7 @@ def day_llm_export(
 ) -> Optional[Dict[str, Any]]:
     """The day's scheduled strength session as `{"r", "text"}` for the calendar month file,
     or None when the day has none (DESIGN_gym_llm_export.md §5.1)."""
-    target = None
-    for workout in workouts:
-        if workout.get("removed"):
-            continue
-        if canonical_sport(str(workout.get("sport_type") or "")) != "strength_training":
-            continue
-        if not workout.get("prescribed_sets"):
-            continue
-        target = workout
-        break
+    target = scheduled_gym(workouts)
     if target is None:
         return None
     goal = min(

@@ -2077,8 +2077,9 @@ points at Start over (`logic.sessionChanged`, §3.3 there). The region icon
 before a name (DESIGN_exercise_table.md §3.9) is `vocabulary.region_mark`, shipped as the
 catalog's `r`, so the page and the description lines show the same one.
 `strength/logger.py` owns the payloads, pure and strict (`#z=` zlib-compressed; the page
-also reads `#s=` for past logs opened from the calendar, and `import_action` validates
-`gym_import`). `cli/strength_ingest.py` is the
+also reads `#s=` for past logs and upcoming gym sessions opened from the calendar,
+`logic.isComingSession` marks the Gym tab only for `#z=` or an upcoming day matching `gym=`,
+and `import_action` validates `gym_import`). `cli/strength_ingest.py` is the
 hidden `bot strength_ingest FILE` command (writes the placeholder activity `log:<date>`;
 ingesting the same day twice replaces the earlier log). `strength/sets.py::read_new_activities`
 runs the takeover
@@ -2111,11 +2112,11 @@ and the gym page share the lifts file, `cli/render/strength_page.py`
 and each view words them itself: `cli/render/calendar_page.py` (the page's snapshot, the
 day's marks and sheet the files share, structured `day.sig` entries, compact `day.m` recovery
 readings, and `signal_action` validation), `cli/render/calendar_files.py` (the month files,
-each with `day.llm` from `strength/prescription.py::day_llm_export`, `day.ahead` and
-`day.changes`, and the sheet of every begun week touching its month — cards with `rest`, `m`
-metric chips, and `sets`, plus per-day `metrics` — and the index file;
-DESIGN_calendar_week_sheet.md §6, DESIGN_calendar_list_view.md §4.2, DESIGN_gym_llm_export.md
-§5.1),
+each with `day.llm` from `strength/prescription.py::day_llm_export`, `day.gym_session` on
+unlogged upcoming gym days for **"🏋️ Open the gym logger"**, `day.ahead` and `day.changes`,
+and the sheet of every begun week touching its month — cards with `rest`, `m` metric chips,
+and `sets`, plus per-day `metrics` — and the index file; DESIGN_calendar_week_sheet.md §6,
+DESIGN_calendar_list_view.md §4.2, DESIGN_gym_llm_export.md §5.1, DESIGN_gym_logger.md §8),
 `cli/render/plan_page.py` ("Goals & plan", whose mesocycles come from
 `calendar_page.py::meso_entry`, deload date included, and whose bucket file carries each
 goal's macrocycle strategy as `s` and the athlete's `science/` documents for the Guidelines

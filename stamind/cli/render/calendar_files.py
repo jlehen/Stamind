@@ -49,6 +49,13 @@ def gym_log(day: Day) -> Optional[Dict[str, Any]]:
     return None
 
 
+def gym_session(workouts: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """The day's upcoming strength session as the gym logger reads it, or None when absent
+    (DESIGN_gym_logger.md §8)."""
+    workout = prescription.scheduled_gym(workouts)
+    return logger.session_payload(workout) if workout else None
+
+
 def _km(act: Dict[str, Any]) -> str:
     """' · 26.9 km', or nothing when Garmin recorded less than a tenth: an indoor ride's 0 is
     not printed (§3)."""
@@ -249,8 +256,9 @@ def week_sheets(cal: Calendar) -> Dict[str, Dict[str, Any]]:
 def month_files(cal: Calendar) -> Dict[str, Dict[str, Any]]:
     """Each month `cal` spans as its file's content, by label: every day with its marks, its
     whole sheet, workout text included, its gym log, its items still ahead, its coach-change
-    notes (DESIGN_calendar_list_view.md §4.2), and `llm` on scheduled gym days from today onward
-    (DESIGN_gym_llm_export.md §5.1); the numbers of every ended week touching the month
+    notes (DESIGN_calendar_list_view.md §4.2), and on scheduled gym days from today onward
+    both `llm` (DESIGN_gym_llm_export.md §5.1) and `gym_session` when unlogged
+    (DESIGN_gym_logger.md §8); the numbers of every ended week touching the month
     (DESIGN_calendar_as_written.md §6); the sheet of every begun week touching it. A month with
     nothing on it still has a file (DESIGN_miniapp_storage.md §4): `cal.days` holds every date
     of the range. A month whose first day `cal` does not hold has none: `cal` reaches into it
@@ -283,12 +291,17 @@ def month_files(cal: Calendar) -> Dict[str, Dict[str, Any]]:
         if logged:
             entry["gym"] = logged
         if day.date >= cal.today:
+            planned = [r["planned"] for r in day.results]
             llm = prescription.day_llm_export(
-                [r["planned"] for r in day.results], day.date, goals=cal.goals,
+                planned, day.date, goals=cal.goals,
                 mesocycles=cal.mesocycles, constraints=day.constraints,
             )
             if llm:
                 entry["llm"] = llm
+            if not logged:
+                upcoming_gym = gym_session(planned)
+                if upcoming_gym:
+                    entry["gym_session"] = upcoming_gym
         upcoming = ahead(cal, day)
         if upcoming:
             entry["ahead"] = upcoming

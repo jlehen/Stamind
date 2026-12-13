@@ -482,7 +482,11 @@ follow them. Each line names the earlier choice it changes, and wins over it:
 
 - The scroll position on return. Only a link's target is scrolled into view.
 - The Fitness and Intensity charts' bars are not links: they are too thin to tap.
-- Opening the gym page for any session but the coming one.
+- **Amended 2026-12-13 (reversing choice 5's gym-link exclusion):** Upcoming unlogged gym days on
+  the calendar day sheet now show **"🏋️ Open the gym logger"** beside **"📋 Export gym for LLM"**
+  (including in `ro=1` windows for browsing), opening `index.html#s=…&bk=1` live while keeping the
+  bottom **🏋️ Gym** tab unmarked on any day other than the coming session (`DESIGN_gym_logger.md`
+  §8).
 - A window kept open across a coach change to the coming gym session opens the old session
   from the Gym tab, as a 🏋️ window kept open does today.
 - With no network, a tab other than Gym opens a page that cannot load. Only the page a

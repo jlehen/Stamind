@@ -1293,10 +1293,12 @@ function showOutOfDate() {
 async function start() {
   initialSession = await sessionFromUrl();
   const session = initialSession;
-  // Read before `initNav` (past logs do not mark the Gym tab) and before the version check.
+  // Read before `initNav` (past logs and other upcoming days do not mark the Gym tab) and
+  // before the version check.
   opened = logFromUrl();
+  const isComing = await logic.isComingSession(window.location.hash, session, opened);
   nav = initNav({
-    activeTab: opened ? null : "gym",
+    activeTab: isComing ? "gym" : null,
     isSheetOpen: hasOpenSheet,
     closeSheet: closeOpenSheet,
   });
