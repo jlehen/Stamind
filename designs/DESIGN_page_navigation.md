@@ -2,9 +2,9 @@
 
 **Status:** Designed, not built · **Date:** 2026-12-13 · **Branch:** `page-navigation`
 
-This design comes from an interview with the author on 2026-12-13. §8 lists what he ruled and
-what was chosen for him. It builds on DESIGN_miniapp_storage.md (the bucket files) and
-DESIGN_calendar_clickable_meso.md (the first link between two pages).
+This design comes from an interview with the author on 2026-12-13. §9 lists what the author
+ruled and what was chosen for the author. It builds on DESIGN_miniapp_storage.md (the bucket
+files) and DESIGN_calendar_clickable_meso.md (the first link between two pages).
 
 The words this document uses:
 
@@ -78,50 +78,62 @@ anything to the bot. So in this window the calendar shows no "📌 Add a signal"
 - It shows only where the pages are published. A tab opens its page from the bucket files,
   and without them that page has nothing to draw.
 - Tapping a tab replaces the page on screen. It adds no step to ← (§3.2).
-- The 🏋️ Gym tab shows when the `strength-logger` setting is on and the window can send
-  (§3.4).
+- The 🏋️ Gym tab shows exactly when the 🏋️ keyboard button would: when a gym session is coming
+  in the next 7 days (§3.3). A window opened from the details page never has one.
 - An open sheet covers the tab bar, like the rest of the page.
 
 ### 3.2 ←
 
 ← undoes the last tap on an object: first an open sheet, then the page that link opened.
 
-- When a sheet is open, ← does what the sheet's own ‹ or ✕ would do. For example, from the
-  signal form it goes back to the day's sheet, and from a day opened from a week it goes back
-  to the week.
+- On the calendar, "Goals & plan" and Progress, when a sheet is open, ← does what the sheet's
+  own ‹ or ✕ would do. For example, from the signal form it goes back to the day's sheet, and
+  from a day opened from a week it goes back to the week. The gym page's sheets (search, 🕘,
+  Order, import, the log to copy) keep their ✕ only.
 - When no sheet is open and a link opened the page, ← returns to the page before it.
 - Otherwise ← is hidden, and Telegram shows its own "Close".
 
-A page knows that a link opened it because its address carries `n=`, the number of links
-behind it. A link adds one, and a tab keeps the number it found. So when she goes
-Calendar → (link) Plan → (tab) Progress, ← from Progress returns to the calendar.
+A page knows that a link opened it because its address carries `bk=1`. A link sets it, and a
+tab keeps what it found. So when she goes Calendar → (link) Plan → (tab) Progress, ← from
+Progress returns to the calendar. Each page in the window's history keeps its own address, so
+a yes or no is all ← needs. `history.length` would not do: it counts the pages ahead too, and
+on Telegram Web the history of web.telegram.org itself.
 
 The two "‹ Calendar" buttons inside the pages go: one on "Goals & plan" (opened from a
 mesocycle), one on the gym page (a past log). ← replaces them. Outside Telegram, the
 browser's own back does the same job.
 
-`nav.js` ignores ← once it has started leaving the page. A second quick tap could otherwise
-run `history.back()` twice, and on Telegram Web a back with no earlier page moves
+`nav.js` ignores ← once it has started leaving the page, so a quick second tap cannot move
 web.telegram.org itself back.
 
-### 3.3 Every page can start from the bucket files
+### 3.3 Every page can start without its keyboard button
 
-A tab or a link opens a page with no keyboard button behind it. So every page must be able to
-draw from the bucket files alone.
+A tab or a link opens a page with no keyboard button behind it.
 
-- "Goals & plan", Progress and the details page can already.
+- "Goals & plan", Progress and the details page already start from the bucket files.
 - **The calendar.** When the address has no `#c=` (the snapshot a keyboard button carries),
   the calendar starts from the index file. The index file holds everything the snapshot holds
   except the days and the week numbers, and the month files bring those
   (`calendar_files.index_file`). It shows "Loading…" until the index file arrives, and fetches
   its month file only then, since a month file merges into the data the index file starts.
-- **The gym page.** When the address carries no session (`z=` or `s=`) but carries the
-  storage keys, the gym page reads the session from the index file's new `gym` field (§6).
-  That field holds the same session the 🏋️ keyboard button would carry. When there is none,
-  the page says "No gym session in the next 7 days." A bare address, with no storage keys
-  either, still shows the demo session.
-- **An index file that cannot be had.** The calendar and the gym page say "This could not be
-  loaded. Go back and tap again in a moment.", as "Goals & plan" does.
+  If the index file cannot be had, it says "This could not be loaded. Go back and tap again
+  in a moment.", as "Goals & plan" does.
+- **The gym page.** Where the pages are published, the 🗓 Calendar keyboard button also
+  carries the 🏋️ button's session, packed as the 🏋️ button packs it, as `gym=`. In a window the
+  🏋️ button opened, its own `z=` counts as `gym=`. `nav.js` copies `gym=` onto every link and
+  tab, and the Gym tab opens `index.html#z=<gym>`. The key is not `z=` itself: the gym page
+  reads `z=` before `s=`, so a past log's link would open the wrong session.
+
+The bot rebuilds the whole keyboard on every send, and sends a fresh one when the coming gym
+session changes (`_refresh_gym_button`). So the Gym tab always opens the session the 🏋️
+button opens, and it works with no network, since the session rides in the address and her
+ticked sets are on the phone.
+
+The calendar button's address grows by the session, up to about 1.9 KB. Telegram refuses a
+keyboard past about 9.9 KB in all (DESIGN_calendar_miniapp.md §8). Where the pages are
+published, the "Goals & plan" button and its 2 KB leave the keyboard, so
+`calendar_page.calendar_url` gets that 2 KB added to its budget, and the keyboard's total stays
+about the same. Without it, the calendar's snapshot would drop days' sheets to make room.
 
 ### 3.4 A window that cannot send
 
@@ -133,8 +145,9 @@ A window opened on the details page reads and never sends.
 The details page adds `ro=1` ("read only") to its links, and `nav.js` copies it onto every
 later link and tab, as it copies the storage keys. A page whose address carries `ro=1`
 treats the window as it treats a plain browser today. It hides "📌 Add a signal", signal
-editing, "💬 Full day in chat", "📅 Today's sessions" and the 🏋️ Gym tab. A past gym log
-opened there shows its text to copy, as in a browser.
+editing, "💬 Full day in chat" and "📅 Today's sessions". A past gym log opened there shows
+its text to copy, as in a browser. The details page's buttons carry no `gym=`, so there is no
+Gym tab either.
 
 Telegram documents no field that tells how a window was opened, so the page does not guess.
 The mark lives in the address and not in session storage: on Telegram Web every window is a
@@ -143,15 +156,15 @@ Tuesday's 🏋️ window, and its log would never reach the bot.
 
 ### 3.5 A page keeps its place
 
-Each page writes where it is into its own address (`history.replaceState`). The calendar
-writes its month, Grid or List, Done or Planned, and the open day or week; a day opened from
-a week writes both, so ← after a reload goes back to the week. "Goals & plan" writes its tab
-and its open sheet. Progress writes its tab, its span, the open record and the opened week.
+As a link leaves a page, `nav.js` writes that page's place into its own address, once
+(`history.replaceState`). The place is the page's tab, month or span, and the sheet the link
+sits in: the open day or week on the calendar (both, for a day opened from a week), the open
+sheet on "Goals & plan", the open record or opened week on Progress. A tab needs no such
+write: a page left by a tab is replaced, and ← never comes back to it.
 
 Why: when going back, Telegram's window often loads the page again instead of restoring it.
-The page reads its address and draws itself where she left it. A page rewrites only its own
-keys and keeps the rest of the address. The keys are the same ones a link uses (§5), so one
-reader serves both.
+The page reads its address and draws itself where she left it. The keys are the ones a link
+uses (§5), so one reader serves both.
 
 A page the browser restores from its back cache (`pageshow` with `persisted`) loads itself
 again. Its address already says where it was. Without this, its start-up code would not
@@ -181,20 +194,23 @@ which the bot reads before `ROUTER_PAGE_REPLIES`, gets:
 ### 3.7 Telegram's settings, set by each page as it loads
 
 Telegram keeps its buttons and settings from one page to the next in the same window, and
-`telegram-web-app.js` sends nothing at start-up. So each page, as it loads, sets them all
-itself through `nav.js`:
+`telegram-web-app.js` sends nothing at start-up. So each page, as it loads, sets them itself
+through `nav.js`:
 
-- ← from `n=` and its open sheet (§3.2).
+- ← from `bk=` and its open sheet (§3.2).
 - Telegram's bottom button (`MainButton`) hidden. The gym page then shows it as it does today.
   This replaces `backToCalendar`'s hiding before it leaves, and covers ← and Android's back
   key too.
 - Vertical swipes off (`disableVerticalSwipes`, Bot API 7.7). The gym page already turns them
   off. On the other pages, scrolling up from the top of a long page can close the window
   today. A swipe on the window's header still closes it.
-- The closing question "Close anyway?" (`enableClosingConfirmation`, Bot API 6.2): on only on
-  the gym page, while a started session has not been sent. "Started" means the clock was
-  started or a set ticked, two of the signs `logic.keepsSaved` already reads. Every other page turns
-  it off, so it does not follow her to Progress.
+
+The closing question "Close anyway?" (`enableClosingConfirmation`, Bot API 6.2) is set by the
+gym page alone: on while a started session has not been sent, off otherwise. "Started" means
+the clock was started or a set ticked, two of the signs `logic.keepsSaved` already reads.
+Telegram keeps it for the rest of the window. So on Tuesday at 18:40, with two sets ticked and
+Progress on screen, closing the window still asks first. Without the question, Wednesday's
+🏋️ would open Friday's session, and Tuesday's log would stay on the phone, never sent.
 
 ## 4. The links
 
@@ -210,24 +226,27 @@ itself through `nav.js`:
 | Plan, goal's sheet | "🗓 Show the day" | Calendar, the goal's day sheet | new |
 | Plan, timeline | The "Today, 13 Dec" line | Calendar, today's day sheet | new |
 | Progress, Weeks | "🗓 Open the week", under an opened row | Calendar, the week's sheet | new |
-| Progress, Mesocycles | "🎯 In Goals & plan", in a record's sheet, or in the mesocycle under way's card, which opens a sheet holding only that link | Plan, its sheet | new |
+| Progress, Mesocycles | A row "🎯 In Goals & plan ›" under every card | Plan, its sheet | new |
 | Progress, Intensity | "🎯 In Goals & plan", in a mesocycle's sheet | Plan, its sheet | new |
 | Progress, Strength | A day's heading ("Tue 8 Dec") | Calendar, that day's sheet | new |
 | Details, a proposal | "🗓 Open the day", on each changed session | Calendar, that day's sheet | new |
 | Details, a day | "🗓 Open in the calendar" | Calendar, that day's sheet | new |
 
 A day's sheet shows the mesocycle line only on a day inside a mesocycle, and only where the
-pages are published. In Progress, the Strength day heading is a link on Progress only. The gym
-page's 🕘 sheet draws the same heading, and there it stays plain text, so a tap mid-session
-does not leave the gym page.
+pages are published. On Progress's Mesocycles tab the link is a row of its own under each card,
+whether the card opens a sheet or not, since a button cannot hold a button. In Progress, the
+Strength day heading is a link on Progress only. The gym page's 🕘 sheet draws the same
+heading, and there it stays plain text, so a tap mid-session does not leave the gym page.
 
 When the target is not where the link expected:
 
 - **A day or a week whose month file has not arrived.** The sheet opens at once with
   "Loading…" and fills when the file arrives, as stepping from day to day does today. If the
   file cannot be had, the existing "This month could not be loaded." shows.
-- **A date outside the calendar's months.** For example, a goal in May when the files reach
-  January. The calendar opens on the nearest month it has, with no sheet, and the line
+- **A date past the calendar's months.** The calendar's months end with the month of today
+  plus 42 days (`calendar_page.DAYS_AHEAD`). On 13 December that is January. So this is the
+  usual case for a goal (a race in March) and for a mesocycle that has not started. The
+  calendar opens on its last month, with no sheet, and the line
   "The calendar holds <first month> to <last month>."
 - **A week or a mesocycle outside Progress's span.** Progress picks the narrowest span that
   holds it: 4 weeks, 3 months, This plan, Everything.
@@ -243,81 +262,74 @@ One new module, `miniapp/nav.js`, owns what every page shares. It builds each li
 bar, runs ←, and answers "can this window send". Each page's own keys are read by its
 `*_logic.js`.
 
-Every address is `<page>.html#<page keys>&k=…&b=…&f=…[&gym=1][&ro=1]&n=<links behind>`.
+Every address is `<page>.html#<page keys>&k=…&b=…&f=…[&gym=…][&ro=1][&bk=1]`.
 
 `nav.js` builds every link, the two that exist today included (`calendar.js` `openMeso`,
-`logic.loggedAddress`). Each carries `k`, `b`, `f`, `gym`, `ro` and `n` plus one. Today
-`loggedAddress` builds `./index.html#s=…&l=…` with no storage keys and `openMeso` no `n=`,
-so the past log could show neither ← nor the tab bar.
+`logic.loggedAddress`). Each carries `k`, `b`, `f`, `gym` and `ro` as it found them, and
+`bk=1`. Today `loggedAddress` builds `./index.html#s=…&l=…` with no storage keys and
+`openMeso` no back mark, so the past log could show neither ← nor the tab bar.
 
 | Page | Keys |
 |---|---|
 | `calendar.html` | `mo=YYYY-MM` the month shown; `t=list` (Grid when absent); `sub=planned` (Done when absent); `d=YYYY-MM-DD` the open day; `w=YYYY-MM-DD` the open week, by its Monday. `d` or `w` sets the month when `mo` is absent. `c=` stays the keyboard button's snapshot. |
-| `plan.html` | `m=` a mesocycle's start (exists); `g=` a goal's date; `t=guidelines` (Plan when absent). |
+| `plan.html` | `m=` a mesocycle's start (exists); `goal=` a goal's date; `t=guidelines` (Plan when absent). |
 | `progress.html` | `t=` the tab; `sp=` the span; `w=` a week's Monday (opens its row on Weeks); `m=` a mesocycle's start (its card on Mesocycles). |
-| `index.html` | `z=`, `s=`, `l=` as today, now beside the shared keys. With no session, the session comes from the index file (§3.3). |
+| `index.html` | `z=`, `s=`, `l=` as today, now beside the shared keys. |
 | `details.html` | Unchanged. |
-
-`gym=1` is added by `page_files.button_params` when the `strength-logger` setting is on. The
-tab bar shows 🏋️ Gym only when the address carries it.
 
 ## 6. Bucket files
 
-- **The index file gains `gym`**: `{"s": <session>}`, in the shape `logger.session_payload`
-  writes. It is the session the 🏋️ keyboard button carries: the earliest strength session with
-  prescribed sets, from today to six days out. It is absent when there is none, or when
-  `strength-logger` is off.
-  - The pure choice (`keyboards.gym_button`'s loop, `gym_window_end`, `GYM_SPORT`,
-    `GYM_WINDOW_DAYS`) moves to `strength/logger.py`, which stays pure, with its tests.
-    `keyboards.py` keeps `gym_label`.
-  - The read (the setting, then `get_workouts` over the window) moves from
-    `chat/app.py::_gym_session` to `page_files/sync.py::coming_gym_session(dbh, today)`. The
-    bot already imports `page_files`, so both paths call one function, and nothing outside
-    `chat/` imports `chat/`.
-  - The index file is rebuilt after every command. Its upload shares a 3-second limit with the
-    month files, and the keyboard is also rebuilt on sends that run no command. So the Gym tab
-    can lag the keyboard button until the next command, for example from midnight to the next
-    Garmin poll. Not handled (§9).
 - **The proposal file's cards gain `d`**, each card's date (`proposal_lines.page_content`
   already sorts by it, then drops it).
 
 No schema change, and no new bucket file.
 
-## 7. Touch points
+## 7. Build order
 
-- `miniapp/nav.js` (new): every link, the tab bar, `n=`, `ro=`, ←, the send check, the
-  Telegram settings of §3.7, the reload from the back cache.
+Two phases, one commit each. Phase 1 can ship alone and stay a while.
+
+1. **Moving between pages.** `nav.js` and `nav.css`: the tab bar, `bk=` and ← (sheets, the two
+   links that exist today), the settings of §3.7, the reload from the back cache. The calendar
+   starting from the index file. The Gym tab through `gym=`. The keyboard, the welcome text and
+   the three replies of §3.6. This fixes the story of §1.
+2. **The links.** The eleven new links, `ro=1`, the place written as a link leaves (§3.5), the
+   proposal cards' `d`, the page keys of §5 beyond `m=`, the narrowest span, and the date past
+   the calendar's months.
+
+## 8. Touch points
+
+- `miniapp/nav.js` (new): every link, the tab bar, `bk=`, `ro=`, `gym=`, ←, the send check,
+  the Telegram settings of §3.7, the place written as a link leaves, the reload from the back
+  cache.
 - `miniapp/nav.css` (new): the tab bar, linked by the four pages that show it. The gym page
   reads `style.css` and the others `calendar.css`, so the bar's style lives in neither.
 - `miniapp/calendar.js`, `calendar_logic.js`, `calendar_list.js`: start from the index file,
-  read and write the keys of §5, the mesocycle line in a day's sheet, the link in a week's
-  sheet, `openMeso` through `nav.js`, send buttons through the send check.
+  read the keys of §5, the mesocycle line in a day's sheet, the link in a week's sheet,
+  `openMeso` through `nav.js`, send buttons through the send check.
 - `miniapp/logic.js`: `loggedAddress` takes the tail `nav.js` builds.
-- `miniapp/plan.js`, `plan_logic.js`, `plan.html`: the three sheet links, the Today line, `g=`
-  and `t=`, drop `#back`.
+- `miniapp/plan.js`, `plan_logic.js`, `plan.html`: the three sheet links, the Today line,
+  `goal=` and `t=`, drop `#back`.
 - `miniapp/progress.js`, `progress_logic.js`: the three links, `t=`, `sp=`, `w=`, `m=`, the
-  narrowest span; `recordCards` and `intensity` keep each mesocycle's start date; the card of
-  the mesocycle under way opens a sheet.
+  narrowest span; `recordCards` and `intensity` keep each mesocycle's start date.
 - `miniapp/strength_lines.js`: `dayElement` takes an optional tap for its heading.
 - `miniapp/details.js`, `details_logic.js`: the two links, carrying `ro=1`.
-- `miniapp/app.js`, `index.html`: start from the index file, drop `#back` and
-  `backToCalendar`, the closing question, the send check.
+- `miniapp/app.js`, `index.html`: drop `#back` and `backToCalendar`, the closing question, the
+  send check, `z=` counted as `gym=`.
 - `calendar.html`, `plan.html`, `progress.html`, `index.html`: the tab bar's slot, `nav.css`
   and `nav.js`. `details.html`: `nav.js` only.
-- `stamind/strength/logger.py`: the pure choice of the coming gym session, moved from
-  `chat/keyboards.py` with its tests.
-- `stamind/page_files/sync.py`: `coming_gym_session`; `button_params` adds `gym=1`.
-- `stamind/chat/app.py`: `_gym_session` calls `coming_gym_session`; `_page_buttons` drops the
-  plan and Progress cells where published.
+- `stamind/chat/app.py`: `_page_buttons` adds the 🏋️ session to the calendar's address and
+  drops the plan and Progress cells where published.
+- `stamind/cli/render/calendar_page.py`: `calendar_url` takes the session and, where
+  published, the 2 KB more budget.
 - `stamind/chat/keyboards.py`, `chat/routing.py`, `chat/messages.py`: the keyboard rows, the
   published welcome text and the three replies of §3.6.
-- `stamind/cli/render/calendar_files.py`: `index_file` takes the session.
 - `stamind/cli/render/proposal_lines.py`: `d` on each card.
 - `docs/ARCHITECTURE.md` §16, §17 and the module lines; amendment notes in
   DESIGN_calendar_clickable_meso.md (‹ Calendar removed), DESIGN_gym_logger.md §6 and §8,
-  DESIGN_progress_page.md §5 and DESIGN_calendar_miniapp.md §3.7 (the keyboard).
+  DESIGN_progress_page.md §5 and DESIGN_calendar_miniapp.md §3.7 and §8 (the keyboard and its
+  budget).
 
-## 8. Choices
+## 9. Choices
 
 Ruled by the author on 2026-12-13:
 
@@ -338,60 +350,56 @@ Chosen for the author, to rule:
 
 9. Where the pages are not published, nothing changes: no tab bar, four keyboard buttons.
 10. The two in-page "‹ Calendar" buttons go, and ← replaces them.
-11. ← closes an open sheet before it leaves the page.
-12. Each page keeps its place in its own address (§3.5).
-13. The Gym tab shows only when `strength-logger` is on (`gym=1`) and the window can send.
-14. The Gym tab with no session coming opens a page that says
-    "No gym session in the next 7 days."
+11. ← closes an open sheet before it leaves the page, on the calendar, "Goals & plan" and
+    Progress. The gym page's sheets keep their ✕ only.
+12. A page writes its place into its own address as a link leaves it (§3.5).
+13. The Gym tab shows exactly when the 🏋️ keyboard button would, and never in a window opened
+    from the details page.
+14. With no gym session in the next 7 days, the tab bar has three tabs, as the keyboard has no
+    🏋️.
 15. Every page turns off vertical swipes, as the gym page already does.
-16. The gym page asks before closing while a started session has not been sent, and no other
-    page asks.
+16. The gym page asks before closing while a started session has not been sent, and the
+    question stays for the rest of the window.
 17. The calendar reached by a tab shows "Loading…" until the index file arrives. It keeps no
     copy of the keyboard button's snapshot to draw from meanwhile.
 18. The details page marks its window as one that cannot send, with `ro=1` in the address
     that every later link and tab copies. The page does not guess this from Telegram's launch
     data.
-19. A date outside the calendar's months opens the nearest month, with a line saying which
-    months the calendar holds.
+19. A date past the calendar's months opens its last month, with a line saying which months
+    the calendar holds. This is the usual case for a goal or a mesocycle not yet started.
 20. Progress picks the narrowest span that holds a link's target.
 21. "🗓 Show in the calendar" on a mesocycle opens a month, not the week's sheet.
 22. The wording of the welcome text and of the three replies (§3.6), and the tab's name
     "🎯 Plan".
 
-## 9. Not handled
+## 10. Not handled
 
 - The scroll position on return. Only a link's target is scrolled into view.
 - The Fitness and Intensity charts' bars are not links: they are too thin to tap.
-- No animation between pages. Each change loads a page, then its bucket files.
 - Opening the gym page for any session but the coming one.
-- With no network, a tab opens a page that cannot load. Only the page a keyboard button
-  opened has the button's snapshot to fall back on. At a gym with no network, the Gym tab
-  cannot reopen the session she left: she closes the window and taps 🏋️.
-- The Gym tab can lag the 🏋️ keyboard button until the next command (§6).
-- A change of `strength-logger` reaches a page with the next keyboard. Details buttons under
-  older messages keep their `gym=1`, which means nothing there.
+- With no network, a tab other than Gym opens a page that cannot load. Only the page a
+  keyboard button opened has the button's snapshot to fall back on.
 
-## 10. Tests
+## 11. Tests
 
 **Node unit tests** (`miniapp/tests/`):
 
-- `nav.js`: building and reading an address, `n=` after a link and after a tab, `ro=1` copied
-  onto every link and tab, the send check with and without it.
+- `nav.js`: building and reading an address; `bk=1` after a link and kept after a tab; `ro=1`
+  and `gym=` copied onto every link and tab; `z=` counted as `gym=`; the send check with and
+  without `ro=1`.
 - The calendar's start from an index file, and its keys.
 - Progress's narrowest span, and its `w=` and `m=`.
-- `plan_logic`: `g=` and `t=`.
+- `plan_logic`: `goal=` and `t=`.
 
 **Python tests:**
 
-- The index file carries `gym` when a session is coming, and not when `strength-logger` is off.
-- The bot's 🏋️ button and the index file pick the same session from one
-  `coming_gym_session`.
+- Where published, the calendar's address carries the 🏋️ button's session, and the keyboard
+  stays under Telegram's limit with the largest session and snapshot.
 - Proposal cards carry `d`.
 - The keyboard rows, published and not.
-- `button_params` adds `gym=1` only when `strength-logger` is on.
 - The published replies name no button the published keyboard lacks, and the published
-  welcome names every published keyboard label (the check `test_welcome_names_every_keyboard_label`
-  makes today).
+  welcome names every published keyboard label (the check
+  `test_welcome_names_every_keyboard_label` makes today).
 
 **Browser tests** (`miniapp/tests/sendData.test.mjs`, with Telegram stubbed):
 
@@ -401,8 +409,9 @@ Chosen for the author, to rule:
 3. The chain of §2: calendar week → Progress → ← → calendar with the week's sheet open → ←
    closes it → ← hidden.
 4. A page loaded again after ← draws where it was left.
-5. A window marked by the details page: the calendar hides the send buttons and the Gym tab.
-6. The Gym tab opens the index file's session, and says so when there is none.
+5. A window marked by the details page: the calendar hides the send buttons, and there is no
+   Gym tab.
+6. The Gym tab opens the session `gym=` carries; with no `gym=` there is no Gym tab.
 7. Every page loaded after the gym page hides Telegram's bottom button.
 8. The past log opened from a day's sheet shows ← and the tab bar.
 9. The calendar opened by a tab with an index file that cannot be had says so.
@@ -415,4 +424,4 @@ Chosen for the author, to rule:
 - A page restored from the back cache loads itself again.
 - The bottom button does not linger over the next page.
 - Vertical swipes are off, and the header swipe still closes the window.
-- The closing question shows mid-session.
+- The closing question shows mid-session, on the gym page and after a tab to Progress.
