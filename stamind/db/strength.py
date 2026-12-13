@@ -163,7 +163,7 @@ class StrengthMixin:
         self, activity_id: str, seqs: Sequence[int], exercise: Optional[str]
     ) -> None:
         """Names the sets at `seqs` as a person's answer, or clears their name with None
-        (§7). Nothing else sets `named_by = athlete`."""
+        (§7)."""
         named_by = ATHLETE if exercise else None
         with self._get_connection() as conn:
             conn.executemany(

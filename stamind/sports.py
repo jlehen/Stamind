@@ -1,7 +1,7 @@
 """The canonical sport vocabulary: each canonical sport and the Garmin activity types and
 older spellings that count as it. Both sides of a match are canonicalized and compared
-exactly (ARCHITECTURE.md §15). Dependency-free, so the database and the analytics layer
-import it without a cycle.
+exactly (DESIGN_intensity_distribution.md §6.1). Dependency-free, so the database and the
+analytics layer import it without a cycle.
 """
 from typing import List
 
@@ -15,7 +15,8 @@ SPORT_MAPPING = {
     ],
     # Road, gravel, cyclocross, MTB and BMX share one set of Garmin cycling zone
     # boundaries, which is what qualifies them for a single row
-    # (DESIGN_intensity_distribution.md §6.1).
+    # (DESIGN_intensity_distribution.md §6.1). `e_bike_fitness` stays out: a motor-assisted
+    # ride is not cycling, and its load still reaches the PMC.
     "cycling": [
         "cycling", "road_cycling", "road_biking", "gravel_cycling",
         "mountain_biking", "cyclocross", "bmx", "indoor_cycling",

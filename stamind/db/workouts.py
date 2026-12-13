@@ -189,8 +189,7 @@ class WorkoutsMixin:
             "original_description": first["description"],
             "pushed_signature": calendar.get("pushed_signature"),
             "adherence_pushed_signature": calendar.get("adherence_pushed_signature"),
-            # A revision's note is either why it changed or why it was cancelled, and the
-            # change kind says which (§3).
+            # A revision's note is why it changed, or, on a void, why it was cancelled (§3).
             "modification_reason": None if void else row["reason"],
             "adaptation_summary": describing.get("change_summary"),
             "change_kind": describing.get("kind") if revisions else None,

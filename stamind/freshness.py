@@ -1,6 +1,5 @@
 """How fresh is fresh enough, for Garmin and the Calendar: the age of the last pull and the
-cache-hit line. The decision each makes from that age stays with the caller (ARCHITECTURE.md
-§15).
+cache-hit line. The decision each makes from that age stays with the caller.
 """
 from datetime import timedelta
 from typing import Any, Mapping, Optional

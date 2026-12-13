@@ -40,7 +40,7 @@ ANCHOR_KINDS: Dict[str, AnchorKind] = {
 LOGBOOK_KINDS: List[str] = [k for k in ANCHOR_KINDS if k != "max_hr"]
 
 # The anchor kind(s) each sport is plausibly tested on — a sanity check for
-# `benchmark record`, not a schema (§3.2): a mismatch warns, it never refuses. Generous
+# `benchmark record`, not a schema (§3.2): a kind the sport is not tested on is refused. Generous
 # on purpose, since `lthr` is measurable in any endurance sport. Keyed by canonical sport;
 # `anchors_for_sport` normalizes before the lookup.
 SPORT_ANCHORS: Dict[str, List[str]] = {

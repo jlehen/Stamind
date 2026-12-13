@@ -21,4 +21,4 @@ class CoachEngine(
     PromptBuildMixin, PlanStrategyMixin, WorkoutGenerateMixin, WorkoutAdaptMixin,
     AnalysisLogicMixin, RetrospectiveWriterMixin,
 ):
-    """Pure business logic coach that builds prompts, computes hashes, and makes LLM calls."""
+    """Pure business logic coach that builds prompts and makes LLM calls."""

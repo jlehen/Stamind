@@ -91,5 +91,21 @@ class TestTheChatPackageNeedsNoTelegram(unittest.TestCase):
         )
 
 
+class TestTheStartupPathLoadsNoClient(unittest.TestCase):
+    """Starting the CLI loads neither the model client nor the Garmin or Google libraries
+    (ARCHITECTURE §14): a module the dispatcher reaches imports them inside the function that
+    calls them."""
+
+    def test_the_cli_entry_point_loads_no_client(self):
+        loaded = _modules_loaded_by("import stamind_cli", (
+            "requests", "stamind.openrouter", "stamind.garmin", "garminconnect",
+            "googleapiclient"))
+        self.assertEqual(
+            loaded, [],
+            "importing stamind_cli loads these; move the import into the function that "
+            f"needs it: {loaded}",
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

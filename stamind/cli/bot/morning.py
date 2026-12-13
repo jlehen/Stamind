@@ -22,7 +22,6 @@ from stamind.cli.runway import current_runway, runway_buttons, schedule_exhauste
 from stamind.cli.workouts import proposal as saved_proposal
 from stamind.cli.workouts.heads_up import newest_written
 from stamind.coach import picture
-from stamind.openrouter import openrouter_client
 from stamind.page_files import sync as page_files
 from stamind.sentinels import emit_buttons, emit_flush
 from stamind.sports import canonical_sport
@@ -134,7 +133,9 @@ def _ask_week_planner(date_str: str) -> Tuple[Optional[str], Optional[Dict[str, 
     # (DESIGN_waiting_proposal.md §6.2).
     still_open = saved_proposal.open_proposal()
     # Nobody asked for this run, so the chat is not told it is waiting
-    # (DESIGN_output_verbosity.md §8.4).
+    # (DESIGN_output_verbosity.md §8.4). Imported here to keep `requests` off every command's
+    # startup path (`cli/bot/__init__.py`).
+    from stamind.openrouter import openrouter_client
     with openrouter_client.unannounced():
         proposal = runtime.coach_service.workout_adapt(
             date_str, skip_week_planner=morning == STRENGTH_ONLY,

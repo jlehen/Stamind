@@ -239,6 +239,9 @@ google:
   # the README, which names the bucket "stamind-pages". The bot reads this once, when it
   # starts.
   storage_bucket: ""
+  # Optional. A private bucket `sm data backup` uploads to, and the bot every night. Empty,
+  # the command refuses and the bot skips it (README, "Backups").
+  backup_bucket: ""
 
 garmin:
   email: "you@example.com"

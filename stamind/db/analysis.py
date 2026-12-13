@@ -7,7 +7,8 @@ class AnalysisCacheMixin:
     """Backward-evaluation reconstruction cache.
 
     See DESIGN_backward_evaluation.md §5.1. One row per `horizon`; callers compare the
-    stored `fingerprint` against a freshly computed one to decide reuse vs recompute.
+    stored `fingerprint` against a freshly computed one to decide reuse vs recompute. A concept
+    of its own, under the size floor on purpose (AGENTS.md).
     """
 
     def save_analysis_cache(

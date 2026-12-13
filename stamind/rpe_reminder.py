@@ -1,5 +1,5 @@
 """The reminder to enter an RPE in Garmin, for a session whose heart rate data cannot measure
-its load (`analytics.load.compute_load`, ARCHITECTURE.md §15). Apart from
+its load (`analytics.load.compute_load`, ARCHITECTURE.md §12). Apart from
 `cli/bot/session_questions.py` to break the cycle through `athlete_queue.py`."""
 from typing import Any, Dict
 

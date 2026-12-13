@@ -176,7 +176,7 @@ class ActivitiesMixin:
         self, activity_id: str, sport_canonical: str, accepted: bool
     ) -> None:
         """Records the athlete's answer to "is this activity that session?", keyed by activity
-        and sport, since a workout id goes stale on the next revision (ARCHITECTURE.md §15)."""
+        and sport, since a workout id goes stale on the next revision (ARCHITECTURE.md §5)."""
         with self._get_connection() as conn:
             conn.execute("""
                 INSERT INTO activity_match_decisions

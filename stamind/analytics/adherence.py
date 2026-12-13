@@ -379,8 +379,8 @@ def analyze_adherence(
                     break
             else:
                 # Both sides canonicalized and compared exactly: a substring fallback
-                # folded `e_bike_fitness` into `strength_training` (ARCHITECTURE.md §15
-                # "The sport check only does its work if it matches exactly").
+                # folded `e_bike_fitness` into `strength_training`
+                # (DESIGN_intensity_distribution.md §6.1).
                 for act in day_acts:
                     if act["activity_id"] in used_act_ids:
                         continue
