@@ -67,9 +67,12 @@ export function listState(snapshot, month, hasFiles, tapped) {
   }
   const state = (snapshot.loaded || {})[monthKey(month)];
   if (state === FAILED) {
+    const note = snapshot.fromIndex
+      ? "This month could not be loaded."
+      : "This month could not be loaded. Switch to Grid for the days near today.";
     return {
       sub: null, doneDisabled: true, plannedDisabled: true,
-      note: "This month could not be loaded. Switch to Grid for the days near today.",
+      note,
       endNote: "", done: [], planned: [],
     };
   }

@@ -156,6 +156,32 @@ class SimpleKeyboardTest(unittest.TestCase):
         )
         self.assertNotIn("it's the same thing", keyboards.SIMPLE_WELCOME)
 
+    def test_published_welcome_and_replies_match_the_published_keyboard(self):
+        """DESIGN_page_navigation.md §3.6: published welcome/help name every published
+        keyboard label in order, and published page replies name no removed button."""
+        rows = keyboards.simple_keyboard_rows(
+            calendar=(keyboards.CALENDAR_LABEL, "u"), published=True,
+        )
+        labels = [cell[0] if isinstance(cell, tuple) else cell for row in rows for cell in row]
+        self.assertEqual(labels, ["📅 Today", keyboards.CALENDAR_LABEL, "💬 Talk to me"])
+        buttons = (
+            keyboards.PUBLISHED_SIMPLE_WELCOME
+            .split("Use the buttons below:\n")[1]
+            .split("\n\n")[0]
+        )
+        self.assertEqual([line.split(" — ")[0] for line in buttons.splitlines()], labels)
+        self.assertTrue(
+            keyboards.PUBLISHED_SIMPLE_HELP.startswith(keyboards.PUBLISHED_SIMPLE_WELCOME)
+        )
+        self.assertEqual(
+            set(routing.PUBLISHED_PAGE_REPLIES),
+            {"show_progress", "show_plan", "show_goals"},
+        )
+        for intent, reply in routing.PUBLISHED_PAGE_REPLIES.items():
+            self.assertIn(keyboards.CALENDAR_LABEL, reply, intent)
+            self.assertNotIn(keyboards.PLAN_LABEL, reply, intent)
+            self.assertNotIn(f"{keyboards.PROGRESS_LABEL} below", reply, intent)
+
     def test_non_label_text_is_not_a_button(self):
         self.assertIsNone(keyboards.keyboard_action("show me my week"))
         self.assertIsNone(keyboards.keyboard_action(""))
@@ -249,18 +275,21 @@ class GymButtonTest(unittest.TestCase):
         self.assertIsNone(keyboards.keyboard_action(keyboards.CALENDAR_LABEL))
         self.assertIsNone(keyboards.keyboard_action(keyboards.PLAN_LABEL))
 
-    def test_where_the_pages_are_published_progress_is_a_page_cell_in_its_place(self):
-        """DESIGN_progress_page.md §5: the page in place of the command; without it, the
-        command button, which an old keyboard's tap still runs."""
-        progress = (keyboards.PROGRESS_LABEL, "https://x/progress.html#k=a&b=b&f=f")
-        rows = keyboards.simple_keyboard_rows(progress=progress)
-        self.assertEqual(rows[0], ["📅 Today", progress])
+    def test_progress_stays_a_command_unpublished_and_leaves_the_published_keyboard(self):
+        """DESIGN_progress_page.md §5, DESIGN_page_navigation.md §3.6: unpublished keeps the
+        command button; published drops Plan and Progress for the bottom tab bar."""
         self.assertEqual(keyboards.simple_keyboard_rows()[0], ["📅 Today", "📈 Progress"])
         self.assertEqual(
             keyboards.keyboard_action(keyboards.PROGRESS_LABEL), ("run", ["progress", "--chart"])
         )
         self.assertIn("📈 Progress — how your weeks and mesocycles went",
                       keyboards.SIMPLE_WELCOME)
+        cal = (keyboards.CALENDAR_LABEL, "https://x/calendar.html#c=eJw")
+        gym = ("🏋️ Log today's gym", "https://x/#z=e30")
+        self.assertEqual(
+            keyboards.simple_keyboard_rows(gym=gym, calendar=cal, published=True),
+            [[gym], ["📅 Today", cal], ["💬 Talk to me"]],
+        )
 
     def test_the_gym_label_is_not_a_command(self):
         """Tapping it opens the page and sends no text, so nothing here should ever see

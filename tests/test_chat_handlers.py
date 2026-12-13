@@ -43,9 +43,25 @@ class MessageHandlerTest(unittest.IsolatedAsyncioTestCase):
     async def test_start_answers_with_the_welcome_card(self):
         chat_bot = build_chat_bot(self)
         record_commands(self, chat_bot)
-        update, replied = message_update(text="/start")
-        await chat_bot.on_message(update, SimpleNamespace(bot=chat_bot.bot))
+        with mock.patch.object(messages.page_files, "pages_published", return_value=False):
+            update, replied = message_update(text="/start")
+            await chat_bot.on_message(update, SimpleNamespace(bot=chat_bot.bot))
         self.assertEqual(replied[0][0], keyboards.SIMPLE_WELCOME)
+
+    async def test_published_start_help_and_routed_help_send_published_cards(self):
+        chat_bot = build_chat_bot(self)
+        record_commands(self, chat_bot)
+        with mock.patch.object(messages.page_files, "pages_published", return_value=True):
+            u_start, r_start = message_update(text="/start")
+            await chat_bot.on_message(u_start, SimpleNamespace(bot=chat_bot.bot))
+            u_help, r_help = message_update(text="/help")
+            await chat_bot.on_message(u_help, SimpleNamespace(bot=chat_bot.bot))
+            with routes_to(chat_bot, "help"):
+                u_routed, _ = message_update(text="what can you do?")
+                await chat_bot.on_message(u_routed, SimpleNamespace(bot=chat_bot.bot))
+        self.assertEqual(r_start[0][0], keyboards.PUBLISHED_SIMPLE_WELCOME)
+        self.assertEqual(r_help[0][0], keyboards.PUBLISHED_SIMPLE_HELP)
+        self.assertEqual(chat_bot.bot.texts()[-1], keyboards.PUBLISHED_SIMPLE_HELP)
 
     async def test_a_keyboard_label_runs_its_fixed_argv(self):
         chat_bot = build_chat_bot(self)
@@ -77,27 +93,31 @@ class MessageHandlerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(started, [(42, ["progress", "--chart"], False, "bot")])
         self.assertEqual(chat_bot.bot.texts(), ["<i>→ showing your progress</i>"])
 
-    async def test_where_the_pages_are_published_progress_points_to_its_page(self):
-        chat_bot = build_chat_bot(self)
-        started = record_commands(self, chat_bot)
-        with mock.patch.object(messages.page_files, "pages_published", return_value=True), \
-                mock.patch.object(chat_bot, "_keyboard", return_value="fresh-keyboard"), \
-                routes_to(chat_bot, "show_progress"):
-            update, _replied = message_update(text="how's my progress?")
-            await chat_bot.on_message(update, SimpleNamespace(bot=chat_bot.bot))
-        self.assertEqual(started, [])
-        self.assertEqual(chat_bot.bot.sent, [(
-            42, "Open 📈 Progress below to see how your weeks went.",
-            {"reply_markup": "fresh-keyboard"},
-        )])
+    async def test_where_the_pages_are_published_page_intents_point_through_calendar(self):
+        for intent, expected in routing.PUBLISHED_PAGE_REPLIES.items():
+            with self.subTest(intent=intent):
+                chat_bot = build_chat_bot(self)
+                started = record_commands(self, chat_bot)
+                with mock.patch.object(messages.page_files, "pages_published", return_value=True), \
+                        mock.patch.object(chat_bot, "_keyboard", return_value="fresh-keyboard"), \
+                        routes_to(chat_bot, intent):
+                    update, _replied = message_update(text="show me")
+                    await chat_bot.on_message(update, SimpleNamespace(bot=chat_bot.bot))
+                self.assertEqual(started, [])
+                self.assertEqual(chat_bot.bot.sent, [(
+                    42, expected, {"reply_markup": "fresh-keyboard"},
+                )])
 
     async def test_page_read_intents_point_to_the_keyboard_without_running_a_command(self):
         for intent, expected in routing.ROUTER_PAGE_REPLIES.items():
             with self.subTest(intent=intent):
                 chat_bot = build_chat_bot(self)
                 started = record_commands(self, chat_bot)
-                with mock.patch.object(chat_bot, "_keyboard", return_value="fresh-keyboard"), \
-                        routes_to(chat_bot, intent):
+                with mock.patch.object(
+                    messages.page_files, "pages_published", return_value=False,
+                ), mock.patch.object(
+                    chat_bot, "_keyboard", return_value="fresh-keyboard",
+                ), routes_to(chat_bot, intent):
                     update, _replied = message_update(text="show me")
                     await chat_bot.on_message(update, SimpleNamespace(bot=chat_bot.bot))
                 self.assertEqual(started, [])

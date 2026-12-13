@@ -121,23 +121,6 @@ h1 {
   opacity: 0.3;
 }
 
-/* Return to Calendar from Goals & plan (DESIGN_calendar_clickable_meso.md §3.2). */
-.back-btn {
-  flex: none;
-  min-height: var(--tap);
-  padding: 0 12px;
-  border: 0;
-  border-radius: 10px;
-  background: var(--card);
-  font-size: 15px;
-  font-weight: 550;
-  white-space: nowrap;
-}
-
-.back-btn:not([hidden]) + h1 {
-  text-align: left;
-}
-
 .head-sub {
   display: flex;
   align-items: center;
@@ -536,6 +519,24 @@ h1 {
   font-weight: 650;
 }
 
+.plan li.plan-today:has(.plan-today-link) {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.plan-today-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: var(--tap);
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+
 .plan-today::before {
   content: "";
   position: absolute;
@@ -665,6 +666,75 @@ h1 {
 .sheet-note {
   font-size: 14px;
   color: var(--hint);
+}
+
+/* Cross-page link rows (DESIGN_page_navigation.md §4, choice 30). */
+.range-note {
+  margin: 10px 4px 0;
+  font-size: 13px;
+  color: var(--hint);
+}
+
+.sheet-meso {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: var(--tap);
+  padding: 6px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  text-align: left;
+  font-size: 14px;
+}
+
+.sheet-meso-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.link-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: var(--tap);
+  padding: 8px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: transparent;
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 500;
+  text-align: left;
+}
+
+.card .link-row {
+  margin-top: 8px;
+  padding-bottom: 0;
+}
+
+.week-lines .link-row {
+  margin-top: 6px;
+}
+
+.record-wrap {
+  margin: 12px 0;
+  border-radius: var(--radius);
+  background: var(--card);
+  overflow: hidden;
+}
+
+.record-wrap .card.record {
+  margin: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.record-wrap .link-row {
+  padding: 8px 12px;
 }
 
 /* Scheduled gym LLM export text box (DESIGN_gym_llm_export.md §3.2). */

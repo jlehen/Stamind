@@ -144,8 +144,11 @@ classes themselves.
     (`RESTART_EXIT_CODE`, a contract between `sm-bot` and `chat/runner.py`) or 129, a
     worker killed by SIGHUP (DESIGN_bot_restart.md §4, §5).
   - **The companion** (DESIGN_bot_simple_frontend.md): the reply keyboard is
-    `keyboards.SIMPLE_KEYBOARD`, "📈 Progress" a page button in place of its command where
-    the pages are published (DESIGN_progress_page.md §5); writes reach the chat through
+    `keyboards.SIMPLE_KEYBOARD`. Where the pages are published, the keyboard trims to 🗓 Calendar
+    (carrying the coming gym session as `gym=`) plus 🏋️ when due, 📅 Today and 💬 Talk to me;
+    🎯 Plan and 📈 Progress move into the bottom tab bar, and `/start`, `/help`, routed `"help"`
+    and `routing.PUBLISHED_PAGE_REPLIES` point through 🗓 Calendar (DESIGN_page_navigation.md
+    §3.6). Where unpublished, all four buttons stay as before; writes reach the chat through
     three shapes and no fourth, view, picker and capture, which `cli/bot/__init__.py` names
     (§12 there). In the chat a capture saves its read-back as a *confirmation* in the
     athlete queue and ends, and a "Yes" that stored a constraint or found nothing is
@@ -282,7 +285,7 @@ flow for each lives in [§10](#10-key-data-flows).
 | Whether the morning push asks the week planner | `coach/picture.py` (`take`, `news`, `nights`, `remember`), `cli/bot/morning.py:_kind_of_morning`, `workout_adapt(skip_week_planner)`, `strength/planner_sessions.py:has_work`, `db/workout_history.py:newest_change_with_sessions(exclude_kind)`, `RevisionProposal.seen`, the `adapt_last_seen` row of `settings`. DESIGN_quiet_morning.md |
 | A strength activity's sets | `strength/sets.py`, `strength/vocabulary.py` + `exercises.tsv` (then rebuild `miniapp/exercises.json` with `miniapp/build_exercises.py`), `db/strength.py`, `cli/strength.py`, `cli/strength_log.py`, the `strength-sets-since` setting. DESIGN_strength_tracking.md, DESIGN_exercise_table.md |
 | The lifts by date, movement or muscle, and their ▲/▼ marks | `strength/progress.py` (`record`, `mark`, `grouped`), `strength/vocabulary.py` (`groups`, `group_order`), `strength/history.py::prescriptions` (which session a day stood for, shared with the strength history), `cli/progress_strength.py`. DESIGN_strength_progress.md |
-| The Progress page (the chat's "📈 Progress") | `cli/render/progress_page.py` (the file, the address), `cli/render/strength_page.py` (the lifts file the Strength tab reads), `page_files/sync.py` (`PROGRESS`, `STRENGTH`), `miniapp/progress.html` + `progress.js` + `progress_logic.js`, `miniapp/strength_lines.js` + `.css` (a lift's line, shared with the gym page), `miniapp/device_storage.js` (the phone's storage, shared with the gym page), `chat/keyboards.py` (`PROGRESS_LABEL`), `chat/app.py:_page_buttons`, `chat/routing.py:PUBLISHED_PAGE_REPLIES`; the terminal's views are `cli/progress*.py`. DESIGN_progress_page.md |
+| The Progress page | `cli/render/progress_page.py` (the file), `cli/render/strength_page.py` (the lifts file the Strength tab reads), `page_files/sync.py` (`PROGRESS`, `STRENGTH`), `miniapp/progress.html` + `progress.js` + `progress_logic.js`, `miniapp/nav.js` (reached via the bottom tab bar and cross-page links, DESIGN_page_navigation.md), `miniapp/strength_lines.js` + `.css` (a lift's line, shared with the gym page), `miniapp/device_storage.js` (the phone's storage, shared with the gym page), `chat/keyboards.py` (`PROGRESS_LABEL`, unpublished command button), `chat/routing.py:PUBLISHED_PAGE_REPLIES`; the terminal's views are `cli/progress*.py`. DESIGN_progress_page.md |
 | A gym session logged on the phone | `miniapp/` (`strength_lines.js` and `device_storage.js` shared with the Progress page: a card's 🕘 sheet and Replace's Done before read the lifts file, DESIGN_strength_progress.md §4.2, §4.3; "Export for LLM" reads `day.llm` from the month file, DESIGN_gym_llm_export.md; "Import from text" sends `gym_import` to `strength write -d`, DESIGN_gym_import.md), `strength/logger.py` (`session_url` takes the bucket values; `import_action` validates `gym_import`), `strength/prescription.py` (`notes_of`, `llm_export`, `day_llm_export`), `cli/strength_ingest.py`, `strength/sets.py::take_over_logs`, `db/strength.py` (`gym_logs`, `upsert_logged_activity`, `save_gym_log`, `gym_log_for_day`, `garmin_activity_with_log`, `move_gym_log`). DESIGN_gym_logger.md ([§16](#16-gym-logger-telegram-mini-app)) |
 | A past strength session against its planned lines | `strength/comparison.py`, `db/strength.py::attach_lifted`, `analytics/adherence.py` (`_discrepancy_reasons`, `_pairing_order`, `is_ambiguous_match`), `cli/common.py` (`strength_table`, `simple_comparison_lines`), `strength/sets.py::done_text`. DESIGN_strength_planned_vs_done.md |
 | What a strength session prescribes | `strength/planner.py` (`run`, `fill_loads`), `strength/planner_sessions.py` (`collect`: which sessions are written and which checked; `limit`: a kept one only among the two nearest or on a day whose constraints changed; `nearest_dates`, what `workout tweak` counts over the whole window; `evidence`, `has_work`), `strength/planner_prompt.py` (`keys_in`, the short list of `workout adapt` and `workout tweak`, DESIGN_exercise_table.md §7), `strength/planner_checks.py` (`clean_exercise`, `mark_taper_light`, `full_list_wanted`), `strength/progression.md` (build, hold, hold_legs or taper: `mesocycles.strength_aim`, DESIGN_strength_season.md), `strength/history.py`, `strength/prescription.py` (`ATHLETE_WRITTEN_MARKER`), `cli/strength_write.py` (`typed_session` kind, DESIGN_typed_strength_session.md), `prescribed_sets` + `strength_checks` in `db/schema.py`, `db/workout_change.py::WorkoutChange`, the pass's place in `coach/service/generate.py` and `coach/service/adapt.py`. DESIGN_strength_tracking.md §9 |
@@ -2057,6 +2060,9 @@ its planned lines is DESIGN_strength_planned_vs_done.md.
 
 **Where the code is.** `miniapp/` is the page: static files, no build step, no server;
 `logic.js` is the pure logic under node tests in `miniapp/tests/`, `app.js` the DOM,
+`nav.js` and `nav.css` the shared bottom tab bar, Telegram `BackButton` (closing open sheets on
+all four pages, including the gym page's five sheets, before leaving on `bk=1`) and closing
+confirmation while a live session is unsent (DESIGN_page_navigation.md §3, §5),
 `markdown.js` the export button, and `exercises.json` is built from the exercise table by
 `build_exercises.py` (`tests/test_miniapp.py` fails when the two disagree), each row with its
 groups (`mv`, `mu`, `vocabulary.groups`) for the 🕘 sheet and Replace's filter. The gym
@@ -2114,19 +2120,22 @@ DESIGN_calendar_week_sheet.md §6, DESIGN_calendar_list_view.md §4.2, DESIGN_gy
 goal's macrocycle strategy as `s` and the athlete's `science/` documents for the Guidelines
 tab, DESIGN_science_page.md §4.2, DESIGN_plan_markdown.md §4.1),
 `cli/render/calendar_grid.py` (the terminal grid behind `cli/calendar.py`), and
-`cli/render/progress_page.py` (the Progress page's file, DESIGN_progress_page.md §4). The
-pages are `miniapp/calendar.html` (with `calendar_list_logic.js` and `calendar_list.js` for the
-List tab, DESIGN_calendar_list_view.md §6, and clickable mesocycles on Grid and List linking into
-`plan.html`, DESIGN_calendar_clickable_meso.md), `plan.html` (with `science_logic.js` and
-shared `md_dom.js` for Markdown sheets and Guidelines, also reused by `progress.js`,
-DESIGN_plan_markdown.md §4), `details.html` (a proposal or day in full,
-DESIGN_short_messages.md §6) and `progress.html`, and their `*_logic.js` under node tests,
-with `storage.js` the bucket read they share and `dom.js` the element builder every page
-uses. `page_files/sync.py` adds the bucket parameters to the buttons and uploads the files
-that changed after every command (`after_command`, from `run_once`). On the bot's
-side, `ChatBot._page_buttons` builds the addresses on every send, the Progress page's only
-where the pages are published, `RepliesMixin._send_keyed` is the one send that attaches the
-keyboard, and `on_web_app_data` turns a `calendar_day` message into `workout show -d <date>`, a
+`cli/render/progress_page.py` (the Progress page's file, DESIGN_progress_page.md §4; plan-level
+records carry `plan: 1`, DESIGN_page_navigation.md §6). The pages are `miniapp/calendar.html`
+(with `calendar_list_logic.js` and `calendar_list.js` for the List tab,
+DESIGN_calendar_list_view.md §6; starts from `calendar/index` without `#c=` when reached by a tab
+or link), `plan.html` (with `science_logic.js` and shared `md_dom.js` for Markdown sheets and
+Guidelines, also reused by `progress.js`, DESIGN_plan_markdown.md §4), `details.html` (a proposal
+or day in full, DESIGN_short_messages.md §6; proposal cards carry `d` and links mark the window
+`ro=1`) and `progress.html`, and their `*_logic.js` under node tests, with `nav.js`/`nav.css`
+shared for the bottom tab bar, cross-page links, place-saving and Telegram `BackButton`
+(DESIGN_page_navigation.md), `storage.js` the bucket read they share and `dom.js` the element
+builder every page uses. `page_files/sync.py` adds the bucket parameters to the buttons and
+uploads the files that changed after every command (`after_command`, from `run_once`). On the
+bot's side, `ChatBot._page_buttons` builds the addresses on every send (where published, Calendar
+alone with `gym=` counted inside `calendar_page.PUBLISHED_BUDGET_BYTES`; where unpublished,
+Calendar and Plan), `RepliesMixin._send_keyed` is the one send that attaches the keyboard, and
+`on_web_app_data` turns a `calendar_day` message into `workout show -d <date>`, a
 `calendar_signal` message into `signal add` or `signal rm` (DESIGN_calendar_signals.md §5), and
 a `gym_import` message into `strength write -d <date> -- <text>` (DESIGN_gym_import.md §4.3);
 any other page message is a gym log ([§16](#16-gym-logger-telegram-mini-app)).

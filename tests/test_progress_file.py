@@ -12,7 +12,7 @@ from tests.test_page_files import (
     BUCKET, FOLDER, KEY, TOKEN, TODAY, FakeBucket, FilesTestCase, test_db, use_storage,
 )
 
-from stamind.cli.render import calendar_page, progress_page
+from stamind.cli.render import calendar_page
 from stamind.config import config
 from stamind.page_files import recipe, sync
 
@@ -143,6 +143,19 @@ class ProgressFileTest(FilesTestCase):
         self.assertNotIn("answer", self.progress()["records"][0])
         self.assertIn("answer", build)
 
+    def test_plan_level_records_carry_plan_marker_and_mesocycles_do_not(self):
+        """DESIGN_page_navigation.md §6: plan-level retrospectives carry `plan: 1` so the
+        Progress page skips them on `m=` and omits their link to Plan."""
+        _records()
+        goal = test_db.get_objectives()[0]["id"]
+        test_db.add_retrospective(goal, "plan", "Autumn 10k", "2026-08-01", "2026-09-27",
+                                  "finished", "Whole season.")
+        records = self.progress()["records"]
+        plan_rec = next(r for r in records if r["name"].startswith("Plan toward"))
+        meso_recs = [r for r in records if not r["name"].startswith("Plan toward")]
+        self.assertEqual(plan_rec["plan"], 1)
+        self.assertTrue(all("plan" not in r for r in meso_recs))
+
     def test_built_after_a_command_and_uploaded_only_when_it_changed(self):
         use_storage(self)
         run_cli(["data", "publish"])
@@ -183,15 +196,10 @@ class ProgressFileTest(FilesTestCase):
         self.assertEqual(cycling["mesocycles"][1]["focus"], "Build the engine.\n\nMost of it "
                                                             "easy, one quality day a week.")
 
-    def test_the_button_fits_the_256_bytes_taken_from_the_calendar(self):
-        # DESIGN_progress_page.md §5: the keyboard's worst case does not grow.
+    def test_the_bucket_params_fit_the_128_bytes_reserved_for_gym(self):
+        # DESIGN_strength_progress.md §8: the gym button's bucket values fit 128 bytes.
         use_storage(self)
         run_cli(["data", "publish"])
-        url = progress_page.progress_url(sync.button_params(test_db))
-        self.assertEqual(url, f"{progress_page.PAGE_URL}#k={KEY}&b={BUCKET}&f={FOLDER}")
-        self.assertLessEqual(len(url.encode()) + len("📈 Progress".encode()), 256)
-        # The gym button's bucket values fit the 128 bytes after them
-        # (DESIGN_strength_progress.md §8).
         self.assertLessEqual(len(sync.button_params(test_db).encode()), 128)
         self.assertEqual(calendar_page.BUDGET_BYTES, 5 * 1024 - 256 - 128)
 

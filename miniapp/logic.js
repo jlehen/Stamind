@@ -85,12 +85,6 @@ export function logFromHash(hash) {
   return decodeSession(encoded);
 }
 
-// The address the calendar's day sheet opens: `gym` is the day's `{ s, l }`, the session and
-// the log the bot holds for it (§8).
-export function loggedAddress(gym) {
-  return `./index.html#s=${encodeSession(gym.s)}&l=${encodeSession(gym.l)}`;
-}
-
 // A button drawn before the exercise names became keys still carries a version 1 session, and
 // the page tells the athlete so instead of drawing it (DESIGN_exercise_table.md §8). So does a
 // past log from a month file built before then: its session is version 1 too.
@@ -279,6 +273,13 @@ export function keepsSaved(saved, session) {
 // so the page points at Start over (DESIGN_gym_import.md §3.3).
 export function sessionChanged(state, session) {
   return !state.finishedAt && state.r !== session.r;
+}
+
+// Whether Telegram's closing question guards a live coming session: on while the clock was
+// started or a set ticked and the log has not been sent (DESIGN_page_navigation.md §3.7).
+export function needsClosingConfirm(state) {
+  return Boolean(state && !state.finishedAt
+    && (state.startedAt !== null || state.x.some((card) => card.sets.some((set) => set.done))));
 }
 
 // First prescribed unit ("s" or "m") among the card's lines, or null for ordinary reps (§1).

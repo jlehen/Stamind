@@ -8,6 +8,7 @@
      The deploy turns "?v=dev" into the commit, so a phone never mixes two versions' files. -->
 <link rel="stylesheet" href="./style.css?v=dev">
 <link rel="stylesheet" href="./strength_lines.css?v=dev">
+<link rel="stylesheet" href="./nav.css?v=dev">
 <!-- An empty icon, so the browser does not ask for a favicon that is not there. -->
 <link rel="icon" href="data:,">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
@@ -34,9 +35,8 @@
   </div>
   <!-- The page's own actions stay in sight while the cards scroll (§1). -->
   <div class="head-actions">
-    <!-- Back and Edit show on a past log opened from the calendar, which has neither Reset
-         timer nor Start over (§8). -->
-    <button class="act" id="back" type="button" hidden>‹ Calendar</button>
+    <!-- Edit shows on a past log opened from the calendar, which has neither Reset timer nor
+         Start over (§8). Telegram's ← handles returning (DESIGN_page_navigation.md §3.2). -->
     <button class="act" id="undo" type="button">↶ Undo</button>
     <!-- Order, like "Add an exercise" below, is hidden until the first drawing, which has
          the state and the exercises' words. -->
@@ -145,6 +145,8 @@
     <button class="wide primary" id="import-send" type="button" disabled>Import</button>
   </div>
 </div>
+
+<nav class="tab-bar" id="tab-bar" aria-label="Pages" hidden></nav>
 
 <script type="module" src="./app.js?v=dev"></script>
 </body>

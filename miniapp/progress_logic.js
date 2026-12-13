@@ -2,7 +2,9 @@
 // draws, the week lines and the record cards. Today is the file's, never the phone's, and
 // every word is the one the file carries; the page formats only numbers (choice 9). No DOM
 // here, so `node --test` runs it.
-import { gradeLines, isoDay, parseDay, shortDay } from "./calendar_logic.js?v=dev";
+import {
+  gradeLines, hashValue, isIsoDay, isoDay, parseDay, shortDay,
+} from "./calendar_logic.js?v=dev";
 
 // What the page says when it has nothing to show (§3).
 export const COULD_NOT_LOAD =
@@ -133,6 +135,74 @@ export function strengthFrom(file, key) {
   return key === "all" ? null : spanDates(file, key).from;
 }
 
+export function parsePlace(hash) {
+  // Progress place keys from the hash (DESIGN_page_navigation.md §5).
+  const rawTab = hashValue(hash, "t");
+  const rawSpan = hashValue(hash, "sp");
+  const rawWeek = hashValue(hash, "w");
+  const rawMeso = hashValue(hash, "m");
+  return {
+    tab: TABS.some((one) => one.key === rawTab) ? rawTab : null,
+    span: SPANS.some((one) => one.key === rawSpan) ? rawSpan : null,
+    week: isIsoDay(rawWeek) ? rawWeek : null,
+    meso: isIsoDay(rawMeso) ? rawMeso : null,
+  };
+}
+
+export function narrowestSpan(file, start, end = start) {
+  // Picks the narrowest offered span covering `[start, end]`: 4w, 3m, plan (when offered),
+  // then everything (DESIGN_page_navigation.md §4, choice 20).
+  for (const span of spansOffered(file)) {
+    if (overlaps(start, end, spanDates(file, span.key))) {
+      return span.key;
+    }
+  }
+  return "all";
+}
+
+function targetWindow(file, tab, place) {
+  if (tab === "weeks" && place.week) {
+    const found = (file.weeks || []).find((w) => w.monday === place.week && w.grade);
+    return found ? [found.monday, shiftDay(found.monday, 6)] : null;
+  }
+  if (tab === "mesocycles" && place.meso) {
+    const rec = (file.records || []).find((r) => !r.plan && r.start === place.meso);
+    if (rec) {
+      return [rec.start, rec.end];
+    }
+    const cur = (file.mesocycles || []).find((b) => b.source === "plan"
+      && b.start_date === place.meso && b.start_date <= file.today && file.today <= b.end_date);
+    return cur ? [cur.start_date, cur.end_date] : null;
+  }
+  if (tab === "intensity" && place.meso) {
+    for (const zone of file.zones || []) {
+      const meso = (zone.mesocycles || []).find((one) => one.start === place.meso);
+      if (meso) {
+        return [meso.start, meso.end];
+      }
+    }
+  }
+  return null;
+}
+
+export function initialState(file, place) {
+  // Starting tab, span and intensity grain for an incoming link or return (§4, §5).
+  const tab = place.tab || FIRST_TAB;
+  const grain = tab === "intensity" && place.meso ? "meso" : FIRST_GRAIN;
+  const offered = spansOffered(file);
+  if (place.span && offered.some((one) => one.key === place.span)) {
+    return { tab, span: place.span, grain };
+  }
+  if (tab === "strength") {
+    return { tab, span: STRENGTH_SPAN, grain };
+  }
+  const range = targetWindow(file, tab, place);
+  if (range) {
+    return { tab, span: narrowestSpan(file, range[0], range[1]), grain };
+  }
+  return { tab, span: FIRST_SPAN, grain };
+}
+
 // ---------------------------------------------------------------------------------------
 // Fitness (§3.1): the lines, the bars, the bands and the goals of one span.
 // ---------------------------------------------------------------------------------------
@@ -237,7 +307,7 @@ export function weekRows(file, key) {
       continue;
     }
     rows.push({
-      kind: "week", label: `${shortDay(week.monday)}:`,
+      kind: "week", monday: week.monday, label: `${shortDay(week.monday)}:`,
       parts: week.grade.map((sport) => ({ text: sportWords(sport), short: sport.short })),
       lines: gradeLines(week.grade),
     });
@@ -260,14 +330,16 @@ export function recordCards(file, key) {
     && band.start_date <= file.today && file.today <= band.end_date);
   if (current && overlaps(current.start_date, current.end_date, span)) {
     cards.push({ head: `${current.label}, ${dates(current.start_date, current.end_date)}`,
-                 status: "under way", lines: [] });
+                 status: "under way", start: current.start_date, end: current.end_date,
+                 plan: false, lines: [] });
   }
   for (const record of file.records || []) {
     if (!overlaps(record.start, record.end, span)) {
       continue;
     }
     const card = { head: `${record.name}, ${dates(record.start, record.end)}`,
-                   status: record.ended, lines: [] };
+                   status: record.ended, start: record.start, end: record.end,
+                   plan: Boolean(record.plan), lines: [] };
     if (!record.first) {
       card.lines = ["not written yet"];
       cards.push(card);
@@ -321,7 +393,8 @@ export function intensity(file, key, grain) {
     let items;
     if (grain === "meso") {
       items = zone.mesocycles.filter((meso) => overlaps(meso.start, meso.end, span))
-        .map((meso) => ({ name: meso.name, dates: dates(meso.start, meso.end),
+        .map((meso) => ({ name: meso.name, start: meso.start, end: meso.end,
+                          dates: dates(meso.start, meso.end),
                           focus: meso.focus, seconds: meso.seconds, per: perWeek(meso) }));
     } else {
       items = zone.weeks.filter((week) => overlaps(week.week_commencing,

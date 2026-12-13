@@ -2,16 +2,49 @@
 // goals in date order around a "Today" line, and what a tapped row opens. The snapshot is
 // read like the calendar's, and the plan file from the bucket replaces it when it arrives
 // (DESIGN_miniapp_storage.md §7.2). No DOM here, so `node --test` runs it.
-import { deloadDates, deloadOn, shortDay } from "./calendar_logic.js?v=dev";
+import {
+  addDays, deloadDates, deloadOn, hashValue, isIsoDay, shortDay,
+} from "./calendar_logic.js?v=dev";
+
+// Matches `calendar_page.DAYS_AHEAD` (DESIGN_page_navigation.md §4).
+const CALENDAR_DAYS_AHEAD = 42;
 
 export function wantedMeso(hash) {
   // Mesocycle start date carried after `#m=`, as YYYY-MM-DD; null when absent or malformed
   // (DESIGN_calendar_clickable_meso.md §4.2).
-  const meso = new URLSearchParams((hash || "").replace(/^#/, "")).get("m");
-  if (!meso || !/^\d{4}-\d{2}-\d{2}$/.test(meso)) {
-    return null;
+  const meso = hashValue(hash, "m");
+  return isIsoDay(meso) ? meso : null;
+}
+
+export function wantedGoal(hash) {
+  // Goal date carried after `#goal=`, as YYYY-MM-DD; null when absent or malformed
+  // (DESIGN_page_navigation.md §5).
+  const goal = hashValue(hash, "goal");
+  return isIsoDay(goal) ? goal : null;
+}
+
+export function sheetLinks(row, today) {
+  // Links at the foot of a published Plan sheet (DESIGN_page_navigation.md §4, choices 25–26).
+  const lastMonth = today ? addDays(today, CALENDAR_DAYS_AHEAD).slice(0, 7) : "";
+  if (row.kind === "meso") {
+    const links = [];
+    let month = row.date.slice(0, 7);
+    if (row.date <= today && today <= row.end) {
+      month = today.slice(0, 7);
+    }
+    if (lastMonth && month <= lastMonth) {
+      links.push({ label: "🗓 Open in Calendar", page: "calendar.html", params: { mo: month } });
+    }
+    if (row.done) {
+      links.push({ label: "📈 Its record", page: "progress.html",
+                   params: { t: "mesocycles", m: row.date } });
+    }
+    return links;
   }
-  return meso;
+  if (row.kind === "goal" && !row.calledOff && lastMonth && row.date.slice(0, 7) <= lastMonth) {
+    return [{ label: "🗓 Open the day", page: "calendar.html", params: { d: row.date } }];
+  }
+  return [];
 }
 
 // Stored aim -> display words (DESIGN_strength_season.md §6).
@@ -26,7 +59,7 @@ export function planRows(snapshot) {
   const offset = snapshot.mo || 0;
   const rows = [];
   (snapshot.meso || []).forEach((meso, index) => {
-    rows.push({ kind: "meso", date: meso.s, index, name: meso.n,
+    rows.push({ kind: "meso", date: meso.s, end: meso.e, index, name: meso.n,
                 span: `${shortDay(meso.s)} – ${shortDay(meso.e)}`, summary: meso.m || "",
                 long: meso.f || "", aim: AIM_WORDS.get(meso.a) || "",
                 done: meso.e < snapshot.today });

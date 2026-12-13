@@ -138,6 +138,56 @@ export function monthOf(months, iso) {
   return Math.max(0, found);
 }
 
+export function findMonth(months, key) {
+  // Index of `YYYY-MM` in `months`, or -1 when outside them.
+  return months.findIndex((m) => monthKey(m) === key);
+}
+
+export function rangePlacement(months, targetMonth) {
+  // Where `targetMonth` (`YYYY-MM`) sits among `months`: inside them, or clamped to the first
+  // or last month with the range line when outside (DESIGN_page_navigation.md §4, choice 19).
+  if (!targetMonth || !months.length) {
+    return { index: -1, outOfRange: false, note: "" };
+  }
+  const found = findMonth(months, targetMonth);
+  if (found >= 0) {
+    return { index: found, outOfRange: false, note: "" };
+  }
+  const firstKey = monthKey(months[0]);
+  const lastKey = monthKey(months[months.length - 1]);
+  const note = `The calendar holds ${monthTitle(months[0])} to `
+    + `${monthTitle(months[months.length - 1])}.`;
+  if (targetMonth < firstKey) {
+    return { index: 0, outOfRange: true, note };
+  }
+  if (targetMonth > lastKey) {
+    return { index: months.length - 1, outOfRange: true, note };
+  }
+  return { index: -1, outOfRange: false, note: "" };
+}
+
+function isMonthKey(raw) {
+  if (typeof raw !== "string" || !/^\d{4}-\d{2}$/.test(raw)) {
+    return false;
+  }
+  const month = Number(raw.slice(5, 7));
+  return month >= 1 && month <= 12;
+}
+
+export function parsePlace(hash) {
+  // Calendar place keys from the hash (DESIGN_page_navigation.md §5).
+  const mo = hashValue(hash, "mo");
+  const d = hashValue(hash, "d");
+  const w = hashValue(hash, "w");
+  return {
+    mo: isMonthKey(mo) ? mo : null,
+    tab: hashValue(hash, "t") === "list" ? "list" : "grid",
+    sub: hashValue(hash, "sub") === "planned" ? "planned" : "done",
+    day: isIsoDay(d) ? d : null,
+    week: isIsoDay(w) ? w : null,
+  };
+}
+
 export function monthWeeks(month) {
   // The month as weeks of seven dates, Monday first; a day of another month is null (§1).
   const first = new Date(month.year, month.month, 1, 12);
@@ -355,7 +405,7 @@ export function endNoteShown(snapshot, month) {
 // ---------------------------------------------------------------------------------------
 
 export function inWindow(snapshot, iso) {
-  return snapshot.from <= iso && iso <= snapshot.to;
+  return !snapshot.fromIndex && snapshot.from <= iso && iso <= snapshot.to;
 }
 
 export function isOutside(snapshot, iso) {
@@ -499,7 +549,7 @@ function utcDayMs(iso) {
   return Date.UTC(year, month - 1, day);
 }
 
-function isIsoDay(iso) {
+export function isIsoDay(iso) {
   return typeof iso === "string" && /^\d{4}-\d{2}-\d{2}$/.test(iso)
     && isoDay(parseDay(iso)) === iso;
 }
@@ -631,6 +681,15 @@ export function monthLabel(month) {
 
 function monthLoaded(snapshot, iso) {
   return (snapshot.loaded || {})[iso.slice(0, 7)] === LOADED;
+}
+
+export function fromIndex(index) {
+  // Starts the calendar with no `#c=` snapshot, from the bucket's index file alone
+  // (DESIGN_page_navigation.md §3.3). `fromIndex` keeps `inWindow` false until each month's
+  // file arrives.
+  return {
+    ...index, mo: index.mo || 0, days: {}, weeks: {}, sheets: {}, loaded: {}, fromIndex: true,
+  };
 }
 
 export function withIndex(data, index) {

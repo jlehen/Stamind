@@ -7,25 +7,19 @@ import { toMarkdown } from "./markdown.js?v=dev";
 import { savedStrengthView, store } from "./device_storage.js?v=dev";
 import * as lines from "./strength_lines.js?v=dev";
 import * as storage from "./storage.js?v=dev";
+import { initNav } from "./nav.js?v=dev";
 
-const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
-// `telegram-web-app.js` loads in a plain browser too, and there it reports platform "unknown".
-const inTelegram = Boolean(tg && tg.platform && tg.platform !== "unknown");
-
-function telegramHas(version) {
-  // Calling a method the Telegram client is too old for throws and prints an error, so every
-  // call below asks first.
-  return Boolean(tg && typeof tg.isVersionAtLeast === "function" && tg.isVersionAtLeast(version));
-}
+let nav = null;
 
 const ui = {
+  head: document.getElementById("head"),
+  foot: document.querySelector(".foot"),
   title: document.getElementById("title"),
   day: document.getElementById("day"),
   tally: document.getElementById("tally"),
   headNotes: document.getElementById("head-notes"),
   openedNote: document.getElementById("opened-note"),
   changedNote: document.getElementById("changed-note"),
-  back: document.getElementById("back"),
   edit: document.getElementById("edit"),
   clocks: document.getElementById("clocks"),
   totalValue: document.getElementById("total-value"),
@@ -268,25 +262,46 @@ function renderOpened() {
   syncMainButton();
 }
 
+function hasOpenSheet() {
+  return !ui.searchSheet.hidden || !ui.outputSheet.hidden || !ui.orderSheet.hidden
+    || !ui.historySheet.hidden || !ui.importSheet.hidden;
+}
+
+function closeOpenSheet() {
+  if (!ui.searchSheet.hidden) {
+    closeSearch();
+  } else if (!ui.orderSheet.hidden) {
+    showOrder(false);
+  } else if (!ui.historySheet.hidden) {
+    closeHistory();
+  } else if (!ui.importSheet.hidden) {
+    closeImport();
+  } else if (!ui.outputSheet.hidden) {
+    ui.outputSheet.hidden = true;
+    syncMainButton();
+  }
+}
+
 // Telegram's bottom button is not part of the page, so a sheet does not cover it: it hides
 // while a sheet is up, and on an opened log while it is locked (§1, §8).
 function syncMainButton() {
-  if (!inTelegram) {
+  if (nav) {
+    nav.syncBack();
+  }
+  if (!nav || !nav.canSend) {
     return;
   }
-  const sheetUp = !ui.searchSheet.hidden || !ui.outputSheet.hidden || !ui.orderSheet.hidden
-    || !ui.historySheet.hidden || !ui.importSheet.hidden;
-  if (sheetUp || (opened && locked)) {
-    tg.MainButton.hide();
+  if (hasOpenSheet() || (opened && locked)) {
+    nav.tg.MainButton.hide();
   } else {
-    tg.MainButton.show();
+    nav.tg.MainButton.show();
   }
 }
 
 function setFinishLabel(label) {
   ui.finish.textContent = label;
-  if (inTelegram) {
-    tg.MainButton.setText(label);
+  if (nav && nav.canSend) {
+    nav.tg.MainButton.setText(label);
   }
 }
 
@@ -633,6 +648,9 @@ function tick() {
   ui.startClock.hidden = started || Boolean(opened);
   ui.resetClock.hidden = !started || Boolean(opened) || Boolean(state.finishedAt);
   ui.resumeClock.hidden = !started || Boolean(opened) || !state.finishedAt;
+  if (!opened && nav) {
+    nav.setClosingConfirmation(logic.needsClosingConfirm(state));
+  }
 }
 
 // ---------------------------------------------------------------------------------------
@@ -936,9 +954,9 @@ function onFinish() {
   // The first Finish stops the clock (§4); a log sent again after an edit ends at the same
   // moment, and the bot replaces the earlier one instead of adding a second.
   applyUnrecorded(logic.markFinished(state, now));
-  if (inTelegram) {
+  if (nav && nav.canSend) {
     try {
-      tg.sendData(result.text);
+      nav.tg.sendData(result.text);
       // A taken message closes the app, so a page still here after the wait may mean the log
       // never left, and the athlete gets Retry and the same sheet to copy from.
       window.setTimeout(() => showOutput(result, SEND_FAILED), SEND_WATCHDOG_MS);
@@ -1014,11 +1032,11 @@ function refreshImport() {
 
 function sendImport() {
   const built = logic.importPayload(initialSession.d, ui.importInput.value);
-  if (!built.ok || !inTelegram) {
+  if (!built.ok || !nav || !nav.canSend) {
     return;
   }
   try {
-    tg.sendData(built.payload);
+    nav.tg.sendData(built.payload);
   } catch (problem) {
     console.warn("sendData failed", problem);
     say("Telegram could not send that workout. Paste it straight in chat instead.");
@@ -1070,16 +1088,16 @@ function copyOutput() {
 }
 
 function say(message) {
-  if (inTelegram && typeof tg.showAlert === "function") {
-    tg.showAlert(message);
+  if (nav && nav.inTelegram && typeof nav.tg.showAlert === "function") {
+    nav.tg.showAlert(message);
     return;
   }
   window.alert(message);
 }
 
 function ask(message, onYes) {
-  if (inTelegram && typeof tg.showConfirm === "function") {
-    tg.showConfirm(message, (yes) => {
+  if (nav && nav.inTelegram && typeof nav.tg.showConfirm === "function") {
+    nav.tg.showConfirm(message, (yes) => {
       if (yes) {
         onYes();
       }
@@ -1123,12 +1141,11 @@ function logFromUrl() {
   }
 }
 
-// The page on a past log (§8): Back and Edit in the header, and no Start over.
+// The page on a past log (§8): Edit in the header, and no Start over.
 function showOpened() {
   locked = true;
   // Locked from the first moment, not from the first `render` after the download.
   document.body.classList.add("locked");
-  ui.back.hidden = false;
   ui.edit.hidden = false;
   ui.openedNote.hidden = false;
   ui.reset.hidden = true;
@@ -1181,7 +1198,6 @@ function wire() {
   ui.undo.addEventListener("click", () => undo(logic.undoAll(history, state)));
   ui.finish.addEventListener("click", onFinish);
   onHeaderTap(ui.reset, startOver);
-  onHeaderTap(ui.back, backToCalendar);
   onHeaderTap(ui.edit, () => {
     locked = !locked;
     render();
@@ -1208,26 +1224,17 @@ function wire() {
 }
 
 function wireTelegram() {
-  if (!tg) {
-    return;
-  }
-  tg.ready();
-  tg.expand();
-  // A swipe down while reaching for a set must not close the app (Bot API 7.7+).
-  if (telegramHas("7.7") && typeof tg.disableVerticalSwipes === "function") {
-    tg.disableVerticalSwipes();
-  }
-  if (!inTelegram) {
+  if (!nav || !nav.canSend) {
     return;
   }
   ui.importText.hidden = Boolean(opened);
-  // Inside Telegram the Finish action is the app's own bottom button (§1).
+  // Inside Telegram (when sending is available), Finish is the app's own bottom button (§1).
   ui.finish.hidden = true;
-  tg.MainButton.setText("Finish");
-  tg.MainButton.onClick(onFinish);
+  nav.tg.MainButton.setText("Finish");
+  nav.tg.MainButton.onClick(onFinish);
   // An opened log gets the button once Edit unlocked it (§8).
   if (!opened) {
-    tg.MainButton.show();
+    nav.tg.MainButton.show();
   }
 }
 
@@ -1272,41 +1279,27 @@ async function forgetOldDays() {
   store.set(DAYS_KEY, JSON.stringify(days.keep));
 }
 
-// Back to the calendar from a past log (§8).
-function backToCalendar() {
-  // The bottom button is Telegram's own, so it would stay up over the calendar.
-  if (inTelegram) {
-    tg.MainButton.hide();
-  }
-  window.history.back();
-}
-
-// What a session of another version opens on: one line, no session drawn and nothing saved on
-// the phone (DESIGN_exercise_table.md §8). A past log opened from the calendar gets its own
-// line and the Back button, since the athlete came from a day's sheet and not from a button.
+// What a session of another version opens on: one line inside `#cards`, keeping the tab bar
+// and ← intact (DESIGN_exercise_table.md §8, DESIGN_page_navigation.md §3.4).
 function showOutOfDate() {
-  if (tg) {
-    tg.ready();
-    tg.expand();
-  }
-  const line = el("p", "head-notes", logic.outOfDateLine(opened));
-  if (!opened) {
-    document.body.replaceChildren(line);
-    return;
-  }
-  const actions = el("div", "head-actions");
-  ui.back.hidden = false;
-  ui.back.addEventListener("click", backToCalendar);
-  actions.append(ui.back);
-  document.body.replaceChildren(line, actions);
+  ui.head.hidden = true;
+  ui.foot.hidden = true;
+  ui.openedNote.hidden = true;
+  ui.changedNote.hidden = true;
+  ui.headNotes.hidden = true;
+  ui.cards.replaceChildren(el("p", "head-notes", logic.outOfDateLine(opened)));
 }
 
 async function start() {
   initialSession = await sessionFromUrl();
   const session = initialSession;
-  // Read before the version check, which says other words for a past log, and before
-  // `wireTelegram`, which leaves the bottom button out for one.
+  // Read before `initNav` (past logs do not mark the Gym tab) and before the version check.
   opened = logFromUrl();
+  nav = initNav({
+    activeTab: opened ? null : "gym",
+    isSheetOpen: hasOpenSheet,
+    closeSheet: closeOpenSheet,
+  });
   if (!logic.isCurrent(session)) {
     showOutOfDate();
     return;

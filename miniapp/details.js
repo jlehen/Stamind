@@ -6,8 +6,9 @@
 import * as logic from "./details_logic.js?v=dev";
 import { element } from "./dom.js?v=dev";
 import * as storage from "./storage.js?v=dev";
+import { initNav, linkRow } from "./nav.js?v=dev";
 
-const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+let nav = null;
 
 const ui = {
   title: document.getElementById("title"),
@@ -53,6 +54,11 @@ function card(found) {
   if (found.before) {
     box.append(fold("🔴 As planned before", found.before, false));
   }
+  if (nav && nav.files && found.d) {
+    box.append(linkRow("🗓 Open the day", () => {
+      nav.openLink("calendar.html", { d: found.d }, { readOnly: true });
+    }));
+  }
   return box;
 }
 
@@ -68,7 +74,7 @@ function showProposal(view) {
   }
 }
 
-function showDay(view) {
+function showDay(view, day) {
   // The Calendar's sheet for the day: its headings, and the bot's lines under each (§6.1).
   ui.title.textContent = view.title;
   for (const [heading, lines] of view.parts) {
@@ -76,6 +82,15 @@ function showDay(view) {
     for (const line of lines) {
       ui.details.append(element("p", "line", line));
     }
+  }
+  if (nav && nav.files && day) {
+    // Opens that day's month without re-opening the day's sheet (choice 28).
+    const open = element("button", "full-day", "🗓 Open in Calendar");
+    open.type = "button";
+    open.addEventListener("click", () => {
+      nav.openLink("calendar.html", { mo: day.slice(0, 7) }, { readOnly: true });
+    });
+    ui.details.append(open);
   }
 }
 
@@ -96,11 +111,8 @@ async function download(files, label) {
 }
 
 async function start() {
-  if (tg) {
-    tg.ready();
-    tg.expand();
-  }
-  const files = storage.storageFromHash(window.location.hash);
+  nav = initNav();
+  const files = nav.files;
   const proposal = logic.wantedProposal(window.location.hash);
   const day = logic.wantedDay(window.location.hash);
   if (!files || !(proposal || day)) {
@@ -121,7 +133,7 @@ async function start() {
     fail(view.problem);
     return;
   }
-  showDay(view);
+  showDay(view, day);
 }
 
 start();

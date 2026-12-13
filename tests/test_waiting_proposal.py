@@ -346,6 +346,10 @@ class ShortProposalTest(_Case):
         self.assertEqual(thursday["before"], "[Intervals]\n90 minutes with intervals.")
         self.assertEqual(removed["text"], "[Mobility yoga]\n25 minutes for the hips.")
         self.assertEqual(saturday["before"], "")
+        self.assertEqual(
+            [card["d"] for card in page["cards"]],
+            [THURSDAY, FRIDAY, SATURDAY],
+        )
 
     def test_the_page_has_a_card_for_each_changed_day(self):
         """A day a session only left gets a card of its lines; a day that did not change
@@ -353,6 +357,10 @@ class ShortProposalTest(_Case):
         page = proposal_lines.page_content(self.tired_monday())
         days = [card["line"].split(" · ")[0].split(" ", 1)[1] for card in page["cards"]]
         self.assertEqual(days, ["Today", "Fri 09", "Mon 12", "Tue 13", "Wed 14"])
+        self.assertEqual(
+            [card["d"] for card in page["cards"]],
+            [THURSDAY, FRIDAY, shift(THURSDAY, 4), shift(THURSDAY, 5), shift(THURSDAY, 6)],
+        )
 
     def test_the_page_gets_a_rewritten_line_word_by_word(self):
         title = {"sport_type": "cycling", "title": "Ride", "date": SATURDAY}

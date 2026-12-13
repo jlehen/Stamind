@@ -195,3 +195,41 @@ test("the 🕘 sheet: a section per group of the card, over the last 4 weeks", (
   const [only] = lines.cardSections(FILE, ["pull_vertical"], "movement", "2026-12-08");
   assert.equal(lines.sectionLine(only), "Nothing in Vertical pull in the last 4 weeks.");
 });
+
+test("dayElement renders plain <p> without onDayTap and tappable <button> with › when passed",
+     () => {
+  function fakeNode(tag) {
+    const handlers = {};
+    const attrs = {};
+    return {
+      tagName: tag.toUpperCase(),
+      children: [],
+      set textContent(v) { this.children = [String(v)]; },
+      get textContent() {
+        return this.children.map((c) => (typeof c === "string" ? c : c.textContent)).join("");
+      },
+      setAttribute(k, v) { attrs[k] = v; },
+      getAttribute(k) { return attrs[k]; },
+      append(...nodes) { this.children.push(...nodes); },
+      addEventListener(type, fn) { handlers[type] = fn; },
+      click() { if (handlers.click) { handlers.click(); } },
+    };
+  }
+  globalThis.document = { createElement: (tag) => fakeNode(tag) };
+  try {
+    const block = lines.dayBlocks(FILE, FILE.lifts)[1]; // Fri 4 Dec, light
+    const plain = lines.dayElement(block, false);
+    assert.equal(plain.children[0].tagName, "P");
+    assert.equal(plain.children[0].textContent, "Fri 4 Dec · light");
+
+    const tapped = [];
+    const linked = lines.dayElement(block, false, (date) => tapped.push(date));
+    assert.equal(linked.children[0].tagName, "BUTTON");
+    assert.equal(linked.children[0].textContent, "Fri 4 Dec · light›");
+    assert.equal(linked.children[0].children[1].getAttribute("aria-hidden"), "true");
+    linked.children[0].click();
+    assert.deepEqual(tapped, ["2026-12-04"]);
+  } finally {
+    delete globalThis.document;
+  }
+});

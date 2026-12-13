@@ -186,12 +186,28 @@ export function liftElement(lift, marks = true) {
   return box;
 }
 
-export function dayElement(block, sessionNote) {
+export function dayElement(block, sessionNote, onDayTap = null) {
   // A day's heading, "light" after a light one; its session note in By date only (choice 16).
+  // Progress passes `onDayTap` so the heading links to the calendar with a trailing `›`; the
+  // gym page's 🕘 sheet omits it (DESIGN_page_navigation.md §4).
   const box = element("section", "lift-day");
-  const head = element("p", "lift-day-head", block.day);
-  if (block.light) {
-    head.append(element("span", "lift-light", " · light"));
+  let head;
+  if (onDayTap) {
+    head = element("button", "lift-day-head lift-day-link");
+    head.type = "button";
+    const text = element("span", "", block.day);
+    if (block.light) {
+      text.append(element("span", "lift-light", " · light"));
+    }
+    const chev = element("span", "list-chev", "›");
+    chev.setAttribute("aria-hidden", "true");
+    head.append(text, chev);
+    head.addEventListener("click", () => onDayTap(block.date));
+  } else {
+    head = element("p", "lift-day-head", block.day);
+    if (block.light) {
+      head.append(element("span", "lift-light", " · light"));
+    }
   }
   box.append(head);
   if (sessionNote && block.note) {

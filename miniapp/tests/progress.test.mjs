@@ -274,3 +274,75 @@ test("hours read as the chat says them", () => {
   assert.equal(logic.hours(2700), "0h45");
   assert.equal(logic.hours(null), "0h00");
 });
+
+test("parsePlace reads tab, span, week and meso keys and ignores bad ones", () => {
+  assert.deepEqual(
+    logic.parsePlace("#t=intensity&sp=plan&w=2026-11-02&m=2026-10-05&k=a&b=b&f=1"),
+    { tab: "intensity", span: "plan", week: "2026-11-02", meso: "2026-10-05" },
+  );
+  assert.deepEqual(
+    logic.parsePlace("#t=unknown&sp=bad&w=2026-02-31&m=nope"),
+    { tab: null, span: null, week: null, meso: null },
+  );
+});
+
+test("narrowestSpan picks the first offered span overlapping the target", () => {
+  // FILE.today = 2026-11-12; 4w starts 2026-10-19; 3m starts 2026-08-17; plan = 2026-11-04..29.
+  assert.equal(logic.narrowestSpan(FILE, "2026-11-02", "2026-11-08"), "4w");
+  assert.equal(logic.narrowestSpan(FILE, "2026-10-05", "2026-10-11"), "3m");
+  assert.equal(logic.narrowestSpan(FILE, "2026-06-01", "2026-06-07"), "all");
+  // When a governing plan starts before 3m, a target inside the plan picks `plan` before `all`.
+  const longPlan = { ...FILE, plan: { from: "2026-06-01", to: "2026-11-29" } };
+  assert.equal(logic.narrowestSpan(longPlan, "2026-06-15", "2026-06-21"), "plan");
+  // Without a governing plan, `plan` is not offered so the same target falls through to `all`.
+  const noPlan = { ...FILE, plan: null };
+  assert.equal(logic.narrowestSpan(noPlan, "2026-06-15", "2026-06-21"), "all");
+});
+
+test("initialState and recordCards respect plan: 1, narrowest span and intensity m=", () => {
+  const file = {
+    ...FILE,
+    zones: ZONES,
+    records: [
+      {
+        name: 'Plan toward "Race"', start: "2026-10-05", end: "2026-11-03",
+        ended: "finished", plan: 1, first: "Plan numbers", said: null, lines: ["Summary"],
+      },
+      ...FILE.records,
+    ],
+  };
+  const cards = logic.recordCards(file, "all");
+  assert.equal(cards[0].start, "2026-11-04");
+  assert.equal(cards[0].plan, false);
+  assert.equal(cards[1].plan, true);
+  assert.equal(cards[2].start, "2026-10-25");
+  assert.equal(cards[2].plan, false);
+
+  // `m=` on Mesocycles skips the `plan: 1` record sharing 2026-10-05 and picks Base (ends Oct 24,
+  // overlapping 4w starting Oct 19).
+  assert.deepEqual(
+    logic.initialState(file, logic.parsePlace("#t=mesocycles&m=2026-10-05")),
+    { tab: "mesocycles", span: "4w", grain: "week" },
+  );
+  // `m=` on Intensity implies By mesocycle without a separate grain key.
+  assert.deepEqual(
+    logic.initialState(file, logic.parsePlace("#t=intensity&m=2026-10-05")),
+    { tab: "intensity", span: "4w", grain: "meso" },
+  );
+  // Explicit `sp=` wins on return; Strength defaults to 4w; unknown target falls back to 3m.
+  assert.deepEqual(
+    logic.initialState(file, logic.parsePlace("#t=weeks&sp=all&w=2026-11-02")),
+    { tab: "weeks", span: "all", grain: "week" },
+  );
+  assert.deepEqual(
+    logic.initialState(file, logic.parsePlace("#t=strength")),
+    { tab: "strength", span: "4w", grain: "week" },
+  );
+  assert.deepEqual(
+    logic.initialState(file, logic.parsePlace("#t=weeks&w=2025-01-06")),
+    { tab: "weeks", span: "3m", grain: "week" },
+  );
+  // `weekRows` carries `monday` and `intensity` meso items carry `start`.
+  assert.equal(logic.weekRows(file, "all")[1].monday, "2026-11-02");
+  assert.equal(logic.intensity(file, "all", "meso")[0].items[0].start, "2026-10-05");
+});

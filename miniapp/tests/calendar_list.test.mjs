@@ -654,3 +654,9 @@ test("cardModel and renderList render mesocycle banners, bars, deload, RHR/HRV, 
     assert.equal(findAll(box, (n) => n.className === "list-meso").length, 0);
     assert.equal(findAll(box, (n) => n.className.includes("has-meso")).length, 0);
   });
+
+  test("listState omits Switch to Grid hint when started from index file with no snapshot", () => {
+    const snap = baseSnapshot({ fromIndex: true, loaded: { "2026-12": FAILED } });
+    const state = list.listState(snap, DEC, true, "done");
+    assert.equal(state.note, "This month could not be loaded.");
+  });

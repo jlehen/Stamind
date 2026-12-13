@@ -234,6 +234,12 @@ files and Telegram's script, as every page does, and draws its charts as SVG in 
   instances of today are published.
 - **The welcome card** says "📈 Progress — how your weeks and mesocycles went".
 
+> **Amended 2026-12-13 (`DESIGN_page_navigation.md` §3.1, §3.6, §4, §6):** Where the pages are
+> published, "📈 Progress" leaves the chat keyboard and is reached from the bottom tab bar inside
+> 🗓 Calendar (and cross-page links). `PUBLISHED_PAGE_REPLIES["show_progress"]` and the published
+> welcome/help cards point through 🗓 Calendar to 📈 Progress. Plan-level retrospective records
+> carry `plan: 1` so Mesocycles skips them on `m=` and omits their link to Plan.
+
 ## 6. The terminal
 
 `sm progress` takes the view as a word, one per tab (choice 13):
