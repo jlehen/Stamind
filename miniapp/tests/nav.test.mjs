@@ -105,3 +105,124 @@ test("past gym log hash keeps coming gym session separate from s= and l=", () =>
   assert.deepEqual(nav.visibleTabs(withoutComing).map((t) => t.key),
                    ["calendar", "plan", "progress"]);
 });
+
+test("initNav wires BackButton, tab bar, place saving, same-page reload and Telegram settings",
+     () => {
+  function fakeNode(tag) {
+    const handlers = {};
+    const attrs = {};
+    return {
+      tagName: tag.toUpperCase(),
+      hidden: true,
+      dataset: {},
+      children: [],
+      classList: { added: [], add(name) { this.added.push(name); } },
+      set textContent(v) { this.children = [String(v)]; },
+      get textContent() {
+        return this.children.map((c) => (typeof c === "string" ? c : c.textContent)).join("");
+      },
+      setAttribute(k, v) { attrs[k] = v; },
+      getAttribute(k) { return attrs[k]; },
+      append(...nodes) { this.children.push(...nodes); },
+      replaceChildren(...nodes) { this.children = [...nodes]; },
+      addEventListener(type, fn) { handlers[type] = fn; },
+      click() { if (handlers.click) { handlers.click(); } },
+    };
+  }
+  const bar = fakeNode("nav");
+  const body = fakeNode("body");
+  const calls = { backShown: false, mainHidden: 0, swipesOff: 0, closing: [],
+                  replaced: [], reloaded: 0, historyBack: 0, stateReplaced: [] };
+  let backHandler = null;
+  let pageshowHandler = null;
+  const location = {
+    href: `https://example.test/miniapp/index.html#s=P&l=L&${STORAGE}&gym=G1&bk=1`,
+    pathname: "/miniapp/index.html",
+    search: "",
+    hash: `#s=P&l=L&${STORAGE}&gym=G1&bk=1`,
+    replace(url) { calls.replaced.push(url); },
+    reload() { calls.reloaded += 1; },
+  };
+  globalThis.document = {
+    body,
+    createElement: (tag) => fakeNode(tag),
+    getElementById: (id) => (id === "tab-bar" ? bar : null),
+  };
+  globalThis.window = {
+    location,
+    history: {
+      back() { calls.historyBack += 1; },
+      replaceState(_s, _t, url) { calls.stateReplaced.push(url); },
+    },
+    addEventListener(type, fn) {
+      if (type === "pageshow") {
+        pageshowHandler = fn;
+      }
+    },
+    Telegram: {
+      WebApp: {
+        platform: "android",
+        isVersionAtLeast: () => true,
+        ready() {},
+        expand() {},
+        disableVerticalSwipes() { calls.swipesOff += 1; },
+        enableClosingConfirmation() { calls.closing.push(true); },
+        disableClosingConfirmation() { calls.closing.push(false); },
+        MainButton: { hide() { calls.mainHidden += 1; } },
+        BackButton: {
+          show() { calls.backShown = true; },
+          hide() { calls.backShown = false; },
+          onClick(fn) { backHandler = fn; },
+        },
+      },
+    },
+  };
+  try {
+    let sheetOpen = true;
+    const handle = nav.initNav({
+      page: "gym",
+      activeTab: null,
+      isSheetOpen: () => sheetOpen,
+      closeSheet: () => { sheetOpen = false; },
+      placeKeys: ["mo"],
+      getPlace: () => ({ mo: "2026-12" }),
+    });
+    assert.equal(calls.swipesOff, 1);
+    assert.equal(calls.mainHidden, 1);
+    assert.equal(calls.backShown, true);
+    assert.equal(bar.hidden, false);
+    assert.equal(bar.children.length, 4);
+    assert.deepEqual(body.classList.added, ["has-tab-bar"]);
+
+    // First Back closes the open sheet; second leaves once; third is ignored by leaving guard.
+    backHandler();
+    assert.equal(sheetOpen, false);
+    assert.equal(calls.historyBack, 0);
+    backHandler();
+    backHandler();
+    assert.equal(calls.historyBack, 1);
+
+    // Tapping Gym tab from a past log on index.html replaces hash and reloads same pathname.
+    bar.children[3].click();
+    assert.deepEqual(calls.replaced, [`./index.html#z=G1&${STORAGE}`]);
+    assert.equal(calls.reloaded, 1);
+
+    // openLink writes place before navigating; closing confirmation deduplicates toggles.
+    handle.openLink("calendar.html", { d: "2026-12-13" });
+    assert.match(calls.stateReplaced[0], /^#mo=2026-12&s=P&l=L&/);
+    assert.equal(location.href, `./calendar.html#d=2026-12-13&${STORAGE}&gym=G1&bk=1`);
+
+    handle.setClosingConfirmation(true);
+    handle.setClosingConfirmation(true);
+    handle.setClosingConfirmation(false);
+    assert.deepEqual(calls.closing, [true, false]);
+
+    pageshowHandler({ persisted: false });
+    assert.equal(calls.reloaded, 1);
+    pageshowHandler({ persisted: true });
+    assert.equal(calls.reloaded, 2);
+  } finally {
+    delete globalThis.document;
+    delete globalThis.window;
+  }
+});

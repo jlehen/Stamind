@@ -18,6 +18,7 @@ from stamind.config import config
 from stamind.cycle_records import (
     ENDED_LABELS, record_lines, record_name, records_newest_first,
 )
+from stamind.db.retrospectives import PLAN
 from stamind.sports import canonical_sport
 from stamind.cli.render.calendar_page import VERSION
 from stamind.cli.render.session_lines import sport_emoji
@@ -58,9 +59,14 @@ def _week(week: Dict[str, Any], grade: List[SportGrade], today: str) -> Dict[str
 
 
 def _record(record: Dict[str, Any]) -> Dict[str, Any]:
-    """One card of the Mesocycles tab; a record not written yet has no lines (§3.3)."""
-    row = {"name": record_name(record), "start": record["start_date"],
-           "end": record["end_date"], "ended": ENDED_LABELS[record["ended_by"]]}
+    """One card of the Mesocycles tab; a record not written yet has no lines (§3.3).
+    Plan-level records carry `plan: 1` (DESIGN_page_navigation.md §6)."""
+    row: Dict[str, Any] = {
+        "name": record_name(record), "start": record["start_date"],
+        "end": record["end_date"], "ended": ENDED_LABELS[record["ended_by"]],
+    }
+    if record.get("level") == PLAN:
+        row["plan"] = 1
     if record["body"] is None:
         return row
     first, *lines = record_lines(record)

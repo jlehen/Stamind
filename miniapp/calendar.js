@@ -25,6 +25,7 @@ const ui = {
   goal: document.getElementById("goal"),
   stamp: document.getElementById("stamp"),
   stale: document.getElementById("stale"),
+  rangeNote: document.getElementById("range-note"),
   gridView: document.getElementById("grid-view"),
   listView: document.getElementById("list-view"),
   grid: document.getElementById("grid"),
@@ -293,6 +294,11 @@ async function loadIndex() {
     index = await storage.fetchFile(files, storage.INDEX);
   } catch (problem) {
     console.warn("the index file could not be had", problem);
+    if (pendingPlace) {
+      const place = pendingPlace;
+      pendingPlace = null;
+      applyPlace(place);
+    }
     return;
   }
   const month = months[shown];
@@ -343,6 +349,10 @@ async function fetchMonth(month, key) {
   }
   if (openDay && openDay.slice(0, 7) === key) {
     openSheet(openDay, fromWeek, { allowEmpty: true });
+  }
+  if (showingWeek && fromWeek
+      && (fromWeek.slice(0, 7) === key || logic.monthKey(months[shown]) === key)) {
+    openWeek(fromWeek, { allowPending: true });
   }
 }
 
@@ -444,6 +454,24 @@ function openSheet(iso, week = null, { allowEmpty = false } = {}) {
   setDayNav(iso);
   ui.sheetTitle.textContent = logic.shortDay(iso);
   ui.sheetBody.replaceChildren();
+  const mesoInfo = files ? logic.mesoOn(snapshot, iso) : null;
+  if (mesoInfo) {
+    // First line of a published day sheet: its mesocycle, linking to Plan
+    // (DESIGN_page_navigation.md §4).
+    const { meso, index } = mesoInfo;
+    const mesoBtn = element("button", "sheet-meso");
+    mesoBtn.type = "button";
+    const chev = element("span", "list-chev", "›");
+    chev.setAttribute("aria-hidden", "true");
+    mesoBtn.append(
+      element("span", `swatch meso-${index % logic.STRIPS}`),
+      element("span", "sheet-meso-text",
+              `${meso.n} · ${logic.shortDay(meso.s)} – ${logic.shortDay(meso.e)}`),
+      chev,
+    );
+    mesoBtn.addEventListener("click", () => openMeso(meso));
+    ui.sheetBody.append(mesoBtn);
+  }
   const date = logic.parseDay(iso);
   const status = logic.monthNote(snapshot, {
     year: date.getFullYear(), month: date.getMonth(),
@@ -711,12 +739,31 @@ function openSignalForm(iso, existing) {
   showSheet();
 }
 
-function openWeek(monday) {
+function openWeek(monday, { allowPending = false } = {}) {
   // The week's sheet, in the box the day's sheet uses (DESIGN_calendar_week_sheet.md §2):
   // the week's grade, then each day's name above its cards.
   pendingPlace = null;
   const week = logic.weekSheet(snapshot, monday);
   if (!week) {
+    if (!allowPending) {
+      return;
+    }
+    const status = logic.monthNote(snapshot, months[shown]);
+    if (!status) {
+      if (showingWeek && fromWeek === monday) {
+        closeSheet();
+      }
+      return;
+    }
+    openDay = null;
+    fromWeek = monday;
+    showingWeek = true;
+    setDayNav(null);
+    ui.sheetBack.hidden = true;
+    ui.sheetBack.onclick = null;
+    ui.sheetTitle.textContent = `Week of ${logic.shortDay(monday)}`;
+    ui.sheetBody.replaceChildren(element("p", "sheet-note", status));
+    showSheet();
     return;
   }
   openDay = null;
@@ -752,6 +799,14 @@ function openWeek(monday) {
   }
   if (week.empty) {
     ui.sheetBody.append(element("p", "sheet-note", week.empty));
+  }
+  if (files && !week.now && week.grade.length) {
+    const open = element("button", "full-day", "📈 Open in Progress");
+    open.type = "button";
+    open.addEventListener("click", () => {
+      nav.openLink("progress.html", { t: "weeks", w: monday });
+    });
+    ui.sheetBody.append(open);
   }
   showSheet();
 }
@@ -858,6 +913,8 @@ function setSub(sub) {
 
 function turn(step) {
   pendingPlace = null;
+  ui.rangeNote.hidden = true;
+  ui.rangeNote.textContent = "";
   const target = shown + step;
   if (target < 0 || target >= months.length) {
     return;
@@ -911,20 +968,35 @@ function fail(message) {
 }
 
 function applyPlace(place) {
-  const targetMonth = place.mo || (place.day ? place.day.slice(0, 7) : null);
-  const found = targetMonth ? logic.findMonth(months, targetMonth) : -1;
-  shown = found >= 0 ? found : logic.monthOf(months, snapshot.today);
+  const targetMonth = place.mo
+    || (place.day ? place.day.slice(0, 7) : null)
+    || (place.week ? place.week.slice(0, 7) : null);
+  const placed = logic.rangePlacement(months, targetMonth);
+  ui.rangeNote.textContent = placed.outOfRange ? placed.note : "";
+  ui.rangeNote.hidden = !placed.outOfRange;
+  shown = placed.index >= 0 ? placed.index : logic.monthOf(months, snapshot.today);
   renderHead();
   renderMonth();
   if (files) {
     loadMonth(months[shown]);
+  }
+  if (placed.outOfRange) {
+    return;
   }
   if (place.day && logic.findMonth(months, place.day.slice(0, 7)) >= 0) {
     const dayDate = logic.parseDay(place.day);
     if (files) {
       loadMonth({ year: dayDate.getFullYear(), month: dayDate.getMonth() });
     }
-    openSheet(place.day, null, { allowEmpty: true });
+    openSheet(place.day, place.week, { allowEmpty: true });
+    return;
+  }
+  if (place.week) {
+    if (files && logic.findMonth(months, place.week.slice(0, 7)) >= 0) {
+      const weekDate = logic.parseDay(place.week);
+      loadMonth({ year: weekDate.getFullYear(), month: weekDate.getMonth() });
+    }
+    openWeek(place.week, { allowPending: true });
   }
 }
 
@@ -983,7 +1055,9 @@ async function start() {
   }
   snapshot.loaded = {};
   months = logic.reachableMonths(snapshot);
-  const wantedMonth = place.mo || (place.day ? place.day.slice(0, 7) : null);
+  const wantedMonth = place.mo
+    || (place.day ? place.day.slice(0, 7) : null)
+    || (place.week ? place.week.slice(0, 7) : null);
   const inSnapshot = !wantedMonth || logic.findMonth(months, wantedMonth) >= 0;
   if (inSnapshot || !files) {
     applyPlace(place);

@@ -144,8 +144,11 @@ classes themselves.
     (`RESTART_EXIT_CODE`, a contract between `sm-bot` and `chat/runner.py`) or 129, a
     worker killed by SIGHUP (DESIGN_bot_restart.md §4, §5).
   - **The companion** (DESIGN_bot_simple_frontend.md): the reply keyboard is
-    `keyboards.SIMPLE_KEYBOARD`, "📈 Progress" a page button in place of its command where
-    the pages are published (DESIGN_progress_page.md §5); writes reach the chat through
+    `keyboards.SIMPLE_KEYBOARD`. Where the pages are published, the keyboard trims to 🗓 Calendar
+    (carrying the coming gym session as `gym=`) plus 🏋️ when due, 📅 Today and 💬 Talk to me;
+    🎯 Plan and 📈 Progress move into the bottom tab bar, and `/start`, `/help`, routed `"help"`
+    and `routing.PUBLISHED_PAGE_REPLIES` point through 🗓 Calendar (DESIGN_page_navigation.md
+    §3.6). Where unpublished, all four buttons stay as before; writes reach the chat through
     three shapes and no fourth, view, picker and capture, which `cli/bot/__init__.py` names
     (§12 there). In the chat a capture saves its read-back as a *confirmation* in the
     athlete queue and ends, and a "Yes" that stored a constraint or found nothing is
@@ -2057,6 +2060,9 @@ its planned lines is DESIGN_strength_planned_vs_done.md.
 
 **Where the code is.** `miniapp/` is the page: static files, no build step, no server;
 `logic.js` is the pure logic under node tests in `miniapp/tests/`, `app.js` the DOM,
+`nav.js` and `nav.css` the shared bottom tab bar, Telegram `BackButton` (closing open sheets on
+all four pages, including the gym page's five sheets, before leaving on `bk=1`) and closing
+confirmation while a live session is unsent (DESIGN_page_navigation.md §3, §5),
 `markdown.js` the export button, and `exercises.json` is built from the exercise table by
 `build_exercises.py` (`tests/test_miniapp.py` fails when the two disagree), each row with its
 groups (`mv`, `mu`, `vocabulary.groups`) for the 🕘 sheet and Replace's filter. The gym
@@ -2114,19 +2120,22 @@ DESIGN_calendar_week_sheet.md §6, DESIGN_calendar_list_view.md §4.2, DESIGN_gy
 goal's macrocycle strategy as `s` and the athlete's `science/` documents for the Guidelines
 tab, DESIGN_science_page.md §4.2, DESIGN_plan_markdown.md §4.1),
 `cli/render/calendar_grid.py` (the terminal grid behind `cli/calendar.py`), and
-`cli/render/progress_page.py` (the Progress page's file, DESIGN_progress_page.md §4). The
-pages are `miniapp/calendar.html` (with `calendar_list_logic.js` and `calendar_list.js` for the
-List tab, DESIGN_calendar_list_view.md §6, and clickable mesocycles on Grid and List linking into
-`plan.html`, DESIGN_calendar_clickable_meso.md), `plan.html` (with `science_logic.js` and
-shared `md_dom.js` for Markdown sheets and Guidelines, also reused by `progress.js`,
-DESIGN_plan_markdown.md §4), `details.html` (a proposal or day in full,
-DESIGN_short_messages.md §6) and `progress.html`, and their `*_logic.js` under node tests,
-with `storage.js` the bucket read they share and `dom.js` the element builder every page
-uses. `page_files/sync.py` adds the bucket parameters to the buttons and uploads the files
-that changed after every command (`after_command`, from `run_once`). On the bot's
-side, `ChatBot._page_buttons` builds the addresses on every send, the Progress page's only
-where the pages are published, `RepliesMixin._send_keyed` is the one send that attaches the
-keyboard, and `on_web_app_data` turns a `calendar_day` message into `workout show -d <date>`, a
+`cli/render/progress_page.py` (the Progress page's file, DESIGN_progress_page.md §4; plan-level
+records carry `plan: 1`, DESIGN_page_navigation.md §6). The pages are `miniapp/calendar.html`
+(with `calendar_list_logic.js` and `calendar_list.js` for the List tab,
+DESIGN_calendar_list_view.md §6; starts from `calendar/index` without `#c=` when reached by a tab
+or link), `plan.html` (with `science_logic.js` and shared `md_dom.js` for Markdown sheets and
+Guidelines, also reused by `progress.js`, DESIGN_plan_markdown.md §4), `details.html` (a proposal
+or day in full, DESIGN_short_messages.md §6; proposal cards carry `d` and links mark the window
+`ro=1`) and `progress.html`, and their `*_logic.js` under node tests, with `nav.js`/`nav.css`
+shared for the bottom tab bar, cross-page links, place-saving and Telegram `BackButton`
+(DESIGN_page_navigation.md), `storage.js` the bucket read they share and `dom.js` the element
+builder every page uses. `page_files/sync.py` adds the bucket parameters to the buttons and
+uploads the files that changed after every command (`after_command`, from `run_once`). On the
+bot's side, `ChatBot._page_buttons` builds the addresses on every send (where published, Calendar
+alone with `gym=` counted inside `calendar_page.PUBLISHED_BUDGET_BYTES`; where unpublished,
+Calendar and Plan), `RepliesMixin._send_keyed` is the one send that attaches the keyboard, and
+`on_web_app_data` turns a `calendar_day` message into `workout show -d <date>`, a
 `calendar_signal` message into `signal add` or `signal rm` (DESIGN_calendar_signals.md §5), and
 a `gym_import` message into `strength write -d <date> -- <text>` (DESIGN_gym_import.md §4.3);
 any other page message is a gym log ([§16](#16-gym-logger-telegram-mini-app)).

@@ -1,6 +1,6 @@
 # Page navigation: move between the pages without leaving Telegram
 
-**Status:** Designed and reviewed, every choice settled, not built · **Date:** 2026-12-13 · **Branch:** `page-navigation`
+**Status:** Implemented · **Date:** 2026-12-13 · **Branch:** `page-navigation`
 
 This design comes from an interview with the author on 2026-12-13, followed by a two-reviewer
 review and a later pass by Gemini. §9 lists what the author ruled, what he accepted, and what

@@ -203,3 +203,47 @@ test("wantedMeso reads a valid m=YYYY-MM-DD and rejects missing or malformed val
   assert.equal(logic.wantedMeso("#m=2026-12-9"), null);
   assert.equal(logic.wantedMeso("#m=not-a-date"), null);
 });
+
+test("wantedGoal reads goal=YYYY-MM-DD and rejects malformed dates", () => {
+  assert.equal(logic.wantedGoal("#goal=2026-12-13&k=a&b=b&f=1"), "2026-12-13");
+  assert.equal(logic.wantedGoal("#goal=2026-02-31"), null);
+  assert.equal(logic.wantedGoal("#m=2026-12-09"), null);
+});
+
+test("plan link helpers gate calendar range (+42d), running mesocycle, ended record and called-off",
+     () => {
+  const today = "2026-12-13"; // +42d = 2027-01-24 -> last month is 2027-01
+  const rows = logic.planRows({
+    today,
+    meso: [
+      { n: "Past", s: "2026-10-05", e: "2026-11-01" },
+      { n: "Running", s: "2026-11-23", e: "2026-12-27" },
+      { n: "Near", s: "2027-01-04", e: "2027-01-31" },
+      { n: "Far", s: "2027-02-01", e: "2027-03-07" },
+    ],
+    goals: [
+      { t: "Called off", d: "2026-12-20", c: 1 },
+      { t: "In range", d: "2027-01-29" },
+      { t: "Too far", d: "2027-02-05" },
+    ],
+  });
+  const byName = (name) => rows.find((r) => r.kind === "meso" && r.name === name);
+  const byText = (text) => rows.find((r) => r.kind === "goal" && r.text === text);
+
+  assert.equal(logic.mesoCalendarLink(byName("Past"), today), "2026-10");
+  assert.equal(logic.mesoRecordLink(byName("Past")), "2026-10-05");
+
+  // Running mesocycle opens today's month and has no record yet (choice 25).
+  assert.equal(logic.mesoCalendarLink(byName("Running"), today), "2026-12");
+  assert.equal(logic.mesoRecordLink(byName("Running")), null);
+
+  assert.equal(logic.mesoCalendarLink(byName("Near"), today), "2027-01");
+  assert.equal(logic.mesoRecordLink(byName("Near")), null);
+
+  // Past today + 42d hides the calendar link (choice 26).
+  assert.equal(logic.mesoCalendarLink(byName("Far"), today), null);
+
+  assert.equal(logic.goalCalendarLink(byText("Called off"), today), null);
+  assert.equal(logic.goalCalendarLink(byText("In range"), today), "2027-01-29");
+  assert.equal(logic.goalCalendarLink(byText("Too far"), today), null);
+});

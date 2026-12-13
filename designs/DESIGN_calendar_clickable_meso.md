@@ -2,6 +2,11 @@
 
 **Status:** Implemented · **Date:** 2026-12-12 · **Branch:** `calendar-clickable-meso`
 
+> **Amended 2026-12-13 (`DESIGN_page_navigation.md` §3.2, §5):** The in-page `‹ Calendar` button
+> (`#back`) on `plan.html` is removed and replaced by Telegram's `BackButton` (`←`), driven by
+> `bk=1` via `miniapp/nav.js`. Failed loads now read `"The plan could not be loaded. Try again in
+> a moment."`.
+
 Make each mesocycle row in the Calendar Mini App's legend clickable so tapping it opens the
 existing **🎯 Goals & plan** Mini App (`miniapp/plan.html`) directly on that mesocycle's detail
 sheet, with a `‹ Calendar` button to go back. Builds on `DESIGN_calendar_miniapp.md` (§3.7) and

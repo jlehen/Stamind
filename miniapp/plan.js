@@ -29,16 +29,38 @@ const ui = {
 // The calendar's strip colours, numbered along the same list of mesocycles (§4).
 const STRIPS = 6;
 const TABS = [{ key: "plan", label: "Plan" }, { key: "guidelines", label: "Guidelines" }];
-const state = { tab: "plan", docs: [], docIndex: 0, parsed: null };
+const state = { tab: "plan", docs: [], docIndex: 0, parsed: null, today: "", openRow: null };
+
+function currentPlace() {
+  if (ui.sheet.hidden || !state.openRow) {
+    return {};
+  }
+  if (state.openRow.kind === "meso") {
+    return { m: state.openRow.date };
+  }
+  if (state.openRow.kind === "goal") {
+    return { goal: state.openRow.date };
+  }
+  return {};
+}
 
 function closeSheet() {
+  state.openRow = null;
   ui.sheet.hidden = true;
   if (nav) {
     nav.syncBack();
   }
 }
 
+function appendSheetButton(label, targetPage, params) {
+  const btn = element("button", "full-day", label);
+  btn.type = "button";
+  btn.addEventListener("click", () => nav.openLink(targetPage, params));
+  ui.sheetBody.append(btn);
+}
+
 function openSheet(row) {
+  state.openRow = row;
   const found = logic.rowSheet(row);
   ui.sheetTitle.textContent = found.title;
   ui.sheetBody.replaceChildren();
@@ -53,6 +75,23 @@ function openSheet(row) {
       ui.sheetBody.append(element("h3", "part", found.markdownHeading));
     }
     ui.sheetBody.append(renderMarkdown(found.markdown, "md md-sheet"));
+  }
+  if (nav && nav.files) {
+    if (row.kind === "meso") {
+      const month = logic.mesoCalendarLink(row, state.today);
+      if (month) {
+        appendSheetButton("🗓 Open in Calendar", "calendar.html", { mo: month });
+      }
+      const recordStart = logic.mesoRecordLink(row);
+      if (recordStart) {
+        appendSheetButton("📈 Its record", "progress.html", { t: "mesocycles", m: recordStart });
+      }
+    } else if (row.kind === "goal") {
+      const day = logic.goalCalendarLink(row, state.today);
+      if (day) {
+        appendSheetButton("🗓 Open the day", "calendar.html", { d: day });
+      }
+    }
   }
   ui.sheet.hidden = false;
   if (nav) {
@@ -71,12 +110,24 @@ function rail(row) {
 }
 
 function renderPlan(snapshot, target = null) {
+  state.today = snapshot.today || "";
   ui.plan.replaceChildren();
   let match = null;
   for (const row of logic.planRows(snapshot)) {
     if (row.kind === "today") {
-      const today = element("li", "plan-today", `Today, ${calendar.shortDay(row.date)}`);
-      today.prepend(rail(row));
+      const today = element("li", "plan-today");
+      today.append(rail(row));
+      if (nav && nav.files) {
+        const btn = element("button", "plan-today-link");
+        btn.type = "button";
+        const chev = element("span", "list-chev", "›");
+        chev.setAttribute("aria-hidden", "true");
+        btn.append(element("span", "", `Today, ${calendar.shortDay(row.date)}`), chev);
+        btn.addEventListener("click", () => nav.openLink("calendar.html", { d: row.date }));
+        today.append(btn);
+      } else {
+        today.append(`Today, ${calendar.shortDay(row.date)}`);
+      }
       ui.plan.append(today);
       continue;
     }
@@ -115,8 +166,12 @@ function renderPlan(snapshot, target = null) {
     button.addEventListener("click", () => openSheet(row));
     item.append(button);
     ui.plan.append(item);
-    if (!match && target && row.kind === "meso" && row.date === target) {
-      match = { row, button };
+    if (!match && target) {
+      if (target.meso && row.kind === "meso" && row.date === target.meso) {
+        match = { row, button };
+      } else if (!target.meso && target.goal && row.kind === "goal" && row.date === target.goal) {
+        match = { row, button };
+      }
     }
   }
   return match;
@@ -127,6 +182,7 @@ function renderPlan(snapshot, target = null) {
 // ---------------------------------------------------------------------------------------
 
 function openDocSheet() {
+  state.openRow = null;
   ui.sheetTitle.textContent = "Guidelines";
   ui.sheetBody.replaceChildren();
   const list = element("ul", "toc-list");
@@ -157,6 +213,7 @@ function openTocSheet() {
   if (!state.parsed) {
     return;
   }
+  state.openRow = null;
   ui.sheetTitle.textContent = "Sections";
   ui.sheetBody.replaceChildren();
   const list = element("ul", "toc-list");
@@ -248,10 +305,12 @@ async function start() {
     page: "plan",
     isSheetOpen: () => !ui.sheet.hidden,
     closeSheet,
+    placeKeys: ["m", "goal"],
+    getPlace: currentPlace,
   });
   wire();
   const hash = window.location.hash;
-  const target = logic.wantedMeso(hash);
+  const target = { meso: logic.wantedMeso(hash), goal: logic.wantedGoal(hash) };
   const files = nav.files;
   let snapshot;
   try {

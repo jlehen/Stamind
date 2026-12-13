@@ -679,3 +679,17 @@ test("parsePlace and findMonth read calendar place keys and ignore malformed val
   assert.equal(logic.findMonth(months, "2026-11"), 1);
   assert.equal(logic.findMonth(months, "2026-09"), -1);
 });
+
+test("rangePlacement clamps out-of-range months on both sides with the range note", () => {
+  const months = logic.monthsBetween("2026-10-01", "2027-01-01");
+  assert.deepEqual(logic.rangePlacement(months, null),
+                   { index: -1, outOfRange: false, note: "" });
+  assert.deepEqual(logic.rangePlacement(months, "2026-12"),
+                   { index: 2, outOfRange: false, note: "" });
+  assert.deepEqual(logic.rangePlacement(months, "2026-08"), {
+    index: 0, outOfRange: true, note: "The calendar holds October 2026 to January 2027.",
+  });
+  assert.deepEqual(logic.rangePlacement(months, "2027-04"), {
+    index: 3, outOfRange: true, note: "The calendar holds October 2026 to January 2027.",
+  });
+});

@@ -54,6 +54,17 @@ function card(found) {
   if (found.before) {
     box.append(fold("🔴 As planned before", found.before, false));
   }
+  if (nav && nav.files && found.d) {
+    const link = element("button", "link-row");
+    link.type = "button";
+    const chev = element("span", "list-chev", "›");
+    chev.setAttribute("aria-hidden", "true");
+    link.append(element("span", "", "🗓 Open the day"), chev);
+    link.addEventListener("click", () => {
+      nav.openLink("calendar.html", { d: found.d }, { readOnly: true });
+    });
+    box.append(link);
+  }
   return box;
 }
 
@@ -69,7 +80,7 @@ function showProposal(view) {
   }
 }
 
-function showDay(view) {
+function showDay(view, day) {
   // The Calendar's sheet for the day: its headings, and the bot's lines under each (§6.1).
   ui.title.textContent = view.title;
   for (const [heading, lines] of view.parts) {
@@ -77,6 +88,15 @@ function showDay(view) {
     for (const line of lines) {
       ui.details.append(element("p", "line", line));
     }
+  }
+  if (nav && nav.files && day) {
+    // Opens that day's month without re-opening the day's sheet (choice 28).
+    const open = element("button", "full-day", "🗓 Open in Calendar");
+    open.type = "button";
+    open.addEventListener("click", () => {
+      nav.openLink("calendar.html", { mo: day.slice(0, 7) }, { readOnly: true });
+    });
+    ui.details.append(open);
   }
 }
 
@@ -119,7 +139,7 @@ async function start() {
     fail(view.problem);
     return;
   }
-  showDay(view);
+  showDay(view, day);
 }
 
 start();

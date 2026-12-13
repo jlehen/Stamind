@@ -298,13 +298,13 @@ def page_content(proposal: RevisionProposal) -> Dict[str, Any]:
         text = (pw.get('description') or '').strip()
         changes = _page_changes(pw, existing) if rewritten_text_only(pw, existing) else []
         cards.append((pw['date'], {
-            "line": _now_line(pw, today), "why": _own_reason(pw, proposal),
+            "d": pw['date'], "line": _now_line(pw, today), "why": _own_reason(pw, proposal),
             "changes": changes, "text": text, "before": _before(existing, text, changes),
             "open": not changes,
         }))
     for ew in proposal.removals:
         cards.append((ew['date'], {
-            "line": f"{_now_line(ew, today)} → dropped",
+            "d": ew['date'], "line": f"{_now_line(ew, today)} → dropped",
             "text": (ew.get('description') or '').strip(),
         }))
     days = {day: lines for day, lines, changed in _day_entries(proposal) if changed}
@@ -312,7 +312,7 @@ def page_content(proposal: RevisionProposal) -> Dict[str, Any]:
     for day, card in cards:
         if day in days:
             card["line"] = days.pop(day)
-    cards += [(day, {"line": lines}) for day, lines in days.items()]
+    cards += [(day, {"d": day, "line": lines}) for day, lines in days.items()]
     return {
         "summary": (proposal.reason or '').strip(),
         "cards": [card for _, card in sorted(cards, key=lambda entry: entry[0])],

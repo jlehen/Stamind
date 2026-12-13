@@ -305,6 +305,11 @@ its active macrocycle `strategy` as `"s"` (omitted from `#c=` to preserve the 2 
 budget). Tapping a mesocycle renders its `focus` as Markdown, and tapping any goal renders its
 **Plan strategy** as Markdown via `miniapp/md_dom.js`.
 
+Amended 2026-12-13 (DESIGN_page_navigation.md §3.2, §3.6, §4): where the pages are published,
+"🎯 Goals & plan" leaves the chat keyboard for the bottom tab bar ("🎯 Plan"), and its in-page
+`‹ Calendar` button is replaced by Telegram's `BackButton` (`←`). Plan adds `#goal=`,
+place-saving, the tappable "Today ›" row, and sheet links to Calendar and Progress.
+
 ## 4. One list of days
 
 A new module, `stamind/calendar_days.py`, gathers the facts for a range of dates. It reads
@@ -550,6 +555,11 @@ the ten weeks take 1.5 KB and each sheet about 900 bytes. The author chose to dr
 workout text from the sheets instead. Without it, the whole window packs into 5.5 KB on the
 author's database, so every day in it has its sheet. The budget rule of §5 stays, for a
 month with more to say.
+
+> **Amended 2026-12-13 (`DESIGN_page_navigation.md` §3.3, §3.6):** Where the pages are published,
+> "🎯 Goals & plan" and "📈 Progress" leave the keyboard for the bottom tab bar, freeing Plan's
+> 2 KB. `calendar_page.PUBLISHED_BUDGET_BYTES` adds 2 KB to `BUDGET_BYTES` and counts the coming
+> gym session (`&gym=`) inside it so the keyboard total stays within Telegram's ~9.9 KB limit.
 
 ## 9. Where things live
 

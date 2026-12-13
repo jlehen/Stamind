@@ -32,6 +32,28 @@ const FAILED = "failed";
 const state = { file: null, tab: logic.FIRST_TAB, span: logic.FIRST_SPAN,
                 grain: logic.FIRST_GRAIN, fatigue: false, lifts: null,
                 view: lines.viewOf(null) };
+let leavingWeek = null;
+let openIntensityMeso = null;
+
+function currentPlace() {
+  const place = { t: state.tab, sp: state.span };
+  if (state.tab === "weeks" && leavingWeek) {
+    place.w = leavingWeek;
+  } else if (state.tab === "intensity" && !ui.sheet.hidden && openIntensityMeso) {
+    place.m = openIntensityMeso;
+  }
+  return place;
+}
+
+function quietLinkRow(label, onClick) {
+  const btn = element("button", "link-row");
+  btn.type = "button";
+  const chev = element("span", "list-chev", "›");
+  chev.setAttribute("aria-hidden", "true");
+  btn.append(element("span", "", label), chev);
+  btn.addEventListener("click", onClick);
+  return btn;
+}
 
 // The calendar's strip colours, numbered along the file's list of mesocycles.
 const STRIPS = 6;
@@ -187,9 +209,11 @@ function showFitness() {
 // Weeks (§3.2) and Mesocycles (§3.3).
 // ---------------------------------------------------------------------------------------
 
-function showWeeks() {
+function showWeeks(target = null) {
+  const targetWeek = target && target.week;
   const rows = logic.weekRows(state.file, state.span);
   const list = element("ul", "weeks");
+  let matchedItem = null;
   for (const row of rows) {
     if (row.kind === "now") {
       list.append(element("li", "week-now", row.text));
@@ -213,10 +237,22 @@ function showWeeks() {
       const className = ["line", line.short ? "short" : "", line.under ? "under" : ""];
       open.append(element("p", className.join(" ").trim(), line.text));
     }
+    if (nav && nav.files && row.monday) {
+      open.append(quietLinkRow("🗓 Open the week", () => {
+        leavingWeek = row.monday;
+        nav.openLink("calendar.html", { w: row.monday });
+        leavingWeek = null;
+      }));
+    }
     button.addEventListener("click", () => {
       open.hidden = !open.hidden;
       button.classList.toggle("opened", !open.hidden);
     });
+    if (targetWeek && row.monday === targetWeek && !matchedItem) {
+      open.hidden = false;
+      button.classList.add("opened");
+      matchedItem = item;
+    }
     item.append(button, open);
     list.append(item);
   }
@@ -224,9 +260,13 @@ function showWeeks() {
     list.append(element("li", "problem", "No week that has ended had sessions written here."));
   }
   ui.view.append(list);
+  if (matchedItem) {
+    matchedItem.scrollIntoView({ block: "center" });
+  }
 }
 
 function closeSheet() {
+  openIntensityMeso = null;
   ui.sheet.hidden = true;
   if (nav) {
     nav.syncBack();
@@ -242,18 +282,26 @@ function openSheet(sheet) {
     }
     ui.sheetBody.append(renderMarkdown(sheet.markdown, "md md-sheet"));
   }
+  if (sheet.action) {
+    const action = element("button", "full-day", sheet.action.label);
+    action.type = "button";
+    action.addEventListener("click", sheet.action.onClick);
+    ui.sheetBody.append(action);
+  }
   ui.sheet.hidden = false;
   if (nav) {
     nav.syncBack();
   }
 }
 
-function showMesocycles() {
+function showMesocycles(target = null) {
+  const targetMeso = target && target.meso;
   const cards = logic.recordCards(state.file, state.span);
   if (!cards.length) {
     ui.view.append(element("p", "problem", "No mesocycle has a record here yet."));
     return;
   }
+  let match = null;
   for (const card of cards) {
     const box = element(card.sheet ? "button" : "section", "card record");
     box.append(element("p", "line card-line", card.head),
@@ -263,9 +311,31 @@ function showMesocycles() {
     }
     if (card.sheet) {
       box.type = "button";
-      box.addEventListener("click", () => openSheet(card.sheet));
+      box.addEventListener("click", () => {
+        openIntensityMeso = null;
+        openSheet(card.sheet);
+      });
     }
-    ui.view.append(box);
+    let node = box;
+    if (nav && nav.files && !card.plan && card.start) {
+      // Quiet row under each mesocycle card; plan-level records omit it (choice 29).
+      const wrap = element("div", "record-wrap");
+      wrap.append(box, quietLinkRow("🎯 Open in Plan", () => {
+        nav.openLink("plan.html", { m: card.start });
+      }));
+      node = wrap;
+    }
+    ui.view.append(node);
+    if (!match && targetMeso && !card.plan && card.start === targetMeso) {
+      match = { card, node };
+    }
+  }
+  if (match) {
+    match.node.scrollIntoView({ block: "center" });
+    if (match.card.sheet) {
+      openIntensityMeso = null;
+      openSheet(match.card.sheet);
+    }
   }
 }
 
@@ -320,7 +390,8 @@ function zoneBar(seconds, most) {
   return bar;
 }
 
-function showZoneMesocycles(chart, box) {
+function showZoneMesocycles(chart, box, targetMeso = null) {
+  let match = null;
   for (const item of chart.items) {
     // A tap shows what the mesocycle set out to do (§3.4).
     const row = element("button", "meso-zones");
@@ -333,14 +404,24 @@ function showZoneMesocycles(chart, box) {
     } else {
       row.append(element("span", "line record-status", "no time in these zones"));
     }
-    row.addEventListener("click", () => openSheet({
-      title: item.name, lines: [item.dates], markdown: item.focus || "",
-    }));
+    const open = () => {
+      openIntensityMeso = item.start || null;
+      const action = nav && nav.files && item.start
+        ? { label: "🎯 Open in Plan", onClick: () => nav.openLink("plan.html", { m: item.start }) }
+        : null;
+      openSheet({ title: item.name, lines: [item.dates], markdown: item.focus || "", action });
+    };
+    row.addEventListener("click", open);
     box.append(row);
+    if (!match && targetMeso && item.start === targetMeso) {
+      match = { row, open };
+    }
   }
+  return match;
 }
 
-function showIntensity() {
+function showIntensity(target = null) {
+  const targetMeso = target && target.meso;
   const grains = element("div", "choices");
   choices(grains, logic.GRAINS, state.grain, (grain) => { state.grain = grain; draw(); });
   ui.view.append(grains);
@@ -349,11 +430,15 @@ function showIntensity() {
     ui.view.append(element("p", "problem", logic.NO_ZONES));
     return;
   }
+  let match = null;
   for (const chart of charts) {
     const box = element("section", "zones");
     box.append(element("h3", "part", chart.head));
     if (state.grain === "meso") {
-      showZoneMesocycles(chart, box);
+      const found = showZoneMesocycles(chart, box, match ? null : targetMeso);
+      if (found) {
+        match = found;
+      }
     } else {
       box.append(drawZoneWeeks(chart, Math.max(280, ui.view.clientWidth)));
     }
@@ -367,6 +452,10 @@ function showIntensity() {
     box.append(keys);
     ui.view.append(box);
   }
+  if (match) {
+    match.row.scrollIntoView({ block: "center" });
+    match.open();
+  }
 }
 
 // ---------------------------------------------------------------------------------------
@@ -378,7 +467,7 @@ function keepView(view) {
   keepStrengthView(view);
 }
 
-function groupList(by, lifts) {
+function groupList(by, lifts, onDayTap) {
   // Folded rows, opened in place, several at once; the open ones are kept on the phone.
   const list = element("ul", "weeks");
   for (const row of lines.groupRows(state.lifts, by, lifts)) {
@@ -390,7 +479,7 @@ function groupList(by, lifts) {
                 element("span", "line record-status", row.sub));
     button.append(text, element("span", "week-open", "▸"));
     const open = element("div", "week-lines");
-    open.append(...row.days.map((block) => lines.dayElement(block, false)));
+    open.append(...row.days.map((block) => lines.dayElement(block, false, onDayTap)));
     const shown = () => {
       open.hidden = !state.view.open[by].includes(row.id);
       button.classList.toggle("opened", !open.hidden);
@@ -430,12 +519,13 @@ function showStrength() {
     ui.view.append(element("p", "problem", lines.NO_LIFTS_HERE));
     return;
   }
+  const onDayTap = nav && nav.files ? (date) => nav.openLink("calendar.html", { d: date }) : null;
   if (state.view.by !== "date") {
-    groupList(state.view.by, lifts);
+    groupList(state.view.by, lifts, onDayTap);
     return;
   }
   for (const block of lines.dayBlocks(state.lifts, lifts)) {
-    ui.view.append(lines.dayElement(block, true));
+    ui.view.append(lines.dayElement(block, true, onDayTap));
   }
 }
 
@@ -459,7 +549,7 @@ async function loadLifts(files) {
 const VIEWS = { fitness: showFitness, weeks: showWeeks, mesocycles: showMesocycles,
                 intensity: showIntensity, strength: showStrength };
 
-function draw() {
+function draw(target = null) {
   choices(ui.tabs, logic.TABS, state.tab, (tab) => {
     state.span = logic.spanOnTab(state.tab, tab, state.span);
     state.tab = tab;
@@ -468,7 +558,7 @@ function draw() {
   choices(ui.spans, logic.spansOffered(state.file), state.span,
           (span) => { state.span = span; draw(); });
   ui.view.replaceChildren();
-  VIEWS[state.tab]();
+  VIEWS[state.tab](target);
 }
 
 function fail(message) {
@@ -491,8 +581,11 @@ async function start() {
     page: "progress",
     isSheetOpen: () => !ui.sheet.hidden,
     closeSheet,
+    placeKeys: ["t", "sp", "w", "m"],
+    getPlace: currentPlace,
   });
   wire();
+  const place = logic.parsePlace(window.location.hash);
   const files = nav.files;
   if (!files) {
     fail(logic.NO_BUTTON);
@@ -512,8 +605,12 @@ async function start() {
     fail(logic.COULD_NOT_LOAD);
     return;
   }
+  const init = logic.initialState(state.file, place);
+  state.tab = init.tab;
+  state.span = init.span;
+  state.grain = init.grain;
   ui.stamp.textContent = stamp(state.file.at);
-  draw();
+  draw(place);
 }
 
 start();

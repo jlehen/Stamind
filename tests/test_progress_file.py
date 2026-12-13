@@ -143,6 +143,19 @@ class ProgressFileTest(FilesTestCase):
         self.assertNotIn("answer", self.progress()["records"][0])
         self.assertIn("answer", build)
 
+    def test_plan_level_records_carry_plan_marker_and_mesocycles_do_not(self):
+        """DESIGN_page_navigation.md §6: plan-level retrospectives carry `plan: 1` so the
+        Progress page skips them on `m=` and omits their link to Plan."""
+        _records()
+        goal = test_db.get_objectives()[0]["id"]
+        test_db.add_retrospective(goal, "plan", "Autumn 10k", "2026-08-01", "2026-09-27",
+                                  "finished", "Whole season.")
+        records = self.progress()["records"]
+        plan_rec = next(r for r in records if r["name"].startswith("Plan toward"))
+        meso_recs = [r for r in records if not r["name"].startswith("Plan toward")]
+        self.assertEqual(plan_rec["plan"], 1)
+        self.assertTrue(all("plan" not in r for r in meso_recs))
+
     def test_built_after_a_command_and_uploaded_only_when_it_changed(self):
         use_storage(self)
         run_cli(["data", "publish"])

@@ -1877,3 +1877,362 @@ test("calendar List tab shows mesocycle banners, deload, RHR/HRV, end note, and 
     await page.waitForURL(/calendar\.html/);
   });
 });
+
+// ---------------------------------------------------------------------------------------
+// Page navigation: tab bar, BackButton, place saving, ro=1, Gym tab (DESIGN_page_navigation §11).
+// ---------------------------------------------------------------------------------------
+
+async function setupNavBucket(page, bodies) {
+  const keyParam = "IiDj40QCoCdJWU3MtQSdXiIUxAfdHa2tsSjfchSeSAg";
+  const files = storage.storageFromHash(`#k=${keyParam}&b=test-b&f=123`);
+  const urls = new Map();
+  for (const [label, body] of Object.entries(bodies)) {
+    const url = storage.fileUrl(files, await storage.fileName(files.key, label));
+    if (body && body.status) {
+      urls.set(url, body);
+    } else {
+      urls.set(url, { status: 200, body: await sealFile(files.key, body) });
+    }
+  }
+  await page.route("https://storage.googleapis.com/**", async (route) => {
+    const match = urls.get(route.request().url());
+    if (match) {
+      await route.fulfill(match);
+      return;
+    }
+    await route.fulfill({ status: 404 });
+  });
+  return files;
+}
+
+const NAV_MESOS = [
+  { n: "Base", s: "2026-10-05", e: "2026-11-29", m: "Build base.", f: "Long easy volume." },
+  { n: "Ski Base", s: "2026-11-30", e: "2027-01-10", m: "Ski prep.", f: "Steady endurance." },
+];
+
+const NAV_INDEX = {
+  v: 1, at: "2026-12-13T08:00", today: "2026-12-13",
+  from: "2026-11-15", to: "2027-01-24", first: "2026-10", last: "2027-01",
+  goal: "🎿 Final ski", goals: [{ t: "🎿 Final ski", d: "2027-01-20" }], meso: NAV_MESOS,
+};
+
+const NAV_WEEK_SHEET = {
+  grade: [{ sport: "cycling", icon: "🚴", sessions: false, written: 100, done: 90,
+            percent: 90, short: false, line: "cycling: written 100, done 90 (90%)", changed: [] }],
+  days: [
+    ["2026-11-30", [{ i: "🚴", t: "Easy spin", w: "As planned", g: "ok", n: "60 min" }]],
+    ["2026-12-02", [{ i: "🏃", t: "Tempo run", w: "As planned", g: "ok", n: "45 min" }]],
+  ],
+};
+
+const NAV_NOV = {
+  v: 1, weeks: {}, sheets: { "2026-11-30": NAV_WEEK_SHEET },
+  days: {
+    "2026-11-30": {
+      x: [{ i: "🚴", g: "ok", l: "60′" }],
+      sheet: [["Done", ["🚴 Easy spin · 60 min"]]],
+    },
+  },
+};
+
+const NAV_DEC = {
+  v: 1, weeks: { "2026-11-30": [["🚴", "90%", false]] },
+  sheets: { "2026-11-30": NAV_WEEK_SHEET },
+  days: {
+    "2026-12-02": {
+      x: [{ i: "🏃", g: "ok", l: "45′" }],
+      sheet: [["Done", ["🏃 Tempo run · 45 min"]]],
+    },
+    "2026-12-10": {
+      x: [{ i: "🏋️", g: "ok", l: "50′" }],
+      sheet: [["Done", ["🏋️ Gym A · 50 min"]]],
+      gym: LOGGED_DAY.gym,
+    },
+  },
+};
+
+const NAV_PLAN = {
+  v: 1, at: "2026-12-13T08:00", today: "2026-12-13",
+  meso: NAV_MESOS, goals: [{ t: "🎿 Final ski", d: "2027-01-20" }],
+};
+
+const NAV_PROGRESS = {
+  v: 1, at: "2026-12-13T08:00", today: "2026-12-13",
+  days: [
+    { date: "2026-10-05", ctl: 40, atl: 42, tsb: -2 },
+    { date: "2026-12-13", ctl: 50, atl: 48, tsb: 2 },
+  ],
+  weeks: [{
+    monday: "2026-11-30", planned: 100, done: 90, hours_planned: 3600, hours_done: 3600,
+    meso: "Ski Base", under_way: false, ahead: false, grade: NAV_WEEK_SHEET.grade,
+  }],
+  records: [{
+    name: "Base", start: "2026-10-05", end: "2026-11-29", ended: "finished",
+    first: "Sessions 20 of 22", said: "Steady month.", lines: ["Good aerobic growth."],
+  }],
+  goals: [{ title: "Final ski", date: "2027-01-20" }],
+  mesocycles: [{ label: "Ski Base", start_date: "2026-11-30", end_date: "2027-01-10",
+                 source: "plan" }],
+  plan: { from: "2026-10-05", to: "2027-01-20" },
+  zones: [{
+    sport: "cycling", currency: "power", tag: "[pwr]",
+    zone_labels: ["Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7"],
+    weeks: [{ week_commencing: "2026-11-30", future: false,
+              seconds: [600, 3000, 0, 0, 0, 0, 0], undercounted: false }],
+    mesocycles: [{ name: "Base", start: "2026-10-05", end: "2026-11-29",
+                   focus: "Long easy volume.", weeks: 4, seconds: [600, 3000, 0, 0, 0, 0, 0] }],
+  }],
+};
+
+const NAV_PROPOSAL = {
+  v: 1, id: 7,
+  page: {
+    summary: "Shifted for fatigue.",
+    cards: [{ d: "2026-12-15", line: "Tue 15 · Easy run, 40 min", why: "", changes: [],
+              text: "Easy run.", before: "", open: true }],
+    notice: "",
+  },
+};
+
+test("tab bar shows on the four pages with current tab marked, and not on details", async (t) => {
+  await onPhone(t, async (page, site) => {
+    const gymPacked = await packed(logic.demoSession());
+    const files = await setupNavBucket(page, {
+      [storage.INDEX]: NAV_INDEX,
+      "calendar/2026-12": NAV_DEC,
+      [storage.PLAN]: NAV_PLAN,
+      [storage.PROGRESS]: NAV_PROGRESS,
+      [storage.PROPOSAL]: NAV_PROPOSAL,
+    });
+    const tail = `${files.query}&gym=${gymPacked}`;
+
+    for (const [path, tab] of [
+      [`calendar.html#${tail}`, "calendar"],
+      [`plan.html#${tail}`, "plan"],
+      [`progress.html#${tail}`, "progress"],
+      [`index.html#z=${gymPacked}&${files.query}`, "gym"],
+    ]) {
+      await page.goto(`${site}/${path}`, { waitUntil: "networkidle" });
+      assert.equal(await page.locator("#tab-bar").isVisible(), true);
+      assert.equal(await page.locator("#tab-bar .tab-btn").count(), 4);
+      assert.equal(
+        await page.locator(`#tab-bar .tab-btn[data-tab="${tab}"]`).getAttribute("aria-current"),
+        "page",
+      );
+    }
+
+    await page.goto(`${site}/details.html#p=7&${files.query}`, { waitUntil: "networkidle" });
+    assert.equal(await page.locator("#tab-bar").count(), 0);
+  });
+});
+
+test("calendar opened by a tab draws from index and month without did-not-fit while loading",
+     async (t) => {
+  await onPhone(t, async (page, site) => {
+    const files = await setupNavBucket(page, {
+      [storage.INDEX]: NAV_INDEX,
+      "calendar/2026-12": NAV_DEC,
+    });
+    await page.goto(`${site}/calendar.html#${files.query}`, { waitUntil: "networkidle" });
+    await page.waitForSelector(".cell");
+    assert.equal(await page.locator("#title").textContent(), "December 2026");
+    assert.equal((await page.locator("body").textContent()).includes("did not fit"), false);
+    await page.locator('.cell[data-day="2026-12-02"]').click();
+    assert.equal(await page.locator("#sheet-title").textContent(), "2 Dec");
+    assert.match(await page.locator("#sheet-body").textContent(), /Tempo run/);
+  });
+});
+
+test("back-button chain closes week sheet then hides, and tab switch drops back", async (t) => {
+  await onPhone(t, async (page, site) => {
+    const files = await setupNavBucket(page, {
+      [storage.INDEX]: NAV_INDEX,
+      "calendar/2026-12": NAV_DEC,
+      [storage.PLAN]: NAV_PLAN,
+      [storage.PROGRESS]: NAV_PROGRESS,
+    });
+    await page.goto(`${site}/calendar.html#${files.query}`, { waitUntil: "networkidle" });
+    await page.waitForSelector("button.week-cell");
+    assert.equal(await page.evaluate(() => window.__backButton), false);
+
+    // Week sheet -> Progress -> Back returns to Calendar with week sheet open -> Back closes it.
+    await page.locator("button.week-cell").first().click();
+    await page.waitForSelector("#day-sheet:not([hidden])");
+    await page.locator("#sheet-body button", { hasText: "Open in Progress" }).click();
+    await page.waitForURL(/progress\.html#t=weeks&w=2026-11-30&/);
+    assert.equal(await page.evaluate(() => window.__backButton), true);
+
+    await page.evaluate(() => window.__backClick());
+    await page.waitForURL(/calendar\.html#.*w=2026-11-30/);
+    await page.waitForSelector("#day-sheet:not([hidden])");
+    await page.evaluate(() => window.__backClick());
+    assert.equal(await page.locator("#day-sheet").isVisible(), false);
+    assert.equal(await page.evaluate(() => window.__backButton), false);
+
+    // Calendar -> (link) Plan -> (tab) Calendar drops bk=1 so Back hides immediately.
+    await page.locator("#legend button.legend-meso").first().click();
+    await page.waitForURL(/plan\.html#m=/);
+    assert.equal(await page.evaluate(() => window.__backButton), true);
+    await page.locator('#tab-bar .tab-btn[data-tab="calendar"]').click();
+    await page.waitForURL(/calendar\.html#/);
+    assert.equal(await page.evaluate(() => window.__backButton), false);
+  });
+});
+
+test("returning via back restores Intensity meso sheet, cross-month day, and older month",
+     async (t) => {
+  await onPhone(t, async (page, site) => {
+    const files = await setupNavBucket(page, {
+      [storage.INDEX]: NAV_INDEX,
+      "calendar/2026-10": { v: 1, weeks: {}, sheets: {}, days: {} },
+      "calendar/2026-11": NAV_NOV,
+      "calendar/2026-12": NAV_DEC,
+      [storage.PLAN]: NAV_PLAN,
+      [storage.PROGRESS]: NAV_PROGRESS,
+    });
+
+    // 1. Intensity By mesocycle sheet -> Plan -> Back restores Intensity sheet.
+    await page.goto(`${site}/progress.html#t=intensity&m=2026-10-05&${files.query}`,
+                    { waitUntil: "networkidle" });
+    await page.waitForSelector("#record-sheet:not([hidden])");
+    await page.locator("#sheet-body button", { hasText: "Open in Plan" }).click();
+    await page.waitForURL(/plan\.html#m=2026-10-05&/);
+    await page.evaluate(() => window.__backClick());
+    await page.evaluate(() => window.__backClick());
+    await page.waitForURL(/progress\.html#.*t=intensity.*m=2026-10-05/);
+    await page.waitForSelector("#record-sheet:not([hidden])");
+    assert.equal(await page.locator("#sheet-title").textContent(), "Base");
+
+    // 2. Cross-month day (2026-12-02) opened from November week (2026-11-30) -> Plan -> Back.
+    await page.goto(`${site}/calendar.html#mo=2026-11&w=2026-11-30&d=2026-12-02&${files.query}`,
+                    { waitUntil: "networkidle" });
+    await page.waitForSelector("#day-sheet:not([hidden])");
+    assert.equal(await page.locator("#title").textContent(), "November 2026");
+    assert.equal(await page.locator("#sheet-title").textContent(), "2 Dec");
+
+    // 3. Older month on a `#c=` calendar waits for index before placing.
+    const snap = {
+      v: 1, at: "2026-12-13T07:00", today: "2026-12-13",
+      from: "2026-11-15", to: "2027-01-24", goal: null, goals: [], meso: NAV_MESOS,
+      fit: ["2026-12-01", "2027-01-01"], days: {},
+    };
+    await page.goto(`${site}/calendar.html#mo=2026-10&c=${await packed(snap)}&${files.query}`,
+                    { waitUntil: "networkidle" });
+    await page.waitForFunction(
+      () => document.getElementById("title").textContent === "October 2026",
+    );
+  });
+});
+
+test("details window sets ro=1: calendar hides sends, no Gym tab, empty day opens sheet",
+     async (t) => {
+  await onPhone(t, async (page, site) => {
+    const files = await setupNavBucket(page, {
+      [storage.INDEX]: NAV_INDEX,
+      "calendar/2026-12": NAV_DEC,
+      [storage.PROPOSAL]: NAV_PROPOSAL,
+    });
+    await page.goto(`${site}/details.html#p=7&${files.query}`, { waitUntil: "networkidle" });
+    await page.locator(".link-row", { hasText: "Open the day" }).click();
+    await page.waitForURL(/calendar\.html#d=2026-12-15&.*ro=1/);
+    await page.waitForSelector("#day-sheet:not([hidden])");
+    assert.equal(await page.locator("#sheet-title").textContent(), "15 Dec");
+    assert.match(await page.locator("#sheet-body").textContent(), /Nothing on this day\./);
+    assert.equal(await page.locator(".sig-add-btn").count(), 0);
+    assert.equal(await page.locator('#tab-bar .tab-btn[data-tab="gym"]').count(), 0);
+  });
+});
+
+test("Gym tab opens the session gym= carries and hides when gym= is absent", async (t) => {
+  await onPhone(t, async (page, site) => {
+    const gymPacked = await packed(logic.demoSession());
+    const files = await setupNavBucket(page, {
+      [storage.INDEX]: NAV_INDEX,
+      "calendar/2026-12": NAV_DEC,
+    });
+    await page.goto(`${site}/calendar.html#${files.query}`, { waitUntil: "networkidle" });
+    assert.equal(await page.locator('#tab-bar .tab-btn[data-tab="gym"]').count(), 0);
+
+    await page.goto(`${site}/calendar.html#${files.query}&gym=${gymPacked}`,
+                    { waitUntil: "networkidle" });
+    await page.locator('#tab-bar .tab-btn[data-tab="gym"]').click();
+    await page.waitForURL(/index\.html#z=/);
+    await page.waitForSelector(".card");
+    assert.equal(await page.locator("#title").textContent(), "Gym: lower body strength");
+  });
+});
+
+test("every page loaded after the gym page hides Telegram's MainButton", async (t) => {
+  await onPhone(t, async (page, site) => {
+    const gymPacked = await packed(logic.demoSession());
+    const files = await setupNavBucket(page, {
+      [storage.INDEX]: NAV_INDEX,
+      "calendar/2026-12": NAV_DEC,
+      [storage.PLAN]: NAV_PLAN,
+      [storage.PROGRESS]: NAV_PROGRESS,
+    });
+    await page.goto(`${site}/index.html#z=${gymPacked}&${files.query}`,
+                    { waitUntil: "networkidle" });
+    await page.waitForSelector(".card");
+    assert.equal(await page.evaluate(() => window.__mainButton), true);
+
+    await page.locator('#tab-bar .tab-btn[data-tab="calendar"]').click();
+    await page.waitForURL(/calendar\.html#/);
+    assert.equal(await page.evaluate(() => window.__mainButton), false);
+
+    await page.locator('#tab-bar .tab-btn[data-tab="plan"]').click();
+    await page.waitForURL(/plan\.html#/);
+    assert.equal(await page.evaluate(() => window.__mainButton), false);
+
+    await page.locator('#tab-bar .tab-btn[data-tab="progress"]').click();
+    await page.waitForURL(/progress\.html#/);
+    assert.equal(await page.evaluate(() => window.__mainButton), false);
+  });
+});
+
+test("past gym log shows back and tab bar, Gym tab opens coming session, back closes sheet",
+     async (t) => {
+  await onPhone(t, async (page, site) => {
+    const gymPacked = await packed(logic.demoSession());
+    const files = await setupNavBucket(page, {
+      [storage.INDEX]: NAV_INDEX,
+      "calendar/2026-12": NAV_DEC,
+    });
+    await page.goto(`${site}/calendar.html#${files.query}&gym=${gymPacked}`,
+                    { waitUntil: "networkidle" });
+    await page.locator('.cell[data-day="2026-12-10"]').click();
+    await page.locator("#sheet-body button", { hasText: "Open the gym log" }).click();
+    await page.waitForURL(/index\.html#s=.*bk=1/);
+    await page.waitForSelector(".card");
+    assert.equal(await page.evaluate(() => window.__backButton), true);
+    assert.equal(await page.locator("#tab-bar").isVisible(), true);
+
+    // Opening a gym sheet and pressing ← closes the sheet without leaving the page.
+    await tapHeader(page, "#edit");
+    await page.locator("#order").click();
+    assert.equal(await page.locator("#order-sheet").isVisible(), true);
+    await page.evaluate(() => window.__backClick());
+    assert.equal(await page.locator("#order-sheet").isVisible(), false);
+    assert.match(page.url(), /index\.html#s=/);
+
+    // Tapping the Gym tab replaces the past log with the coming gym session.
+    await page.locator('#tab-bar .tab-btn[data-tab="gym"]').click();
+    await page.waitForURL(/index\.html#z=/);
+    await page.waitForSelector(".card");
+    assert.equal(await page.locator("#title").textContent(), "Gym: lower body strength");
+  });
+});
+
+test("calendar opened by a tab with missing index says Try again without going back",
+     async (t) => {
+  await onPhone(t, async (page, site) => {
+    const files = await setupNavBucket(page, { [storage.INDEX]: { status: 500 } });
+    await page.goto(`${site}/calendar.html#${files.query}`, { waitUntil: "networkidle" });
+    await page.waitForFunction(
+      () => document.getElementById("problem").textContent.includes("could not be loaded"),
+    );
+    const text = await page.locator("#problem").textContent();
+    assert.equal(text, "This could not be loaded. Try again in a moment.");
+    assert.equal(text.toLowerCase().includes("go back"), false);
+  });
+});

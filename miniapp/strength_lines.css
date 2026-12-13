@@ -23,6 +23,20 @@
   font-weight: 600;
 }
 
+button.lift-day-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: var(--tap);
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
 .lift-light,
 .lift-note,
 .lift-mark.grey {

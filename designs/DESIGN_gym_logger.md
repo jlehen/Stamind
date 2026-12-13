@@ -350,6 +350,12 @@ activities. The summary opens with "Updated the log of", as for any second send.
   pasted (§1). It goes the same way as the page's own message. A broken paste gets the
   ingest's own error in the chat.
 
+> **Amended 2026-12-13 (`DESIGN_page_navigation.md` §3.3, §3.6, §3.7):** Where the pages are
+> published, the Calendar keyboard button also carries the coming gym session as `gym=`, so the
+> bottom tab bar's 🏋️ Gym tab opens `index.html#z=<gym>` from any page. The gym page enables
+> Telegram's closing confirmation while a live coming session is started and unsent, and
+> Telegram's `BackButton` closes all five gym sheets before leaving.
+
 ## 7. Not decided here
 
 - Whether the log or Garmin wins on a day with both, beyond the takeover rule above.
@@ -382,6 +388,12 @@ to the calendar. "✏️ Edit" unlocks the page: it then works as it does in the
 button to send reads "Send again". The athlete raises one set from 55 to 57.5 kg and taps
 it. Telegram closes the page, and the bot answers "Updated the log of 2026-09-24 Thu…"
 (§5). "🔒 Lock" locks the page again without sending.
+
+> **Amended 2026-12-13 (`DESIGN_page_navigation.md` §3.2, §3.4, §5):** The in-page "‹ Calendar"
+> button is removed; Telegram's `BackButton` (`←`) closes any open gym sheet first and returns to
+> the calendar on `bk=1`. `loggedAddress` now carries the shared navigation tail (`k`, `b`, `f`,
+> optional `gym=`, `ro=1`, `bk=1`) via `nav.js`, so past logs keep the tab bar and `←` (including
+> on out-of-date sessions), and `ro=1` windows treat sending as a browser copy sheet.
 
 **Where the log comes from.** The calendar's month file carries, on each day that has a
 gym log, `gym`: `{"s": …, "l": …}`, the session as §3 writes it and the log as §4 stored
