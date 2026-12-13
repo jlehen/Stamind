@@ -130,7 +130,7 @@ The bot rebuilds the whole keyboard on every send. After a chat command whose re
 it also sends a fresh one when the 🏋️ button's session changed (`_refresh_gym_button`). So
 the Gym tab opens the session the 🏋️ button of the same keyboard opens. It works with no
 network, since the session rides in the address and her ticked sets are on the phone. A
-window keeps the keyboard it was opened from (§10).
+window opened earlier keeps the session its own keyboard carried (§10).
 
 The calendar button's address grows by `gym=`, up to about 1.9 KB. Telegram refuses a
 keyboard past about 9.9 KB in all (DESIGN_calendar_miniapp.md §8). Where the pages are
@@ -210,15 +210,16 @@ through `nav.js`:
   today. A swipe on the window's header still closes it.
 
 The closing question "Close anyway?" (`enableClosingConfirmation`, Bot API 6.2) is set by the
-gym page alone, on the coming session: on while a started session has not been sent, off
-otherwise. A past log leaves it as it found it. "Started" means
-the clock was started or a set ticked, two of the signs `logic.keepsSaved` already reads.
-Telegram is expected to keep it for the rest of the window. It does not document this, and
-`telegram-web-app.js` sends it only when a page calls it. If the phone check of §11 shows that
-Telegram drops it on a page load, the question guards the gym page only, and that is not
-handled. So on Tuesday at 18:40, with two sets ticked and
-Progress on screen, closing the window still asks first. Without the question, Wednesday's
-🏋️ would open Friday's session, and Tuesday's log would stay on the phone, never sent.
+gym page on the coming session only: on while a started session has not been sent, off
+otherwise. A past log never touches it. "Started" means the clock was started or a set
+ticked, two of the signs `logic.keepsSaved` already reads. Telegram keeps the setting for the
+rest of the window, so on Tuesday at 18:40, with two sets ticked and Progress on screen,
+closing the window still asks first. Without the question, Wednesday's 🏋️ would open
+Friday's session, and Tuesday's log would stay on the phone, never sent.
+
+Telegram does not document that it keeps the setting from page to page. The phone check of
+§11 confirms it. If it does not, the question guards the gym page only, and that is not
+handled.
 
 ## 4. The links
 
@@ -367,8 +368,8 @@ Chosen for the author, to rule:
 14. With no gym session in the next 7 days, the tab bar has three tabs, as the keyboard has no
     🏋️.
 15. Every page turns off vertical swipes, as the gym page already does.
-16. The gym page asks before closing while a started session has not been sent, and the
-    question stays for the rest of the window.
+16. The gym page asks before closing while a started session has not been sent. The question
+    is expected to stay for the rest of the window (§3.7).
 17. The calendar reached by a tab shows "Loading…" until the index file arrives. It keeps no
     copy of the keyboard button's snapshot to draw from meanwhile.
 18. The details page marks its window as one that cannot send, with `ro=1` in the address
@@ -386,9 +387,8 @@ Chosen for the author, to rule:
 - The scroll position on return. Only a link's target is scrolled into view.
 - The Fitness and Intensity charts' bars are not links: they are too thin to tap.
 - Opening the gym page for any session but the coming one.
-- A window kept open across a change to the coming gym session opens the old session from the
-  Gym tab, as a 🏋️ window kept open does today. `#changed-note` does not see it: the window
-  holds only the old revision.
+- A window kept open across a coach change to the coming gym session opens the old session
+  from the Gym tab, as a 🏋️ window kept open does today.
 - With no network, a tab other than Gym opens a page that cannot load. Only the page a
   keyboard button opened has the button's snapshot to fall back on.
 
