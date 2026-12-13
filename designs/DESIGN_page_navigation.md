@@ -1,6 +1,6 @@
 # Page navigation: move between the pages without leaving Telegram
 
-**Status:** Designed, not built · **Date:** 2026-12-13 · **Branch:** `page-navigation`
+**Status:** Designed and reviewed, every choice ruled, not built · **Date:** 2026-12-13 · **Branch:** `page-navigation`
 
 This design comes from an interview with the author on 2026-12-13. §9 lists what the author
 ruled and what was chosen for the author. It builds on DESIGN_miniapp_storage.md (the bucket
@@ -356,7 +356,7 @@ Ruled by the author on 2026-12-13:
 8. The details page links each day to the calendar, shows no tab bar, and its window never
    sends.
 
-Chosen for the author, to rule:
+Chosen for the author, accepted by him as written on 2026-12-13:
 
 9. Where the pages are not published, nothing changes: no tab bar, four keyboard buttons.
 10. The two in-page "‹ Calendar" buttons go, and ← replaces them.
