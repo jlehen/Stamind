@@ -281,6 +281,11 @@ h1 {
   overflow: hidden;
 }
 
+.icons.tight {
+  font-size: 11px;
+  line-height: 1.75;
+}
+
 .faded {
   opacity: 0.4;
 }

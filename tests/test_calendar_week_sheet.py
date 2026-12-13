@@ -162,6 +162,25 @@ class CardsTest(_Case):
             {"i": "🏃", "t": "Lunch run", "w": "Extra", "g": "extra", "n": "30 min · 1.2 km",
              "m": ["Load 30"]}])
 
+    def test_light_unplanned_on_unwritten_rest_keeps_rest_day_beside_extra(self):
+        # Empty scheduled day (2026-12-04) with a light activity (10 <= load < 25) keeps
+        # Rest day · As asked before the grey Extra card, matching a written rest day.
+        _act("2026-12-04", "walking", minutes=77, tss=12.8, km=4.1, name="Zurich Walking")
+        _act("2026-12-04", "indoor_cardio", minutes=12, tss=5.4, km=0.0, name="Warm-up")
+        _act("2026-11-30", "cycling", minutes=94, tss=22.4, km=27.0, name="Easy Ride")
+        cal = self.gather()
+        by_date = {day.date: day for day in cal.days}
+        self.assertEqual(calendar_files.cards(cal, by_date["2026-12-04"]), [
+            {"i": "🛌", "t": "Rest day", "w": "As asked", "g": "ok", "rest": 1},
+            {"i": "🥾", "t": "Zurich Walking", "w": "Extra", "g": "extra",
+             "n": "77 min · 4.1 km", "m": ["Load 13"]},
+        ])
+        self.assertEqual(calendar_files.cards(cal, by_date["2026-11-30"]), [
+            {"i": "🛌", "t": "Rest day", "w": "As asked", "g": "ok", "rest": 1},
+            {"i": "🚴", "t": "Easy Ride", "w": "Extra", "g": "extra",
+             "n": "94 min · 27.0 km", "m": ["Load 22"]},
+        ])
+
     def test_rest_day_trained_through(self):
         self.assertEqual(self.cards("2026-12-05"), [
             {"i": "🛌", "t": "Rest day", "w": "Trained", "g": "more", "rest": 1,

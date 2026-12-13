@@ -173,6 +173,15 @@ three kinds: minor, unplanned or off-plan. An unplanned or off-plan activity sho
 sport icon, faded, next to whatever the day planned. In the sheet it is a "➕" line. A minor
 one appears nowhere on the page.
 
+> **Amended 2026-12-13:** Calendar display is decoupled from `coach.minor_activity_load_threshold`
+> (25), which stays the coaching cutoff for rest-day violations, adherence discrepancies and
+> waking the morning week planner. `Day.worth_showing()` in `stamind/calendar_days.py` shows every
+> unmatched activity whose load reaches `MIN_UNPLANNED_LOAD` (10) — as well as any activity
+> `unplanned_kind` already grades non-minor — everywhere on the calendar (Grid faded icons, day
+> sheet `➕` lines, week sheet and List grey `Extra` cards, and `sm calendar`). Easy rides, short
+> runs, swims and long walks appear while short warm-ups and light yoga stay hidden. When a Grid
+> cell holds three or more icons, `.icons.tight` shrinks them slightly so none clips.
+
 ### 3.4 The plan view
 
 The plan view became a page of its own, "Goals & plan" (§3.7). The calendar shows the

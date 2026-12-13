@@ -167,22 +167,24 @@ def _card(result: Dict[str, Any], day: str, today: str) -> Dict[str, Any]:
 
 
 def cards(cal: Calendar, day: Day) -> List[Dict[str, Any]]:
-    """The day's cards (§3): one per session behind us, then one per activity worth a line,
-    as the day's sheet lists them. An empty day inside the schedule is a rest day and gets
-    the rest day's card once it is over (choice 23)."""
+    """The day's cards (§3): one per session behind us, then one per activity worth showing,
+    as the day's sheet lists them. An empty day inside the schedule is an unwritten rest day:
+    once past, it gets its Rest day card unless an unmatched activity reached the coaching
+    cutoff, so a light activity keeps Rest day beside it like a written rest day."""
     found = [_card(r, day.date, cal.today) for r in day.results
              if calendar_page.glyph(r, day.date, cal.today) != calendar_page.AHEAD]
+    if (not day.results and day.date < cal.today
+            and calendar_page.in_schedule(cal, day.date)
+            and not day.has_unplanned_training()):
+        found.append(_rest(calendar_page.OK))
     found += [_extra(act) for act in day.worth_showing()]
-    if (not found and not day.results and day.date < cal.today
-            and calendar_page.in_schedule(cal, day.date)):
-        found = [_rest(calendar_page.OK)]
     return found
 
 
 def ahead(cal: Calendar, day: Day) -> List[Dict[str, Any]]:
     """Items still ahead on `day`, for the List tab's Planned list
     (DESIGN_calendar_list_view.md §4.2). Empty before today; an empty day inside the
-    schedule with no activity worth showing gets one rest item."""
+    schedule with no activity reaching the coaching cutoff gets one rest item."""
     if day.date < cal.today:
         return []
     found: List[Dict[str, Any]] = []
@@ -205,7 +207,7 @@ def ahead(cal: Calendar, day: Day) -> List[Dict[str, Any]]:
         if summary:
             item["sub"] = summary
         found.append(item)
-    if (not day.results and not day.worth_showing()
+    if (not day.results and not day.has_unplanned_training()
             and calendar_page.in_schedule(cal, day.date)):
         return [_rest_ahead()]
     return found

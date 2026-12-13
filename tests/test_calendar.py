@@ -35,11 +35,11 @@ TODAY = "2026-09-25"
 AT = datetime(2026, 9, 25, 7, 2)
 
 
-def _activity(activity_id, day, kind, minutes, tss, name):
+def _activity(activity_id, day, kind, minutes, tss, name, rpe=4):
     test_db.save_completed_activity(
         activity_id=activity_id, date=day, start_time=f"{day} 08:00:00",
         activity_name=name, activity_type=kind, duration_sec=minutes * 60.0,
-        distance_km=5.0, elevation_gain_m=10.0, avg_hr=140, max_hr=160, rpe=4, tss=tss,
+        distance_km=5.0, elevation_gain_m=10.0, avg_hr=140, max_hr=160, rpe=rpe, tss=tss,
     )
 
 
@@ -109,6 +109,39 @@ class DaysTest(CalendarTestCase):
         kinds = {act["activity_id"]: kind for act, kind in day.unplanned}
         self.assertEqual(kinds, {"a20hike": "unplanned", "a20walk": "minor"})
         self.assertEqual([a["activity_id"] for a in day.worth_showing()], ["a20hike"])
+
+    def test_light_unplanned_from_load_ten_shows_while_staying_minor(self):
+        _activity("a20run_light", "2026-09-20", "running", 11, 12.1, "Short run", rpe=3)
+        _activity("a20swim_edge", "2026-09-20", "lap_swimming", 25, 10.0, "Edge swim", rpe=None)
+        _activity("a20warmup", "2026-09-20", "indoor_cardio", 12, 9.9, "Warm-up", rpe=1)
+        day = {d.date: d for d in self.gather().days}["2026-09-20"]
+        kinds = {act["activity_id"]: kind for act, kind in day.unplanned}
+        self.assertEqual(kinds, {
+            "a20hike": "unplanned",
+            "a20walk": "minor",
+            "a20run_light": "minor",
+            "a20swim_edge": "minor",
+            "a20warmup": "minor",
+        })
+        self.assertEqual([a["activity_id"] for a in day.worth_showing()],
+                         ["a20hike", "a20run_light", "a20swim_edge"])
+        self.assertTrue(day.has_unplanned_training())
+
+        # A day holding only light (< 25) activities shows them without counting as training.
+        _activity("a24light", "2026-09-24", "walking", 75, 12.8, "Long walk", rpe=1)
+        thu = {d.date: d for d in self.gather().days}["2026-09-24"]
+        self.assertEqual([a["activity_id"] for a in thu.worth_showing()], ["a24light"])
+        self.assertFalse(thu.has_unplanned_training())
+
+        # A configured adherence threshold below 10 still keeps non-minor activities visible.
+        _activity("a24tiny", "2026-09-24", "indoor_cardio", 10, 7.0, "Cardio", rpe=1)
+        coach_cfg = dict(config.data.get("coach") or {})
+        coach_cfg["minor_activity_load_threshold"] = 5.0
+        with patch.dict(config.data, {"coach": coach_cfg}):
+            thu_low = {d.date: d for d in self.gather().days}["2026-09-24"]
+        self.assertEqual([a["activity_id"] for a in thu_low.worth_showing()],
+                         ["a24light", "a24tiny"])
+        self.assertTrue(thu_low.has_unplanned_training())
 
     def test_constraints_and_signals_land_on_the_days_they_cover(self):
         days = {d.date: d for d in self.gather().days}
@@ -268,6 +301,23 @@ class SnapshotTest(CalendarTestCase):
 
     def test_an_unplanned_hike_is_faded_and_the_walk_is_nowhere(self):
         self.assertEqual(self.snapshot()[0]["days"]["2026-09-20"]["u"], ["🥾"])
+
+    def test_light_unplanned_activities_appear_on_grid_sheet_and_terminal(self):
+        _activity("a25run", TODAY, "running", 11, 12.1, "Zurich Running", rpe=3)
+        _activity("a25swim", TODAY, "lap_swimming", 37, 24.6, "Pool Swim", rpe=None)
+        _activity("a25warm", TODAY, "indoor_cardio", 12, 5.4, "Warm-up", rpe=1)
+        payload, sheets = self.snapshot()
+        self.assertEqual(payload["days"][TODAY]["u"], ["🏃", "🏊"])
+        done = dict(sheets[TODAY])["Done"]
+        self.assertEqual(done, [
+            "➕ 🏃 Zurich Running — 11 min, not on the plan",
+            "➕ 🏊 Pool Swim — 37 min, not on the plan",
+        ])
+        today_day = {d.date: d for d in self.gather().days}[TODAY]
+        grid_body = calendar_grid.cell_lines(today_day, TODAY)[1]
+        self.assertIn("+🏃", grid_body)
+        self.assertIn("+🏊", grid_body)
+        self.assertNotIn("+🏋️", grid_body)
 
     def test_the_sheet_is_built_from_the_chat_lines(self):
         payload, sheets = self.snapshot()

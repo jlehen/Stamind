@@ -153,6 +153,9 @@ function renderCell(iso) {
   }
   cell.append(top);
   const icons = element("div", "icons", content.icons.join(""));
+  if (content.icons.length + content.faded.length >= 3) {
+    icons.classList.add("tight");
+  }
   for (const faded of content.faded) {
     icons.append(element("span", "faded", faded));
   }

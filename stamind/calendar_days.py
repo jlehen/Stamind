@@ -10,6 +10,7 @@ from stamind import signals
 from stamind.analytics.adherence import MINOR, MISSED, classify_adherence, unplanned_kind
 from stamind.analytics.baselines import classify_metric
 from stamind.analytics.compare import adherence_window, compare_days
+from stamind.analytics.load import activity_load
 from stamind.analytics.runway import plan_end
 from stamind.analytics.written_week import (
     UNGRADED, Changed, SportGrade, WrittenSession, calendar_change, departed, graded_weeks,
@@ -20,6 +21,13 @@ from stamind.config import config
 from stamind.db.objectives import ARCHIVED
 from stamind.sports import canonical_sport
 from stamind.strength.comparison import carries_gym_log
+
+
+# Minimum training load for an unmatched activity to appear on the calendar, decoupled from
+# `coach.minor_activity_load_threshold` (25) so easy rides, short runs, swims and long walks
+# show without triggering rest-day violations or adherence discrepancies
+# (DESIGN_calendar_miniapp.md §3.3).
+MIN_UNPLANNED_LOAD = 10.0
 
 
 class Reading(NamedTuple):
@@ -52,8 +60,19 @@ class Day(NamedTuple):
     recovery: Optional[Dict[str, Reading]] = None
 
     def worth_showing(self) -> List[Dict[str, Any]]:
-        """The unplanned activities the companion mentions: every kind but minor (§3.3)."""
-        return [act for act, kind in self.unplanned if kind != MINOR]
+        """The unmatched activities shown on the calendar: every non-minor one and any
+        lighter effort whose load reaches `MIN_UNPLANNED_LOAD`
+        (DESIGN_calendar_miniapp.md §3.3)."""
+        return [
+            act for act, kind in self.unplanned
+            if kind != MINOR or activity_load(act) >= MIN_UNPLANNED_LOAD
+        ]
+
+    def has_unplanned_training(self) -> bool:
+        """Whether any unmatched activity reached the coaching cutoff (not minor): on an
+        unwritten rest day, only those displace the Rest day card
+        (DESIGN_calendar_list_view.md §4.2)."""
+        return any(kind != MINOR for _, kind in self.unplanned)
 
 
 class Calendar(NamedTuple):

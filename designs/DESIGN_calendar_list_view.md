@@ -312,8 +312,10 @@ recorded, never `miss`. A rest day is `ahead` until the day is over, then `ok`, 
 when trained through. A day inside the schedule with no session gets a rest item (§3.3): behind
 us, the week's sheet's card already does it (`cards`, its choice 23); from today on, `ahead`
 holds one rest item (`{"i": "🛌", "t": "Rest day", "g": "ahead", "rest": 1}`) only when
-`not day.results` and `not day.worth_showing()`, so an empty day trained on today shows its
-`Extra` card on **Done** alone.
+`not day.results` and `not day.has_unplanned_training()`, so an empty day with a training activity
+(load ≥ 25) today shows its `Extra` card on **Done** alone, while one with only a lighter activity
+(load 10–24.9) keeps `Rest day` on **Planned** (and beside `Extra` once past), matching a written
+rest day (amended 2026-12-13; see `DESIGN_calendar_miniapp.md §3.3`).
 
 **Metric chips (`m`) — single source of truth:**
 Built from the `completed_activities` row, rounding on display (`AGENTS.md`). The distance is
@@ -404,7 +406,8 @@ The week's sheet built the file module, the cards and the chat part (DESIGN_cale
   - `metric_chips(act)` and `strength_sets(w, act)`.
   - `ahead(cal, day)`: the day's items still ahead (with a written rest day emitting the same
     rest item as an empty day), and a rest item on an empty day inside the schedule from today
-    on (`calendar_page.in_schedule`) only when `not day.results` and `not day.worth_showing()`.
+    on (`calendar_page.in_schedule`) only when `not day.results` and
+    `not day.has_unplanned_training()` (amended 2026-12-13).
   - `change_notes(day)`.
   - `month_files` puts `ahead` and `changes` in a day's entry.
 

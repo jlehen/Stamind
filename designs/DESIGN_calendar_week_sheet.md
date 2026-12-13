@@ -146,16 +146,20 @@ part. The two headings of §2 say which is which, in the words of the calendar's
 - **A gym session graded by its sets** is one whose gym log the calendar grades it by. A gym
   session with no gym log counts minutes, like a ride. The card asks the same function the
   calendar's colours ask, so the two never differ.
-- **An activity too small to mention** gets no card, as it gets no line today (an unplanned
-  effort under `minor_activity_load_threshold`).
+- **An activity too small to mention** gets no card, as it gets no line today (amended 2026-12-13:
+  unmatched activities appear from load 10 via `calendar_days.MIN_UNPLANNED_LOAD`, while coaching
+  adherence and rest-day violations stay at `minor_activity_load_threshold`, 25;
+  `DESIGN_calendar_miniapp.md §3.3`).
 - **A rest day nobody wrote** gets the rest day's card (choice 23). The week planner writes
   some rest days and leaves other days empty. Inside the schedule an empty day is a rest day:
   its day sheet already says "Rest day — enjoy it 🎉". It is Monday 7 December. In the week of
   30 November, Monday 30 holds a written rest day and Friday 4 holds nothing. Both read "Rest
   day", "As asked". Without this, Friday would be missing from the week.
   - A rest day, written or not, gets its card once the day is over. Today's has none.
-  - An empty day with an activity gets that activity's "Extra" card alone, as it gets one
-    line today.
+  - An empty day with an activity reaching the coaching cutoff (not minor, load ≥ 25) gets that
+    activity's "Extra" card alone, as it gets one line today. Amended 2026-12-13: when every
+    unmatched activity on an empty day is below the coaching cutoff (load 10–24.9), the day keeps
+    its "Rest day · As asked" card beside the "Extra" card(s), matching a written rest day.
   - A day outside the schedule gets no card: outside every mesocycle, or after the last day
     that holds a written session.
 - **The numbers** are minutes, or sets, then the distance in km to one decimal. An activity
