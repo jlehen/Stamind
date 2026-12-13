@@ -86,8 +86,9 @@ to the details page.
   that tab.
 - The 🏋️ Gym tab shows exactly when the 🏋️ keyboard button would: when a gym session is coming
   in the next 7 days (§3.3). A window opened from the details page never has one.
-- A past log is not the coming session, so on it the 🏋️ Gym tab is not marked, and it opens
-  the coming session.
+- A past log or another upcoming gym day opened from the calendar is not the coming session,
+  so on it the 🏋️ Gym tab is not marked, and it opens the coming session. Opening the coming
+  day itself from the calendar marks the 🏋️ Gym tab while keeping ←.
 - An open sheet covers the tab bar, like the rest of the page. When the tab bar is shown,
   `nav.css` adds enough bottom padding on `body` (including `env(safe-area-inset-bottom)`) that
   the pinned bar never covers bottom legends, cards or gym actions.
@@ -171,8 +172,9 @@ treats sending as a plain browser does today. On the calendar, it hides "📌 Ad
 signal editing, "💬 Full day in chat" and "📅 Today's sessions". On the gym page, `app.js`
 keeps `inTelegram` (native alerts and confirms) separate from `canSend` (`sendData`,
 "Import from text", and choosing between Telegram's bottom button and the browser copy sheet):
-a past gym log opened in a `ro=1` window shows its text to copy, as in a browser, without
-calling `sendData`. The gym page's line for a session of another version (`showOutOfDate`)
+a past gym log or an upcoming gym session opened in a `ro=1` window browses in memory without
+touching `DeviceStorage` and shows its text to copy, as in a browser, without calling
+`sendData`. The gym page's line for a session of another version (`showOutOfDate`)
 replaces the page's content and not the whole body, and `nav.js` starts before it. So that
 page keeps the tab bar, and a past log keeps ← once `#back` is gone. The details page's buttons
 carry no `gym=`, so there is no Gym tab either.
@@ -236,8 +238,10 @@ through `nav.js`:
   today. A swipe on the window's header still closes it.
 
 The closing question "Close anyway?" (`enableClosingConfirmation`, Bot API 6.2) is set by the
-gym page on the coming session only: on while a started session has not been sent, off
-otherwise. A past log never touches it. "Started" means the clock was started or a set
+gym page on a live session when sending is allowed (`canSend`): on while a started session has
+not been sent, off otherwise. A past log and a `ro=1` window never touch it, and an untouched
+non-coming upcoming day opened from the calendar never turns it off, so peeking at Friday
+mid-workout never clears Tuesday's guard. "Started" means the clock was started or a set
 ticked, two of the signs `logic.keepsSaved` already reads. Telegram keeps the setting for the
 rest of the window, so on Tuesday at 18:40, with two sets ticked and Progress on screen,
 closing the window still asks first. Without the question, Wednesday's 🏋️ would open
@@ -261,6 +265,7 @@ row rather than the solid accent `.full-day` button.
 | Calendar, Grid | A mesocycle in the legend (`›`) | Plan, its sheet | exists |
 | Calendar, List | A mesocycle banner (`›`) | Plan, its sheet | exists |
 | Calendar, day's sheet | "🏋️ Open the gym log" | Gym page, the past log | exists |
+| Calendar, day's sheet | "🏋️ Open the gym logger" | Gym page, live upcoming session (unlogged) | added 2026-12-13 |
 | Calendar, List (sets block) | "🏋️ Open the gym log" | Gym page, the past log | exists |
 | Calendar, day's sheet | First line: "Ski Base · 7 Dec – 10 Jan ›" | Plan, its sheet | new |
 | Calendar, week's sheet | "📈 Open in Progress", on a graded ended week | Progress, Weeks, that week opened | new |
@@ -421,7 +426,8 @@ Ruled by the author on 2026-12-13:
 3. ← steps back through taps on objects only. Switching tabs adds no step.
 4. The gym page shows the tab bar at all times, mid-session included.
 5. A day's sheet links to its mesocycle, and a week's sheet to Progress. Not chosen: a goal on a
-   day's sheet linking to "Goals & plan", and "🏋️ Log this session" on a day's sheet.
+   day's sheet linking to "Goals & plan", and "🏋️ Log this session" on a day's sheet (later
+   reversed for upcoming unlogged gym days on 2026-12-13, see §10).
 6. "Goals & plan" gets all four links: mesocycle to calendar, mesocycle to its record, goal
    to calendar, the Today line to calendar.
 7. Progress links a week to the calendar, a mesocycle to "Goals & plan" from both the

@@ -487,10 +487,12 @@ signal form and runs `signal add` or `signal rm`. Any other message is still a g
 full-day button shows only under a day that has a session, and only when the page was opened
 from Telegram.
 
-**The gym log.** Under a day that has a gym log, the sheet offers "🏋️ Open the gym log"
-once that month's file has arrived. It opens the gym logger on that log, locked, in the
-same window. The calendar itself still changes nothing: an edit is made and sent from the
-gym logger (DESIGN_gym_logger.md §8).
+**The gym log and upcoming gym logger.** Under a day that has a gym log, the sheet offers
+"🏋️ Open the gym log" once that month's file has arrived. It opens the gym logger on that log,
+locked, in the same window. Under an unlogged gym day from today onward (`day.gym_session`),
+the sheet offers "🏋️ Open the gym logger" instead (including in `ro=1` windows for browsing),
+opening the live gym logger. The calendar itself still changes nothing: edits and logs are
+sent from the gym logger (DESIGN_gym_logger.md §8).
 
 **Exporting a scheduled gym session.** Under a day from today onward that has a scheduled
 strength session with prescribed exercises, once that month's file has arrived (`day.llm`),

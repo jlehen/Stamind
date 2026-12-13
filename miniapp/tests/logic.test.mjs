@@ -1170,9 +1170,18 @@ test("isComingSession marks #z= and matching gym= day, never past logs or other 
                                 tuesday, { v: 2, d: "2026-12-15", x: [] }),
     false,
   );
-  // No `gym=` (read-only window or >7 days out) or malformed `gym=` returns false cleanly.
+  // No `gym=` (read-only window or >7 days out), null session, or malformed `gym=` returns false.
   assert.equal(
     await logic.isComingSession(`#s=${logic.encodeSession(friday)}&ro=1&bk=1`, friday, null),
+    false,
+  );
+  assert.equal(
+    await logic.isComingSession(`#s=${logic.encodeSession(friday)}&bk=1`, friday, null),
+    false,
+  );
+  assert.equal(
+    await logic.isComingSession(`#s=${logic.encodeSession(tuesday)}&gym=${packedTue}&bk=1`,
+                                null, null),
     false,
   );
   assert.equal(

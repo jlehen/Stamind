@@ -16,6 +16,7 @@ const STUB_TELEGRAM = () => {
   window.__backHandlers = [];
   window.__verticalSwipesOff = false;
   window.__closingConfirm = false;
+  window.__closingCalls = [];
   window.__backClick = () => {
     for (const handler of [...window.__backHandlers]) {
       handler();
@@ -29,8 +30,14 @@ const STUB_TELEGRAM = () => {
       ready: () => {},
       expand: () => {},
       disableVerticalSwipes: () => { window.__verticalSwipesOff = true; },
-      enableClosingConfirmation: () => { window.__closingConfirm = true; },
-      disableClosingConfirmation: () => { window.__closingConfirm = false; },
+      enableClosingConfirmation: () => {
+        window.__closingConfirm = true;
+        window.__closingCalls.push(true);
+      },
+      disableClosingConfirmation: () => {
+        window.__closingConfirm = false;
+        window.__closingCalls.push(false);
+      },
       showAlert: (message) => { window.__alert = message; },
       BackButton: {
         show: () => { window.__backButton = true; },
@@ -2320,12 +2327,14 @@ test("calendar upcoming gym opens live logger, keeps Export, handles Gym tab and
         "2026-12-15": {
           x: [{ i: "🏋️", l: "50′" }],
           sheet: [["Planned", ["🏋️ Tuesday Strength — 50 min"]]],
+          ahead: [{ i: "🏋️", t: "Tuesday Strength", g: "ahead", n: "50 min" }],
           gym_session: tuesdaySession,
           llm: { r: 901, text: "Prompt for Tuesday" },
         },
         "2026-12-18": {
           x: [{ i: "🏋️", l: "45′" }],
           sheet: [["Planned", ["🏋️ Friday Strength — 45 min"]]],
+          ahead: [{ i: "🏋️", t: "Friday Strength", g: "ahead", n: "45 min" }],
           gym_session: fridaySession,
           llm: { r: 902, text: "Prompt for Friday" },
         },
@@ -2338,6 +2347,12 @@ test("calendar upcoming gym opens live logger, keeps Export, handles Gym tab and
     });
     await page.goto(`${site}/calendar.html#${files.query}&gym=${gymPacked}`,
                     { waitUntil: "networkidle" });
+
+    // List -> Planned cards omit the gym logger button directly (reached via the day sheet).
+    await page.locator("#tab-list").click();
+    await page.locator("#tab-planned").click();
+    assert.equal(await page.getByRole("button", { name: "🏋️ Open the gym logger" }).count(), 0);
+    await page.locator("#tab-grid").click();
 
     // A day that already has a saved gym log shows only "Open the gym log", not the logger button.
     await page.locator(".cell:has(.num:text-is('10'))").click();
@@ -2357,6 +2372,8 @@ test("calendar upcoming gym opens live logger, keeps Export, handles Gym tab and
     assert.equal(await page.locator("#import-text").isVisible(), true);
     assert.equal(await page.evaluate(() => window.__mainButton), true);
     assert.equal(await page.evaluate(() => window.__backButton), true);
+    // Opening an untouched non-coming day never calls disableClosingConfirmation().
+    assert.deepEqual(await page.evaluate(() => window.__closingCalls), []);
     await page.waitForFunction(() => !document.getElementById("export-llm").hidden);
     // Gym tab stays unmarked on Friday because Tuesday is the nearest coming session.
     assert.equal(
@@ -2371,7 +2388,7 @@ test("calendar upcoming gym opens live logger, keeps Export, handles Gym tab and
       () => document.getElementById("sheet-title").textContent === "18 Dec",
     );
 
-    // Reopen Friday and tap the Gym tab: switches to Tuesday's coming session and marks Gym.
+    // Reopen Friday and tap the Gym tab: switches to Tuesday, drops ←, and marks Gym active.
     await page.getByRole("button", { name: "🏋️ Open the gym logger" }).click();
     await page.waitForURL(/index\.html#s=.*bk=1/);
     await page.waitForSelector(".card");
@@ -2382,12 +2399,20 @@ test("calendar upcoming gym opens live logger, keeps Export, handles Gym tab and
     await page.waitForURL(/index\.html#z=/);
     await page.waitForSelector(".card");
     assert.equal(await page.locator("#title").textContent(), "Tuesday Strength");
+    assert.equal(await page.evaluate(() => window.__backButton), false);
     assert.equal(
       await page.locator('#tab-bar .tab-btn[data-tab="gym"]').getAttribute("aria-current"),
       "page",
     );
 
-    // Opening the coming day itself (Tuesday) from Calendar marks Gym active and keeps ←.
+    // Tick a set on live Tuesday so storage holds an in-progress Tuesday session.
+    await page.locator(".tick").first().click();
+    const liveTueKey = logic.storageKey("2026-12-15");
+    const savedLiveTue = await page.evaluate((k) => window.localStorage.getItem(k), liveTueKey);
+    assert.ok(savedLiveTue && JSON.parse(savedLiveTue).startedAt !== null);
+
+    // Opening the coming day itself (Tuesday) from Calendar marks Gym active, keeps ←,
+    // tapping the marked Gym tab is a no-op, and ← returns to Tuesday's day sheet.
     await page.goto(`${site}/calendar.html#${files.query}&gym=${gymPacked}`,
                     { waitUntil: "networkidle" });
     await page.locator(".cell:has(.num:text-is('15'))").click();
@@ -2400,18 +2425,39 @@ test("calendar upcoming gym opens live logger, keeps Export, handles Gym tab and
       await page.locator('#tab-bar .tab-btn[data-tab="gym"]').getAttribute("aria-current"),
       "page",
     );
+    const tueUrl = page.url();
+    await page.locator('#tab-bar .tab-btn[data-tab="gym"]').click();
+    assert.equal(page.url(), tueUrl);
+    await page.evaluate(() => window.__backClick());
+    await page.waitForURL(/calendar\.html#/);
+    await page.waitForFunction(
+      () => document.getElementById("sheet-title").textContent === "15 Dec",
+    );
 
-    // Read-only window (ro=1 from "Tell me more") still shows the button for browsing,
-    // hiding Import from text and Telegram's MainButton while keeping the in-page Finish copy.
+    // Read-only window (ro=1 from "Tell me more"): browses Tuesday in memory without reading or
+    // overwriting live Tuesday storage, never touches closing confirmation, hides Import and
+    // MainButton, and Finish opens the copy sheet without calling sendData.
+    await page.goto("about:blank");
     await page.goto(`${site}/calendar.html#${files.query}&ro=1`, { waitUntil: "networkidle" });
-    await page.locator(".cell:has(.num:text-is('18'))").click();
+    await page.locator(".cell:has(.num:text-is('15'))").click();
     await page.getByRole("button", { name: "🏋️ Open the gym logger" }).click();
     await page.waitForURL(/index\.html#s=.*ro=1.*bk=1/);
     await page.waitForSelector(".card");
-    assert.equal(await page.locator("#title").textContent(), "Friday Strength");
+    assert.equal(await page.locator("#title").textContent(), "Tuesday Strength");
     assert.equal(await page.locator("#import-text").isVisible(), false);
     assert.equal(await page.locator("#finish").isVisible(), true);
     assert.equal(await page.evaluate(() => window.__mainButton), false);
     assert.equal(await page.evaluate(() => window.__backButton), true);
+    assert.equal(await page.locator("#tally").textContent(), "· 0 sets done");
+    await page.locator(".tick").first().click();
+    assert.deepEqual(await page.evaluate(() => window.__closingCalls), []);
+    await page.locator("#finish").click();
+    assert.equal(await page.locator("#output-sheet").isVisible(), true);
+    assert.equal(await page.locator("#output-title").textContent(), "Your log");
+    assert.deepEqual(await page.evaluate(() => window.__sent), []);
+    assert.equal(
+      await page.evaluate((k) => window.localStorage.getItem(k), liveTueKey),
+      savedLiveTue,
+    );
   });
 });

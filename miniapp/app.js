@@ -96,6 +96,10 @@ let storeKey = "";
 // The log the calendar opened the page on, or null in the gym (§8). Such a page shows what the
 // bot holds, so it reads nothing from the phone and saves nothing on it.
 let opened = null;
+// Whether this page shows the coming gym session (`#z=` or matching `gym=` day), and whether
+// this page itself turned Telegram's closing guard on (DESIGN_page_navigation.md §3.7).
+let isComing = false;
+let closingEnabledOnPage = false;
 // Whether the cards are read-only: an opened log is, until Edit.
 let locked = false;
 const OPENED_LOCKED = "This is the log the bot holds for this session. Tap Edit to change it.";
@@ -148,7 +152,7 @@ let orderSwapped = [];
 const DAYS_KEY = "stamind-gym-days";
 
 function persist() {
-  if (opened) {
+  if (opened || (nav && nav.context.ro)) {
     return;
   }
   store.set(storeKey, JSON.stringify(state));
@@ -648,8 +652,16 @@ function tick() {
   ui.startClock.hidden = started || Boolean(opened);
   ui.resetClock.hidden = !started || Boolean(opened) || Boolean(state.finishedAt);
   ui.resumeClock.hidden = !started || Boolean(opened) || !state.finishedAt;
-  if (!opened && nav) {
-    nav.setClosingConfirmation(logic.needsClosingConfirm(state));
+  // Closing guard (DESIGN_page_navigation.md §3.7): never touched in `ro=1` or past logs, and
+  // an untouched non-coming day never disables a guard another live session already turned on.
+  if (!opened && nav && nav.canSend) {
+    const want = logic.needsClosingConfirm(state);
+    if (isComing || want || closingEnabledOnPage) {
+      nav.setClosingConfirmation(want);
+      if (want) {
+        closingEnabledOnPage = true;
+      }
+    }
   }
 }
 
@@ -1296,7 +1308,7 @@ async function start() {
   // Read before `initNav` (past logs and other upcoming days do not mark the Gym tab) and
   // before the version check.
   opened = logFromUrl();
-  const isComing = await logic.isComingSession(window.location.hash, session, opened);
+  isComing = await logic.isComingSession(window.location.hash, session, opened);
   nav = initNav({
     activeTab: isComing ? "gym" : null,
     isSheetOpen: hasOpenSheet,
@@ -1315,6 +1327,11 @@ async function start() {
   if (opened) {
     state = logic.stateFromLog(session, opened);
     showOpened();
+  } else if (nav.context.ro) {
+    // A read-only window (`ro=1`, from "Tell me more") browses in memory so it never reads or
+    // overwrites a live session in Telegram's shared DeviceStorage.
+    state = logic.newState(session);
+    history = [];
   } else {
     storeKey = logic.storageKey(session.d);
     const saved = await restore(session);

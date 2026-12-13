@@ -682,3 +682,29 @@ test("cardModel and renderList render mesocycle banners, bars, deload, RHR/HRV, 
     const state = list.listState(snap, DEC, true, "done");
     assert.equal(state.note, "This month could not be loaded.");
   });
+
+  test("Planned list cards omit gym logger button even when day.gym_session is present", () => {
+    const snap = baseSnapshot({
+      days: {
+        "2026-12-18": {
+          ahead: [{ i: "🏋️", t: "Friday Strength", g: "ahead", n: "45 min" }],
+          gym_session: { v: 2, r: 902, d: "2026-12-18", t: "Friday Strength", x: [] },
+        },
+      },
+    });
+    const model = list.cardModel(snap, "2026-12-18", "planned");
+    assert.equal(model.items.length, 1);
+    assert.equal(model.items[0].showGym, false);
+    assert.equal(model.items[0].showSets, false);
+    const box = fakeNode("main");
+    renderList(box, snap, list.listState(snap, DEC, true, "planned"), {
+      element: fakeNode,
+      openSheet: () => {},
+      openGym: () => {},
+      openMeso: () => {},
+      renderCard: (card) => fakeNode("button", `card day-card g-${card.g}`, card.t),
+      renderMetrics: () => fakeNode("span"),
+    });
+    const buttons = findAll(box, (n) => n.tag === "button").map((n) => n.textContent);
+    assert.equal(buttons.some((label) => label.includes("Open the gym logger")), false);
+  });

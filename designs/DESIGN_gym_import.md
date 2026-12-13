@@ -103,13 +103,15 @@ LLM** in `.foot` sits a full-width button, **Import from text** (`#import-text`)
 ### 3.2 Visibility rules
 
 `#import-text` starts `hidden` in `miniapp/index.html` and is revealed in `wireTelegram()` only
-when `inTelegram && !opened`:
+when `nav.canSend && !opened`:
 
-- **Live gym session inside Telegram (`inTelegram && !opened`):** visible immediately. Unlike
+- **Live gym session inside a sending Telegram window (`nav.canSend && !opened`):** visible
+  immediately (both from the **🏋️** button and from an upcoming day on the calendar). Unlike
   **Export for LLM**, it does not depend on encrypted bucket files (`storageFromHash`), because
   importing only needs `tg.sendData`.
-- **Plain browser (`!inTelegram`):** stays hidden (a plain browser has no `sendData` channel,
-  matching `DESIGN_calendar_signals.md §3.1`).
+- **Plain browser or read-only window (`!nav.canSend`, including `ro=1`):** stays hidden (no
+  `sendData` channel, matching `DESIGN_calendar_signals.md §3.1` and `DESIGN_page_navigation.md
+  §3.4`).
 - **Past log opened from the calendar (`opened !== null`, `#s=…&l=…`):** stays hidden both while
   locked and after tapping **✏️ Edit** (matching `#export-llm` in `DESIGN_gym_llm_export.md
   §3.1`).
@@ -316,8 +318,9 @@ and gets the same sentences. The month files carry the new text from their next 
 
 ## 7. Not handled
 
-- **Calendar Mini App day sheet.** Scoped to the Gym Logger; upcoming days not on the **🏋️**
-  button can still be pasted into chat with the day named.
+- **Calendar Mini App day sheet.** No import button sits directly on the day sheet, though any
+  upcoming unlogged gym day can now open in the Gym Logger ("🏋️ Open the gym logger",
+  `DESIGN_gym_logger.md §8`) and import from there, or be pasted into chat with the day named.
 - **Ticked sets carried onto the new cards.** After **Start over**, the athlete ticks again on
   the new cards the sets they did on the old ones. Undo brings the old cards back whole.
 - **An out-of-date button.** Yesterday's logger, reopened after midnight, spends one fast-model

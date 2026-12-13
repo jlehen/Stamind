@@ -322,12 +322,19 @@ class SnapshotTest(CalendarTestCase):
         self.assertEqual(days["2026-09-28"]["gym_session"]["r"], future_w["revision_id"])
         self.assertEqual(days["2026-09-28"]["gym_session"]["d"], "2026-09-28")
 
+        # A watch-only strength activity on today (no gym log) still keeps `gym_session`.
+        _activity("garmin-today-gym", TODAY, "strength_training", 45, 35.0, "Strength")
+        days_watch = calendar_files.month_files(self.gather("2026-09-01", "2026-09-30"))[
+            "calendar/2026-09"
+        ]["days"]
+        self.assertNotIn("gym", days_watch[TODAY])
+        self.assertEqual(days_watch[TODAY]["gym_session"]["r"], today_w["revision_id"])
+
         # Once today has a matching gym log, `gym` takes over and `gym_session` is omitted.
         log = {"v": 2, "r": today_w["revision_id"], "d": TODAY, "st": "18:00", "en": "18:45",
                "x": [{"n": "SQUAT/BELT_SQUAT", "p": 1, "sets": [[5, 140, 40]]}]}
-        act_id = test_db.upsert_logged_activity(TODAY, f"{TODAY} 18:00:00", 2700.0)
-        test_db.store_exercise_sets(act_id, [], AT.astimezone())
-        test_db.save_gym_log(act_id, today_w["revision_id"], json.dumps(log))
+        test_db.store_exercise_sets("garmin-today-gym", [], AT.astimezone())
+        test_db.save_gym_log("garmin-today-gym", today_w["revision_id"], json.dumps(log))
         days_logged = calendar_files.month_files(self.gather("2026-09-01", "2026-09-30"))[
             "calendar/2026-09"
         ]["days"]
@@ -335,13 +342,24 @@ class SnapshotTest(CalendarTestCase):
         self.assertNotIn("gym_session", days_logged[TODAY])
 
         # A log against another revision leaves `gym` absent and restores `gym_session`.
-        test_db.save_gym_log(act_id, today_w["revision_id"] + 1,
+        test_db.save_gym_log("garmin-today-gym", today_w["revision_id"] + 1,
                              json.dumps({**log, "r": today_w["revision_id"] + 1}))
         days_stale = calendar_files.month_files(self.gather("2026-09-01", "2026-09-30"))[
             "calendar/2026-09"
         ]["days"]
         self.assertNotIn("gym", days_stale[TODAY])
         self.assertEqual(days_stale[TODAY]["gym_session"]["r"], today_w["revision_id"])
+
+        # Non-canonical sport spelling matches; removed workouts are skipped.
+        self.assertIsNone(calendar_files.gym_session([
+            {"sport_type": "strength_training", "removed": True, "prescribed_sets": rows},
+        ]))
+        aliased = calendar_files.gym_session([{
+            "sport_type": "strength", "revision_id": 99, "date": "2026-09-30",
+            "title": "Strength alias", "description": "", "prescribed_sets": rows,
+        }])
+        self.assertEqual(aliased["r"], 99)
+        self.assertEqual(aliased["d"], "2026-09-30")
 
     def test_signal_without_note_omits_generated_title_in_structured_sig(self):
         test_db.upsert_daily_signal_by_event("ev5", "2026-09-24", "alcohol", 1.5, "🍷 Alcohol: 1.5")

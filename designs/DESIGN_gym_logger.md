@@ -228,7 +228,8 @@ The gym button's URL is `<PAGE_URL>#z=<base64url(zlib(JSON))>` (level 9 `zlib.co
 so a full session with cues and an 800-character note still fits inside Telegram's 9.9 KB
 reply-keyboard budget. The hash fragment is never sent to the host serving the page. The page
 reads both `#z=` and uncompressed `#s=` (`readSession`), because the calendar's day sheet
-still builds `#s=` addresses to open a past log (`loggedAddress`). Only an address with no
+builds `#s=` addresses to open past logs (`#s=…&l=…`) and upcoming gym sessions (`#s=…`). Only
+an address with no
 `z=` and no `s=` draws the demo session (`carriesSession`); one whose session cannot be read
 shows the out-of-date line, so the athlete never logs against the demo. The page's deploy
 must be live before the bots restart on code that writes `#z=`: a page deployed before knows
@@ -428,9 +429,11 @@ warm-up when it is lighter than the heaviest load the session writes for its exe
 
 Not handled:
 
-- A session the watch recorded alone has no log, so its day has no button.
+- A past session the watch recorded alone has no log, so its day has no "🏋️ Open the gym log"
+  button (on today, an unlogged session still gets "🏋️ Open the gym logger").
 - A log written against another revision than the session the calendar shows on that day
-  has no button. It is Thursday. The athlete logs from a button built before a
+  has no "🏋️ Open the gym log" button (on today, it falls back to "🏋️ Open the gym logger"
+  for the current revision). It is Thursday. The athlete logs from a button built before a
   `workout adapt` run rewrote the session. The log's positions point at lines the calendar's
   session does not have, so the page would have nothing to hang the cards on.
 - A skipped warm-up on a replaced exercise. It is Thursday. The belt squat's card holds its
