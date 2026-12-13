@@ -1351,7 +1351,7 @@ but the credentials is optional and falls back to the default shown:
 | Key                    | Type | Description                                                   |
 |------------------------|------|---------------------------------------------------------------|
 | `llm.api_key`          | str  | OpenRouter key; the `OPENROUTER_API_KEY` env var wins when set |
-| `llm.models`           | list | Models both model roles pick from, in display order; the first entry is the default until `settings set thinking-model` picks another. Absent/empty → `google/gemini-3.5-flash` alone (DESIGN_model_selection.md §1) |
+| `llm.models`           | list | Models both model roles pick from, in display order; the first entry is the default until `settings set thinking-model` picks another. Absent/empty → `google/gemini-3.8-flash` alone (DESIGN_model_selection.md §1) |
 | `google.calendar_id`   | str  | Target calendar ID                                            |
 | `google.storage_bucket` | str | Optional. The Google Cloud Storage bucket the pages read their files from; unset, nothing is built or uploaded and the buttons are as before (DESIGN_miniapp_storage.md §3, §11) |
 | `google.backup_bucket` | str | Optional. The private bucket `sm data backup` uploads to, and the bot every night; unset, the command refuses and the bot skips it (README, "Backups") |

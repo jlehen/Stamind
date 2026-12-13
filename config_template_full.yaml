@@ -56,8 +56,8 @@ llm:
   # form exists so per-model options can be added later without you reformatting the list.
   # Recommended thinking model: the most recent Claude Opus (README, "Choosing a model").
   models:
-    - model: "anthropic/claude-opus-5"
-    - model: "google/gemini-3.5-flash"
+    - model: "anthropic/claude-opus-5.5"
+    - model: "google/gemini-3.8-flash"
   # Seconds one OpenRouter request may run before it is abandoned. Writing a whole plan
   # takes a while, so keep this generous. Default 120.
   request_timeout_seconds: 120
@@ -66,7 +66,7 @@ llm:
   # to a cheaper model than the coaching itself. Name one of the `models:` entries above —
   # one allowlist covers both roles. This only seeds the `fast-model` setting;
   # `settings set fast-model` changes it live. Empty, the thinking model routes too.
-  # Recommended: Gemini Flash, written "google/gemini-3.5-flash".
+  # Recommended: Gemini Flash, written "google/gemini-3.8-flash".
   fast_model: ""
 
 # Where this instance keeps its files. Every relative path in this file — the database,

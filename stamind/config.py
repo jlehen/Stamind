@@ -14,7 +14,7 @@ CONFIG_PATH = os.path.abspath(
 CONFIG_DIR = os.path.dirname(CONFIG_PATH)
 
 # Fallback when `llm.models` is missing or empty.
-DEFAULT_LLM_MODEL = "google/gemini-3.5-flash"
+DEFAULT_LLM_MODEL = "google/gemini-3.8-flash"
 
 class Config:
     """Manages application settings loaded from config.yaml and env variables."""

@@ -119,8 +119,9 @@ up your own spend by model and by command, so after a week you will know your nu
    ```
 
 Any unambiguous prefix works as a command: `./sm wo li` is `workout list`.
-`./sm help` prints every command and sub-command on one page, and `./sm shell`
-opens an interactive prompt if you prefer not to retype `./sm`.
+`./sm help` prints the commands and sub-commands on one page, and `help --all` adds
+the rarely used maintenance ones. `./sm shell` opens an interactive prompt if you
+prefer not to retype `./sm`.
 
 ## The words Stamind uses
 
@@ -138,11 +139,11 @@ means one thing.
 - **Activity.** What your Garmin recorded when you trained. Each session is
   graded against the activity that matches it, which is where `[DONE]`,
   `[PARTIAL]` and `[MISSED]` come from.
-- **Week planner.** The model call inside `workout generate` and `workout adapt`
-  that writes the sessions: a sport, a duration, an RPE, a load, a title and a
-  description for each day. `workout generate` asks it to write the coming
-  weeks; `workout adapt` asks it each morning which of them to ease, move or
-  keep.
+- **Week planner.** The model call inside `workout generate`, `workout adapt` and
+  `workout tweak` that writes the sessions: a sport, a duration, an RPE, a load, a
+  title and a description for each day. `workout generate` asks it to write the
+  coming weeks; `workout adapt` asks it each morning which of them to ease, move or
+  keep; `workout tweak` asks it for a change you decided.
 - **Strength planner.** The model call that writes a gym day's actual session:
   the exercises, the sets, the rep ranges and the kilograms. It reads the sets
   you recorded, on your watch or on the gym logger page, so it knows what you last
@@ -342,8 +343,8 @@ and the Progress page, for the same fictional athlete:
   not compound.
 - **Lifestyle noise versus training fatigue.** A poor morning explained by
   alcohol, a late night or stress is treated as noise, not as evidence the
-  mesocycle is too hard. Signals come from tagged Google Calendar events or
-  `signal add`.
+  mesocycle is too hard. You report these as signals: with `signal add`, on the
+  day sheet of the calendar page, or in your own words to the bot.
 - **A fast-capture inbox.** `workout adapt -m "away with no gym Thursday"` is
   classified and saved as a real constraint you can list and remove. "Felt
   flat, ease today" stays a one-off hint for today's session.
@@ -441,8 +442,8 @@ them Mini Apps):
   set as you go and send the session to the bot when you finish.
 
 The keyboard under the chat holds 🗓 Calendar, 📅 Today and 💬 Talk to me, plus a 🏋️
-button when a gym session is due within the week. Goals & plan and Progress are tabs
-at the bottom of every page. The tab bar needs a bucket for the pages' files ([The
+button when a gym session is due within the week. Plan and Progress are tabs at the
+bottom of every page. The tab bar needs a bucket for the pages' files ([The
 pages' files in a bucket](#the-pages-files-in-a-bucket)). Without one, the keyboard
 also holds 🎯 Goals & plan and 📈 Progress, which prints a chart in the chat. The
 Calendar and Goals & plan pages then show ten weeks without the workout texts,
@@ -789,7 +790,7 @@ lifts, and wants a plan built on one named methodology:
   [Easy Ways to Customize Your Readymade Endurance Training Plan](https://www.trainingpeaks.com/blog/customize-your-training-plan/).
 - `athlete_weekly_structure.md` is the athlete's own **prescriptive** override:
   two strength sessions a week in every phase, where the methodology says one.
-  It is the shape to copy for any countable rule of your own.
+  It is the shape to copy for any countable guideline of your own.
 
 `menopause_woman_health/` is for a woman in menopause training for health
 rather than a race. Its one file,
@@ -810,7 +811,7 @@ around.
 | Channel | Reach for it when |
 | --- | --- |
 | `constraint add` | You want the coach to *work around* something: "no run Thursday", "only 45 min today", a trip, an injury layoff. `--rest` makes it a hard no-training window that rests those dates deterministically; without it the constraint is advisory and the coach honors it by judgement. Whether it is big enough to reshape the plan is derived from its size and confirmed by you, or forced with `--replan`. |
-| `signal add`, or a tagged Calendar event | You are *reporting* something: alcohol, poor sleep, stress, heat. Signals help the morning adaptation read a rough day correctly. They never reshape the plan. |
+| `signal add`, or the calendar page's day sheet | You are *reporting* something: alcohol, poor sleep, stress, heat. Signals help the morning adaptation read a rough day correctly. They never reshape the plan. |
 | `workout adapt -m "…"` | Quick capture in the moment. A durable note ("away, no gym Thursday") is saved as a real constraint; a one-off nudge ("felt flat, ease today") is folded into today's adaptation. |
 | `workout tweak "…"` | You have decided the change yourself: "Friday: step-ups instead of belt squats", "swap Thursday and Friday", "drop Tuesday". The coach writes it and changes only the days the request is about. With `workout adapt -m` the coach decides what changes; with `workout tweak` you do. |
 | `plan feedback "…"` | You have an opinion about the plan itself: "drop the second FTP test", "Friday sessions should progress duration, not surges". The next `plan generate` must address each note. `-m` files a note to one mesocycle, `--replan` runs `plan generate` on the spot. `plan generate --feedback "…"` does the same as `--replan` for a plan-level note. |
@@ -860,28 +861,29 @@ config.
 - **The thinking model** answers every call that coaches: it writes the plan, it is
   the week planner that writes and adapts the sessions, and it reads your
   history. This is where quality matters. **The recommendation is the most
-  recent Claude Opus** (`anthropic/claude-opus-5` at the time of writing). In
-  the author's 2026-08-18 benchmark of fifteen OpenRouter models on the same
-  two-goal season, it wrote the best 14-week plan, and the only one derived from
-  the athlete's per-day equipment calendar. Be aware of the benchmark's other
-  finding: `google/gemini-3.1-pro-preview` ranked first overall because it was
-  the only model that reworked the schedule around both constraints dropped on
-  it after planning, while Opus, like five others, adapted nothing in that
-  scenario. The full measured comparison, with wall times, is in
+  recent Claude Opus** (`anthropic/claude-opus-5.5` at the time of writing). The
+  author's 2026-08-18 benchmark of fifteen OpenRouter models ran on the same
+  two-goal season before Opus 5.5 came out. There, Claude Opus 5 wrote the best
+  14-week plan, and the only one derived from the athlete's per-day equipment
+  calendar. Be aware of the benchmark's other finding:
+  `google/gemini-3.1-pro-preview` ranked first overall because it was the only
+  model that reworked the schedule around both constraints dropped on it after
+  planning, while Opus 5, like five others, adapted nothing in that scenario. The
+  full measured comparison, with wall times, is in
   [docs/model_comparison_2026-08.md](docs/model_comparison_2026-08.md).
 - **The fast model** reads free-text chat messages: it sorts each one into one
   of a dozen intents, and copies out the values a message carries (a goal, a
-  constraint, a test result). A cheap, fast model is plenty. **The recommendation is
-  Gemini Flash** (`google/gemini-3.5-flash`), set with `llm.fast_model` or
+  constraint, a test result). A cheap, fast model is plenty. **The recommendation
+  is Gemini Flash** (`google/gemini-3.8-flash`), set with `llm.fast_model` or
   `settings set fast-model`. Unset, the thinking model does this too, which
   works but wastes money and seconds on every message.
 
 ```yaml
 llm:
   models:
-    - model: "anthropic/claude-opus-5"      # first entry: default thinking model
-    - model: "google/gemini-3.5-flash"
-  fast_model: "google/gemini-3.5-flash"
+    - model: "anthropic/claude-opus-5.5"    # first entry: default thinking model
+    - model: "google/gemini-3.8-flash"
+  fast_model: "google/gemini-3.8-flash"
 ```
 
 `./sm settings list thinking-model` prints the numbered menu and marks which entry
