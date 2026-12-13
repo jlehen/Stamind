@@ -7,7 +7,7 @@ from typing import Any, Dict, Optional
 
 
 class PageFilesMixin:
-    """The `page_files` table, and the first day the calendar's history starts on."""
+    """The `page_files` table, and the first and last days the calendar's files span."""
 
     def get_page_files(self) -> Dict[str, Dict[str, Any]]:
         """Every row, by address."""
@@ -68,5 +68,25 @@ class PageFilesMixin:
             row = conn.execute(
                 "SELECT MIN(day) FROM (SELECT MIN(date) AS day FROM live_workouts "
                 "UNION ALL SELECT MIN(date) FROM completed_activities)"
+            ).fetchone()
+        return row[0]
+
+    def last_calendar_day(self) -> Optional[str]:
+        """The latest day on which the database holds a live session, active goal, active
+        mesocycle, constraint or daily signal, or None (DESIGN_miniapp_storage.md §4)."""
+        with self._get_connection() as conn:
+            row = conn.execute(
+                "SELECT MAX(day) FROM ("
+                "SELECT MAX(date) AS day FROM live_workouts WHERE void = 0 "
+                "UNION ALL SELECT MAX(target_date) AS day FROM objectives "
+                "WHERE COALESCE(status, 'active') != 'archived' "
+                "UNION ALL SELECT MAX(m.end_date) AS day FROM mesocycles m "
+                "JOIN macrocycles mac ON m.macrocycle_id = mac.id "
+                "JOIN objectives o ON mac.objective_id = o.id "
+                "WHERE COALESCE(o.status, 'active') != 'archived' "
+                "AND COALESCE(mac.status, 'active') = 'active' "
+                "UNION ALL SELECT MAX(end_date) AS day FROM constraints "
+                "UNION ALL SELECT MAX(date) AS day FROM daily_signals"
+                ")"
             ).fetchone()
         return row[0]

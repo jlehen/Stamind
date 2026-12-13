@@ -243,7 +243,7 @@ One line per module; the rule each keeps is the part worth knowing before openin
 | `garmin/` | module functions | `client.py` (login, fetch), `sync.py` (`pull`, `ensure_data`, the `sync_state` watermark, the Calendar ride-along, §13), `derived.py` (where a handle meets the maths: `recompute_derived`, `backfill_tss`, `warmup_cutoff`). `__init__.py` still re-exports everything: debt, not precedent (AGENTS.md) |
 | `gcal/` | `CalendarSyncer` | Google Calendar, both ways: `event.py` (what an event says, no Google import), `history.py`, `client.py` (the only file that calls the API), `reconcile.py` (the pass after every change, DESIGN_workout_revisions.md §8); `__init__.py` maps them and re-exports nothing ([§15](#15-design-rationale--history)) |
 | `strength/` | — | Strength tracking (DESIGN_strength_tracking.md): the exercise table (`vocabulary.py`, DESIGN_exercise_table.md), Garmin's sets (`sets.py`), the lifts by date, movement and muscle with their marks (`progress.py`, DESIGN_strength_progress.md), the strength planner (`planner.py` + `planner_sessions.py` + `planner_prompt.py` + `planner_checks.py`, §9), the gym logger's payloads (`logger.py`, §16), planned against done (`comparison.py`, DESIGN_strength_planned_vs_done.md); `__init__.py` maps the rest. Rows in `db/strength.py` |
-| `page_files/` | — | The pages' encrypted files in a bucket (DESIGN_miniapp_storage.md): `recipe.py`, `bucket.py`, `sync.py` (`after_command`, `page_button`, `data publish`/`unpublish`); `__init__.py` maps them |
+| `page_files/` | — | The pages' encrypted files in a bucket (DESIGN_miniapp_storage.md): `recipe.py`, `bucket.py`, `sync.py` (`after_command`, `page_button`, `data publish`/`unpublish`, calendar month range `first_month`..`last_month` capped at `MAX_MONTHS_AHEAD = 12`); `__init__.py` maps them |
 | `chat/` | `ChatBot` | The Telegram front-end (above) |
 
 ### Change recipes (where to edit for a given task)
@@ -2119,8 +2119,9 @@ and `sets`, plus per-day `metrics` — and the index file; DESIGN_calendar_week_
 DESIGN_calendar_list_view.md §4.2, DESIGN_gym_llm_export.md §5.1, DESIGN_gym_logger.md §8),
 `cli/render/plan_page.py` ("Goals & plan", whose mesocycles come from
 `calendar_page.py::meso_entry`, deload date included, and whose bucket file carries each
-goal's macrocycle strategy as `s` and the athlete's `science/` documents for the Guidelines
-tab, DESIGN_science_page.md §4.2, DESIGN_plan_markdown.md §4.1),
+goal's macrocycle strategy as `s`, the athlete's `science/` documents for the Guidelines
+tab, and `last` for the calendar's forward reach, DESIGN_science_page.md §4.2,
+DESIGN_plan_markdown.md §4.1),
 `cli/render/calendar_grid.py` (the terminal grid behind `cli/calendar.py`), and
 `cli/render/progress_page.py` (the Progress page's file, DESIGN_progress_page.md §4; plan-level
 records carry `plan: 1`, DESIGN_page_navigation.md §6). The pages are `miniapp/calendar.html`

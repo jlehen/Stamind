@@ -226,6 +226,12 @@ class BuildTest(FilesTestCase):
         self.assertEqual(sync._in_upload_order(labels, "calendar/2026-09"), [
             sync.PROPOSAL, "calendar/2026-09", "calendar/2026-10", sync.INDEX, sync.PLAN,
             sync.PROGRESS, sync.STRENGTH])
+        # Near months upload ahead of distant future and backfilled past months.
+        spread = ["calendar/2025-10", "calendar/2027-02", "calendar/2026-08",
+                  "calendar/2026-10", "calendar/2026-09", sync.INDEX]
+        self.assertEqual(sync._in_upload_order(spread, "calendar/2026-09"), [
+            "calendar/2026-09", "calendar/2026-10", "calendar/2026-08",
+            "calendar/2027-02", "calendar/2025-10", sync.INDEX])
 
     def test_publish_builds_every_month_from_the_first_empty_ones_included(self):
         files = sync.build(test_db, TODAY, every_month=True)
@@ -473,13 +479,108 @@ class BuildTest(FilesTestCase):
         index = sync.build(test_db, TODAY)[sync.INDEX]
         self.assertEqual(sync.fingerprint(index), sync.fingerprint({**index, "at": "later"}))
 
+    def test_last_month_on_empty_database_and_isolated_workout_and_mesocycle_sources(self):
+        """Each branch of `last_calendar_day()` extends `last_month` on its own, and an empty
+        database stays at the window's end."""
+        clear_all_tables(test_db)
+        self.assertIsNone(test_db.last_calendar_day())
+        self.assertEqual(sync.last_month(test_db, TODAY), "2026-11")
+
+        # Isolated live workout past window[1] (no goals, mesocycles, constraints or signals).
+        save_workout(test_db, date="2027-01-20", sport_type="running", title="Long run",
+                     duration_minutes=90, tss=85)
+        self.assertEqual(sync.last_month(test_db, TODAY), "2027-01")
+
+        # Isolated active mesocycle ending past its goal and past the workout.
+        goal = test_db.add_objective(title="Winter base", target_date="2027-01-15",
+                                     sport_type="running")
+        test_db.save_macrocycle(
+            objective_id=goal, strategy="Base.", goals_hash="h", constraints_hash="c",
+            mesocycles=[{"name": "Extended", "start_date": "2027-01-01",
+                         "end_date": "2027-02-28", "focus": "Carry over."}],
+        )
+        self.assertEqual(sync.last_month(test_db, TODAY), "2027-02")
+
+    def test_future_months_extend_to_scheduled_plan_constraints_signals_and_cap_at_12_months(self):
+        """Published month files reach past today + 42d to cover future sessions, active goals,
+        active mesocycles, constraints and signals, capped at MAX_MONTHS_AHEAD past today
+        (DESIGN_miniapp_storage.md §4)."""
+        # Active goal + mesocycle in March 2027 (5 months past 2026-09-30), sessions through
+        # February 2027: months run to 2027-03 and `index["end"]` still marks 2027-02-10.
+        spring = test_db.add_objective(title="Spring Marathon", target_date="2027-03-14",
+                                       sport_type="running")
+        test_db.save_macrocycle(
+            objective_id=spring, strategy="Build.", goals_hash="h2", constraints_hash="c2",
+            mesocycles=[{"name": "Spring Build", "start_date": "2027-01-01",
+                         "end_date": "2027-03-14", "focus": "Long runs."}],
+        )
+        save_workout(test_db, date="2027-02-10", sport_type="running", title="Long run",
+                     duration_minutes=90, tss=85)
+        files = sync.build(test_db, TODAY)
+        self.assertEqual(files[sync.INDEX]["last"], "2027-03")
+        self.assertEqual(files[sync.PLAN]["last"], "2027-03")
+        self.assertEqual(files[sync.INDEX]["end"], "2027-02-10")
+        self.assertIn("calendar/2027-02", files)
+        self.assertIn("calendar/2027-03", files)
+        self.assertIn("2027-02-10", files["calendar/2027-02"]["days"])
+        # The Plan page reads `last` under the name Python writes it.
+        self.assertIn("snapshot.last", _read("miniapp", "plan.js"))
+        self.assertIn("calendarLast", _read("miniapp", "plan_logic.js"))
+
+        # A constraint in April 2027 extends `last` to 2027-04.
+        test_db.add_constraint(title="Ski camp", start_date="2027-04-08", end_date="2027-04-12")
+        self.assertEqual(sync.last_month(test_db, TODAY), "2027-04")
+
+        # A daily signal in May 2027 extends `last` to 2027-05.
+        test_db.upsert_daily_signal_by_event("ev-may", "2027-05-03", "travel", None, "Trip")
+        self.assertEqual(sync.last_month(test_db, TODAY), "2027-05")
+
+        # Voided workouts, archived goals, and superseded plans do not extend `last`.
+        with test_db.workout_change(kind="generate") as change:
+            change.append(date="2027-07-01", sport_type="running", title="Temp",
+                          duration_minutes=40, tss=30)
+        with test_db.workout_change(kind="tweak") as change:
+            change.void(date="2027-07-01", sport_type="running", reason="dropped")
+        called = test_db.add_objective(title="Cancelled", target_date="2027-08-15",
+                                       sport_type="running")
+        test_db.save_macrocycle(
+            objective_id=called, strategy="s", goals_hash="hc", constraints_hash="c",
+            mesocycles=[{"name": "Far", "start_date": "2027-06-01", "end_date": "2027-08-15",
+                         "focus": "None"}],
+        )
+        test_db.update_objective(called, status="archived")
+        # Supersede `spring`'s macrocycle with one whose mesocycle ends earlier, after first
+        # giving it a superseded version ending in June 2027.
+        test_db.save_macrocycle(
+            objective_id=spring, strategy="Longer.", goals_hash="h3", constraints_hash="c3",
+            mesocycles=[{"name": "Old Peak", "start_date": "2027-01-01",
+                         "end_date": "2027-06-20", "focus": "Old."}],
+        )
+        test_db.save_macrocycle(
+            objective_id=spring, strategy="Build.", goals_hash="h4", constraints_hash="c4",
+            mesocycles=[{"name": "Spring Build", "start_date": "2027-01-01",
+                         "end_date": "2027-03-14", "focus": "Long runs."}],
+        )
+        self.assertEqual(sync.last_month(test_db, TODAY), "2027-05")
+
+        # A goal 2 years out is capped at MAX_MONTHS_AHEAD (2027-09 for TODAY=2026-09-30),
+        # and a session past that cap omits `index["end"]`.
+        test_db.add_objective(title="Far Future", target_date="2028-11-01", sport_type="running")
+        self.assertEqual(sync.last_month(test_db, TODAY), "2027-09")
+        save_workout(test_db, date="2028-02-01", sport_type="running", title="Beyond cap",
+                     duration_minutes=45, tss=40)
+        capped = sync.build(test_db, TODAY)
+        self.assertEqual(capped[sync.INDEX]["last"], "2027-09")
+        self.assertNotIn("end", capped[sync.INDEX])
+        self.assertNotIn("calendar/2027-10", capped)
+
 
 class AfterCommandTest(FilesTestCase):
     """The step after every command (§6)."""
 
-    def publish(self):
+    def publish(self, expected=11):
         code, out, _err = run_cli(["data", "publish"])
-        self.assertIn("Updated 11 files", out)
+        self.assertIn(f"Updated {expected} files", out)
         FakeBucket.uploads.clear()
 
     def test_a_database_never_published_uploads_nothing(self):
@@ -622,6 +723,132 @@ class AfterCommandTest(FilesTestCase):
         self.assertIn("sm data publish", line)
         self.assertNotIn("next command", line)
 
+    def test_failed_future_month_retries_while_in_range_and_orphaned_one_sends_to_publish(self):
+        use_storage(self)
+        goal = test_db.add_objective(title="Feb Race", target_date="2027-02-15",
+                                     sport_type="running")
+        self.publish(expected=14)
+        where = sync.target()
+        feb = "calendar/2027-02"
+        test_db.record_page_error(where.address(where.name(feb)), feb, "HTTP 503")
+        self.assertIn("The next command uploads it again", status._page_files_line())
+        # Once the goal is called off, 2027-02 is past `last_month` and no longer rebuilt.
+        test_db.update_objective(goal, status="archived")
+        self.assertIn("sm data publish", status._page_files_line())
+
+    def test_publish_clears_ghost_error_row_that_never_reached_the_bucket(self):
+        """A never-uploaded future month that fails and is later pruned leaves no stuck error
+        in `page_files` after `sm data publish`."""
+        use_storage(self)
+        self.publish()
+        where = sync.target()
+        goal = test_db.add_objective(title="Feb Race", target_date="2027-02-15",
+                                     sport_type="running")
+        FakeBucket.failing = True
+        sync.after_command()
+        FakeBucket.failing = False
+        self.assertNotIn((BUCKET, FOLDER, where.name("calendar/2027-02")), FakeBucket.files)
+        test_db.update_objective(goal, status="archived")
+        self.assertIn("sm data publish", status._page_files_line())
+        self.publish(expected=11)
+        self.assertIsNone(status._page_files_line())
+        self.assertNotIn(where.address(where.name("calendar/2027-02")),
+                         test_db.get_page_files())
+
+    def test_backfilled_past_months_auto_upload_and_hold_index_until_complete(self):
+        """Pulling an older activity into a published DB uploads the newly covered past
+        months automatically, and never uploads `calendar/index` advertising a `first` month
+        whose upload has not succeeded yet."""
+        use_storage(self)
+        self.publish()
+        key = recipe.page_key(TOKEN)
+        where = sync.target()
+        _activity("a0315", "2026-03-15")
+
+        # While the bucket fails, 2026-03 and 2026-04 fail without advancing index.first, and
+        # status tells the operator the next command will retry them.
+        FakeBucket.failing = True
+        sync.after_command()
+        old_index = recipe.unseal(key, FakeBucket.files[(BUCKET, FOLDER, where.name(sync.INDEX))])
+        self.assertEqual(old_index["first"], "2026-05")
+        self.assertIn("The next command uploads it again", status._page_files_line())
+
+        # Once the bucket recovers, the missing past months upload first, then index advances.
+        FakeBucket.failing = False
+        FakeBucket.uploads.clear()
+        sync.after_command()
+        self.assertIn(where.name("calendar/2026-03"), FakeBucket.uploads)
+        self.assertIn(where.name("calendar/2026-04"), FakeBucket.uploads)
+        self.assertIn(where.name(sync.INDEX), FakeBucket.uploads)
+        self.assertLess(
+            FakeBucket.uploads.index(where.name("calendar/2026-03")),
+            FakeBucket.uploads.index(where.name(sync.INDEX)),
+        )
+        new_index = recipe.unseal(key, FakeBucket.files[(BUCKET, FOLDER, where.name(sync.INDEX))])
+        self.assertEqual(new_index["first"], "2026-03")
+        self.assertIsNone(status._page_files_line())
+
+    def test_failed_new_future_month_holds_index_and_plan_until_it_uploads(self):
+        use_storage(self)
+        self.publish()
+        key = recipe.page_key(TOKEN)
+        where = sync.target()
+        test_db.add_objective(title="Jan Race", target_date="2027-01-10", sport_type="running")
+
+        # Fail only 2027-01 while allowing 2026-12, index and plan to pass if attempted.
+        jan_name = where.name("calendar/2027-01")
+        orig_upload = FakeBucket.upload
+
+        def fail_jan(self_b, name, data, seconds=bucket.SECONDS):
+            if name == jan_name:
+                raise bucket.BucketError(503)
+            orig_upload(self_b, name, data, seconds)
+
+        with patch.object(FakeBucket, "upload", fail_jan):
+            sync.after_command()
+        # 2026-12 uploaded, 2027-01 failed, so index and plan both stay at last=2026-11.
+        self.assertIn(where.name("calendar/2026-12"), FakeBucket.uploads)
+        self.assertNotIn(where.name(sync.INDEX), FakeBucket.uploads)
+        self.assertNotIn(where.name(sync.PLAN), FakeBucket.uploads)
+        idx = recipe.unseal(key, FakeBucket.files[(BUCKET, FOLDER, where.name(sync.INDEX))])
+        plan = recipe.unseal(key, FakeBucket.files[(BUCKET, FOLDER, where.name(sync.PLAN))])
+        self.assertEqual((idx["last"], plan["last"]), ("2026-11", "2026-11"))
+
+        # Next command retries 2027-01 and advances index and plan to 2027-01.
+        FakeBucket.uploads.clear()
+        sync.after_command()
+        self.assertIn(jan_name, FakeBucket.uploads)
+        self.assertIn(where.name(sync.INDEX), FakeBucket.uploads)
+        self.assertIn(where.name(sync.PLAN), FakeBucket.uploads)
+        idx = recipe.unseal(key, FakeBucket.files[(BUCKET, FOLDER, where.name(sync.INDEX))])
+        plan = recipe.unseal(key, FakeBucket.files[(BUCKET, FOLDER, where.name(sync.PLAN))])
+        self.assertEqual((idx["last"], plan["last"]), ("2027-01", "2027-01"))
+
+    def test_upload_budget_exhausted_mid_extension_resumes_before_index_and_plan(self):
+        use_storage(self)
+        self.publish()
+        key = recipe.page_key(TOKEN)
+        where = sync.target()
+        test_db.add_objective(title="Jan Race", target_date="2027-01-10", sport_type="running")
+
+        # Allow exactly one upload before the 3-second deadline expires.
+        ticks = iter([0.0, 0.5, 5.0, 5.0])
+        with patch.object(sync.time, "monotonic", side_effect=lambda: next(ticks)):
+            sync.after_command()
+        self.assertEqual(FakeBucket.uploads, [where.name("calendar/2026-12")])
+        self.assertNotIn(where.name(sync.INDEX), FakeBucket.uploads)
+        self.assertNotIn(where.name(sync.PLAN), FakeBucket.uploads)
+
+        # The next command finishes 2027-01, then uploads index and plan.
+        FakeBucket.uploads.clear()
+        sync.after_command()
+        self.assertIn(where.name("calendar/2027-01"), FakeBucket.uploads)
+        self.assertIn(where.name(sync.INDEX), FakeBucket.uploads)
+        self.assertIn(where.name(sync.PLAN), FakeBucket.uploads)
+        idx = recipe.unseal(key, FakeBucket.files[(BUCKET, FOLDER, where.name(sync.INDEX))])
+        plan = recipe.unseal(key, FakeBucket.files[(BUCKET, FOLDER, where.name(sync.PLAN))])
+        self.assertEqual((idx["last"], plan["last"]), ("2027-01", "2027-01"))
+
 
 class PublishTest(FilesTestCase):
     """`sm data publish` and `sm data unpublish` (§9)."""
@@ -642,6 +869,24 @@ class PublishTest(FilesTestCase):
         self.assertEqual(self.names(), self.expected())
         self.assertEqual(len(test_db.get_page_files()), 11)
         self.assertNotIn(KEY, out)
+
+    def test_publish_skips_index_and_plan_when_a_month_upload_fails(self):
+        use_storage(self)
+        where = sync.target()
+        sep_name = where.name("calendar/2026-09")
+        orig_upload = FakeBucket.upload
+
+        def fail_sep(self_b, name, data, seconds=bucket.SECONDS):
+            if name == sep_name:
+                raise bucket.BucketError(503)
+            orig_upload(self_b, name, data, seconds)
+
+        with patch.object(FakeBucket, "upload", fail_sep):
+            _code, out, _err = run_cli(["data", "publish"])
+        self.assertIn("calendar/2026-09", out)
+        self.assertFalse(sync.published(test_db, where))
+        self.assertNotIn((BUCKET, FOLDER, where.name(sync.INDEX)), FakeBucket.files)
+        self.assertNotIn((BUCKET, FOLDER, where.name(sync.PLAN)), FakeBucket.files)
 
     def test_a_failed_check_names_the_step_and_nothing_is_uploaded(self):
         use_storage(self)

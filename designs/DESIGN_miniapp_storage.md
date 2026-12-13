@@ -91,7 +91,7 @@ uploaded, and the buttons' addresses are the ones of today.
 
 | File | Label | What it holds | Built |
 |---|---|---|---|
-| A month file | `calendar/2026-09` | The days of that month: each day's cell, its sheet, workout text included, its gym log when it has one, `llm` (`{"r", "text"}`) on scheduled gym days from today onward (added 2026-12-11, DESIGN_gym_llm_export.md §5.1), and `gym_session` on unlogged scheduled gym days from today onward (added 2026-12-13, DESIGN_gym_logger.md §8). Then the numbers and the sheet of every begun week that touches the month, so a week across two months is in both files (amended 2026-12-11, DESIGN_calendar_week_sheet.md §6). On a day that is over, a session's text is its short line, or nothing when it has none (amended 2026-10-21, DESIGN_short_messages.md §4, D6). | After every command, for the months the window touches. Older months by `sm data publish` only (§9). |
+| A month file | `calendar/2026-09` | The days of that month: each day's cell, its sheet, workout text included, its gym log when it has one, `llm` (`{"r", "text"}`) on scheduled gym days from today onward (added 2026-12-11, DESIGN_gym_llm_export.md §5.1), and `gym_session` on unlogged scheduled gym days from today onward (added 2026-12-13, DESIGN_gym_logger.md §8). Then the numbers and the sheet of every begun week that touches the month, so a week across two months is in both files (amended 2026-12-11, DESIGN_calendar_week_sheet.md §6). On a day that is over, a session's text is its short line, or nothing when it has none (amended 2026-10-21, DESIGN_short_messages.md §4, D6). | After every command, from the window's start through `last` (plus never-uploaded backfilled past months). Already-published older months by `sm data publish` only (§9). |
 | The index file | `calendar/index` | Today's date, the stamp, the goals, the full kept mesocycle timeline (no `mo`), the last day of the schedule, and the first and last month that have a file (amended 2026-12-12, DESIGN_keep_past_plans.md §4.1). | After every command. |
 | The plan file | `plan` | What the "Goals & plan" button carries, upgraded to the full kept mesocycle timeline (no `mo`), each mesocycle's whole long text (`f`), each goal's active macrocycle strategy (`s`), called-off goals with kept mesocycles, and the athlete's `science/` documents as `docs` when present (amended 2026-12-10, DESIGN_science_page.md §4.2; amended 2026-12-12, DESIGN_keep_past_plans.md §4.1–§4.2, DESIGN_plan_markdown.md §4.1). | After every command. |
 | The proposal file | `proposal` | The newest proposal saved, whatever its answer, with its number: what the details page shows (added 2026-10-21, DESIGN_short_messages.md §6.2). | After every command, and before a "Tell me more" button is sent. |
@@ -115,9 +115,11 @@ macrocycle carries its unwrapped strategy (`s`).
 
 **Which months have a file.** Every month from the first to the last, even a month with
 nothing in it. The first is the month of the earliest day on which the database holds a
-session or an activity. The last is the month that holds the window's last day. The athlete
-took March and April off: both months have a file with no day in it, so the page can tell
-an empty month from the end of the history.
+session or an activity. The last is the latest month among the window's end (`today + 42d`),
+the last scheduled session, active goal, active mesocycle, constraint or daily signal, capped
+at 12 months ahead of today (amended 2026-12-13). The athlete took March and April off: both
+months have a file with no day in it, so the page can tell an empty month from the end of the
+history. `plan` also carries `last` so the Plan page's links match the calendar's reach.
 
 **No text in a file is wrapped.** The workout text and the mesocycle's long text go in as
 stored, without `wrap_text`. The browser wraps them. This is not a matter of looks. The
@@ -181,9 +183,11 @@ Stamind takes five steps.
    has none, Stamind stops here, silently. A first `sm data publish` whose index upload
    failed leaves a row with an error and no fingerprint, so it stops here too. Only `sm data
    publish` starts the uploads (§9).
-2. **It builds** the months the window touches, as whole months, then the index file and
-   the plan file. It is Sunday 27 September: the window runs from 30 August to 8 November,
-   so Stamind builds August, September, October and November.
+2. **It builds** every month from the window's start through `last` (and from `first` when a
+   newly backfilled past month has no uploaded file in `page_files` yet — amended 2026-12-13),
+   as whole months, then the index file and the plan file. Months upload nearest today first.
+   If any calendar month in that set still lacks a first uploaded fingerprint, `calendar/index`
+   is held back (and `plan` is held back when a new future month is missing) until it uploads.
 3. **It compares** each file with the record. What is compared is the content before
    encryption, without the stamp. A file whose last upload failed differs whatever its
    content, so a failed upload is tried again by the next command that builds the file.
@@ -427,8 +431,10 @@ woken.
 `sm status` shows one line in two cases, both only when the config names a bucket:
 
 - the last upload failed. The line says the next command uploads it again when every
-  failed file is one a command builds (§6 step 2). A month older than the window is built
-  only by `sm data publish`, so then the line names that command;
+  failed file is one a command builds (§6 step 2: from the window's start through `last`,
+  plus any never-uploaded past month from `first`). An already-published month older than
+  the window, or an orphaned future month past `last`, is handled only by `sm data publish`,
+  so then the line names that command;
 - this database was never published under this bot token, and `sm data publish` has to be
   run.
 
@@ -615,7 +621,10 @@ browser runs the recipe of §5, which is a web standard and was not tried inside
   second upload fails, and the next command uploads again.
 - **The 3 seconds running out between a month and the index file.** The month went up and
   the index file did not, with no error written. The stamp then reads older than the data
-  until the index file next changes, at midnight at the latest.
+  until the index file next changes, at midnight at the latest. Similarly, adding many new
+  months at once (a long-horizon goal or a multi-month backfill) may take more than one
+  command to finish uploading before `calendar/index` advances; `sm data publish` uploads
+  them all at once with no time limit.
 - **A process that does not know the bot token**, such as a terminal when the token lives
   only in the bot's environment. It uploads nothing, and its `sm status` cannot see the
   bot's failed uploads, because the folder's name comes from the token.

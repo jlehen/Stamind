@@ -6,7 +6,8 @@ import {
   addDays, deloadDates, deloadOn, hashValue, isIsoDay, shortDay,
 } from "./calendar_logic.js?v=dev";
 
-// Matches `calendar_page.DAYS_AHEAD` (DESIGN_page_navigation.md §4).
+// Fallback when a plan file predates `last`; matches `calendar_page.DAYS_AHEAD`
+// (DESIGN_page_navigation.md §4).
 const CALENDAR_DAYS_AHEAD = 42;
 
 export function wantedMeso(hash) {
@@ -23,9 +24,10 @@ export function wantedGoal(hash) {
   return isIsoDay(goal) ? goal : null;
 }
 
-export function sheetLinks(row, today) {
+export function sheetLinks(row, today, calendarLast = "") {
   // Links at the foot of a published Plan sheet (DESIGN_page_navigation.md §4, choices 25–26).
-  const lastMonth = today ? addDays(today, CALENDAR_DAYS_AHEAD).slice(0, 7) : "";
+  // Uses `plan.last` (the calendar's last reachable month) when present, falling back to +42d.
+  const lastMonth = calendarLast || (today ? addDays(today, CALENDAR_DAYS_AHEAD).slice(0, 7) : "");
   if (row.kind === "meso") {
     const links = [];
     let month = row.date.slice(0, 7);

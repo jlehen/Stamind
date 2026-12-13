@@ -29,7 +29,7 @@ const ui = {
 // The calendar's strip colours, numbered along the same list of mesocycles (§4).
 const STRIPS = 6;
 const TABS = [{ key: "plan", label: "Plan" }, { key: "guidelines", label: "Guidelines" }];
-const state = { tab: "plan", docs: [], docIndex: 0, parsed: null, today: "" };
+const state = { tab: "plan", docs: [], docIndex: 0, parsed: null, today: "", last: "" };
 
 function closeSheet() {
   ui.sheet.hidden = true;
@@ -56,7 +56,7 @@ function openSheet(row) {
   }
   if (nav && nav.files) {
     const place = row.kind === "meso" ? { m: row.date } : { goal: row.date };
-    for (const link of logic.sheetLinks(row, state.today)) {
+    for (const link of logic.sheetLinks(row, state.today, state.last)) {
       const btn = element("button", "full-day", link.label);
       btn.type = "button";
       btn.addEventListener("click", () => nav.openLink(link.page, link.params, { place }));
@@ -81,6 +81,7 @@ function rail(row) {
 
 function renderPlan(snapshot, target = null) {
   state.today = snapshot.today || "";
+  state.last = snapshot.last || "";
   ui.plan.replaceChildren();
   let match = null;
   for (const row of logic.planRows(snapshot)) {

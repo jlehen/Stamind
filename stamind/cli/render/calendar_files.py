@@ -317,5 +317,10 @@ def index_file(cal: Calendar, at: datetime, window_days: Tuple[str, str], first:
     """The index file: the payload without its days, for the window, with the full mesocycle
     timeline and the first and last month that have a file (DESIGN_miniapp_storage.md §4,
     DESIGN_keep_past_plans.md §4.1)."""
-    return {**calendar_page.header(cal, at, all_mesocycles=True),
-            "from": window_days[0], "to": window_days[1], "first": first, "last": last}
+    payload = {**calendar_page.header(cal, at, all_mesocycles=True),
+               "from": window_days[0], "to": window_days[1], "first": first, "last": last}
+    if cal.schedule_end and cal.schedule_end <= month_end(f"{last}-01"):
+        payload["end"] = cal.schedule_end
+    else:
+        payload.pop("end", None)
+    return payload

@@ -269,9 +269,9 @@ row rather than the solid accent `.full-day` button.
 | Calendar, List (sets block) | "🏋️ Open the gym log" | Gym page, the past log | exists |
 | Calendar, day's sheet | First line: "Ski Base · 7 Dec – 10 Jan ›" | Plan, its sheet | new |
 | Calendar, week's sheet | "📈 Open in Progress", on a graded ended week | Progress, Weeks, that week opened | new |
-| Plan, mesocycle's sheet | "🗓 Open in Calendar", when its month is on or before `today + 42d` | Calendar, the month it starts, or today's month while it runs | new |
+| Plan, mesocycle's sheet | "🗓 Open in Calendar", when its month is on or before `plan.last` | Calendar, the month it starts, or today's month while it runs | new |
 | Plan, mesocycle's sheet | "📈 Its record", once it has ended | Progress, Mesocycles, its card (opening its sheet when written) | new |
-| Plan, goal's sheet | "🗓 Open the day", on a live goal on or before `today + 42d` | Calendar, the goal's day sheet | new |
+| Plan, goal's sheet | "🗓 Open the day", on a live goal on or before `plan.last` | Calendar, the goal's day sheet | new |
 | Plan, timeline | The "Today, 13 Dec ›" row | Calendar, today's day sheet | new |
 | Progress, Weeks | "🗓 Open the week ›", under an opened row | Calendar, the week's sheet | new |
 | Progress, Mesocycles | A row "🎯 Open in Plan ›" under each mesocycle card | Plan, its sheet | new |
@@ -286,7 +286,8 @@ Details of the conditions above:
 - A week's sheet shows "📈 Open in Progress" only when the week has ended and has a grade
   (`!week.now && week.grade.length`), because Progress's Weeks tab skips ungraded weeks.
 - On Plan, "🗓 Open in Calendar" and "🗓 Open the day" hide when the target month lies past
-  `today + 42 days` (`calendar_page.DAYS_AHEAD`, computable from `file.today`), and called-off
+  the calendar's `last` month carried on `plan` (falling back to `today + 42 days`,
+  `calendar_page.DAYS_AHEAD`, on older files — amended 2026-12-13), and called-off
   goals (which do not appear on the calendar) omit "🗓 Open the day". "📈 Its record" shows
   only once the mesocycle has ended (`meso.e < today`), since an in-progress mesocycle has no
   retrospective record yet.

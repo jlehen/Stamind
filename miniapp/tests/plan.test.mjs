@@ -250,3 +250,29 @@ test("sheetLinks gates calendar range (+42d), running mesocycle, ended record an
   ]);
   assert.deepEqual(logic.sheetLinks(byText("Too far"), today), []);
 });
+
+test("sheetLinks uses plan.last when present and hides targets past it", () => {
+  const today = "2026-12-13";
+  const rows = logic.planRows({
+    today,
+    meso: [
+      { n: "Spring", s: "2027-03-01", e: "2027-04-09" },
+      { n: "Beyond", s: "2027-05-01", e: "2027-06-01" },
+    ],
+    goals: [
+      { t: "April race", d: "2027-04-09" },
+      { t: "June race", d: "2027-06-01" },
+    ],
+  });
+  const byName = (name) => rows.find((r) => r.kind === "meso" && r.name === name);
+  const byText = (text) => rows.find((r) => r.kind === "goal" && r.text === text);
+
+  assert.deepEqual(logic.sheetLinks(byName("Spring"), today, "2027-04"), [
+    { label: "🗓 Open in Calendar", page: "calendar.html", params: { mo: "2027-03" } },
+  ]);
+  assert.deepEqual(logic.sheetLinks(byName("Beyond"), today, "2027-04"), []);
+  assert.deepEqual(logic.sheetLinks(byText("April race"), today, "2027-04"), [
+    { label: "🗓 Open the day", page: "calendar.html", params: { d: "2027-04-09" } },
+  ]);
+  assert.deepEqual(logic.sheetLinks(byText("June race"), today, "2027-04"), []);
+});

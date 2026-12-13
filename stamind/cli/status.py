@@ -71,7 +71,8 @@ def _page_files_line():
     labels = ", ".join(sorted(row["label"] for row in failed))
     line = f"Pages' files: the last upload of {labels} failed ({failed[0]['error']})."
     today = _today_str()
-    if all(page_files.rebuilt(row["label"], today) for row in failed):
+    if all(page_files.rebuilt(runtime.db, row["label"], today, bool(row["fingerprint"]))
+           for row in failed):
         return line + " The next command uploads it again."
     return line + " Run " + cmd("sm data publish") + " to upload it again."
 

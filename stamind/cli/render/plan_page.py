@@ -85,17 +85,21 @@ def plan_url(cal: Calendar, at: datetime, storage: str = "") -> str:
 
 
 def plan_file(cal: Calendar, at: datetime,
-              docs: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
+              docs: Optional[Dict[str, str]] = None,
+              calendar_last: Optional[str] = None) -> Dict[str, Any]:
     """The plan file: the full mesocycle timeline, each mesocycle carrying its whole long text
     as `f` (DESIGN_miniapp_storage.md §4, §7.2, DESIGN_keep_past_plans.md §4.1), the goals
     (called-off included) with each goal's macrocycle strategy as `s`
-    (DESIGN_plan_markdown.md §4.1), and the athlete's `science/` documents when present
-    (DESIGN_science_page.md §4.2)."""
+    (DESIGN_plan_markdown.md §4.1), the athlete's `science/` documents when present
+    (DESIGN_science_page.md §4.2), and the calendar's last reachable month as `last`
+    (DESIGN_page_navigation.md §4)."""
     payload: Dict[str, Any] = {
         "v": VERSION, "at": at.strftime("%Y-%m-%dT%H:%M"), "today": cal.today,
         "meso": _meso_rows(cal.mesocycles, with_focus=True),
         "goals": _goal_rows(cal, with_strategy=True),
     }
+    if calendar_last:
+        payload["last"] = calendar_last
     if docs:
         payload["docs"] = [{"name": name, "body": body} for name, body in sorted(docs.items())]
     return payload
