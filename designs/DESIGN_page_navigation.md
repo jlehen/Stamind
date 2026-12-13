@@ -1,11 +1,11 @@
 # Page navigation: move between the pages without leaving Telegram
 
-**Status:** Designed and reviewed, every choice ruled, not built · **Date:** 2026-12-13 · **Branch:** `page-navigation`
+**Status:** Designed and reviewed, choices 23–30 not ruled, not built · **Date:** 2026-12-13 · **Branch:** `page-navigation`
 
-This design comes from an interview with the author on 2026-12-13, followed by two-reviewer
-and coherence passes. §9 lists what the author ruled and accepted. It builds on
-DESIGN_miniapp_storage.md (the bucket files) and DESIGN_calendar_clickable_meso.md (the first
-link between two pages).
+This design comes from an interview with the author on 2026-12-13, followed by a two-reviewer
+review and a later pass by Gemini. §9 lists what the author ruled, what he accepted, and what
+the later pass changed and he has not ruled. It builds on DESIGN_miniapp_storage.md (the bucket
+files) and DESIGN_calendar_clickable_meso.md (the first link between two pages).
 
 The words this document uses:
 
@@ -101,8 +101,8 @@ Tapping a bottom tab starts fresh on that tab, with no ←.
   calendar it goes from the signal form or LLM export back to the day's sheet, and from a day
   opened from a week back to the week. On Plan and Progress it closes the open sheet. On the
   gym page it closes whichever of its five sheets is open (search, 🕘, Order, import, the log
-  to copy), so tapping ← or Android's back key while editing a past log never leaves the page
-  and discards unsent changes.
+  to copy), so one rule holds on every page. With no sheet open, ← leaves a past log as
+  "‹ Calendar" does today (§10).
 - When no sheet is open and a link opened the page, ← returns to the page before it.
 - Otherwise ← is hidden, and Telegram shows its own "Close".
 
@@ -172,9 +172,10 @@ signal editing, "💬 Full day in chat" and "📅 Today's sessions". On the gym 
 keeps `inTelegram` (native alerts and confirms) separate from `canSend` (`sendData`,
 "Import from text", and choosing between Telegram's bottom button and the browser copy sheet):
 a past gym log opened in a `ro=1` window shows its text to copy, as in a browser, without
-calling `sendData`. `nav.js` also initializes before `showOutOfDate` wipes the body, so an
-out-of-date past log still keeps ← once `#back` is gone. The details page's buttons carry no
-`gym=`, so there is no Gym tab either.
+calling `sendData`. The gym page's line for a session of another version (`showOutOfDate`)
+replaces the page's content and not the whole body, and `nav.js` starts before it. So that
+page keeps the tab bar, and a past log keeps ← once `#back` is gone. The details page's buttons
+carry no `gym=`, so there is no Gym tab either.
 
 Telegram documents no field that tells how a window was opened, so the page does not guess.
 The mark lives in the address and not in session storage: on Telegram Web every window is a
@@ -187,8 +188,8 @@ As a link leaves a page, `nav.js` writes that page's place into its own address,
 (`history.replaceState`), keeping any `#c=` snapshot the address already carries. The place is
 the page's tab, month or span, and the sheet or row the link sits in: the open day or week on
 the calendar (both, for a day opened from a week), the open sheet on Plan, the opened week on
-Progress's Weeks tab, or the grain and open mesocycle sheet on Progress's Intensity tab. A tab
-needs no such write: a page left by a tab is replaced, and ← never comes back to it.
+Progress's Weeks tab, or the open mesocycle sheet on Progress's Intensity tab. A tab needs no
+such write: a page left by a tab is replaced, and ← never comes back to it.
 
 Why: when going back, Telegram's window often loads the page again instead of restoring it.
 The page reads its address and draws itself where she left it. The keys are the ones a link
@@ -306,9 +307,7 @@ When the target is not where the link expected:
 - **Returning to a cross-month day or a month outside `#c=`.** When `#c=` is present alongside
   `mo`, `d` or `w` outside the 10-week snapshot window, the calendar waits for `loadIndex()`
   before clamping or judging out of range. When `d` sits in a different month from `mo` (a day
-  opened from a cross-month week), `start()` loads `d`'s month as well as `mo`. When `w=` has
-  no `mo=`, resolving the month checks the week's Sunday (`w + 6 days`) as well as its Monday,
-  so a week straddling `index.first` (whose sheet lives in the first month's file) opens cleanly.
+  opened from a cross-month week), `start()` loads `d`'s month as well as `mo`.
 - **A date outside the calendar's months.** A safety net for stale links or dates before the
   calendar's first month. A date before the first month opens the first month; a date past the
   last month opens the last month — both with no sheet and the line
@@ -340,7 +339,7 @@ log could show neither ← nor the tab bar.
 |---|---|
 | `calendar.html` | `mo=YYYY-MM` the month shown; `t=list` (Grid when absent); `sub=planned` (Done when absent); `d=YYYY-MM-DD` the open day; `w=YYYY-MM-DD` the open week, by its Monday. `d` or `w` sets the month when `mo` is absent. `c=` stays the keyboard button's snapshot. |
 | `plan.html` | `m=` a mesocycle's start (exists); `goal=` a goal's date. |
-| `progress.html` | `t=` the tab; `sp=` the span; `g=meso` (By week when absent, on Intensity); `w=` a week's Monday (opens its row on Weeks); `m=` a mesocycle's start (its card and record sheet on Mesocycles; its sheet on Intensity when `g=meso`). |
+| `progress.html` | `t=` the tab; `sp=` the span; `w=` a week's Monday (opens its row on Weeks); `m=` a mesocycle's start (its card and record sheet on Mesocycles; on Intensity, "By mesocycle" with its sheet open, the only place Intensity has a link). |
 | `index.html` | `z=`, `s=`, `l=` as today, now beside the shared keys. |
 | `details.html` | Unchanged. |
 
@@ -367,8 +366,8 @@ existing links.
    month. The calendar starting from the index file. The Gym tab through `gym=`. The keyboard,
    the published welcome/help cards (including routed `"help"`) and the three replies of §3.6.
 2. **The links.** The twelve new links, `ro=1`, Plan and Progress place-saving (§3.5) and keys
-   (`goal=`, `w=`, `t=`, `sp=`, `g=`, `m=`), the proposal cards' `d`, progress records'
-   `plan: 1`, the narrowest span, cross-month week/day loading, and the out-of-range fallback.
+   (`goal=`, `w=`, `t=`, `sp=`, `m=`), the proposal cards' `d`, progress records'
+   `plan: 1`, the narrowest span, cross-month day loading, and the out-of-range fallback.
 
 ## 8. Touch points
 
@@ -387,7 +386,7 @@ existing links.
 - `miniapp/plan.js`, `plan_logic.js`, `plan.html`: the three sheet links (hidden when
   unpublished, out of range, called off or not ended), the tappable "Today ›" row, `goal=`,
   drop `#back`, updated load-failure copy.
-- `miniapp/progress.js`, `progress_logic.js`: the three links, `t=`, `sp=`, `g=`, `w=`, `m=`,
+- `miniapp/progress.js`, `progress_logic.js`: the three links, `t=`, `sp=`, `w=`, `m=`,
   the narrowest span over `spansOffered`; `recordCards` and `intensity` keep each mesocycle's
   start date and respect `plan: 1`.
 - `miniapp/strength_lines.js`: `dayElement` takes an optional tap for its heading (adding `›`
@@ -419,26 +418,24 @@ Ruled by the author on 2026-12-13:
 
 1. The tab bar sits at the bottom of the screen.
 2. Where the pages are published, the keyboard keeps 🏋️ and 🗓 Calendar only.
-3. ← steps back through sheets and taps on objects only. Switching tabs starts fresh on that
-   tab (adds no step and drops `bk=1`).
+3. ← steps back through taps on objects only. Switching tabs adds no step.
 4. The gym page shows the tab bar at all times, mid-session included.
-5. A day's sheet links to its mesocycle, and a graded ended week's sheet to Progress. Not
-   chosen: a goal on a day's sheet linking to Plan, and "🏋️ Log this session" on a day's sheet.
-6. Plan gets all four links: mesocycle to calendar (when in range), ended mesocycle to its
-   record, live goal to calendar (when in range), the Today row to calendar.
-7. Progress links a week to the calendar, a mesocycle to Plan from both the Mesocycles and the
-   Intensity tab (omitting plan-level retrospectives), and a Strength day to the calendar's day
-   sheet, not straight to the gym log.
-8. The details page links each proposal day to its day sheet and a day view to its month in
-   the calendar, shows no tab bar, and its window never sends.
+5. A day's sheet links to its mesocycle, and a week's sheet to Progress. Not chosen: a goal on a
+   day's sheet linking to "Goals & plan", and "🏋️ Log this session" on a day's sheet.
+6. "Goals & plan" gets all four links: mesocycle to calendar, mesocycle to its record, goal
+   to calendar, the Today line to calendar.
+7. Progress links a week to the calendar, a mesocycle to "Goals & plan" from both the
+   Mesocycles and the Intensity tab, and a Strength day to the calendar's day sheet, not
+   straight to the gym log.
+8. The details page links each day to the calendar, shows no tab bar, and its window never
+   sends.
 
-Chosen for the author, accepted and refined on 2026-12-13:
+Chosen for the author, accepted by him as written on 2026-12-13:
 
-9. Where the pages are not published, nothing changes: no tab bar, no cross-page links, four
-   keyboard buttons.
+9. Where the pages are not published, nothing changes: no tab bar, four keyboard buttons.
 10. The two in-page "‹ Calendar" buttons go, and ← replaces them.
-11. ← closes an open sheet before it leaves the page, on every page — the gym page's five
-    sheets included.
+11. ← closes an open sheet before it leaves the page, on the calendar, "Goals & plan" and
+    Progress. The gym page's sheets keep their ✕ only.
 12. A page writes its place into its own address as a link leaves it (§3.5).
 13. The Gym tab shows exactly when the 🏋️ keyboard button would, and never in a window opened
     from the details page.
@@ -452,13 +449,34 @@ Chosen for the author, accepted and refined on 2026-12-13:
 18. The details page marks its window as one that cannot send, with `ro=1` in the address
     that every later link and tab copies. The page does not guess this from Telegram's launch
     data.
-19. Plan hides calendar links past `today + 42 days` and on called-off goals; a date outside
-    the calendar's months falls back to the first or last month with a line saying which months
-    the calendar holds.
-20. Progress picks the narrowest offered span that holds a link's target.
-21. "🗓 Open in Calendar" on a mesocycle opens a month, not the week's sheet.
-22. The wording of the welcome/help cards and of the three replies (§3.6), one name ("🎯 Plan")
-    across the tab bar and links, and consistent link labels and `›` grammar (§4).
+19. A date past the calendar's months opens its last month, with a line saying which months
+    the calendar holds. This is the usual case for a goal or a mesocycle not yet started.
+20. Progress picks the narrowest span that holds a link's target.
+21. "🗓 Show in the calendar" on a mesocycle opens a month, not the week's sheet.
+22. The wording of the welcome text and of the three replies (§3.6), and the tab's name
+    "🎯 Plan".
+
+Changed by a later pass (Gemini, 2026-12-13), not ruled by the author. The sections above
+follow these. Choices 1 to 22 stand as he ruled and accepted them, and each line here names the
+one it changes:
+
+23. A tab drops ←. Before, a tab kept it: after Calendar → (link) Plan → (tab) Progress, ←
+    returned to the calendar. That also made Calendar → (link) Plan → (tab) Calendar show a ←
+    that led to the calendar again. Changes the second sentence of choice 3.
+24. ← closes the gym page's five sheets too. Replaces the exception in choice 11.
+25. "📈 Its record" shows once the mesocycle has ended, not once it has started, and opens the
+    record's sheet when one is written. Narrows choice 6.
+26. Plan hides its calendar links when the target lies past the calendar's months, and on a
+    called-off goal. Before, the link showed and opened the last month with a line. Narrows
+    choice 6 and replaces choice 19 for the links from Plan. The line stays as the fallback.
+27. A week's sheet links to Progress only when the week has a grade. Narrows choice 5.
+28. A day's details page opens the calendar on the day's month, with no sheet. Before, it opened
+    the day's sheet. Changes choice 8.
+29. A plan's own record card on Progress's Mesocycles tab carries no link to Plan. Narrows
+    choice 7.
+30. The labels "Open in Progress", "Open in Calendar", "Open the day" and "Open in Plan"; `›`
+    on rows and not on a sheet's buttons; a quiet row and not a solid button inside a list of
+    cards (§4). Replaces the labels of choices 21 and 22.
 
 ## 10. Not handled
 
@@ -469,6 +487,10 @@ Chosen for the author, accepted and refined on 2026-12-13:
   from the Gym tab, as a 🏋️ window kept open does today.
 - With no network, a tab other than Gym opens a page that cannot load. Only the page a
   keyboard button opened has the button's snapshot to fall back on.
+- Edits to a past log that were not sent are lost when ← leaves the gym page, as "‹ Calendar"
+  loses them today.
+- The one week whose Monday falls in the month before the calendar's first month. A link to
+  it opens the first month with no sheet, as a date outside the calendar's months does (§4).
 
 ## 11. Tests
 
@@ -477,9 +499,9 @@ Chosen for the author, accepted and refined on 2026-12-13:
 - `nav.js`: building and reading an address; `bk=1` set by a link and dropped by a tab; `ro=1`
   and `gym=` copied onto every link and tab; `z=` counted as `gym=`; the send check with and
   without `ro=1`.
-- The calendar's start from an index file (no-snapshot mode), its keys, cross-month week
-  resolution, and symmetric out-of-range fallback.
-- Progress's narrowest span over `spansOffered`, its `g=`, `w=` and `m=`, and `plan: 1`
+- The calendar's start from an index file (no-snapshot mode), its keys, a day in another
+  month than `mo`, and the fallback on both sides of the calendar's months.
+- Progress's narrowest span over `spansOffered`, its `w=` and `m=`, and `plan: 1`
   records skipped by `m=` and omitting the mesocycle link.
 - `plan_logic`: `goal=`, calendar-range gating, ended-only record gating, and called-off goals.
 
