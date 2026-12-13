@@ -990,25 +990,37 @@ class CalendarListFilesTest(FilesTestCase):
     def test_ahead_and_cards_today_empty_rest_with_light_activity_matches_written_rest(self):
         # Empty scheduled day today with a light (< 25) activity keeps Rest day on Planned
         # and emits Extra on Done, matching a written rest day on today.
-        test_db.save_completed_activity(
-            activity_id="light-today", date=TODAY, start_time=f"{TODAY} 10:00:00",
-            activity_name="Easy Walk", activity_type="walking", duration_sec=4200.0,
-            distance_km=4.5, elevation_gain_m=20.0, avg_hr=92, max_hr=105, rpe=1, tss=15.0,
-        )
-        cal_empty = calendar_days.gather(test_db, TODAY, "2026-10-02", TODAY)
-        empty_ahead = calendar_files.ahead(cal_empty, cal_empty.days[0])
-        empty_cards = calendar_files.cards(cal_empty, cal_empty.days[0])
-        self.assertEqual(empty_ahead, [
-            {"i": "🛌", "t": "Rest day", "g": "ahead", "rest": 1}])
-        self.assertEqual(empty_cards, [
-            {"i": "🥾", "t": "Easy Walk", "w": "Extra", "g": "extra",
-             "n": "70 min · 4.5 km", "m": ["HR 92", "RPE 1", "Load 15"]}])
+        coach_cfg = dict(config.data.get("coach") or {})
+        coach_cfg["minor_activity_load_threshold"] = 25.0
+        with patch.dict(config.data, {"coach": coach_cfg}):
+            test_db.save_completed_activity(
+                activity_id="light-today", date=TODAY, start_time=f"{TODAY} 10:00:00",
+                activity_name="Easy Walk", activity_type="walking", duration_sec=4200.0,
+                distance_km=4.5, elevation_gain_m=20.0, avg_hr=92, max_hr=105, rpe=1, tss=15.0,
+            )
+            cal_empty = calendar_days.gather(test_db, TODAY, "2026-10-05", TODAY)
+            empty_ahead = calendar_files.ahead(cal_empty, cal_empty.days[0])
+            empty_cards = calendar_files.cards(cal_empty, cal_empty.days[0])
+            self.assertEqual(empty_ahead, [
+                {"i": "🛌", "t": "Rest day", "g": "ahead", "rest": 1}])
+            self.assertEqual(empty_cards, [
+                {"i": "🥾", "t": "Easy Walk", "w": "Extra", "g": "extra",
+                 "n": "70 min · 4.5 km", "m": ["HR 92", "RPE 1", "Load 15"]}])
 
-        with test_db.workout_change(kind="generate") as change:
-            change.append(date=TODAY, sport_type="rest", title="Rest", duration_minutes=0)
-        cal_written = calendar_days.gather(test_db, TODAY, "2026-10-02", TODAY)
-        self.assertEqual(calendar_files.ahead(cal_written, cal_written.days[0]), empty_ahead)
-        self.assertEqual(calendar_files.cards(cal_written, cal_written.days[0]), empty_cards)
+            with test_db.workout_change(kind="generate") as change:
+                change.append(date=TODAY, sport_type="rest", title="Rest", duration_minutes=0)
+            cal_written = calendar_days.gather(test_db, TODAY, "2026-10-05", TODAY)
+            self.assertEqual(calendar_files.ahead(cal_written, cal_written.days[0]), empty_ahead)
+            self.assertEqual(calendar_files.cards(cal_written, cal_written.days[0]), empty_cards)
+
+            # A light activity outside the schedule (past schedule_end) emits no ahead rest item.
+            test_db.save_completed_activity(
+                activity_id="light-off", date="2026-10-05", start_time="2026-10-05 10:00:00",
+                activity_name="Off Spin", activity_type="cycling", duration_sec=2400.0,
+                distance_km=15.0, elevation_gain_m=10.0, avg_hr=120, max_hr=140, rpe=None, tss=14.0,
+            )
+            cal_off = calendar_days.gather(test_db, TODAY, "2026-10-05", TODAY)
+            self.assertEqual(calendar_files.ahead(cal_off, cal_off.days[-1]), [])
 
     def test_change_notes_and_month_files_vs_snapshot(self):
         # Write a long ride, then adapt it shorter with a reason.

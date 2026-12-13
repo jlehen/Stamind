@@ -152,9 +152,12 @@ function renderCell(iso) {
     top.append(element("span", "goal-mark", "🎯"));
   }
   cell.append(top);
-  const icons = element("div", "icons", content.icons.join(""));
+  const icons = element("div", "icons");
   if (content.icons.length + content.faded.length >= 3) {
     icons.classList.add("tight");
+  }
+  for (const icon of content.icons) {
+    icons.append(element("span", "", icon));
   }
   for (const faded of content.faded) {
     icons.append(element("span", "faded", faded));

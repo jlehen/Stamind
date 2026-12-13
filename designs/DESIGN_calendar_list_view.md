@@ -526,7 +526,7 @@ and 17, each with its old wording, and added rows 20 to 22.
     `sets`.
   - `calendar_files.ahead`: a session still ahead (with `summary`), today's session before its
     activity is recorded, a written rest day today, an empty day inside the schedule today and
-    later (one rest item, omitted when `day.worth_showing()` is non-empty) and outside it
+    later (one rest item, omitted when `day.has_unplanned_training()` is true) and outside it
     (none), and nothing on a day behind us.
   - `metric_chips`: elevation ≥ 50 m threshold, HR, watts, RPE, `Load` from `activity_load`
     (rounding > 0), and no distance chip. `strength_sets`: planned comparison vs. unplanned

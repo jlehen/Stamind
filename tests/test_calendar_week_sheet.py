@@ -12,6 +12,7 @@ import json
 import os
 import unittest
 from datetime import datetime
+from unittest.mock import patch
 
 from tests import test_db_path
 from tests.helpers import clear_all_tables, pin_clock, rebind_test_db, save_workout
@@ -21,6 +22,7 @@ TEST_DB_PATH = test_db_path("test_calendar_week_sheet.db")
 from stamind import calendar_days
 from stamind.analytics.written_week import graded_weeks
 from stamind.cli.render import calendar_files, calendar_page, progress_page
+from stamind.config import config
 from stamind.db import Database
 
 if os.path.exists(TEST_DB_PATH):
@@ -94,6 +96,11 @@ class _Case(unittest.TestCase):
         clear_all_tables(test_db)
         rebind_test_db(test_db)
         pin_clock(self, TODAY)
+        coach_cfg = dict(config.data.get("coach") or {})
+        coach_cfg["minor_activity_load_threshold"] = 25.0
+        cfg_patch = patch.dict(config.data, {"coach": coach_cfg})
+        cfg_patch.start()
+        self.addCleanup(cfg_patch.stop)
 
     def gather(self):
         return calendar_days.gather(test_db, FROM, "2026-12-31", TODAY)
@@ -163,22 +170,37 @@ class CardsTest(_Case):
              "m": ["Load 30"]}])
 
     def test_light_unplanned_on_unwritten_rest_keeps_rest_day_beside_extra(self):
-        # Empty scheduled day (2026-12-04) with a light activity (10 <= load < 25) keeps
-        # Rest day · As asked before the grey Extra card, matching a written rest day.
-        _act("2026-12-04", "walking", minutes=77, tss=12.8, km=4.1, name="Zurich Walking")
+        # Empty scheduled day (2026-12-04) with two light activities summing >= 25 (14 + 15)
+        # still keeps Rest day · As asked before both Extra cards (per-activity cutoff), matching
+        # a written rest day (2026-11-30). Warm-up (< 10) stays hidden.
+        _act("2026-12-04", "walking", minutes=77, tss=14.0, km=4.1, name="Zurich Walking")
+        _act("2026-12-04", "lap_swimming", minutes=30, tss=15.0, km=1.0, name="Pool Swim")
         _act("2026-12-04", "indoor_cardio", minutes=12, tss=5.4, km=0.0, name="Warm-up")
         _act("2026-11-30", "cycling", minutes=94, tss=22.4, km=27.0, name="Easy Ride")
+        # Mixed day (2026-12-09 already has load 30 run): adding a light walk drops Rest day
+        # and shows both Extra cards.
+        _act("2026-12-09", "walking", minutes=70, tss=12.8, km=4.0, name="Evening Walk")
+        # Off-plan day (2026-10-31, outside mesocycles) with a light ride shows Extra alone.
+        _act("2026-10-31", "cycling", minutes=40, tss=14.0, km=15.0, name="Off-plan Spin")
         cal = self.gather()
         by_date = {day.date: day for day in cal.days}
         self.assertEqual(calendar_files.cards(cal, by_date["2026-12-04"]), [
             {"i": "🛌", "t": "Rest day", "w": "As asked", "g": "ok", "rest": 1},
             {"i": "🥾", "t": "Zurich Walking", "w": "Extra", "g": "extra",
-             "n": "77 min · 4.1 km", "m": ["Load 13"]},
+             "n": "77 min · 4.1 km", "m": ["Load 14"]},
+            {"i": "🏊", "t": "Pool Swim", "w": "Extra", "g": "extra",
+             "n": "30 min · 1.0 km", "m": ["Load 15"]},
         ])
         self.assertEqual(calendar_files.cards(cal, by_date["2026-11-30"]), [
             {"i": "🛌", "t": "Rest day", "w": "As asked", "g": "ok", "rest": 1},
             {"i": "🚴", "t": "Easy Ride", "w": "Extra", "g": "extra",
              "n": "94 min · 27.0 km", "m": ["Load 22"]},
+        ])
+        self.assertEqual([c["t"] for c in calendar_files.cards(cal, by_date["2026-12-09"])],
+                         ["Lunch run", "Evening Walk"])
+        self.assertEqual(calendar_files.cards(cal, by_date["2026-10-31"]), [
+            {"i": "🚴", "t": "Off-plan Spin", "w": "Extra", "g": "extra",
+             "n": "40 min · 15.0 km", "m": ["Load 14"]},
         ])
 
     def test_rest_day_trained_through(self):

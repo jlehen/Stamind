@@ -85,6 +85,11 @@ class CalendarTestCase(unittest.TestCase):
         rebind_test_db(test_db)
         clear_all_tables(test_db)
         pin_clock(self, TODAY)
+        coach_cfg = dict(config.data.get("coach") or {})
+        coach_cfg["minor_activity_load_threshold"] = 25.0
+        cfg_patch = patch.dict(config.data, {"coach": coach_cfg})
+        cfg_patch.start()
+        self.addCleanup(cfg_patch.stop)
         the_week()
 
     def gather(self, start="2026-09-19", end="2026-09-27"):
@@ -113,6 +118,7 @@ class DaysTest(CalendarTestCase):
     def test_light_unplanned_from_load_ten_shows_while_staying_minor(self):
         _activity("a20run_light", "2026-09-20", "running", 11, 12.1, "Short run", rpe=3)
         _activity("a20swim_edge", "2026-09-20", "lap_swimming", 25, 10.0, "Edge swim", rpe=None)
+        _activity("a20rpe_only", "2026-09-20", "hiking", 30, None, "Hill walk", rpe=3)
         _activity("a20warmup", "2026-09-20", "indoor_cardio", 12, 9.9, "Warm-up", rpe=1)
         day = {d.date: d for d in self.gather().days}["2026-09-20"]
         kinds = {act["activity_id"]: kind for act, kind in day.unplanned}
@@ -121,10 +127,11 @@ class DaysTest(CalendarTestCase):
             "a20walk": "minor",
             "a20run_light": "minor",
             "a20swim_edge": "minor",
+            "a20rpe_only": "minor",
             "a20warmup": "minor",
         })
         self.assertEqual([a["activity_id"] for a in day.worth_showing()],
-                         ["a20hike", "a20run_light", "a20swim_edge"])
+                         ["a20hike", "a20run_light", "a20swim_edge", "a20rpe_only"])
         self.assertTrue(day.has_unplanned_training())
 
         # A day holding only light (< 25) activities shows them without counting as training.
@@ -132,6 +139,16 @@ class DaysTest(CalendarTestCase):
         thu = {d.date: d for d in self.gather().days}["2026-09-24"]
         self.assertEqual([a["activity_id"] for a in thu.worth_showing()], ["a24light"])
         self.assertFalse(thu.has_unplanned_training())
+
+        # An off-plan day (outside mesocycles) with a light activity shows it without Rest day.
+        _activity("a29off", "2026-08-29", "cycling", 35, 14.0, "Off-plan spin", rpe=None)
+        off_cal = calendar_days.gather(test_db, "2026-08-29", "2026-08-29", TODAY)
+        off_day = off_cal.days[0]
+        self.assertEqual([a["activity_id"] for a in off_day.worth_showing()], ["a29off"])
+        self.assertFalse(off_day.has_unplanned_training())
+        self.assertEqual(calendar_page.day_marks(off_day, TODAY)["u"], ["🚴"])
+        self.assertEqual([c["w"] for c in calendar_files.cards(off_cal, off_day)], ["Extra"])
+        self.assertEqual(calendar_files.ahead(off_cal, off_day), [])
 
         # A configured adherence threshold below 10 still keeps non-minor activities visible.
         _activity("a24tiny", "2026-09-24", "indoor_cardio", 10, 7.0, "Cardio", rpe=1)
@@ -306,6 +323,12 @@ class SnapshotTest(CalendarTestCase):
         _activity("a25run", TODAY, "running", 11, 12.1, "Zurich Running", rpe=3)
         _activity("a25swim", TODAY, "lap_swimming", 37, 24.6, "Pool Swim", rpe=None)
         _activity("a25warm", TODAY, "indoor_cardio", 12, 5.4, "Warm-up", rpe=1)
+        # Past completed day with two light unplanned activities fits under one "+" beside ✓.
+        _activity("a22bike", "2026-09-22", "cycling", 40, 20.0, "Easy Spin", rpe=None)
+        _activity("a22swim", "2026-09-22", "lap_swimming", 30, 15.0, "Swim", rpe=None)
+        # Empty day with only a warm-up proves exclusion in terminal grid (not clipping).
+        _activity("a24warm", "2026-09-24", "indoor_cardio", 12, 5.4, "Warm-up", rpe=1)
+
         payload, sheets = self.snapshot()
         self.assertEqual(payload["days"][TODAY]["u"], ["🏃", "🏊"])
         done = dict(sheets[TODAY])["Done"]
@@ -313,11 +336,10 @@ class SnapshotTest(CalendarTestCase):
             "➕ 🏃 Zurich Running — 11 min, not on the plan",
             "➕ 🏊 Pool Swim — 37 min, not on the plan",
         ])
-        today_day = {d.date: d for d in self.gather().days}[TODAY]
-        grid_body = calendar_grid.cell_lines(today_day, TODAY)[1]
-        self.assertIn("+🏃", grid_body)
-        self.assertIn("+🏊", grid_body)
-        self.assertNotIn("+🏋️", grid_body)
+        days = {d.date: d for d in self.gather().days}
+        self.assertEqual(calendar_grid.cell_lines(days[TODAY], TODAY)[1], " 🚴 +🏃🏊  ")
+        self.assertEqual(calendar_grid.cell_lines(days["2026-09-22"], TODAY)[1], " 🏃 ✓ +🚴🏊")
+        self.assertEqual(calendar_grid.cell_lines(days["2026-09-24"], TODAY)[1].strip(), "")
 
     def test_the_sheet_is_built_from_the_chat_lines(self):
         payload, sheets = self.snapshot()
@@ -673,6 +695,9 @@ class CalendarCommandTest(CalendarTestCase):
         # Variation-selector emojis at a 1-column remainder drop whole rather than bare.
         self.assertEqual(calendar_grid.fit_cell(" 22 🍷🥵😴🏋️"), " 22 🍷🥵😴 ")
         self.assertEqual(calendar_grid.fit_cell(" 22 🍷🥵😴⛷️"), " 22 🍷🥵😴 ")
+        # Truncation never leaves a dangling "+" when the unplanned icon does not fit.
+        self.assertEqual(calendar_grid.fit_cell(" 🏃🏋️ ✓✓ +🥾"), " 🏃🏋️ ✓✓   ")
+        self.assertEqual(calendar_grid.fit_cell(" 22 🍷🥵😴+🏋️"), " 22 🍷🥵😴 ")
 
     def test_deload_mark_stays_ahead_of_signals_in_sm_calendar(self):
         day = calendar_days.Day(

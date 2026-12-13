@@ -180,7 +180,7 @@ one appears nowhere on the page.
 > `unplanned_kind` already grades non-minor — everywhere on the calendar (Grid faded icons, day
 > sheet `➕` lines, week sheet and List grey `Extra` cards, and `sm calendar`). Easy rides, short
 > runs, swims and long walks appear while short warm-ups and light yoga stay hidden. When a Grid
-> cell holds three or more icons, `.icons.tight` shrinks them slightly so none clips.
+> cell holds three or more icons, `.icons.tight` scales them down and wraps cleanly so none clips.
 
 ### 3.4 The plan view
 

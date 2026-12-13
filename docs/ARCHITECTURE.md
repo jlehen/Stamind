@@ -1392,10 +1392,11 @@ but the credentials is optional and falls back to the default shown:
 | `coach.replan_displaced_load_pct` / `coach.replan_rest_span_days` | — | The two constraint-magnitude triggers behind the `constraint add`/`edit` replan proposal (defaults 50 % / 3 days; [§3](#coachservice)) |
 | `coach.long_constraint_days` | int | A constraint this many days long or more, both ends counted, is asked about 3 days before it ends; a constraint the athlete wrote with no end date (`end_unknown` from the note) lasts this many days (default: 14). Not a setting. DESIGN_constraint_ending.md §2, §4 |
 | `coach.minor_activity_load_threshold` | float| Workload score below which an activity is "minor"            |
-|                         |      | (default: 25). Controls rest-day violations and unplanned    |
-|                         |      | activity visibility (shown as gray/minor if below threshold,  |
-|                         |      | yellow/unplanned if above). Mismatch tolerance for planned   |
-|                         |      | workouts is dynamically computed from expected workload.     |
+|                         |      | (default: 25). Controls rest-day violations, morning wake,   |
+|                         |      | and `workout compare` / coaching discrepancies (calendar     |
+|                         |      | display uses `calendar_days.MIN_UNPLANNED_LOAD = 10`).       |
+|                         |      | Mismatch tolerance for planned workouts is computed from     |
+|                         |      | expected workload.                                           |
 | `coach.rpe_divergence_ratio` | float| sRPE-load ÷ measured-load above which a session is flagged   |
 |                         |      | to the coach as "felt harder than measured" (default: 1.5;   |
 |                         |      | set very high to disable)                                    |

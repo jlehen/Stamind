@@ -1432,6 +1432,35 @@ test("calendar shows RHR and HRV on grid cells, day sheet and week sheet at 390p
   });
 });
 
+test("calendar grid applies .icons.tight for 3+ icons without horizontal clipping at 390px",
+     async (t) => {
+  await onPhone(t, async (page, site) => {
+    const snap = {
+      v: 1, at: "2026-12-13T16:10", today: "2026-12-13",
+      from: "2026-11-15", to: "2027-01-24", goal: null, goals: [], meso: [],
+      fit: ["2026-11-15", "2027-01-24"],
+      days: {
+        "2026-12-11": { x: [{ i: "🚴", l: "Easy", g: "ok" }], u: ["🏊"], c: 0 },
+        "2026-12-12": { x: [{ i: "🏋️", g: "ok" }, { i: "🏃", g: "ok" }], u: ["🚴", "🥾"], c: 0 },
+        "2026-12-13": { x: [{ i: "🥾", l: "Walk", g: "ahead" }], u: ["🚴", "🏃"], c: 0 },
+      },
+    };
+    await page.goto(`${site}/calendar.html#c=${await packed(snap)}`,
+                    { waitUntil: "networkidle" });
+
+    const cell11 = page.locator(".cell:has(.num:text-is('11')) .icons");
+    assert.equal(await cell11.evaluate((el) => el.classList.contains("tight")), false);
+
+    for (const [day, count] of [["12", 4], ["13", 3]]) {
+      const icons = page.locator(`.cell:has(.num:text-is('${day}')) .icons`);
+      assert.equal(await icons.evaluate((el) => el.classList.contains("tight")), true);
+      assert.equal(await icons.locator("span").count(), count);
+      const clipped = await icons.evaluate((el) => el.scrollWidth > el.clientWidth + 1);
+      assert.equal(clipped, false);
+    }
+  });
+});
+
 // ---------------------------------------------------------------------------------------
 // Calendar List tab: [ Grid | List ] and [ Done | Planned ] (DESIGN_calendar_list_view.md).
 // ---------------------------------------------------------------------------------------

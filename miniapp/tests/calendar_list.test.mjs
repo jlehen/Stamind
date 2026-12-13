@@ -373,6 +373,28 @@ test("cardModel builds labels, badges, goals, changes, compact rest, and gym/set
   assert.equal(tomorrow.compact, true);
 });
 
+test("cardModel and monthSummary handle Rest day beside a light Extra activity", () => {
+  const snap = baseSnapshot({
+    loaded: { "2026-12": LOADED },
+    sheets: {
+      "2026-12-07": {
+        days: [
+          ["2026-12-09", [
+            { i: "🛌", t: "Rest day", w: "As asked", g: "ok", rest: 1 },
+            { i: "🥾", t: "Zurich Walking", w: "Extra", g: "extra", n: "77 min · 4.1 km",
+              m: ["Load 13"] },
+          ]],
+        ],
+      },
+    },
+  });
+  const model = list.cardModel(snap, "2026-12-09", "done");
+  assert.equal(model.compact, false);
+  assert.equal(model.items.length, 2);
+  assert.deepEqual(model.items.map((item) => item.card.w), ["As asked", "Extra"]);
+  assert.equal(list.monthSummary([model], "done"), "");
+});
+
 function fakeNode(tag, className = "", text) {
   const node = {
     tag,

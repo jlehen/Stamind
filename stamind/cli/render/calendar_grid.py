@@ -55,6 +55,9 @@ def fit_cell(text: str, width: int = CELL) -> str:
                 out = out[:-1]
             break
         out += ch
+    # Never leave a dangling "+" when its unplanned icon did not fit.
+    if out.endswith("+"):
+        out = out[:-1]
     return out + " " * (width - columns(out))
 
 
@@ -74,11 +77,12 @@ def cell_lines(day: calendar_days.Day, today: str, deload: bool = False) -> List
     marks += DROPPED * dropped_count(day, today)
     if corner(day, today):
         marks += CHANGED
-    extra = [f"+{icon(act.get('activity_type'))}" for act in day.worth_showing()]
-    body = " " + " ".join(p for p in [icons, session_label(planned), marks, *extra] if p)
+    shown = day.worth_showing()
+    extra = f"+{''.join(icon(act.get('activity_type')) for act in shown)}" if shown else ""
+    body = " " + " ".join(p for p in [icons, session_label(planned), marks, extra] if p)
     if columns(body) > CELL:
         # No room for the label beside an activity nobody planned: the label goes first.
-        body = " " + " ".join(p for p in [icons, marks, *extra] if p)
+        body = " " + " ".join(p for p in [icons, marks, extra] if p)
     return [fit_cell(number), fit_cell(body)]
 
 

@@ -282,8 +282,13 @@ h1 {
 }
 
 .icons.tight {
-  font-size: 11px;
-  line-height: 1.75;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-height: 19px;
+  font-size: clamp(9px, 2.3vw, 13px);
+  line-height: 1.15;
+  white-space: normal;
 }
 
 .faded {
