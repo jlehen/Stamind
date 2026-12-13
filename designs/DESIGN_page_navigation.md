@@ -1,11 +1,11 @@
 # Page navigation: move between the pages without leaving Telegram
 
-**Status:** Designed and reviewed, choices 23–30 not ruled, not built · **Date:** 2026-12-13 · **Branch:** `page-navigation`
+**Status:** Designed and reviewed, every choice settled, not built · **Date:** 2026-12-13 · **Branch:** `page-navigation`
 
 This design comes from an interview with the author on 2026-12-13, followed by a two-reviewer
 review and a later pass by Gemini. §9 lists what the author ruled, what he accepted, and what
-the later pass changed and he has not ruled. It builds on DESIGN_miniapp_storage.md (the bucket
-files) and DESIGN_calendar_clickable_meso.md (the first link between two pages).
+the later pass changed. It builds on DESIGN_miniapp_storage.md (the bucket files) and
+DESIGN_calendar_clickable_meso.md (the first link between two pages).
 
 The words this document uses:
 
@@ -456,9 +456,9 @@ Chosen for the author, accepted by him as written on 2026-12-13:
 22. The wording of the welcome text and of the three replies (§3.6), and the tab's name
     "🎯 Plan".
 
-Changed by a later pass (Gemini, 2026-12-13), not ruled by the author. The sections above
-follow these. Choices 1 to 22 stand as he ruled and accepted them, and each line here names the
-one it changes:
+Changed by a later pass (Gemini, 2026-12-13). The author did not rule on these one by one: he
+asked for the decision to be made for him, and all eight are accepted. The sections above
+follow them. Each line names the earlier choice it changes, and wins over it:
 
 23. A tab drops ←. Before, a tab kept it: after Calendar → (link) Plan → (tab) Progress, ←
     returned to the calendar. That also made Calendar → (link) Plan → (tab) Calendar show a ←
