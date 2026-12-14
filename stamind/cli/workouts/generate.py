@@ -30,7 +30,7 @@ from stamind.cli.workouts.strength_only import generate_strength_only, strength_
 
 def _confirm_regeneration(span_start: str, span_end: str, fresh: bool) -> bool:
     """Gates the LLM call: a regen ultimately replaces the plan across the span, so name
-    what is at stake before spending it (README §"Steering the plan"). Nothing is archived
+    what is at stake before spending it (README §"When life gets in the way"). Nothing is archived
     here — the proposal is shown first and `_confirm_apply` owns the write.
 
     Returns True when there is nothing live to lose or the athlete confirmed."""

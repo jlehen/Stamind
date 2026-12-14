@@ -15,38 +15,44 @@ guidelines you put in a `science/` directory, and `science.samples/` ships two
 ready-made sets, so you start from a real methodology and change what you
 disagree with.
 
+<p align="center">
+  <img src="docs/images/calendar.png" width="250" alt="The Calendar page: May as a grid of done and planned sessions">
+  <img src="docs/images/gym-logger.png" width="250" alt="The gym logger: a strength session as cards, two sets ticked">
+  <img src="docs/images/progress-page.png" width="250" alt="The Progress page: fitness, fatigue and the weekly load">
+</p>
+<p align="center"><sub>The calendar, the gym logger and the Progress page, inside Telegram.</sub></p>
+
+You run Stamind from a terminal. A Telegram bot gives the same coach to someone
+who never opens one: you on your phone, or a partner. At the terminal, a rough
+morning goes like this:
+
 ```
-$ ./sm status
-=== STAMIND ATHLETE STATUS ===
+$ ./sm workout adapt -m "late night, a couple of drinks, feel flat"
+Querying OpenRouter… this usually takes about 25s.
 
-Next Goal: Hillcrest hill-climb (CYCLING)
-Target Date: 2027-06-13 Sun (34 days remaining)
+Decision Summary:
+This morning's low HRV is explained by the late night and the alcohol, so it
+reads as lifestyle noise rather than mesocycle fatigue. The intervals move to
+Thursday and today becomes an easy spin. The mesocycle's load is untouched.
 
-Active Mesocycle: Hill Power (2027-05-10 Mon to 2027-05-23 Sun)
-Cycle Focus:
-  Two loading weeks turning the base mesocycle's aerobic work into sustained
-  climbing power. Two quality sessions a week, never on consecutive days, each
-  preceded by an easy or rest day; the longest ride stays easy ...
-
-Fitness Thresholds:
-- Functional Threshold Power (FTP): 262 W (cycling, tested 2027-05-08 Sat, 2d ago)
-- Max Heart Rate: 178 bpm (config)
+PROPOSED WORKOUT ADAPTATIONS:
+Date        Sport          Original Workout      Proposed Workout
+2027-05-12  CYCLING        Hill Repeats 5x4 min  Easy Spin
+2027-05-13  REST->CYCLING  Rest Day              Hill Repeats 5x4 min
+Apply these adaptations to your schedule and sync to Calendar? [y/N] y
 ```
-
-Two ways in: a command line for the operator, and a Telegram bot that talks like
-a coach, so an athlete who never wants to learn a command can still use it.
 
 ## Contents
 
 - [Who it is for](#who-it-is-for)
-- [Quick start](#quick-start)
 - [The words Stamind uses](#the-words-stamind-uses)
 - [A week with Stamind](#a-week-with-stamind)
+- [Quick start](#quick-start)
 - [Features](#features)
 - [The two interfaces](#the-two-interfaces)
 - [Setup in detail](#setup-in-detail)
 - [The science directory: your coaching philosophy](#the-science-directory-your-coaching-philosophy)
-- [Steering the plan](#steering-the-plan)
+- [When life gets in the way](#when-life-gets-in-the-way)
 - [Choosing a model](#choosing-a-model)
 - [Going deeper](#going-deeper)
 - [Development](#development)
@@ -59,6 +65,10 @@ Calendar, and are comfortable running a command from a terminal. Through
 the Telegram bot, also the people they set it up for: a partner or a friend who
 wants a coach on their phone, not a command language.
 
+Stamind writes your sessions to Google Calendar. It does not send workouts to
+your watch: you read the session in the calendar or in Telegram, and the watch
+records the activity as usual.
+
 You need:
 
 - Python 3.10 or newer.
@@ -69,59 +79,13 @@ You need:
 - A Google service account with access to one Google Calendar. The
   [setup section](#google-calendar-and-the-service-account) walks through it.
 
-What it costs to run: each call to the thinking model carries tens of thousands of
-tokens of context. `plan generate` makes one. `workout generate` and `workout adapt`
-make one each, and the strength planner one more when the sessions hold a gym day.
-The bot's morning message asks the coach only when something is new or the night
-went badly. Once a week the bot runs `data reflect`, which reviews your recent
-training, and when a mesocycle ends it writes a retrospective of it. Each message you
-type to the bot costs one call on the cheap fast model. `./sm journal --cost` rolls
-up your own spend by model and by command, so after a week you will know your number.
-
-## Quick start
-
-1. **Install.** The `./sm` wrapper runs the CLI inside the repo's own
-   virtualenv and creates it on first run:
-   ```bash
-   ./sm                                   # first run creates venv/ and stops
-   venv/bin/pip install -r requirements.txt
-   ```
-2. **Configure.** Copy `config_template.yaml` to `config.yaml` and fill in the
-   four credential sections: OpenRouter, Google Calendar, Garmin, and your
-   athlete profile. Details in [Configuration](#configuration).
-3. **Pin Garmin's settings.** Turn off automatic threshold detection and keep
-   the default zones on the right basis, once, in Garmin Connect. Why this
-   matters is in [One-time Garmin settings](#one-time-garmin-settings).
-4. **Pick a coaching philosophy.** Copy the guideline files you like from
-   a `science.samples/` set into `science/`, or write your own. Skippable to start,
-   since the built-in sports science works alone, but this is where the coach
-   learns your methodology
-   ([The science directory](#the-science-directory-your-coaching-philosophy)).
-5. **Say what you are training for.**
-   ```bash
-   ./sm goal add "Hillcrest hill-climb" 2027-06-13 cycling
-   ```
-6. **Record your thresholds.** Skippable: with nothing on record the coach
-   prescribes by feel and schedules a test.
-   ```bash
-   ./sm benchmark record cycling --ftp 250
-   ```
-7. **Generate.** A plan first, then the sessions. The workouts land in your
-   calendar.
-   ```bash
-   ./sm plan generate
-   ./sm workout generate
-   ```
-8. **Live with it.**
-   ```bash
-   ./sm data pull && ./sm workout adapt    # every morning
-   ./sm status                             # whenever you wonder where you stand
-   ```
-
-Any unambiguous prefix works as a command: `./sm wo li` is `workout list`.
-`./sm help` prints the commands and sub-commands on one page, and `help --all` adds
-the rarely used maintenance ones. `./sm shell` opens an interactive prompt if you
-prefer not to retype `./sm`.
+**What it costs.** You pay OpenRouter for each model call. Writing a plan, or a
+few weeks of sessions, is one large call. Each morning the bot asks the coach only
+when something is new or the night went badly, and a gym day takes one more call to
+write the exercises and kilograms. Each message typed to the bot is one call on a
+cheap model. For scale, the author's two athletes cost about $35 a month together,
+measured over a month in late 2026, with Claude Opus as the coach.
+`./sm journal --cost` shows your own spend by model and by command.
 
 ## The words Stamind uses
 
@@ -150,10 +114,6 @@ means one thing.
   lifted on every exercise ([Strength sessions](#strength-sessions)). The
   week planner decides that Thursday is a 70-minute gym day and what that day is
   for; the strength planner turns that into "Squat: belt squat 3×4–6 @ 140 kg".
-- **Brief.** What the week planner writes for a gym day: what the session is for
-  and what the plan asks of it, with no exercise, set, rep or load in it. It is
-  the first paragraph of the session's description, and the strength planner
-  writes the rest underneath it.
 - **The coach.** Stamind talking to you, whichever model call wrote the words.
   Every one of those calls runs on the thinking model, see
   [Choosing a model](#choosing-a-model).
@@ -178,24 +138,10 @@ prescribed. Today's strength session stands.
 All clear — your week stands as it is. 💪
 ```
 
-**Wednesday.** You slept badly and had two glasses of wine. You say so, in
-your own words, and the coach eases the day without rewriting the mesocycle:
-
-```
-$ ./sm workout adapt -m "late night, a couple of drinks, feel flat"
-Querying OpenRouter… this usually takes about 25s.
-
-Decision Summary:
-This morning's low HRV is explained by the late night and the alcohol, so it
-reads as lifestyle noise rather than mesocycle fatigue. The intervals move to
-Thursday and today becomes an easy spin. The mesocycle's load is untouched.
-
-PROPOSED WORKOUT ADAPTATIONS:
-Date        Sport          Original Workout      Proposed Workout
-2027-05-12  CYCLING        Hill Repeats 5x4 min  Easy Spin
-2027-05-13  REST->CYCLING  Rest Day              Hill Repeats 5x4 min
-Apply these adaptations to your schedule and sync to Calendar? [y/N] y
-```
+**Wednesday.** You slept badly and had two glasses of wine. You say so in your
+own words, as in the exchange at the top of this page. The coach moves the
+intervals to Thursday and makes today an easy spin, without rewriting the
+mesocycle.
 
 The distinction matters. A rough morning that has an explanation does not get
 read as "the mesocycle is too hard", so your volume is not cut on a false
@@ -236,14 +182,10 @@ Every session behind you carries a verdict in the Result column: `DONE`,
 `NOT YET` because the day is not over. The same verdict is stamped on the
 Calendar event's title, as `[Done]`.
 
-Thursday's hill repeats came in `PARTIAL` and you want to know why.
-`./sm workout show 125` prints that one session in full: the workout
-description, when it was planned and last adapted, the activity it was graded
-against, and how far off it landed. It is `workout list -vv` under a name that
-says what it does, and it takes the same filters. With no argument it prints
-today's sessions in full. `workout list -v` sits in between: each session's
-row, and under it in gray what it asks of you. That is the exercises and
-kilograms on a gym day, and the time in each intensity zone on a ride or a run.
+Thursday came in `PARTIAL`. `./sm workout show 125` says why: the session as
+written, the activity it was graded against, and how far off it landed. `workout
+list -v` puts what each session asks of you under its row: the exercises and
+kilograms on a gym day, the time in each intensity zone on a ride or a run.
 `./sm calendar` draws the whole month as a grid, each day marked with how it went.
 
 **Sunday.** You check the bigger picture:
@@ -270,10 +212,12 @@ w/c 05-31    264  ▒▒▒▒▒▒▒▒▒░░░             6h20
 w/c 06-07    226  ▒▒▒▒▒▒▒░░░░░             4h12
 ```
 
-The top line is the classic fitness, fatigue and form model (CTL, ATL and TSB,
-explained under [Features](#features)). Below it, each training mesocycle is a
-band, each week a bar: planned load against what you actually did, how close the
-two came, and the hours planned and done.
+The top line is the classic fitness, fatigue and form model. CTL is fitness, a
+42-day average of your training load. ATL is fatigue, a 7-day average. TSB is
+form: fitness minus fatigue, both taken from yesterday, so today's training does
+not count yet. The 🏁 line projects them to race day. Below, each training
+mesocycle is a band, each week a bar: planned load against what you actually did,
+how close the two came, and the hours planned and done.
 
 `progress` has four more views. `progress intensity` prints a time-in-zone table
 per sport. A week where your easy days quietly drifted into tempo shows there, even
@@ -291,19 +235,59 @@ message arrives by itself:
 [ 👍 Got it ]  [ 😴 Should I rest? ]  [ 🕐 Can't today ]
 ```
 
-Tapping "Should I rest?" runs the same adaptation as the Wednesday command
-above. Typing "no bike Sunday to Tuesday, I'm travelling" saves the same
-constraint as the Thursday command, after asking you to confirm.
+Tapping "Should I rest?" runs the same adaptation as the Wednesday command.
+Typing "no bike Sunday to Tuesday, I'm travelling" saves the same constraint as
+the Thursday command, after asking you to confirm. The week, the plan and your
+progress live on pages that open inside Telegram, shown at the top of this page.
 
-The rest lives on pages that open inside Telegram. Typing "my week" points you to
-the 🗓 Calendar button. Here are the calendar, Monday's gym session in the gym logger,
-and the Progress page, for the same fictional athlete:
+## Quick start
 
-<p align="center">
-  <img src="docs/images/calendar.png" width="250" alt="The Calendar page: May as a grid of done and planned sessions">
-  <img src="docs/images/gym-logger.png" width="250" alt="The gym logger: a strength session as cards, two sets ticked">
-  <img src="docs/images/progress-page.png" width="250" alt="The Progress page: fitness, fatigue and the weekly load">
-</p>
+1. **Install.** The `./sm` wrapper runs the CLI inside the repo's own
+   virtualenv and creates it on first run:
+   ```bash
+   ./sm                                   # first run creates venv/ and stops
+   venv/bin/pip install -r requirements.txt
+   ```
+2. **Configure.** Copy `config_template.yaml` to `config.yaml` and fill in four
+   sections: OpenRouter, Google Calendar, Garmin, and your athlete profile. The
+   Calendar section needs a Google service account first
+   ([how](#google-calendar-and-the-service-account)). Details in
+   [Configuration](#configuration).
+3. **Pin Garmin's settings.** Turn off automatic threshold detection and keep
+   the default zones on the right basis, once, in Garmin Connect. Why this
+   matters is in [One-time Garmin settings](#one-time-garmin-settings).
+4. **Pick a coaching philosophy.** Copy the guideline files you like from
+   a `science.samples/` set into `science/`, or write your own. Skippable to start,
+   since the built-in sports science works alone, but this is where the coach
+   learns your methodology
+   ([The science directory](#the-science-directory-your-coaching-philosophy)).
+5. **Say what you are training for.**
+   ```bash
+   ./sm goal add "Hillcrest hill-climb" 2027-06-13 cycling
+   ```
+6. **Record your thresholds.** Skippable: with nothing on record the coach
+   prescribes by feel and schedules a test.
+   ```bash
+   ./sm benchmark record cycling --ftp 250
+   ```
+7. **Generate.** A plan first, then the sessions. The workouts land in your
+   calendar.
+   ```bash
+   ./sm plan generate
+   ./sm workout generate
+   ```
+8. **Live with it.**
+   ```bash
+   ./sm data pull && ./sm workout adapt    # every morning
+   ./sm status                             # whenever you wonder where you stand
+   ```
+9. **Optional: the coach on your phone.** Create a Telegram bot and start it with
+   `./sm-bot` ([setup](#the-two-interfaces)).
+
+Any unambiguous prefix works as a command: `./sm wo li` is `workout list`.
+`./sm help` prints the commands and sub-commands on one page, and `help --all` adds
+the rarely used maintenance ones. `./sm shell` opens an interactive prompt if you
+prefer not to retype `./sm`.
 
 ## Features
 
@@ -323,10 +307,12 @@ and the Progress page, for the same fictional athlete:
   tapers for it. "Get my FTP to 280 by next summer" is a horizon: the plan ends
   around the date with an ordinary mesocycle, and no taper pinned to a day
   nothing happens on. `goal add --date-type horizon` says which.
-- **Plan feedback.** `plan feedback "drop the second FTP test"` files a note
-  against the plan. Notes pile up, cost nothing to capture, and the next
-  `plan generate` has to address every one. To say it and get the new plan in
-  one step, run `plan generate --feedback "drop the second FTP test"`.
+- **Several goals in one season.** Add each race with `goal add`. `plan generate`
+  plans the next one; `plan generate -g ..2` plans every upcoming goal through
+  goal 2, in date order, each plan running from the day after the goal before it.
+- **Deload weeks you can see coming.** A deload is a lighter week that lets the
+  fatigue of the loading weeks clear. `plan generate` gives each one a first day,
+  and `status`, `workout list`, the calendar and the morning message show it.
 - **Versioning and rollback.** A new `plan generate` supersedes the old plan instead
   of destroying it. `plan versions` lists them, `plan diff` compares two, and
   `plan rollback` restores one with its workouts. Workouts have the same undo on
@@ -341,26 +327,11 @@ and the Progress page, for the same fictional athlete:
   rate, HRV, sleep and training load against the planned session, and eases,
   moves or holds it. It remembers when a session was already eased, so cuts do
   not compound.
-- **Lifestyle noise versus training fatigue.** A poor morning explained by
-  alcohol, a late night or stress is treated as noise, not as evidence the
-  mesocycle is too hard. You report these as signals: with `signal add`, on the
-  day sheet of the calendar page, or in your own words to the bot.
-- **A fast-capture inbox.** `workout adapt -m "away with no gym Thursday"` is
-  classified and saved as a real constraint you can list and remove. "Felt
-  flat, ease today" stays a one-off hint for today's session.
-- **Changes you decide.** `workout tweak "Saturday: a hike instead of the
-  ride"` asks the coach for a change you have already decided: a session made
-  shorter, another sport, other exercises, a day dropped, two days swapped. The
-  coach writes it, and only the days you name change.
-- **A coach that learns, with evidence.** Stamind keeps durable learnings
-  about you, such as how you respond to back-to-back hard days. Each learning's
-  confidence is computed from the training weeks that support or contradict it,
-  not asserted by the model. Learnings decay if unreinforced. When recent
-  weeks contradict one, the coach asks the athlete whether it still fits before
-  leaning on it less, through the queue of questions, and `learnings show`,
-  `edit`, `rm`, `restore`, `demote` and `keep` let you curate every record. A
-  retired learning is archived, not deleted. `data reflect` updates them from what
-  happened since the last time.
+- **A coach that learns, with evidence.** Stamind keeps notes on how you respond,
+  such as to back-to-back hard days. Each note's confidence comes from the training
+  weeks that support or contradict it, not from the model's say-so. When recent
+  weeks contradict one, the bot asks the athlete whether it still holds.
+  `./sm learnings list` shows them, and you can edit or retire any.
 - **Strength sessions written from what you lifted.** The strength planner reads
   your recent sets and writes each gym day's exercises, sets, reps and kilograms. A
   change you make to a session twice, such as another exercise in place of one, is
@@ -376,10 +347,9 @@ and the Progress page, for the same fictional athlete:
 
 - **A real load model.** Training load per activity uses the best method
   available for that activity: power-based TSS (Coggan), heart-rate TSS (Friel)
-  or session-RPE (Foster). Loads roll up into the Performance Management Chart:
-  CTL (fitness, a 42-day average), ATL (fatigue, a 7-day average) and TSB
-  (form, their difference), plus an ATL:CTL ratio for overload risk. An RPE
-  divergence flag marks activities that felt far harder than they measured.
+  or session-RPE (Foster). Loads roll up into fitness, fatigue and form (CTL, ATL
+  and TSB), plus an ATL:CTL ratio for overload risk. An RPE divergence flag marks
+  activities that felt far harder than they measured.
 - **Time in zone, per sport.** Because a single load number blends volume and
   intensity, `progress intensity` prints the minutes you spent in each zone, per
   sport, next to what the plan prescribed.
@@ -399,11 +369,9 @@ and the Progress page, for the same fictional athlete:
 
 **Integration and safety**
 
-- **Garmin Connect.** Daily metrics and completed activities, pulled directly,
-  with a watermark so reads refresh recent data on their own.
-- **Google Calendar.** Workouts are written as events, updated when adapted,
-  tagged with their verdict afterwards, and tagged signal events are read back
-  in. There is no separate sync step.
+- **Garmin Connect.** Daily metrics and completed activities, pulled directly.
+- **Google Calendar.** Workouts are written as events, updated when adapted, and
+  marked with their verdict afterwards. There is no separate sync step.
 - **Reversible by default.** `goal rm` calls a goal off but keeps its plan
   history; `--purge` is the irreversible cascade. Sessions that `workout generate`
   replaces are kept, and `workout rollback` brings them back. The Telegram bot
@@ -411,16 +379,15 @@ and the Progress page, for the same fictional athlete:
 - **A run journal.** `./sm journal` shows what the app did and when: each
   command, how long it took, what it called and how it ended. `--cost` rolls up
   model calls; `--failed` shows only the runs that broke.
-- **Runway warnings.** When the generated schedule is about to run out, every
-  daily surface says so and names the command that extends it.
+- **A warning before the schedule runs out.** When the written sessions are about
+  to end, `status`, `workout list` and the bot's messages say so and name the
+  command that extends them. In the chat, a 📅 Plan my next weeks button does it.
 
 ## The two interfaces
 
 Both sit on the same coaching logic and the same database.
 
-**The CLI** (`./sm`) is where everything that changes state lives. `./sm --help`
-lists the everyday commands; `./sm help --all` also shows the rarely-used
-maintenance ones such as `workout push` and `data backfill-tss`.
+**The CLI** (`./sm`) is where everything that changes state lives.
 
 **The Telegram bot** (`./sm-bot`) runs every message through the CLI as a
 subprocess, so it supports exactly what the CLI does. It is made for an athlete
@@ -472,8 +439,7 @@ Setup:
    ```
    `config_template.yaml` shows the morning push settings: when it fires, how
    late a missed one is still sent, and whether it runs the daily adaptation
-   first. `config_template_full.yaml` adds `operator_name`, which is how the bot
-   refers to the person who set it up.
+   first.
 4. Start the long-polling bot. No public URL is needed:
    ```bash
    ./sm-bot
@@ -483,8 +449,10 @@ Only allow-listed chat ids are served. Because the bot cannot ask for
 confirmation, destructive commands such as `rm` are declined unless
 you pass their `-y` flag. A command that calls the thinking model first sends you
 what it is working from, then tells you how long the wait usually is, then the
-answer. The estimate is the median of that command's recent runs on your own
-machine.
+answer.
+
+To run a bot for someone else, see
+[Running the bot for someone else](#running-the-bot-for-someone-else).
 
 ## Setup in detail
 
@@ -567,6 +535,9 @@ bucket at Google Cloud Storage, and uploads what changed after every command.
 The pages read it with the key their button carries. Nothing runs on your
 machine for this, and nothing can reach your database.
 
+<details>
+<summary>Set up the bucket</summary>
+
 1. Check that billing is enabled on the Google project of your service account.
    Google asks for a payment method even when nothing is charged. In Frankfurt,
    30,000 uploads a month cost $0.15, and Stamind makes a few hundred.
@@ -593,14 +564,12 @@ look wrong: a command after the setup refreshes only the months of the ten
 weeks. To switch this off, run `./sm data unpublish`, then remove
 `google.storage_bucket` from `config.yaml`.
 
+</details>
+
 The bot token now also opens the athlete's files, so keep `config.yaml` and the
 service account's file readable by their owner only (`chmod 600`). When a phone
 is lost or a button's address has leaked: revoke the token with BotFather, write
 the new one in the config, restart the bot, and run `./sm data publish`.
-
-Two instances can share one bucket, since each bot has its own folder in it.
-Do steps 5 to 7 once per instance, each with its own config. When the two use
-two service accounts, each gets the role of step 3.
 
 ### Backups
 
@@ -615,6 +584,9 @@ bucket keeps the older copies in its version history. `./sm data backup` does
 the same by hand. The files go in a folder named after the athlete
 (`user_profile.name`, else the instance directory's name), so two instances can
 share the bucket as long as those names differ.
+
+<details>
+<summary>Set up the backup bucket</summary>
 
 1. In the Cloud Console, create a second bucket, separate from the pages'
    bucket. Its name is public, so put nothing personal in it. This time keep
@@ -635,6 +607,11 @@ share the bucket as long as those names differ.
    backup is listed by `./sm journal --command "data backup"`, with its exit
    code.
 
+</details>
+
+<details>
+<summary>Restore from a backup</summary>
+
 To restore, stop the bot. Download the copies you want from the bucket's
 "Version history" into the instance directory. Unzip the database with `gunzip`,
 put it in place of `stamind.db`, and delete the `stamind.db-wal` and
@@ -648,6 +625,8 @@ signs in again. Then start the bot and run `./sm data publish --force`, so the
 pages match the restored database. Then run `./sm workout prune-calendar` and
 `./sm workout push -f`, so Google Calendar drops the events written since the
 copy and shows the restored sessions.
+
+</details>
 
 ### One-time Garmin settings
 
@@ -704,23 +683,39 @@ the session the strength planner wrote. You tick each set as you do it, change a
 or an exercise, and Finish sends the session to the bot with every set named. When
 the watch recorded the same session, the log takes its place.
 
-### A second athlete on the same checkout
+### Running the bot for someone else
 
-Every relative path in `config.yaml` resolves against the directory holding the
-config file, or against `data_dir:` when that key is set. So a second athlete
-gets a complete, separate instance by putting their `config.yaml` in a directory
-of its own and pointing every command at it:
+One checkout can coach a second athlete, such as a partner, with nothing shared
+but the code. Each athlete gets an instance of their own: a directory holding
+their `config.yaml`. Every relative path in that file resolves against that
+directory, or against `data_dir:` when it is set, so their database, logs,
+`science/` guidelines and Garmin login all land beside it.
 
-```bash
-STAMIND_CONFIG=/path/to/other/config.yaml ./sm status
-STAMIND_CONFIG=/path/to/other/config.yaml ./sm-bot
-```
+1. Make a directory for them and copy `config_template.yaml` into it as
+   `config.yaml`.
+2. Fill in their Garmin account and their athlete profile. Give them a Google
+   Calendar of their own, shared with the service account as in
+   [Google Calendar and the service account](#google-calendar-and-the-service-account).
+   Your OpenRouter key and your service account can serve both: give
+   `service_account_file` the full path to yours.
+3. Create a second bot with BotFather, since one token serves one running bot.
+   Write its token and their chat id in their `telegram:` section, as in
+   [The two interfaces](#the-two-interfaces). Set `telegram.operator_name` to your
+   name: it is how the bot speaks of you to them.
+4. They can share your pages' bucket and your backup bucket. Each instance writes
+   into a folder of its own. For the pages, do steps 5 to 7 of
+   [the bucket setup](#the-pages-files-in-a-bucket) with their config too.
+   Backups go in a folder named after `user_profile.name`, so give each athlete a
+   different name.
+5. Point every command at their config, and start their bot:
 
-Their database, logs, science guidelines and Garmin token store all land beside
-that file. Keep the Garmin token store per instance: a store that loads is used
-as-is, so two instances sharing one would both pull whichever account logged in
-last. This is also how one person runs the CLI for themselves and a companion
-mode bot for someone else: two configs, two bots, no routing code.
+   ```bash
+   STAMIND_CONFIG=/path/to/their/config.yaml ./sm status
+   STAMIND_CONFIG=/path/to/their/config.yaml ./sm-bot
+   ```
+
+Keep the Garmin login per instance. A stored login that loads is used as it is,
+so two instances sharing one would both pull whichever account signed in last.
 
 ## The science directory: your coaching philosophy
 
@@ -732,10 +727,10 @@ periodization. "I want two strength sessions a week, every phase" changes
 the mesocycle structure, so it is a guideline and lives in `science/`. "Zwift on
 weekdays, outdoors at the weekend" changes what a session looks like, not how
 many there are, so it is a preference and lives in `user_profile:`. The app
-holds you to the split: editing a file in `science/` flags the current plan as
-built on old inputs and offers to run `plan generate`, naming the file and
-showing the edit; editing `preferences` never does, and the next
-`workout generate` simply picks it up.
+holds you to the split. Editing a file in `science/` flags the current plan as
+built on old inputs, and offers to run `plan generate`, naming the file and
+showing the edit. Editing `preferences` never does; the next `workout generate`
+simply picks it up.
 
 The quickest start is `science.samples/`: two ready-made sets, one for an
 endurance athlete who also lifts and one for a woman in menopause training for
@@ -743,12 +738,9 @@ health, described at the end of this section. Copy the files you like into
 `science/` and edit them, or imitate their shape for your own.
 
 Every `.md` file in `science/` (gitignored, empty by default) is injected into
-the coaching prompts alongside the built-in guidelines (`stamind/coach/science/`
-for the coach, and `stamind/strength/progression.md` for the strength planner —
-all symlinked under `stamind/science/` for reading).
-The built-ins teach mainstream sports science: zones, load math, periodization
-theory, benchmarking, recovery metrics. They deliberately do not pick a
-methodology. A file in `science/` is where you say which approach the coach
+the coaching prompts alongside the built-in guidelines. The built-ins teach
+mainstream sports science: zones, load math, periodization theory, benchmarking,
+recovery metrics. They deliberately do not pick a methodology. A file in `science/` is where you say which approach the coach
 should plan with: how mesocycles are structured, what a hard week looks like,
 how you taper. It is also the place for domain knowledge the built-ins lack,
 such as how strength work should coexist with endurance mesocycles.
@@ -771,8 +763,7 @@ merely explanatory, before the coach ever sees it.
 - Do not restate the built-ins. Generic zone or periodization theory is already
   there.
 
-**Worked examples.** `science.samples/` holds two sets. Copy the files you like
-into `science/` and adapt them.
+**Worked examples.** `science.samples/` holds two sets.
 
 `cycling_and_strength/` is for an endurance athlete, cyclist first, who also
 lifts, and wants a plan built on one named methodology:
@@ -800,21 +791,31 @@ floors of about 150 minutes of moderate cardio and 100 minutes of strength, why
 both, and the caveats the article itself states. It shows that a set does not
 have to be about performance at all.
 
-## Steering the plan
+## When life gets in the way
 
-When life gets in the way, the tool you reach for depends on whether the change
-is strategic (it should reshape the plan) or tactical (it affects a day or a
-few). Stamind keeps two kinds of record apart: **observations** are things
-that happened to you, **constraints** are things you ask the coach to work
-around.
+Stamind keeps two records apart. A **signal** reports something that happened,
+such as wine or a poor night. A **constraint** asks the coach to work around
+something, such as a trip. Which command you reach for depends on whether the
+change should reshape the plan or only a few days.
 
-| Channel | Reach for it when |
-| --- | --- |
-| `constraint add` | You want the coach to *work around* something: "no run Thursday", "only 45 min today", a trip, an injury layoff. `--rest` makes it a hard no-training window that rests those dates deterministically; without it the constraint is advisory and the coach honors it by judgement. Whether it is big enough to reshape the plan is derived from its size and confirmed by you, or forced with `--replan`. |
-| `signal add`, or the calendar page's day sheet | You are *reporting* something: alcohol, poor sleep, stress, heat. Signals help the morning adaptation read a rough day correctly. They never reshape the plan. |
-| `workout adapt -m "…"` | Quick capture in the moment. A durable note ("away, no gym Thursday") is saved as a real constraint; a one-off nudge ("felt flat, ease today") is folded into today's adaptation. |
-| `workout tweak "…"` | You have decided the change yourself: "Friday: step-ups instead of belt squats", "swap Thursday and Friday", "drop Tuesday". The coach writes it and changes only the days the request is about. With `workout adapt -m` the coach decides what changes; with `workout tweak` you do. |
-| `plan feedback "…"` | You have an opinion about the plan itself: "drop the second FTP test", "Friday sessions should progress duration, not surges". The next `plan generate` must address each note. `-m` files a note to one mesocycle, `--replan` runs `plan generate` on the spot. `plan generate --feedback "…"` does the same as `--replan` for a plan-level note. |
+- **`constraint add`** asks the coach to work around something: "no run
+  Thursday", "only 45 min today", a trip, an injury layoff. Thursday in
+  [A week with Stamind](#a-week-with-stamind) shows it, and what `--rest` adds.
+  When a constraint is big enough to reshape the plan, Stamind asks whether to run
+  `plan generate`; `--replan` runs it without asking.
+- **`signal add`**, or the day sheet of the calendar page, reports something:
+  alcohol, poor sleep, stress, heat. Signals help the morning check read a rough
+  day correctly. They never reshape the plan.
+- **`workout adapt -m "…"`** catches a note in the moment. "Away, no gym
+  Thursday" is saved as a constraint you can list and remove. "Felt flat, ease
+  today" only changes today.
+- **`workout tweak "…"`** makes a change you have decided: "Friday: step-ups
+  instead of belt squats", "swap Thursday and Friday", "drop Tuesday". Only the
+  days you name change. With `workout adapt -m` the coach decides what changes;
+  with `workout tweak` you do.
+- **`plan feedback "…"`** files an opinion about the plan itself: "drop the
+  second FTP test". The next `plan generate` must answer each note.
+  `plan generate --feedback "…"` files one and writes the new plan in one step.
 
 There is no way to edit a session by hand: every change goes through the coach,
 and `workout rollback` undoes any of them. A session you asked for carries your
@@ -823,35 +824,21 @@ your recovery demands otherwise. Only completed sessions are locked history.
 
 Three things to know before you run `plan generate` or `workout generate` again:
 
-- **A new plan is not a cold start.** The new plan is fed your previous strategy, a
-  planned-versus-actual review of the mesocycles you already trained, and your
-  coach learnings, so it refines the arc rather than redrawing it. When the arc
-  is the thing you want gone, `plan generate --fresh` withholds only the plan in
-  place. `--show-llm-context` shows exactly what the model was shown.
-- **`workout generate` replaces the span you name.** Tweaks included, though they
-  are recoverable with `workout rollback`. With no flag the span is
-  today onward for 28 days; `-m 5` is mesocycle 5's own days; `-g` is a goal's
-  whole plan. Because it replaces rather than fills in, it asks twice: once
-  before spending the LLM call, naming how many sessions are at stake, and again
-  with the week planner's proposal in front of you. `-f` skips both for
-  unattended runs. So make strategic changes first (constraint, `plan generate`,
-  `workout generate`), then layer tweaks on top, not the other way around. A
-  wish that must survive the next `workout generate` is a constraint.
-- **The next week does not move under the athlete's feet.** The days they have
-  already read — the next 7 by default, `settings set commitment-days N` — are
-  not rewritten blind. The week planner is shown every session standing there,
-  and has to account for each one: keep it, revise it, move it or drop it, each
-  with a sentence written for the athlete. A session it does not mention is kept. `workout generate`
-  prints what it will do to each of them before you accept, and prints that
-  report under `-f` too. A session it removes in there keeps its Calendar event,
-  marked with the reason, rather than vanishing overnight. Past the window, a
-  rebuild is a rebuild. `workout generate --fresh` makes the whole span a
-  rebuild, for the times you want the week redone rather than kept: the week
-  planner is shown none of the sessions already there, and writes every day
-  again. `workout generate --strength-only` writes only the gym days again,
-  this week's included, each change with its sentence, and leaves every other
-  session as it is: for when the way you lift has changed and the gym days
-  should follow now.
+- **A new plan is not a cold start.** `plan generate` reads the plan in place, how
+  the mesocycles you trained went against it, and your coach learnings. It refines
+  the arc rather than redrawing it. When the arc is what you want gone,
+  `plan generate --fresh` leaves the old plan out.
+- **`workout generate` replaces the days it covers.** With no option, that is the
+  next 28 days; `-m 5` is mesocycle 5. Your tweaks in those days go too, though
+  `workout rollback` brings them back. So make the big changes first (a
+  constraint, `plan generate`, `workout generate`) and tweak after. A wish that
+  must survive the next `workout generate` is a constraint.
+- **The coming week stays put.** It is Sunday and you run `workout generate`. The
+  next seven days are already in the athlete's calendar, and they may have read
+  them. The week planner keeps each of those sessions unless it writes the athlete
+  a sentence saying why it changes, and you see every change before you accept.
+  The days after that are written afresh. `./sm workout generate --help` lists the
+  options that change this.
 
 ## Choosing a model
 
@@ -861,15 +848,10 @@ config.
 - **The thinking model** answers every call that coaches: it writes the plan, it is
   the week planner that writes and adapts the sessions, and it reads your
   history. This is where quality matters. **The recommendation is the most
-  recent Claude Opus** (`anthropic/claude-opus-5.5` at the time of writing). The
-  author's 2026-08-18 benchmark of fifteen OpenRouter models ran on the same
-  two-goal season before Opus 5.5 came out. There, Claude Opus 5 wrote the best
-  14-week plan, and the only one derived from the athlete's per-day equipment
-  calendar. Be aware of the benchmark's other finding:
-  `google/gemini-3.1-pro-preview` ranked first overall because it was the only
-  model that reworked the schedule around both constraints dropped on it after
-  planning, while Opus 5, like five others, adapted nothing in that scenario. The
-  full measured comparison, with wall times, is in
+  recent Claude Opus** (`anthropic/claude-opus-5.5` at the time of writing). In the
+  author's fifteen-model test of August 2026, before Opus 5.5, Claude Opus 5 wrote
+  the best plan, and Gemini 3.1 Pro alone reworked the sessions around constraints
+  added after planning. The full comparison is in
   [docs/model_comparison_2026-08.md](docs/model_comparison_2026-08.md).
 - **The fast model** reads free-text chat messages: it sorts each one into one
   of a dozen intents, and copies out the values a message carries (a goal, a
