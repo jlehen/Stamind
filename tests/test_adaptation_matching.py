@@ -101,8 +101,14 @@ class TestAdaptAsksAboutAGuessedPairing(unittest.TestCase):
             self.assertEqual(questions[0]["activity_id"], "act_warmup")
             self.assertEqual(questions[0]["sport"], "strength_training")
 
+            activities = test_db.get_completed_activities("2026-06-03", "2026-06-03")
+            self.assertTrue(coach_service._today_workout_completed("2026-06-03", activities))
+
             # Say no: that warm-up was not the lift.
             coach_service.record_match_decision("act_warmup", "strength_training", False)
+
+            # `workout generate` no longer keeps the lift as done that day.
+            self.assertFalse(coach_service._today_workout_completed("2026-06-03", activities))
 
             # Asked once, not every run.
             self.assertEqual(coach_service.pending_match_questions("2026-06-03"), [])

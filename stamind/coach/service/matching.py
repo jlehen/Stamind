@@ -36,6 +36,7 @@ class MatchingMixin:
             start_date_obj=today_date_obj,
             history_days=1,
             minor_activity_load_threshold=config.minor_activity_load_threshold,
+            rejected_matches=self._db.get_rejected_matches(),
         )
         for result in matching:
             if not result['completed']:

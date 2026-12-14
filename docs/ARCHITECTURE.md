@@ -865,7 +865,7 @@ The athlete's answer to a planned-vs-completed pairing the matcher had to guess 
 ([§15](#a-pairing-the-matcher-had-to-guess-at-is-a-question-not-a-fact)). Written by
 `CoachService.record_match_decision`. Keyed by activity and sport, since a workout id goes
 stale on the next revision. Every adherence surface passes `db.get_rejected_matches()` into
-`analyze_adherence`, except `coach/service/matching.py:_today_workout_completed`.
+`analyze_adherence`.
 
 | Column            | Type       | Notes                                              |
 |-------------------|------------|----------------------------------------------------|
