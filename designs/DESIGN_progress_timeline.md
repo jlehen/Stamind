@@ -838,8 +838,9 @@ tab is the least visited and, in v1, frames the same PNG the bot sends. All
 three consume the §5 functions through `timeline_rows.build_timeline_payload` —
 CLI/bot directly, the web via `/api/timeline.png` (§6). Rollout
 order follows usage:
-CLI first (§10), which also honours the existing convention that the web API
-*tracks* the CLI feature set (ARCHITECTURE §8), rather than inverting it.
+CLI first (§10), which also honoured the convention that the web API *tracked* the
+CLI feature set, rather than inverting it. The web dashboard was cut on 3 Nov 2026; what
+this design says about the web tab is history.
 
 ### 7.1 CLI: `sm progress`
 

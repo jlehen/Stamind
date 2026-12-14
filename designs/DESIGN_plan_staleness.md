@@ -119,10 +119,8 @@ not recoverable, and writing the *current* profile would erase a genuine pending
   The snapshot is there and a version
   diff could render it beside goals/constraints/thresholds, but that is display surface
   (CLI renderer + web JSON + their tests) and independent of staleness. Natural follow-up.
-- **The web dashboard banner still does not name fields.** `stamind_web.py` compares
-  `plan_config_hash()` directly to avoid importing the engine (ARCHITECTURE.md §8); the
-  helpers it would need (`changed_plan_profile_fields`) live in `config.py` and are
-  reachable, but the banner is read-only and was left alone.
+- **The web dashboard banner never named fields.** The dashboard was cut on 3 Nov 2026,
+  banner included.
 - **The triplicated staleness-confirm flow stays triplicated.** `plans.py`,
   `workouts/generate.py` and `status.py` each render and stamp their own way — design smell
   B-8 (`design_audit/design_smells_2026-08-06.md`). It is why `status.py` warns without

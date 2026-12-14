@@ -266,12 +266,8 @@ as one batch when it was last superseded, so restoring its `MAX(archived_at)` ba
 resurrects exactly that set. `plan versions` surfaces the ids; the default (no
 `--macrocycle`) always steps to the chronologically previous version.
 
-**Web** shows the version axis but no longer drives it: the dashboard has since become
-read-only (ARCHITECTURE.md §8) and 405s every mutating verb, so the `POST /api/plan/rollback`
-this design originally shipped is gone — rolling back is a CLI action. What remains is
-`GET /api/plan/versions` and `GET /api/plan/diff`, behind a "Plan versions & compare" panel
-on the strategy card: each kept version with a per-version **Compare** button, and a footer
-pointing at `sm plan rollback --macrocycle <id>`.
+**Web.** The dashboard first drove a rollback through `POST /api/plan/rollback`, then only
+showed the versions. It was cut on 3 Nov 2026. Rolling back is a CLI action.
 
 ## 8. Limitations / non-goals
 
