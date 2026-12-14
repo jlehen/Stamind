@@ -14,12 +14,12 @@ from stamind.config import config
 #     Z1 Active Recovery   <55% FTP   IF~0.50 -> 0.0069
 #     Z2 Endurance       56-75%       IF~0.65 -> 0.0117
 #     Z3 Tempo           76-90%       IF~0.80 -> 0.0178
-#     Z4 Lactate Thresh  91-105%      IF~0.95 -> 0.0250
-#     Z5 VO2max          106-120%     IF~1.10 -> 0.0333
+#     Z4 Lactate Thresh  91-105%      IF~0.95 -> 0.0251
+#     Z5 VO2max          106-120%     IF~1.10 -> 0.0336
 #     Z6 Anaerobic       121-150%     IF~1.35 -> 0.0506
 #     Z7 Neuromuscular   >150%        IF~1.60 -> 0.0711  (open-ended; IF capped
 #                                                         at 1.60 as a sane max)
-POWER_ZONE_TSS_PER_SEC = (0.0069, 0.0117, 0.0178, 0.0250, 0.0333, 0.0506, 0.0711)
+POWER_ZONE_TSS_PER_SEC = (0.0069, 0.0117, 0.0178, 0.0251, 0.0336, 0.0506, 0.0711)
 # --- Heart-rate-zone TSS weights (TSS per second in each zone) --------------
 # Based on Joe Friel's hrTSS methodology ("The Cyclist's Training Bible"):
 # time spent in each HR zone, scaled to Lactate Threshold Heart Rate (LTHR),

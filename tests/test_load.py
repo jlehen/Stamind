@@ -39,11 +39,11 @@ class TestTheLoadModel(unittest.TestCase):
     # --- compute_load: the fallback hierarchy -----------------------------
     def test_load_uses_power(self):
         power = self._no_power()
-        power["power_zone4_sec"] = 3600   # 3600 * 0.0250 = 90.0
+        power["power_zone4_sec"] = 3600   # 3600 * 0.0251 = 90.36
         load, method, warning = load_math.compute_load(
             power, {f"zone{i}_sec": 720 for i in range(1, 6)}, rpe=6,
             duration_sec=3600)
-        self.assertEqual((load, method, warning), (90.0, "power", None))
+        self.assertEqual((load, method, warning), (90.4, "power", None))
 
     def test_load_uses_hr_with_good_coverage(self):
         hr = self._no_hr()
