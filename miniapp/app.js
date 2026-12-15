@@ -421,9 +421,9 @@ function delButton(xi, id, words) {
   return del;
 }
 
-// The sticky header's clock, reset, and past-log buttons take two taps within 1 s, like a
-// card's ✕, so brushing them while scrolling never triggers them by mistake; Undo and Order
-// stay single-tap (§1).
+// The sticky header's reset and resume buttons (Reset timer, Resume timer, Start over) take
+// two taps within 1 s, like a card's ✕, so brushing them while scrolling never triggers them
+// by mistake; Undo, Order, Start, and Edit stay single-tap (§1).
 function onHeaderTap(node, action) {
   node.addEventListener("click", () => {
     if (!armed || armed.key !== node) {
@@ -1204,13 +1204,14 @@ function wire() {
   ui.importClose.addEventListener("click", closeImport);
   ui.importInput.addEventListener("input", refreshImport);
   ui.importSend.addEventListener("click", sendImport);
-  onHeaderTap(ui.startClock, () => apply(logic.startClock(state, Date.now())));
+  ui.startClock.addEventListener("click", () => apply(logic.startClock(state, Date.now())));
   onHeaderTap(ui.resetClock, () => apply(logic.resetClock(state)));
   onHeaderTap(ui.resumeClock, () => applyUnrecorded(logic.resumeClock(state)));
   ui.undo.addEventListener("click", () => undo(logic.undoAll(history, state)));
   ui.finish.addEventListener("click", onFinish);
   onHeaderTap(ui.reset, startOver);
-  onHeaderTap(ui.edit, () => {
+  ui.edit.addEventListener("click", () => {
+    disarm();
     locked = !locked;
     render();
   });

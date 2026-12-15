@@ -123,7 +123,7 @@ test("a log Telegram does not take comes back as a sheet to copy", async (t) => 
   });
 });
 
-// The sticky header's clock, reset, and past-log buttons take two taps within 1 s (§1).
+// The sticky header's reset and resume buttons take two taps within 1 s (§1).
 async function tapHeader(page, selector) {
   await page.locator(selector).click();
   await page.locator(selector).click();
@@ -334,8 +334,8 @@ test("a gym log opens from the calendar locked, and Edit lets it be sent again",
     await page.locator(".tick").first().click({ force: true });
     assert.equal(await page.locator("#tally").textContent(), "· 3 sets done");
 
-    // Edit unlocks the cards and brings the bottom button back; the log keeps its day.
-    await tapHeader(page, "#edit");
+    // Edit unlocks the cards on one tap and brings the bottom button back; the log keeps its day.
+    await page.locator("#edit").click();
     assert.equal(await page.evaluate(() => window.__mainButton), true);
     assert.equal(await page.locator("#order").isVisible(), true);
     await page.locator(".card").first().locator(".set").first().locator(".step")
@@ -349,8 +349,8 @@ test("a gym log opens from the calendar locked, and Edit lets it be sent again",
     // (DESIGN_strength_progress.md §6).
     assert.deepEqual(sent.x[1], { ...LOGGED_DAY.gym.l.x[1], w: [] });
 
-    // Lock puts the cards out of reach again, and Telegram's ← returns to the calendar.
-    await tapHeader(page, "#edit");
+    // Lock puts the cards out of reach again on one tap, and Telegram's ← returns to the calendar.
+    await page.locator("#edit").click();
     assert.equal(await page.locator(".step").first().isVisible(), false);
     assert.equal(await page.evaluate(() => window.__backButton), true);
     await page.evaluate(() => window.__backClick());
@@ -396,7 +396,7 @@ test("a reopened page shows the running clock before the exercises arrive", asyn
     await page.goto(`${site}/`, { waitUntil: "networkidle" });
     await page.waitForSelector(".card");
     assert.match(await page.locator("#clocks").getAttribute("class"), /\bidle\b/);
-    await tapHeader(page, "#start-clock");
+    await page.locator("#start-clock").click();
     assert.doesNotMatch(await page.locator("#clocks").getAttribute("class"), /\bidle\b/);
 
     let release;
@@ -539,29 +539,36 @@ test("a card's ✕ deletes on the second tap, and a tap elsewhere lets it go", a
   });
 });
 
-test("header clock and reset buttons take two taps within 1 second; Order stays one tap",
+test("header reset buttons take two taps within 1 second; Start and Order stay one tap",
      async (t) => {
   await onPhone(t, async (page, site) => {
     await openTwoCards(page, site);
     const start = page.locator("#start-clock");
+    const resetClock = page.locator("#reset-clock");
     const reset = page.locator("#reset");
 
-    // First tap arms Start without starting the clock; tapping Start over switches what is armed.
+    // Start starts the clock on one tap and swaps to Reset timer.
     await start.click();
-    assert.match(await start.getAttribute("class"), /\barmed\b/);
-    assert.match(await page.locator("#clocks").getAttribute("class"), /\bidle\b/);
+    assert.doesNotMatch(await page.locator("#clocks").getAttribute("class"), /\bidle\b/);
+    assert.equal(await resetClock.isVisible(), true);
+
+    // First tap arms Reset timer without resetting; tapping Start over switches what is armed.
+    await resetClock.click();
+    assert.match(await resetClock.getAttribute("class"), /\barmed\b/);
+    assert.doesNotMatch(await page.locator("#clocks").getAttribute("class"), /\bidle\b/);
     await reset.click();
-    assert.doesNotMatch(await start.getAttribute("class"), /\barmed\b/);
+    assert.doesNotMatch(await resetClock.getAttribute("class"), /\barmed\b/);
     assert.match(await reset.getAttribute("class"), /\barmed\b/);
 
     // Waiting 1 second disarms the button by itself.
     await page.waitForTimeout(1200);
     assert.doesNotMatch(await reset.getAttribute("class"), /\barmed\b/);
 
-    // Two taps within 1 second start the clock and disarm Start; Order opens on one tap.
-    await tapHeader(page, "#start-clock");
-    assert.doesNotMatch(await page.locator("#clocks").getAttribute("class"), /\bidle\b/);
-    assert.equal(await page.locator("#reset-clock").isVisible(), true);
+    // Two taps within 1 second reset the clock and disarm Reset timer; Order opens on one tap.
+    await tapHeader(page, "#reset-clock");
+    assert.match(await page.locator("#clocks").getAttribute("class"), /\bidle\b/);
+    assert.equal(await start.isVisible(), true);
+    assert.doesNotMatch(await resetClock.getAttribute("class"), /\barmed\b/);
     await page.locator("#order").click();
     assert.equal(await page.locator("#order-sheet").isVisible(), true);
   });
@@ -883,7 +890,7 @@ test("gym logger Export for LLM: hidden without match, opens sheet with Copy all
     await page.goto(pastUrl, { waitUntil: "networkidle" });
     await page.waitForSelector(".card");
     assert.equal(await page.locator("#export-llm").isVisible(), false);
-    await tapHeader(page, "#edit");
+    await page.locator("#edit").click();
     assert.equal(await page.locator("#export-llm").isVisible(), false);
   });
 });
@@ -1217,7 +1224,7 @@ test("gym logger Import from text: visibility in Telegram, plain browser, and pa
     await page.goto(pastUrl, { waitUntil: "networkidle" });
     await page.waitForSelector(".card");
     assert.equal(await page.locator("#import-text").isVisible(), false);
-    await tapHeader(page, "#edit");
+    await page.locator("#edit").click();
     assert.equal(await page.locator("#import-text").isVisible(), false);
   });
 
@@ -2270,7 +2277,7 @@ test("past gym log shows back and tab bar, Gym tab opens coming session, back cl
     assert.equal(await page.locator("#tab-bar").isVisible(), true);
 
     // Opening a gym sheet and pressing ← closes the sheet without leaving the page.
-    await tapHeader(page, "#edit");
+    await page.locator("#edit").click();
     await page.locator("#order").click();
     assert.equal(await page.locator("#order-sheet").isVisible(), true);
     await page.evaluate(() => window.__backClick());
