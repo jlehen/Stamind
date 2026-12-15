@@ -20,7 +20,7 @@ from tests.helpers import (
 from stamind import calendar_days, clock, settings
 from stamind.cli import status
 from stamind.cli.data import publish
-from stamind.cli.render import calendar_files, calendar_page, plan_page
+from stamind.cli.render import calendar_files, calendar_page, plan_page, progress_page
 from stamind.config import config
 from stamind.db import Database
 from stamind.db.strength import ACTIVE, GARMIN, STRENGTH_TYPE
@@ -1036,9 +1036,15 @@ class ButtonTest(FilesTestCase):
         # Unpublished calendar ignores a stray gym argument.
         unpub = calendar_page.calendar_url(cal, datetime(2026, 9, 30, 7, 2), "", gym=gym)
         self.assertNotIn("&gym=", unpub)
-        # Whole published keyboard stays under Telegram's ~9.9 KB limit with max gym + calendar.
+        # Whole published keyboard stays under Telegram's ~9.9 KB limit with max gym +
+        # calendar plus bucket-only Plan and Progress cells.
         gym_url = f"https://jlehen.github.io/Stamind/miniapp/#z={gym}{storage}"
-        self.assertLess(len(url.encode()) + len(gym_url.encode()), 9500)
+        plan_url = plan_page.published_plan_url(storage)
+        prog_url = progress_page.progress_url(storage)
+        self.assertEqual(plan_url, f"{plan_page.PAGE_URL}#{storage.lstrip('&')}")
+        self.assertEqual(prog_url, f"{progress_page.PAGE_URL}#{storage.lstrip('&')}")
+        total = sum(len(u.encode()) for u in (url, gym_url, plan_url, prog_url))
+        self.assertLess(total, 9500)
 
     def test_no_bucket_means_no_status_line(self):
         use_storage(self, bucket_name=None)

@@ -43,9 +43,10 @@ DAYS_AHEAD = 42
 # Packed-bytes URL budget; reserves 256 B (DESIGN_progress_page.md §5) and 128 B
 # (DESIGN_strength_progress.md §8) out of the 5 KB share (DESIGN_calendar_miniapp.md §8).
 BUDGET_BYTES = 5 * 1024 - 256 - 128
-# Where published, "Goals & plan" leaves the keyboard and hands its 2 KB budget to the
-# calendar button so `&gym=` fits inside it (DESIGN_page_navigation.md §3.3).
-PUBLISHED_BUDGET_BYTES = BUDGET_BYTES + 2 * 1024
+# Where published, 🎯 (Plan) and 📈 (Progress) carry only bucket params (~256 B each;
+# Progress is already reserved in BUDGET_BYTES), leaving the rest of Plan's 2 KB snapshot
+# budget to Calendar so `&gym=` fits inside it (DESIGN_page_navigation.md §3.3, §3.6).
+PUBLISHED_BUDGET_BYTES = BUDGET_BYTES + 2 * 1024 - 256
 
 # The keys of the messages the calendar sends back (§6, DESIGN_calendar_signals.md §5.1).
 DAY_REQUEST = "calendar_day"

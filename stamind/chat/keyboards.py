@@ -15,20 +15,22 @@ from stamind.clock import day_str, parse_date
 from stamind.sports import canonical_sport
 from stamind.types import Workout
 
-# The Progress label: dropped from the keyboard where published (tab bar reaches it),
-# else runs `progress --chart` (DESIGN_page_navigation.md §3.6).
+# The Progress label: command button unpublished; published uses `PUBLISHED_PROGRESS_LABEL`
+# as a bucket-only page cell (DESIGN_page_navigation.md §3.6).
 PROGRESS_LABEL = "📈 Progress"
+TALK_LABEL = "💬 Talk to me"
+PUBLISHED_TALK_LABEL = "💬 Talk"
 
 # Reply-keyboard label → fixed argv; None arms free-text capture (§5.1/§5.2).
-# Buttons never reach beyond this table; the keyboard renders it two per row, in order,
-# with the calendar cell in the second place and the "Goals & plan" cell in the fourth.
+# Buttons never reach beyond this table; the unpublished keyboard renders it two per row,
+# in order, with the calendar cell in the second place and "Goals & plan" in the fourth.
 SIMPLE_KEYBOARD = [
     ("📅 Today", TODAY_ARGV),
     (PROGRESS_LABEL, ["progress", "--chart"]),
-    ("💬 Talk to me", None),
+    (TALK_LABEL, None),
 ]
 
-# The keyboard renders the table two labels per row, in order.
+# The keyboard renders the unpublished table two labels per row, in order.
 KEYBOARD_LABELS_PER_ROW = 2
 
 
@@ -38,25 +40,37 @@ CALENDAR_LABEL = "🗓 Calendar"
 CALENDAR_SLOT = 1
 
 # The "Goals & plan" page's button, in the place "🎯 Goals" and "🧭 My plan" had
-# (DESIGN_calendar_miniapp.md §3.7).
+# (DESIGN_calendar_miniapp.md §3.7), and the compact icon cells used where published.
 PLAN_LABEL = "🎯 Goals & plan"
 PLAN_SLOT = 3
+PUBLISHED_PLAN_LABEL = "🎯"
+PUBLISHED_PROGRESS_LABEL = "📈"
 
 
 def simple_keyboard_rows(
-    gym: Any = None, calendar: Any = None, plan: Any = None, published: bool = False,
+    gym: Any = None,
+    calendar: Any = None,
+    plan: Any = None,
+    progress: Any = None,
+    published: bool = False,
 ) -> List[List[Any]]:
-    """The §5.1 reply keyboard's labels in the rows the bot attaches. `gym`, a label or a
-    (label, url) pair, takes the first row alone (DESIGN_gym_logger.md §6); `calendar` and
-    `plan` are page cells in their slots (DESIGN_calendar_miniapp.md §6, §3.7). Where
-    `published`, Plan and Progress leave the keyboard for the pages' tab bar
-    (DESIGN_page_navigation.md §3.6)."""
-    cells: List[Any] = [label for label, _ in SIMPLE_KEYBOARD]
+    """The §5.1 reply keyboard's labels in the rows the bot attaches. Unpublished: `gym`,
+    a label or (label, url) pair, takes the first row alone (DESIGN_gym_logger.md §6), and
+    `calendar` and `plan` sit in their slots (DESIGN_calendar_miniapp.md §6, §3.7). Where
+    `published`, `gym` (when due) and `calendar` share the top row, and Today, Talk, 🎯 and
+    📈 share the bottom row (DESIGN_page_navigation.md §3.6)."""
     if published:
-        cells.remove(PROGRESS_LABEL)
+        top = [cell for cell in (gym, calendar) if cell is not None]
+        bottom: List[Any] = [SIMPLE_KEYBOARD[0][0], PUBLISHED_TALK_LABEL]
+        if plan is not None:
+            bottom.append(plan)
+        if progress is not None:
+            bottom.append(progress)
+        return ([top] if top else []) + [bottom]
+    cells: List[Any] = [label for label, _ in SIMPLE_KEYBOARD]
     if calendar is not None:
         cells.insert(CALENDAR_SLOT, calendar)
-    if plan is not None and not published:
+    if plan is not None:
         cells.insert(PLAN_SLOT, plan)
     rows: List[List[Any]] = [cells[i:i + KEYBOARD_LABELS_PER_ROW]
                              for i in range(0, len(cells), KEYBOARD_LABELS_PER_ROW)]
@@ -139,10 +153,11 @@ SIMPLE_WELCOME = (
 PUBLISHED_SIMPLE_WELCOME = (
     "Hi! I'm your training coach 🏃\n\n"
     "Use the buttons below:\n"
+    "🗓 Calendar — your weeks at a glance, and how each one went\n"
     "📅 Today — today's session\n"
-    "🗓 Calendar — your weeks at a glance; the bar at its bottom opens 🎯 Plan and "
-    "📈 Progress\n"
-    "💬 Talk to me — anything I should know (tired, busy, sore…)\n\n"
+    "💬 Talk — anything I should know (tired, busy, sore…)\n"
+    "🎯 — your goals and training plan\n"
+    "📈 — how your weeks and mesocycles went\n\n"
     "Or just write to me in your own words."
 )
 
@@ -182,6 +197,8 @@ def keyboard_action(text: str) -> Optional[Tuple[str, Optional[List[str]]]]:
     """What a simple-keyboard tap maps to: ("run", argv), ("capture", None), or None
     when the text isn't a keyboard label."""
     stripped = (text or "").strip()
+    if stripped == PUBLISHED_TALK_LABEL:
+        return ("capture", None)
     for label, argv in SIMPLE_KEYBOARD:
         if stripped == label:
             return ("run", list(argv)) if argv else ("capture", None)

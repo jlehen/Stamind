@@ -199,7 +199,7 @@ class GymKeyboardTest(unittest.TestCase):
         self.db = bind_test_db(test_db_path("test_chat_process.db"))
         # The page cells have their own case below; here they are fixed cells.
         patcher = mock.patch.object(ChatBot, "_page_buttons",
-                                    return_value=(self.CALENDAR, self.PLAN))
+                                    return_value=(self.CALENDAR, self.PLAN, None))
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -247,7 +247,7 @@ class GymButtonRefreshTest(unittest.IsolatedAsyncioTestCase):
         self.db = bind_test_db(test_db_path("test_chat_process.db"))
         patcher = mock.patch.object(
             ChatBot, "_page_buttons",
-            return_value=(GymKeyboardTest.CALENDAR, GymKeyboardTest.PLAN))
+            return_value=(GymKeyboardTest.CALENDAR, GymKeyboardTest.PLAN, None))
         patcher.start()
         self.addCleanup(patcher.stop)
         self.today = clock.today_str()
@@ -336,9 +336,9 @@ class CalendarKeyboardTest(unittest.TestCase):
         self.assertTrue(plan[1].startswith(plan_page.PAGE_URL + "#c="), plan[1])
         self.assertEqual(rows, keyboards.simple_keyboard_rows(calendar=(label, url), plan=plan))
 
-    def test_where_the_pages_are_published_keyboard_trims_to_calendar_and_carries_gym(self):
-        """DESIGN_page_navigation.md §3.3, §3.6: Plan and Progress leave the published
-        keyboard for the tab bar, and Calendar carries the coming gym session as `gym=`."""
+    def test_where_the_pages_are_published_keyboard_uses_two_compact_rows_and_carries_gym(self):
+        """DESIGN_page_navigation.md §3.3, §3.6: published keyboard puts Gym + Calendar on
+        row 1 (Calendar carrying `gym=`), and Today, Talk, bucket-only 🎯 and 📈 on row 2."""
         save_workout(
             self.db, date=clock.today_str(), sport_type="strength_training",
             title="Gym A", prescribed_sets=[GymKeyboardTest.BELT_SQUAT],
@@ -346,25 +346,34 @@ class CalendarKeyboardTest(unittest.TestCase):
         storage = "&k=key&b=pages&f=1"
         with mock.patch.object(page_files, "button_params", return_value=storage):
             _kind, rows = build_chat_bot(self)._keyboard(42)
-        self.assertEqual(len(rows), 3)
+        self.assertEqual(len(rows), 2)
         gym_label, gym_url = rows[0][0]
         self.assertEqual(gym_label, "🏋️ Log today's gym")
         expected_packed = gym_url.split("#z=")[1].split("&k=")[0]
-        self.assertEqual(rows[1][0], "📅 Today")
-        cal_label, cal_url = rows[1][1]
+        cal_label, cal_url = rows[0][1]
         self.assertEqual(cal_label, keyboards.CALENDAR_LABEL)
         self.assertIn(f"{storage}&gym={expected_packed}", cal_url)
-        self.assertEqual(rows[2], ["💬 Talk to me"])
+        self.assertEqual(rows[1][:2], ["📅 Today", keyboards.PUBLISHED_TALK_LABEL])
+        plan_label, plan_url = rows[1][2]
+        prog_label, prog_url = rows[1][3]
+        self.assertEqual(plan_label, keyboards.PUBLISHED_PLAN_LABEL)
+        self.assertEqual(plan_url, f"{plan_page.PAGE_URL}#k=key&b=pages&f=1")
+        self.assertEqual(prog_label, keyboards.PUBLISHED_PROGRESS_LABEL)
+        self.assertEqual(prog_url, f"{progress_page.PAGE_URL}#k=key&b=pages&f=1")
 
     def test_where_the_pages_are_published_without_gym_calendar_carries_no_gym_param(self):
         storage = "&k=key&b=pages&f=1"
         with mock.patch.object(page_files, "button_params", return_value=storage):
             _kind, rows = build_chat_bot(self)._keyboard(42)
         self.assertEqual(len(rows), 2)
-        self.assertEqual(rows[0][0], "📅 Today")
-        self.assertEqual(rows[0][1][0], keyboards.CALENDAR_LABEL)
-        self.assertNotIn("&gym=", rows[0][1][1])
-        self.assertEqual(rows[1], ["💬 Talk to me"])
+        self.assertEqual(len(rows[0]), 1)
+        self.assertEqual(rows[0][0][0], keyboards.CALENDAR_LABEL)
+        self.assertNotIn("&gym=", rows[0][0][1])
+        self.assertEqual(rows[1][:2], ["📅 Today", keyboards.PUBLISHED_TALK_LABEL])
+        self.assertEqual(rows[1][2], (keyboards.PUBLISHED_PLAN_LABEL,
+                                      f"{plan_page.PAGE_URL}#k=key&b=pages&f=1"))
+        self.assertEqual(rows[1][3], (keyboards.PUBLISHED_PROGRESS_LABEL,
+                                      f"{progress_page.PAGE_URL}#k=key&b=pages&f=1"))
 
 
 class BackAfterRestartTest(unittest.IsolatedAsyncioTestCase):

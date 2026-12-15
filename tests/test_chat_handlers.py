@@ -129,19 +129,21 @@ class MessageHandlerTest(unittest.IsolatedAsyncioTestCase):
     async def test_the_talk_to_me_tap_arms_the_chat_for_one_message(self):
         """§5.2: the tap only keeps an unroutable message from bouncing, and it is spent
         by the next message whether the router placed it or not."""
-        chat_bot = build_chat_bot(self)
-        started = record_commands(self, chat_bot)
-        update, replied = message_update(text="💬 Talk to me")
-        await chat_bot.on_message(update, SimpleNamespace(bot=chat_bot.bot))
-        self.assertEqual(started, [])
-        self.assertIn(42, chat_bot.armed)
-        with routes_to(chat_bot, "unclear"):
-            update, _replied = message_update(text="the boiler broke")
-            await chat_bot.on_message(update, SimpleNamespace(bot=chat_bot.bot))
-        self.assertEqual(
-            started, [(42, ["bot", "capture", "note", "the boiler broke"], False, "bot")]
-        )
-        self.assertNotIn(42, chat_bot.armed)
+        for label in ("💬 Talk to me", "💬 Talk"):
+            with self.subTest(label=label):
+                chat_bot = build_chat_bot(self)
+                started = record_commands(self, chat_bot)
+                update, replied = message_update(text=label)
+                await chat_bot.on_message(update, SimpleNamespace(bot=chat_bot.bot))
+                self.assertEqual(started, [])
+                self.assertIn(42, chat_bot.armed)
+                with routes_to(chat_bot, "unclear"):
+                    update, _replied = message_update(text="the boiler broke")
+                    await chat_bot.on_message(update, SimpleNamespace(bot=chat_bot.bot))
+                self.assertEqual(
+                    started, [(42, ["bot", "capture", "note", "the boiler broke"], False, "bot")]
+                )
+                self.assertNotIn(42, chat_bot.armed)
 
     async def test_router_intent_setting_sends_intent_before_any_reply_or_command(self):
         cases = [

@@ -204,24 +204,21 @@ run, and Telegram's ← and bottom button would keep the state of the page she j
 
 ### 3.6 The chat keyboard
 
-Where the pages are published, the keyboard keeps 🏋️ (when a gym session is coming),
-📅 Today, 💬 Talk to me and 🗓 Calendar. 🎯 Goals & plan and 📈 Progress leave it: the tab bar
-reaches them. `simple_keyboard_rows` drops the "📈 Progress" text cell there, which would
-otherwise come back and run the terminal's chart in the chat. Where the pages are not
-published, the keyboard stays as it is today, and no page shows a tab bar.
+*Amended 2026-12-15:* Where the pages are published, the keyboard stays at two rows while bringing
+Plan and Progress back as compact bucket-only icon cells:
 
-`/start`, `/help` and the routed `"help"` intent (`chat/messages.py`) send a published variant
-of the welcome and help cards (`keyboards.SIMPLE_WELCOME`, `SIMPLE_HELP`), which says:
-"🗓 Calendar — your weeks at a glance; the bar at its bottom opens 🎯 Plan and 📈 Progress".
-The tab is "🎯 Plan" everywhere in the published text.
+- Row 1: 🏋️ (when a gym session is coming) beside 🗓 Calendar.
+- Row 2: 📅 Today, 💬 Talk, 🎯 (Plan, bucket-only, no snapshot or `gym=`) and 📈 (Progress,
+  bucket-only, no `gym=`).
 
-Three chat replies name a button that leaves the keyboard. `routing.PUBLISHED_PAGE_REPLIES`,
-which the bot reads before `ROUTER_PAGE_REPLIES`, gets:
-
-- `show_progress`: "Open 🗓 Calendar below, then 📈 Progress at its bottom, to see how your
-  weeks went."
-- `show_plan`: "Open 🗓 Calendar below, then 🎯 Plan at its bottom, to see your plan."
-- `show_goals`: "Open 🗓 Calendar below, then 🎯 Plan at its bottom, to see your goals."
+`calendar_page.PUBLISHED_BUDGET_BYTES` reserves 256 B for 🎯 out of Plan's former 2 KB snapshot
+budget (📈 is already reserved in `BUDGET_BYTES`), keeping all four page buttons under Telegram's
+keyboard size limit. Opening 🎯 or 📈 directly from the chat shows three bottom tabs (Calendar,
+Plan, Progress) since 🏋️ sits on the row above; opening 🗓 Calendar or 🏋️ keeps all four.
+`/start`, `/help`, routed `"help"` and `routing.PUBLISHED_PAGE_REPLIES` name `🗓 Calendar`,
+`📅 Today`, `💬 Talk`, `🎯` and `📈` directly (`keyboard_action` accepts both `"💬 Talk"` and
+`"💬 Talk to me"`). Where the pages are not published, the keyboard stays as before, and no page
+shows a tab bar.
 
 ### 3.7 Telegram's settings, set by each page as it loads
 
@@ -423,7 +420,9 @@ existing links.
 Ruled by the author on 2026-12-13:
 
 1. The tab bar sits at the bottom of the screen.
-2. Where the pages are published, the keyboard keeps 🏋️ and 🗓 Calendar only.
+2. Where the pages are published, the keyboard keeps 🏋️ and 🗓 Calendar only (later amended
+   2026-12-15 to a two-row layout with 🏋️ + 🗓 Calendar on row 1 and 📅 Today + 💬 Talk + 🎯 + 📈
+   on row 2, see §3.6).
 3. ← steps back through taps on objects only. Switching tabs adds no step.
 4. The gym page shows the tab bar at all times, mid-session included.
 5. A day's sheet links to its mesocycle, and a week's sheet to Progress. Not chosen: a goal on a

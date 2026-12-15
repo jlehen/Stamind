@@ -23,6 +23,15 @@ from stamind.sports import canonical_sport
 from stamind.cli.render.calendar_page import VERSION
 from stamind.cli.render.session_lines import sport_emoji
 
+# The page the Pages deploy publishes beside the calendar (DESIGN_progress_page.md §3).
+PAGE_URL = "https://jlehen.github.io/Stamind/miniapp/progress.html"
+
+
+def progress_url(storage: str) -> str:
+    """The page's address: no snapshot, only the bucket params `storage` carries
+    (DESIGN_progress_page.md §5)."""
+    return f"{PAGE_URL}#{storage.lstrip('&')}"
+
 
 def sport(grade: SportGrade) -> Dict[str, Any]:
     """One sport of an ended week: what the Weeks tab's line and its opened lines show, and

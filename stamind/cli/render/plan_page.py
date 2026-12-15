@@ -84,6 +84,12 @@ def plan_url(cal: Calendar, at: datetime, storage: str = "") -> str:
     return f"{PAGE_URL}#c={packed}{storage}"
 
 
+def published_plan_url(storage: str) -> str:
+    """The published button's address: no snapshot, only the bucket params `storage`
+    carries so the page reads the plan file from storage (DESIGN_page_navigation.md §3.6)."""
+    return f"{PAGE_URL}#{storage.lstrip('&')}"
+
+
 def plan_file(cal: Calendar, at: datetime,
               docs: Optional[Dict[str, str]] = None,
               calendar_last: Optional[str] = None) -> Dict[str, Any]:

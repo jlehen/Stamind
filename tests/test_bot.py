@@ -140,6 +140,7 @@ class SimpleKeyboardTest(unittest.TestCase):
 
     def test_capture_button_arms_instead_of_running(self):
         self.assertEqual(keyboards.keyboard_action("💬 Talk to me"), ("capture", None))
+        self.assertEqual(keyboards.keyboard_action("💬 Talk"), ("capture", None))
 
     def test_welcome_names_every_keyboard_label(self):
         """The welcome teaches the keyboard, so a relabelled button cannot drift out of it
@@ -158,12 +159,21 @@ class SimpleKeyboardTest(unittest.TestCase):
 
     def test_published_welcome_and_replies_match_the_published_keyboard(self):
         """DESIGN_page_navigation.md §3.6: published welcome/help name every published
-        keyboard label in order, and published page replies name no removed button."""
+        keyboard label in order, and published page replies name the compact icon buttons."""
         rows = keyboards.simple_keyboard_rows(
-            calendar=(keyboards.CALENDAR_LABEL, "u"), published=True,
+            calendar=(keyboards.CALENDAR_LABEL, "u"),
+            plan=(keyboards.PUBLISHED_PLAN_LABEL, "u"),
+            progress=(keyboards.PUBLISHED_PROGRESS_LABEL, "u"),
+            published=True,
         )
         labels = [cell[0] if isinstance(cell, tuple) else cell for row in rows for cell in row]
-        self.assertEqual(labels, ["📅 Today", keyboards.CALENDAR_LABEL, "💬 Talk to me"])
+        self.assertEqual(labels, [
+            keyboards.CALENDAR_LABEL,
+            "📅 Today",
+            keyboards.PUBLISHED_TALK_LABEL,
+            keyboards.PUBLISHED_PLAN_LABEL,
+            keyboards.PUBLISHED_PROGRESS_LABEL,
+        ])
         buttons = (
             keyboards.PUBLISHED_SIMPLE_WELCOME
             .split("Use the buttons below:\n")[1]
@@ -177,10 +187,19 @@ class SimpleKeyboardTest(unittest.TestCase):
             set(routing.PUBLISHED_PAGE_REPLIES),
             {"show_progress", "show_plan", "show_goals"},
         )
+        self.assertIn(
+            f"{keyboards.PUBLISHED_PROGRESS_LABEL} below",
+            routing.PUBLISHED_PAGE_REPLIES["show_progress"],
+        )
+        for intent in ("show_plan", "show_goals"):
+            self.assertIn(
+                f"{keyboards.PUBLISHED_PLAN_LABEL} below",
+                routing.PUBLISHED_PAGE_REPLIES[intent],
+                intent,
+            )
         for intent, reply in routing.PUBLISHED_PAGE_REPLIES.items():
-            self.assertIn(keyboards.CALENDAR_LABEL, reply, intent)
             self.assertNotIn(keyboards.PLAN_LABEL, reply, intent)
-            self.assertNotIn(f"{keyboards.PROGRESS_LABEL} below", reply, intent)
+            self.assertNotIn(keyboards.PROGRESS_LABEL, reply, intent)
 
     def test_non_label_text_is_not_a_button(self):
         self.assertIsNone(keyboards.keyboard_action("show me my week"))
@@ -275,9 +294,9 @@ class GymButtonTest(unittest.TestCase):
         self.assertIsNone(keyboards.keyboard_action(keyboards.CALENDAR_LABEL))
         self.assertIsNone(keyboards.keyboard_action(keyboards.PLAN_LABEL))
 
-    def test_progress_stays_a_command_unpublished_and_leaves_the_published_keyboard(self):
+    def test_progress_stays_a_command_unpublished_and_uses_compact_rows_when_published(self):
         """DESIGN_progress_page.md §5, DESIGN_page_navigation.md §3.6: unpublished keeps the
-        command button; published drops Plan and Progress for the bottom tab bar."""
+        command button; published puts Gym + Calendar on row 1 and Today, Talk, 🎯, 📈 on row 2."""
         self.assertEqual(keyboards.simple_keyboard_rows()[0], ["📅 Today", "📈 Progress"])
         self.assertEqual(
             keyboards.keyboard_action(keyboards.PROGRESS_LABEL), ("run", ["progress", "--chart"])
@@ -285,10 +304,20 @@ class GymButtonTest(unittest.TestCase):
         self.assertIn("📈 Progress — how your weeks and mesocycles went",
                       keyboards.SIMPLE_WELCOME)
         cal = (keyboards.CALENDAR_LABEL, "https://x/calendar.html#c=eJw")
+        plan = (keyboards.PUBLISHED_PLAN_LABEL, "https://x/plan.html#k=1")
+        prog = (keyboards.PUBLISHED_PROGRESS_LABEL, "https://x/progress.html#k=1")
         gym = ("🏋️ Log today's gym", "https://x/#z=e30")
         self.assertEqual(
-            keyboards.simple_keyboard_rows(gym=gym, calendar=cal, published=True),
-            [[gym], ["📅 Today", cal], ["💬 Talk to me"]],
+            keyboards.simple_keyboard_rows(
+                gym=gym, calendar=cal, plan=plan, progress=prog, published=True,
+            ),
+            [[gym, cal], ["📅 Today", keyboards.PUBLISHED_TALK_LABEL, plan, prog]],
+        )
+        self.assertEqual(
+            keyboards.simple_keyboard_rows(
+                calendar=cal, plan=plan, progress=prog, published=True,
+            ),
+            [[cal], ["📅 Today", keyboards.PUBLISHED_TALK_LABEL, plan, prog]],
         )
 
     def test_the_gym_label_is_not_a_command(self):
