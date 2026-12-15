@@ -2461,3 +2461,99 @@ test("calendar upcoming gym opens live logger, keeps Export, handles Gym tab and
     );
   });
 });
+
+test("calendar Today button hides on today's month, jumps back in Grid and List, and clears note",
+     async (t) => {
+  await onPhone(t, async (page, site) => {
+    const keyParam = "IiDj40QCoCdJWU3MtQSdXiIUxAfdHa2tsSjfchSeSAg";
+    const files = storage.storageFromHash(`#k=${keyParam}&b=test-b&f=123`);
+    const indexUrl = storage.fileUrl(files, await storage.fileName(files.key, storage.INDEX));
+    const sepUrl = storage.fileUrl(files, await storage.fileName(files.key, "calendar/2026-09"));
+    const novUrl = storage.fileUrl(files, await storage.fileName(files.key, "calendar/2026-11"));
+    const decUrl = storage.fileUrl(files, await storage.fileName(files.key, "calendar/2026-12"));
+    const janUrl = storage.fileUrl(files, await storage.fileName(files.key, "calendar/2027-01"));
+
+    const indexBody = await sealFile(files.key, {
+      v: 1, at: "2026-12-15T08:00", today: "2026-12-15",
+      from: "2026-11-15", to: "2027-01-15", first: "2026-09", last: "2027-01",
+      goal: null, goals: [], meso: [],
+    });
+    const sepBody = await sealFile(files.key, { v: 1, days: {}, weeks: {}, sheets: {} });
+    const novBody = await sealFile(files.key, { v: 1, days: {}, weeks: {}, sheets: {} });
+    const decBody = await sealFile(files.key, {
+      v: 1, weeks: {}, sheets: {},
+      days: {
+        "2026-12-15": {
+          x: [{ i: "🚴", l: "Tempo", g: "ahead" }],
+          ahead: [{ i: "🚴", t: "Tempo Ride", g: "ahead", n: "60 min" }],
+          sheet: [["Planned", ["🚴 Tempo Ride — 60 min"]]],
+        },
+      },
+    });
+    const janBody = await sealFile(files.key, {
+      v: 1, weeks: {}, sheets: {},
+      days: {
+        "2027-01-05": {
+          x: [{ i: "🏃", l: "Easy", g: "ahead" }],
+          ahead: [{ i: "🏃", t: "Easy Run", g: "ahead", n: "40 min" }],
+          sheet: [["Planned", ["🏃 Easy Run — 40 min"]]],
+        },
+      },
+    });
+
+    await page.route("https://storage.googleapis.com/**", async (route) => {
+      const url = route.request().url();
+      const map = {
+        [indexUrl]: indexBody, [sepUrl]: sepBody, [novUrl]: novBody,
+        [decUrl]: decBody, [janUrl]: janBody,
+      };
+      if (map[url]) {
+        await route.fulfill({ status: 200, body: map[url] });
+        return;
+      }
+      await route.fulfill({ status: 404 });
+    });
+
+    // Opens on an out-of-range month clamped to September 2026: Today shows and clears the note.
+    await page.goto(`${site}/calendar.html#mo=2026-01&${files.query}`,
+                    { waitUntil: "networkidle" });
+    assert.equal(await page.locator("#title").textContent(), "September 2026");
+    assert.equal(await page.locator("#today").isVisible(), true);
+    assert.equal(await page.locator("#range-note").isVisible(), true);
+    // Longest month title + Today fits inside 390px without horizontal overflow or arrow shift.
+    const fit = await page.evaluate(() => {
+      const title = document.getElementById("title").getBoundingClientRect();
+      const today = document.getElementById("today").getBoundingClientRect();
+      const next = document.getElementById("next").getBoundingClientRect();
+      return {
+        overflow: document.documentElement.scrollWidth > window.innerWidth,
+        ordered: title.right <= today.left && today.right <= next.left,
+      };
+    });
+    assert.deepEqual(fit, { overflow: false, ordered: true });
+
+    await page.locator("#today").click();
+    await page.waitForFunction(
+      () => document.querySelectorAll(".cell.today").length === 1,
+    );
+    assert.equal(await page.locator("#title").textContent(), "December 2026");
+    assert.equal(await page.locator("#today").isVisible(), false);
+    assert.equal(await page.locator("#range-note").isVisible(), false);
+
+    // Works in List view too and keeps the active tab and sub-tab.
+    await page.locator("#tab-list").click();
+    await page.locator("#tab-planned").click();
+    await page.locator("#next").click();
+    assert.equal(await page.locator("#title").textContent(), "January 2027");
+    assert.equal(await page.locator("#today").isVisible(), true);
+    await page.locator("#today").click();
+    assert.equal(await page.locator("#title").textContent(), "December 2026");
+    assert.equal(await page.locator("#today").isVisible(), false);
+    assert.equal(await page.locator("#list-view").isVisible(), true);
+    assert.equal(await page.locator("#tab-planned").getAttribute("aria-pressed"), "true");
+
+    // Unreadable calendar keeps Today hidden.
+    await page.goto(`${site}/calendar.html`, { waitUntil: "networkidle" });
+    assert.equal(await page.locator("#today").isVisible(), false);
+  });
+});

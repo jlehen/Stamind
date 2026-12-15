@@ -15,6 +15,7 @@ let nav = null;
 const ui = {
   title: document.getElementById("title"),
   prev: document.getElementById("prev"),
+  today: document.getElementById("today"),
   next: document.getElementById("next"),
   viewTabs: document.getElementById("view-tabs"),
   tabGrid: document.getElementById("tab-grid"),
@@ -225,11 +226,20 @@ function renderTabs(month) {
   return state;
 }
 
+function todayMonthIndex() {
+  if (!snapshot || !snapshot.today) {
+    return -1;
+  }
+  return logic.findMonth(months, snapshot.today.slice(0, 7));
+}
+
 function renderMonth() {
   const month = months[shown];
   ui.title.textContent = logic.monthTitle(month);
   ui.prev.disabled = shown === 0;
   ui.next.disabled = shown === months.length - 1;
+  const todayIdx = todayMonthIndex();
+  ui.today.hidden = todayIdx < 0 || shown === todayIdx;
   const listState = renderTabs(month);
   if (activeTab === "list") {
     renderList(ui.listView, snapshot, listState, {
@@ -909,10 +919,9 @@ function setSub(sub) {
   window.scrollTo(0, 0);
 }
 
-function turn(step) {
+function showMonth(target) {
   ui.rangeNote.hidden = true;
   ui.rangeNote.textContent = "";
-  const target = shown + step;
   if (target < 0 || target >= months.length) {
     return;
   }
@@ -924,8 +933,17 @@ function turn(step) {
   }
 }
 
+function turn(step) {
+  showMonth(shown + step);
+}
+
+function goToday() {
+  showMonth(todayMonthIndex());
+}
+
 function wire() {
   ui.prev.addEventListener("click", () => turn(-1));
+  ui.today.addEventListener("click", goToday);
   ui.next.addEventListener("click", () => turn(1));
   ui.tabGrid.addEventListener("click", () => setTab("grid"));
   ui.tabList.addEventListener("click", () => setTab("list"));
@@ -956,6 +974,7 @@ function wire() {
 }
 
 function fail(message) {
+  ui.today.hidden = true;
   ui.viewTabs.hidden = true;
   ui.listSubs.hidden = true;
   ui.gridView.hidden = true;

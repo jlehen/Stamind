@@ -102,6 +102,7 @@ button, textarea {
 
 h1 {
   flex: 1;
+  min-width: 0;
   margin: 0;
   font-size: 19px;
   font-weight: 650;
@@ -109,6 +110,7 @@ h1 {
 }
 
 .nav {
+  flex: none;
   width: var(--tap);
   height: var(--tap);
   border: 0;
@@ -119,6 +121,23 @@ h1 {
 
 .nav:disabled {
   opacity: 0.3;
+}
+
+.today-btn {
+  flex: none;
+  height: var(--tap);
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.head-top:has(.today-btn:not([hidden])) h1 {
+  font-size: clamp(16px, 4.8vw, 19px);
 }
 
 .head-sub {
