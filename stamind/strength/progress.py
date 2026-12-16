@@ -3,12 +3,11 @@ sets, card notes and marks against the previous time, and the two groupings. Rea
 `attach_lifted`, a logged day from its log and any other from `exercise_sets` (§6);
 discarded activities and unnamed sets are left out, and no first day is applied. The marks
 (§5) and the grouping (§3) are pure functions over the days."""
-import json
 from dataclasses import dataclass, field
 from typing import Any, Collection, Dict, List, NamedTuple, Sequence
 
 from stamind import runtime
-from stamind.db.strength import WATCH
+from stamind.db.strength import WATCH, log_note
 from stamind.strength import history, sets, vocabulary
 
 UP = "up"
@@ -79,7 +78,7 @@ def record() -> List[Day]:
             continue
         day = days.setdefault(activity["date"], Day(activity["date"], False, "", []))
         if activity.get("gym_log"):
-            day.note = json.loads(activity["gym_log"]["payload"]).get("note") or ""
+            day.note = log_note(activity["gym_log"]["payload"])
         lifts = {lift.key: lift for lift in day.lifts}
         for one in lifted:
             lift = lifts.get(one["exercise"])

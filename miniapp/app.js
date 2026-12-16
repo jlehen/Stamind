@@ -952,6 +952,9 @@ function choose(row) {
 // ---------------------------------------------------------------------------------------
 
 function onFinish() {
+  // Telegram's button is not part of the page, so a tap on it leaves the cursor in a note
+  // field, and a field is only saved on leaving it.
+  document.activeElement?.blur();
   const now = Date.now();
   const result = logic.finish(state, now);
   if (!result.log.x.length) {

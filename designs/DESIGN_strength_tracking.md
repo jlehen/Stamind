@@ -927,6 +927,13 @@ does not decide that the evening is a light session or an accessory one. Its hea
 "20:10, 18 min, 12 sets, RPE 2", is what tells the strength planner that it is not
 comparable to a 65 minute gym day.
 
+**What the athlete typed in the gym log comes with the sets.** The gym logger takes a note
+on each exercise and one on the session (DESIGN_gym_logger.md §4). A note on an exercise is
+printed on that exercise's day in the entries, after the RPE, because that line is where its
+load is read: `Mon Dec 14: 1×8 @ 80, 3×5 @ 120 | RPE 4 | athlete's note: "lighter on
+purpose"`. The note on the session is printed under the session as done, as `The athlete
+noted: "..."`, above what they said about it in the chat. Each caveat names its mark.
+
 Eight days of this athlete's lifting are about fifty lines, some 1,500 tokens.
 
 The loads are the weight field as recorded. On a pull-up that is the added load. Body

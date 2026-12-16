@@ -6,6 +6,7 @@ followed, and the recent days as whole sessions. It names every exercise by its 
 (DESIGN_exercise_table.md §7). Plus the prescribed sets themselves, which ride on a revision
 and follow the session across a rollback.
 """
+import json
 import os
 import unittest
 from datetime import datetime
@@ -298,6 +299,21 @@ class SessionsAsDoneTest(_HistoryCase):
         last = self.sessions()[-1]
         self.assertTrue(last.startswith("    The athlete said (2026-"), last)
         self.assertTrue(last.endswith('"Leg press felt heavy today."'), last)
+
+    def test_what_the_athlete_typed_in_the_gym_log_comes_with_the_sets(self):
+        """A note on an exercise sits on that exercise's day, where its load is read; the
+        note on the session sits under the session as done."""
+        activity = self.lifted("2026-09-15", lift(*self.LEG_PRESS, 12, 60))
+        test_db.save_gym_log(activity, None, json.dumps({
+            "v": 2, "note": "still a bit sick",
+            "x": [{"n": "SQUAT/LEG_PRESS", "sets": [[12, 60, 0]],
+                   "note": "lighter on\npurpose"}],
+        }))
+        self.assertIn(
+            "    Tue Sep 15: 1×12 @ 60 | RPE 6 | athlete's note: \"lighter on purpose\"",
+            self.entries(),
+        )
+        self.assertEqual(self.sessions()[-1], '    The athlete noted: "still a bit sick"')
 
     def test_on_a_split_day_the_activity_holding_most_of_the_session_gets_the_marks(self):
         """The morning is the gym session; the evening's kettlebell work at home is the

@@ -146,6 +146,9 @@ what was written.
 Inside Telegram, Finish is Telegram's own button at the bottom of the screen, not a button
 of the page. So it hides while the exercise search or the log's sheet is open: a tap on it
 would send the session from behind the sheet.
+A tap on it also leaves the cursor where it was, and a note field
+is saved when the cursor leaves it. So Finish first takes the cursor out of the field it is
+in: a note typed just before the tap goes out with the log.
 
 When Telegram takes the log it closes the page. A page still open two seconds after Finish
 shows the log with a "Retry" button and a "Copy" button, and says the log may not have

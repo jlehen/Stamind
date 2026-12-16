@@ -55,6 +55,11 @@ def logged_sets(payload: str) -> List[Dict[str, Any]]:
     return lifted
 
 
+def log_note(payload: str) -> str:
+    """A gym log's note on the whole session, "" when it holds none."""
+    return (json.loads(payload).get("note") or "").strip()
+
+
 def _person_marks() -> str:
     """The `?` placeholders for NAMED_BY_PERSON, so the two never fall out of step."""
     return ",".join("?" * len(NAMED_BY_PERSON))

@@ -10,7 +10,7 @@ from stamind import runtime, settings
 from stamind.clock import date_range, shift
 from stamind.coach.formatting import athlete_note_lines
 from stamind.config import config
-from stamind.db.strength import STRENGTH_TYPE
+from stamind.db.strength import STRENGTH_TYPE, log_note
 from stamind.strength import prescription, sets, vocabulary
 
 # How many of its own days each exercise shows (§8, §12: a first guess). How many strength
@@ -23,7 +23,8 @@ HEADING = (
     "## STRENGTH HISTORY\n"
     "The exercises a person named in the last {days} strength days. Loads are in kg as\n"
     "recorded, per exercise: they are not comparable across exercises, and the smaller number\n"
-    "is often the harder lift."
+    "is often the harder lift. \"athlete's note\" is what they typed on that exercise in their\n"
+    "gym log that day."
 )
 NOT_DONE_HEADING = "NOT DONE"
 SESSIONS_HEADING = (
@@ -33,7 +34,8 @@ SESSIONS_HEADING = (
     "came. Exercises joined by \"+\" were alternated. \"(not prescribed)\" marks an exercise the\n"
     "session planned for that day did not hold. \"(light)\" marks a session written as a light\n"
     "one, short on purpose. \"The athlete said\" is their own words about that day's session,\n"
-    "typed into the chat."
+    "typed into the chat. \"The athlete noted\" is what they typed in their gym log about the\n"
+    "whole session."
 )
 NOT_PRESCRIBED = " (not prescribed)"
 
@@ -48,6 +50,9 @@ class _Activity:
     duration_sec: Optional[float]
     rows: List[Dict[str, Any]] = field(default_factory=list)
     set_count: int = 0
+    # What the athlete typed in the activity's gym log: per exercise, and on the session.
+    notes: Dict[str, List[str]] = field(default_factory=dict)
+    note: str = ""
 
     def of(self, exercise: str) -> List[Dict[str, Any]]:
         return [row for row in self.rows if row["exercise"] == exercise]
@@ -85,7 +90,24 @@ def _activities_by_day(since: str) -> Dict[str, List[_Activity]]:
         activity.set_count += 1
         if row["exercise"]:
             activity.rows.append(row)
+    _attach_log_notes(since, by_id)
     return by_day
+
+
+def _attach_log_notes(since: str, by_id: Dict[str, _Activity]) -> None:
+    """Puts on each activity what the athlete typed in its gym log: the notes on its
+    exercises and the note on the session (DESIGN_gym_logger.md §4)."""
+    logged = [a for a in runtime.db.strength_activities(since) if a["activity_id"] in by_id]
+    runtime.db.attach_lifted(logged)
+    for one in logged:
+        if not one.get("gym_log"):
+            continue
+        activity = by_id[one["activity_id"]]
+        activity.note = log_note(one["gym_log"]["payload"])
+        for lifted in one["lifted"]:
+            notes = activity.notes.setdefault(lifted["exercise"], [])
+            if lifted["note"] and lifted["note"] not in notes:
+                notes.append(lifted["note"])
 
 
 def _notes_by_day(since: str, until: str) -> Dict[str, List[str]]:
@@ -163,15 +185,28 @@ def _day_lines(
     lifted = [(a, rows) for a, rows in lifted if rows]
     if len(lifted) == 1:
         activity, rows = lifted[0]
-        return [f"    {head}: {sets.set_chunks(rows)}{_rpe(activity)}"]
+        return [f"    {head}: {sets.set_chunks(rows)}{_rpe(activity)}{_noted(activity, exercise)}"]
     lines = [f"    {head}:"]
     for activity, rows in lifted:
-        lines.append(f"      {activity.start}: {sets.set_chunks(rows)}{_rpe(activity)}")
+        lines.append(f"      {activity.start}: {sets.set_chunks(rows)}{_rpe(activity)}"
+                     f"{_noted(activity, exercise)}")
     return lines
 
 
 def _rpe(activity: _Activity) -> str:
     return f" | RPE {activity.rpe:g}" if activity.rpe is not None else ""
+
+
+def _noted(activity: _Activity, exercise: str) -> str:
+    """' | athlete's note: "lighter on purpose"', what the gym log says of the exercise."""
+    notes = activity.notes.get(exercise)
+    if not notes:
+        return ""
+    return f" | athlete's note: \"{_one_line('; '.join(notes))}\""
+
+
+def _one_line(text: str) -> str:
+    return " ".join(text.split())
 
 
 def _not_done_lines(
@@ -285,6 +320,8 @@ def _session_lines(
             lines.append(_session_head(day, activity, len(activities) > 1, light))
             for group in _alternated(activity):
                 lines.append("    " + " + ".join(_done(activity, name, marked) for name in group))
+            if activity.note:
+                lines.append(f"    The athlete noted: \"{_one_line(activity.note)}\"")
         lines.extend(notes.get(day, []))
     return lines
 

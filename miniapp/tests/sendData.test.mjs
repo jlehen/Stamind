@@ -123,6 +123,31 @@ test("a log Telegram does not take comes back as a sheet to copy", async (t) => 
   });
 });
 
+test("a note still being typed when Telegram's button is tapped goes out with the log",
+  async (t) => {
+    await onPhone(t, async (page, site) => {
+      await page.goto(`${site}/`, { waitUntil: "networkidle" });
+      await page.waitForSelector(".card");
+      const card = page.locator(".card").first();
+      await card.locator(".set").nth(0).locator(".tick")
+        .click();
+
+      // Telegram's button is not part of the page, so a tap on it leaves the cursor in the
+      // field and the field's `change` never fires by itself.
+      await card.locator("input.note").pressSequentially("lighter on purpose");
+      await page.evaluate(() => window.__finish());
+      const [first] = await page.evaluate(() => window.__sent);
+      assert.equal(JSON.parse(first).x[0].note, "lighter on purpose");
+
+      await page.locator("#output-sheet:not([hidden])").waitFor({ timeout: 4000 });
+      await page.locator("#output-close").click();
+      await page.locator("#session-note").pressSequentially("still a bit sick");
+      await page.evaluate(() => window.__finish());
+      const sent = await page.evaluate(() => window.__sent);
+      assert.equal(JSON.parse(sent[1]).note, "still a bit sick");
+    });
+  });
+
 // The sticky header's reset and resume buttons take two taps within 1 s (§1).
 async function tapHeader(page, selector) {
   await page.locator(selector).click();
