@@ -339,9 +339,10 @@ in the chat. At the model's default effort a routing call took up to 22 seconds.
 routing messages, sent again at low effort on the same model, answered in 1.0 to 2.7 seconds.
 Six gave the logged intent. The seventh, "… just record the signal.", gave `add_signal`, where
 the logged call gave `coach_message` and started a whole `workout adapt`: the athlete asked for
-`add_signal`. Every other model call sends no reasoning setting. In the same replays, the week
-planner and the strength planner did worse at low effort. Not handled: a routing model that
-does not reason unless asked, where this setting would switch reasoning on.
+`add_signal`. Every other model call sends no reasoning setting, but the captures (§12.2,
+since 2026-12-17). In the same replays, the week planner and the strength planner did worse at
+low effort. Not handled: a routing model that does not reason unless asked, where this setting
+would switch reasoning on.
 
 ### 5.4 The fast model
 
@@ -892,6 +893,15 @@ capture` sends the first one it saved as it ends. A tap answers it whenever the 
 Each of these questions is a confirmation: while it waits, it comes before any older question
 in the queue, and it closes without a word after the `confirmation-days` mornings, three by
 default. A terminal still asks on the spot.
+
+Amended 2026-12-17: the capture call asks for low reasoning effort, as the router does (§5.3).
+The athlete waits on it too. 56 capture messages, each sent 5 times to the same model, answered
+in 4.0 s at the median and 13 s at the 90th percentile at the model's own effort (101 s at
+worst), and in 1.9 s and 3.2 s at low effort. Accuracy held: 98.6 % of fields right at the
+model's own effort, 98.9 % at low. Low effort invented a "July 1" date twice, for a goal whose
+date the message did not give; the read-back shows that date before anything is written.
+`strength write`'s reading call goes through the same function but keeps the model's own
+effort: it was not measured.
 
 ### 12.3 Notes move off the coach: `bot capture note`
 

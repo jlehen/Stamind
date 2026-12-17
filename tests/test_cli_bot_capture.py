@@ -547,6 +547,18 @@ class CaptureEditTest(_CaptureCase):
             self.assertEqual(seen, ["cheap/model"])
             self.assertEqual(openrouter_client.model, "main/model")
 
+    def test_a_chat_capture_asks_for_low_reasoning_effort(self):
+        """Measured on the chat's captures only; `strength write` keeps the model's own
+        effort (DESIGN_bot_simple_frontend.md §12.2, amended 2026-12-17)."""
+        with patch("stamind.openrouter.OpenRouterClient.complete",
+                   return_value={"key": None}) as complete:
+            run_cli(["bot", "capture", "change_setting", "message me at 7"])
+        self.assertEqual(complete.call_args.kwargs["reasoning_effort"], "low")
+        with patch("stamind.openrouter.OpenRouterClient.complete",
+                   return_value={}) as complete:
+            run_cli(["strength", "write", "--", "belt squat 3x5 @ 140"])
+        self.assertIsNone(complete.call_args.kwargs["reasoning_effort"])
+
     def test_nothing_matching_lands_where_a_no_find_does(self):
         self._goal()
         code, out, _ = self._run(

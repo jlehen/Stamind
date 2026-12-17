@@ -309,9 +309,11 @@ def _nothing_written(line: str, text: str, day: Optional[str] = None) -> None:
 
 
 def _read_message(text: str, today: str) -> Optional[dict]:
-    """Runs the reading call; `capture_call` puts it on the fast model (§3)."""
+    """Runs the reading call; `capture_call` puts it on the fast model (§3). At the model's
+    own effort: low was measured on the chat's captures only
+    (DESIGN_bot_simple_frontend.md §12.2, amended 2026-12-17)."""
     prompt = READ_PROMPT.format(dated=dated_context(today), names="\n".join(vocabulary.keys()))
-    return capture_call(prompt, text, LABEL)
+    return capture_call(prompt, text, LABEL, reasoning_effort=None)
 
 
 def write_session(text: str, auto: bool = False, date: Optional[str] = None) -> None:

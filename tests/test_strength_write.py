@@ -195,7 +195,7 @@ class StrengthWriteTest(unittest.TestCase):
         from stamind.openrouter import openrouter_client
         seen = []
 
-        def fake_complete(system, user, label=None, wait_notice=None):
+        def fake_complete(system, user, label=None, wait_notice=None, reasoning_effort=None):
             seen.append((openrouter_client.model, label, system))
             return {
                 "date": self.MONDAY,

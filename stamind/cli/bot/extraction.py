@@ -52,8 +52,11 @@ CAPTURE_ROLE = (
 )
 
 
-def capture_call(system_prompt: str, text: str, label: str) -> Optional[dict]:
-    """One extraction call on the fast model (§12.2), or None when it fails.
+def capture_call(
+    system_prompt: str, text: str, label: str, reasoning_effort: Optional[str] = "low",
+) -> Optional[dict]:
+    """One extraction call on the fast model (§12.2), or None when it fails. It asks for low
+    reasoning effort unless the caller says otherwise (§12.2, amended 2026-12-17).
 
     A failure lands the athlete in the same place a no-find does — nothing stored and the
     coach one tap away — so it degrades rather than raising: the message is hers, and
@@ -63,7 +66,7 @@ def capture_call(system_prompt: str, text: str, label: str) -> Optional[dict]:
         with openrouter_client.on_role(settings.fast_model()):
             return openrouter_client.complete(
                 system_prompt, "## MESSAGE\n\n" + (text or ""), label=label,
-                wait_notice=None,
+                wait_notice=None, reasoning_effort=reasoning_effort,
             )
     except Exception as e:
         step(f"Capture failed: {e}")
