@@ -393,7 +393,16 @@ class IngestTest(_IngestCase):
             "@ 140)",
             "❌ Squat: leg press instead of pull up, 1 of 3 sets",
             "➕ Curl: barbell biceps curl 2×10 @ 30",
+            "📝 Squat: leg press — swapped, squat rack busy",
+            "📝 Session — left knee felt off on the squat",
         ])
+
+    def test_a_log_without_notes_prints_no_note_lines(self):
+        workout = a_session()
+        out = self.ingest(self.example_for(workout, note="", x=[
+            {"n": "SQUAT/BELT_SQUAT", "p": 1, "sets": [[5, 140, 60]]},
+        ]))
+        self.assertNotIn("📝", out)
 
     def test_a_prescribed_exercise_nothing_stood_for_reads_not_done(self):
         workout = a_session(

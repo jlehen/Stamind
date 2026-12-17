@@ -212,8 +212,13 @@ class Jump:
         return line
 
 
-def jumps(answers: Dict[str, Answer], lifted: Dict[str, Tuple[str, float]]) -> List[Jump]:
-    """Every row of the answers whose load is a jump. A "keep" has no rows that count."""
+def jumps(
+    answers: Dict[str, Answer], lifted: Dict[str, Tuple[str, float]],
+    ceilings: Optional[Dict[str, float]] = None,
+) -> List[Jump]:
+    """Every row of the answers whose load is a jump. A "keep" has no rows that count. When
+    `ceilings` names an exercise (its last day carried a gym log note), loads up to that
+    ceiling pass without a 1.5x margin on top (§9, "Checking the output")."""
     found = []
     for day, answer in answers.items():
         if answer.keep:
@@ -223,6 +228,9 @@ def jumps(answers: Dict[str, Answer], lifted: Dict[str, Tuple[str, float]]) -> L
             if load is None or row["exercise"] not in lifted:
                 continue
             on, kg = lifted[row["exercise"]]
+            ceiling = ceilings.get(row["exercise"]) if ceilings else None
+            if ceiling is not None and load <= ceiling:
+                continue
             if load > kg * JUMP_RATIO and load - kg > JUMP_KG:
                 found.append(Jump(day, row, on, kg))
     return found

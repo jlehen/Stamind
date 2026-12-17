@@ -17,13 +17,16 @@ from stamind.strength import prescription, sets, vocabulary
 # days decide which exercises appear is `strength.recent_days`.
 DAYS_PER_EXERCISE = 3
 
+CARD_NOTE_MARK = "athlete's note"
+SESSION_NOTE_MARK = "The athlete noted"
+
 # Prompt sections of their own, so each heading is a section name and the caveat its first
 # line (DESIGN_prompt_structure.md §2). `{days}` is `strength.recent_days`.
 HEADING = (
     "## STRENGTH HISTORY\n"
     "The exercises a person named in the last {days} strength days. Loads are in kg as\n"
     "recorded, per exercise: they are not comparable across exercises, and the smaller number\n"
-    "is often the harder lift. \"athlete's note\" is what they typed on that exercise in their\n"
+    f"is often the harder lift. \"{CARD_NOTE_MARK}\" is what they typed on that exercise in their\n"
     "gym log that day."
 )
 NOT_DONE_HEADING = "NOT DONE"
@@ -33,9 +36,10 @@ SESSIONS_HEADING = (
     "lifted in it, named or not, and its RPE, then its named exercises in the order they first\n"
     "came. Exercises joined by \"+\" were alternated. \"(not prescribed)\" marks an exercise the\n"
     "session planned for that day did not hold. \"(light)\" marks a session written as a light\n"
-    "one, short on purpose. \"The athlete said\" is their own words about that day's session,\n"
-    "typed into the chat. \"The athlete noted\" is what they typed in their gym log about the\n"
-    "whole session."
+    f"one, short on purpose. \"({CARD_NOTE_MARK}: ...)\" is what they typed on that exercise in\n"
+    f"their gym log. \"{SESSION_NOTE_MARK}\" is what they typed in their gym log about the whole\n"
+    "session. \"The athlete said\" is their own words about that day's session, typed into the\n"
+    "chat."
 )
 NOT_PRESCRIBED = " (not prescribed)"
 
@@ -202,7 +206,7 @@ def _noted(activity: _Activity, exercise: str) -> str:
     notes = activity.notes.get(exercise)
     if not notes:
         return ""
-    return f" | athlete's note: \"{_one_line('; '.join(notes))}\""
+    return f' | {CARD_NOTE_MARK}: "{_one_line("; ".join(notes))}"'
 
 
 def _one_line(text: str) -> str:
@@ -321,19 +325,22 @@ def _session_lines(
             for group in _alternated(activity):
                 lines.append("    " + " + ".join(_done(activity, name, marked) for name in group))
             if activity.note:
-                lines.append(f"    The athlete noted: \"{_one_line(activity.note)}\"")
+                lines.append(f'    {SESSION_NOTE_MARK}: "{_one_line(activity.note)}"')
         lines.extend(notes.get(day, []))
     return lines
 
 
 def _done(activity: _Activity, name: str, marked: Optional[Prescription]) -> str:
-    """'SQUAT/LEG_PRESS 3×12 @ 70 (not prescribed)': one exercise as the activity held it,
-    named by its key and marked when `marked` is the day's session and did not hold it (§8,
-    DESIGN_exercise_table.md §7)."""
+    """'SQUAT/LEG_PRESS 3×12 @ 70 (not prescribed) (athlete's note: "rack busy")': one
+    exercise as the activity held it, named by its key and marked when `marked` is the day's
+    session and did not hold it (§8, DESIGN_exercise_table.md §7)."""
     text = f"{name} {sets.set_chunks(activity.of(name))}"
-    if marked is None or name in marked.by_exercise:
-        return text
-    return text + NOT_PRESCRIBED
+    if marked is not None and name not in marked.by_exercise:
+        text += NOT_PRESCRIBED
+    notes = activity.notes.get(name)
+    if notes:
+        text += f' ({CARD_NOTE_MARK}: "{_one_line("; ".join(notes))}")'
+    return text
 
 
 def last_lifted() -> Dict[str, Tuple[str, float]]:
@@ -355,6 +362,44 @@ def last_lifted() -> Dict[str, Tuple[str, float]]:
         if exercise not in found or row["load_kg"] > found[exercise][1]:
             found[exercise] = (day, row["load_kg"])
     return found
+
+
+def note_ceilings(today: str) -> Dict[str, float]:
+    """Per exercise whose last day carried a gym log note (on the exercise or on its session),
+    the heaviest load lifted across the days shown in its history: the ceiling `jumps()`
+    accepts without a 1.5x margin on top (§9, "Checking the output")."""
+    since = settings.strength_sets_since()
+    if not since:
+        return {}
+    by_day = _activities_by_day(since)
+    days = sorted(by_day, reverse=True)
+    if not days:
+        return {}
+    asked = prescriptions(since, today)
+    seen: set = set()
+    ceilings: Dict[str, float] = {}
+    for day in days:
+        for activity in by_day[day]:
+            for row in activity.rows:
+                exercise = row["exercise"]
+                if exercise in seen:
+                    continue
+                seen.add(exercise)
+                if not any(
+                    a.notes.get(exercise) or a.note
+                    for a in by_day[day] if a.of(exercise)
+                ):
+                    continue
+                loads = [
+                    r["load_kg"]
+                    for shown_day in _days_to_show(exercise, days, by_day, asked)
+                    for a in by_day[shown_day]
+                    for r in a.of(exercise)
+                    if r["load_kg"]
+                ]
+                if loads:
+                    ceilings[exercise] = max(loads)
+    return ceilings
 
 
 def build(today: str) -> str:

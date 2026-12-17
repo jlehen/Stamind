@@ -97,6 +97,8 @@ an injury changed an exercise or load.
 For each session under SESSIONS TO CHECK, the athlete has already been shown it. Answer
 "keep" unless one of these is true:
 - The sets on record since it was written say a load should move.
+- A gym note ("athlete's note" or "The athlete noted") asks for a load or an exercise this
+  session does not hold yet, or says the day its loads came from was a one-off.
 - The athlete has made a habit of doing something other than what it holds (CHOOSING THE
   EXERCISES).
 - It says to write it again, because its brief, its duration, or the athlete's preferences,
@@ -152,7 +154,8 @@ has happened {habit_after} times in comparable sessions under SESSIONS AS DONE. 
 difference can be an exercise done in place of another, one skipped, one added, or another
 number of sets. NOT DONE lists what was prescribed and not done, and "(not prescribed)"
 marks what was done and not prescribed. A NOT DONE line older than the oldest session as
-done does not count. Before a difference is a habit, it is a one-off: keep writing what was
+done does not count. A difference that a gym note explains as a one-off does not count.
+Before a difference is a habit, it is a one-off: keep writing what was
 prescribed. Once it is a habit, write it into the session, even where the brief asked for
 what the athlete refused. An activity that was not an attempt at a prescription holds
 nothing to differ from, and everything in it counts at once: a day with nothing prescribed,
@@ -168,6 +171,11 @@ A brief names an exercise only when it was requested, as in "step-ups take the p
 squats, as requested". Do what it says in that session, and keep everything else as it was: that
 brief changes one exercise, not the session. For that session it outranks the athlete's
 habits. Only the day's equipment can rule it out, and then the notes say so.
+
+A gym note that asks for a load or an exercise next time is a request too, for the next
+comparable session only — even when the plan holds loads. Once a later comparable session is
+done, it is spent. Injuries, the day's equipment, a light-day brief or a brief that asks
+otherwise still win.
 
 Use only exercises from EXERCISES STAMIND KNOWS, or a chain of them, and name each by its key,
 spelled exactly as it appears there: SQUAT/BELT_SQUAT. A key is a category, a slash and a
@@ -475,8 +483,10 @@ def user_content(
         parts.append(
             "## SESSIONS TO CHECK\n"
             "The athlete has already been shown these. Keep each unless the sets on record say "
-            "a load\nshould move, the athlete has made a habit of doing something else, it says "
-            "to write it\nagain, or its day's constraints changed in a way that affects it.\n"
+            "a load\nshould move, a gym note asks for a load or exercise it does not hold yet or "
+            "sets its\nbasis day apart as a one-off, the athlete has made a habit of doing "
+            "something else, it\nsays to write it again, or its day's constraints changed in a "
+            "way that affects it.\n"
             + "\n\n".join(_session_block(s, profile, constraints, mesocycles) for s in to_check)
         )
     return "\n\n".join(parts)

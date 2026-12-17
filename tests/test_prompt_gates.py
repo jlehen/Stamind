@@ -226,9 +226,13 @@ class TestStrengthHabitsRegion(unittest.TestCase):
             strength_history.SESSIONS_HEADING.splitlines()[0].lstrip("# "),
             strength_history.NOT_DONE_HEADING,
             strength_history.NOT_PRESCRIBED.strip(),
+            strength_history.CARD_NOTE_MARK,
+            strength_history.SESSION_NOTE_MARK,
         ):
             with self.subTest(printed=printed):
                 self.assertIn(printed, system)
+        self.assertIn(strength_history.CARD_NOTE_MARK, strength_history.SESSIONS_HEADING)
+        self.assertIn(strength_history.SESSION_NOTE_MARK, strength_history.SESSIONS_HEADING)
 
 
 class TestOpenProposalGate(unittest.TestCase):

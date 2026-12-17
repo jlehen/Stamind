@@ -309,7 +309,10 @@ table (the page offers keys only, DESIGN_exercise_table.md §8), and then:
 3. Keeps the raw log in `gym_logs` (`activity_id`, `revision_id`, `received_at`,
    `payload`), so a later grading step has the departures without re-deriving them.
 4. Prints the summary: one line per exercise, "Squat: belt squat 5 @ 120, 6 @ 140, 5 @ 140
-   (written 3×4–6 @ 140)", then the prescribed exercises not done and the exercises added.
+   (written 3×4–6 @ 140)", then the prescribed exercises not done and the exercises added,
+   followed by any exercise or session notes on the log (`📝 ...`) so an edit visibly confirms
+   the note arrived. Not handled: a note on a card with no ticked sets never leaves the phone
+   (the session note is the place to explain a skipped exercise).
 
 **The takeover.** `sets.read_new_activities` runs before every pull reads Garmin's sets.
 For a strength activity dated on a day that has a placeholder, it moves the placeholder's
@@ -364,7 +367,8 @@ activities. The summary opens with "Updated the log of", as for any second send.
 
 - Whether the log or Garmin wins on a day with both, beyond the takeover rule above.
 - Grading a session set by set: DESIGN_strength_planned_vs_done.md.
-- What the strength planner is shown of a log.
+- What the strength planner is shown of a log: decided in DESIGN_strength_tracking.md §8–§10
+  (sets, card notes and session note reach the strength planner only).
 - A rest timer that alerts: the page cannot notify while the phone is locked.
 - Refreshing the button after a `workout adapt` run from the terminal: nothing reaches the
   chat, so the button stays as it was until the bot's next message.

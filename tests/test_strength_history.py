@@ -301,19 +301,67 @@ class SessionsAsDoneTest(_HistoryCase):
         self.assertTrue(last.endswith('"Leg press felt heavy today."'), last)
 
     def test_what_the_athlete_typed_in_the_gym_log_comes_with_the_sets(self):
-        """A note on an exercise sits on that exercise's day, where its load is read; the
-        note on the session sits under the session as done."""
-        activity = self.lifted("2026-09-15", lift(*self.LEG_PRESS, 12, 60))
+        """A note on an exercise sits on that exercise's day and inline in SESSIONS AS DONE;
+        the note on the session sits under the session as done."""
+        self.planned("2026-09-15", row("SQUAT/BELT_SQUAT", 3, 4, 6, 140.0))
+        activity = self.lifted(
+            "2026-09-15", lift(*self.LEG_PRESS, 12, 60), lift(*self.PRESS, 6, 40),
+            lift(*self.LEG_PRESS, 12, 60),
+        )
         test_db.save_gym_log(activity, None, json.dumps({
             "v": 2, "note": "still a bit sick",
-            "x": [{"n": "SQUAT/LEG_PRESS", "sets": [[12, 60, 0]],
-                   "note": "lighter on\npurpose"}],
+            "x": [
+                {"n": "SQUAT/LEG_PRESS", "sets": [[12, 60, 0], [12, 60, 180]],
+                 "note": "lighter on\npurpose"},
+                {"n": "SHOULDER_PRESS/BARBELL_PUSH_PRESS", "sets": [[6, 40, 90]]},
+            ],
         }))
         self.assertIn(
-            "    Tue Sep 15: 1×12 @ 60 | RPE 6 | athlete's note: \"lighter on purpose\"",
+            "    Tue Sep 15: 2×12 @ 60 | RPE 6 | athlete's note: \"lighter on purpose\"",
             self.entries(),
         )
+        self.assertIn(
+            "    SQUAT/LEG_PRESS 2×12 @ 60 (not prescribed) "
+            "(athlete's note: \"lighter on purpose\") + "
+            "SHOULDER_PRESS/BARBELL_PUSH_PRESS 1×6 @ 40 (not prescribed)",
+            self.sessions(),
+        )
         self.assertEqual(self.sessions()[-1], '    The athlete noted: "still a bit sick"')
+
+    def test_note_ceilings_widen_only_for_gym_notes_and_leave_last_lifted_alone(self):
+        """A card note or session note on the exercise's last day yields the heaviest load
+        across its shown history; unnoted days and chat notes do not, and `last_lifted` still
+        returns the last day's weight (§9)."""
+        self.lifted("2026-09-01", lift(*self.BELT, 5, 150), lift(*self.PRESS, 6, 80))
+        self.planned("2026-09-08", row("SQUAT/BELT_SQUAT", 2, 4, 6, 125.0, light=True))
+        self.lifted("2026-09-08", lift(*self.BELT, 5, 125))
+        session = self.planned("2026-09-15", row("SQUAT/BELT_SQUAT", 3, 4, 6, 140.0))
+        activity = self.lifted("2026-09-15", lift(*self.BELT, 5, 90), lift(*self.PRESS, 6, 50))
+        # Chat note alone does not create a ceiling.
+        test_db.add_session_note(session["id"], "lighter on purpose")
+        self.assertEqual(history.note_ceilings(TODAY), {})
+        # A card note on belt squat widens belt squat only, not push press.
+        test_db.save_gym_log(activity, None, json.dumps({
+            "v": 2,
+            "x": [
+                {"n": "SQUAT/BELT_SQUAT", "sets": [[5, 90, 0]], "note": "easy return"},
+                {"n": "SHOULDER_PRESS/BARBELL_PUSH_PRESS", "sets": [[6, 50, 90]]},
+            ],
+        }))
+        self.assertEqual(history.note_ceilings(TODAY), {"SQUAT/BELT_SQUAT": 150.0})
+        self.assertEqual(history.last_lifted()["SQUAT/BELT_SQUAT"], ("2026-09-15", 90.0))
+        # A gym session note widens every exercise in that activity.
+        test_db.save_gym_log(activity, None, json.dumps({
+            "v": 2, "note": "recovering from illness",
+            "x": [
+                {"n": "SQUAT/BELT_SQUAT", "sets": [[5, 90, 0]]},
+                {"n": "SHOULDER_PRESS/BARBELL_PUSH_PRESS", "sets": [[6, 50, 90]]},
+            ],
+        }))
+        self.assertEqual(history.note_ceilings(TODAY), {
+            "SQUAT/BELT_SQUAT": 150.0,
+            "SHOULDER_PRESS/BARBELL_PUSH_PRESS": 80.0,
+        })
 
     def test_on_a_split_day_the_activity_holding_most_of_the_session_gets_the_marks(self):
         """The morning is the gym session; the evening's kettlebell work at home is the

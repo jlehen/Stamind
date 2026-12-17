@@ -134,7 +134,7 @@ def run(
     if short_list:
         keys = keys_in(user)
     asked = _ask(user, to_write, _wait_notice(to_write, to_check), history.last_lifted(),
-                 keys)
+                 keys, ceilings=history.note_ceilings(today))
     if asked is None:
         return _all_kept(to_check)
     answers, dropped = asked
@@ -199,6 +199,7 @@ def _strength_sessions(count: int) -> str:
 def _ask(
     user: str, to_write: Sequence[Session], notice: str,
     lifted: Dict[str, Tuple[str, float]], short_list: Sequence[str] = (),
+    ceilings: Optional[Dict[str, float]] = None,
 ) -> Optional[Tuple[Dict[str, Answer], List[str]]]:
     """Retries once on failure or a refused load jump; raises when `to_write` fails (§9).
     A reply to the short list that asks for more is asked again with the full list, which
@@ -233,7 +234,7 @@ def _ask(
         if missing:
             last = ValueError(f"no usable exercises came back for {', '.join(missing)}")
             continue
-        found = jumps(answers, lifted)
+        found = jumps(answers, lifted, ceilings)
         if not found:
             return answers, dropped
         refused = (answers, dropped, found)

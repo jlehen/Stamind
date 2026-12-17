@@ -49,6 +49,12 @@ next session starts from 8: one step up to the next bell after those three sets 
 never back to 16 because 16 was once written. The history shows a hold or a carry the
 athlete did as a bare number: `prescribed 2×30–45s: 2×45` is two holds of 45 seconds.
 
+**A gym note can set a day apart.** When the gym log's note on the exercise or on the session
+says the load was a one-off (for example, lighter on purpose or only light plates free), start
+from the last day before it that no gym note sets apart. This holds wherever this file reads
+the load the athlete lifted. A day lifted lighter because an earlier gym note asked for it is
+set apart too. Pain or injury is not a one-off: stay at the load lifted.
+
 **The load goes up by one step in the session after every working set reached the top of the
 range with the reserve intact.** A step is the smallest the equipment allows: 2.5 kg for the
 upper body, 5 kg for the lower body, or whatever the next plate on a stack or the next pair

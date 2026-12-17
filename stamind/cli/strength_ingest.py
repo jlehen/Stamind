@@ -71,6 +71,25 @@ def _done(entry: logger.Entry) -> str:
     return ", ".join(parts)
 
 
+def _note_lines(log: logger.Log) -> List[str]:
+    """The gym log's exercise and session notes for the reply, so an edit confirms they
+    arrived (DESIGN_gym_logger.md §5)."""
+    by_exercise: Dict[str, List[str]] = {}
+    for entry in log.exercises:
+        if not entry.note:
+            continue
+        notes = by_exercise.setdefault(entry.name, [])
+        if entry.note not in notes:
+            notes.append(entry.note)
+    lines = [
+        f"📝 {capitalized(vocabulary.words(name))} — {' '.join('; '.join(notes).split())}"
+        for name, notes in by_exercise.items()
+    ]
+    if log.note:
+        lines.append(f"📝 Session — {' '.join(log.note.split())}")
+    return lines
+
+
 def _summary(
     log: logger.Log, text: str, workout: Optional[Workout], replaced: bool
 ) -> None:
@@ -93,6 +112,7 @@ def _summary(
     else:
         lines.extend(f"{capitalized(vocabulary.words(entry.name))} {_done(entry)}"
                      for entry in log.exercises)
+    lines.extend(_note_lines(log))
     print(wrap_text("\n".join(lines)))
 
 

@@ -812,6 +812,30 @@ class LoadJumpTest(_PlannerCase):
         self.assertEqual(len(self.asked), 2)
         self.assertEqual([r["load_kg"] for r in result.added[0]["prescribed_sets"]], [4.0])
 
+    def test_a_noted_light_day_accepts_up_to_recent_max_and_still_holds_above_it(self):
+        """150 kg last week, then 90 kg with a gym note: 150 passes with no 1.5x margin on
+        top, while 155 or 180 is refused and held at 90 (§9, "Checking the output")."""
+        belt = "SQUAT/BELT_SQUAT"
+        with (patch.object(planner.history, "last_lifted",
+                           return_value={belt: ("2026-09-13", 90.0)}),
+              patch.object(planner.history, "note_ceilings",
+                           return_value={belt: 150.0})):
+            self.replies = [{"sessions": [answer("2026-09-19", row(belt, 3, 4, 6, 150.0))]}]
+            passed = self.strength_pass([])
+            self.assertEqual(len(self.asked), 1)
+            self.assertEqual([r["load_kg"] for r in passed.added[0]["prescribed_sets"]], [150.0])
+
+            self.asked.clear()
+            too_high = {"sessions": [answer("2026-09-19", row(belt, 3, 4, 6, 180.0))]}
+            self.replies = [too_high, too_high]
+            held = self.strength_pass([])
+            self.assertEqual(len(self.asked), 2)
+            self.assertEqual([r["load_kg"] for r in held.added[0]["prescribed_sets"]], [90.0])
+            self.assertEqual(held.dropped, [
+                f"2026-09-19: '{belt}' at 180 kg is more than half again the 90 kg lifted on "
+                "2026-09-13, held at 90 kg"
+            ])
+
 
 class ProfileEditTest(_PlannerCase):
     """It is Tuesday. Thursday's gym was weighed this morning, and nothing was lifted since.

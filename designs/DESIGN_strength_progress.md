@@ -351,9 +351,10 @@ choice.
 
 ## 10. Not handled
 
-- The coach does not read the notes typed in the gym logger: a card note does not reach the
-  strength planner's history, and the page's session note is not kept as a session note (D10).
-  A later design.
+- Gym logger notes reach the strength planner only (card notes and the session note,
+  DESIGN_strength_tracking.md §8–§10); they do not reach the week planner, `data reflect` or
+  cycle retrospectives, and the page's session note is not copied into `session_notes`
+  (amended from D10).
 - A pain or elbow score: the card note is the athlete's record of how a lift went (D1).
 - A training max or an estimated 1RM: the marks compare like with like and derive no strength
   number (DESIGN_strength_tracking.md §12).

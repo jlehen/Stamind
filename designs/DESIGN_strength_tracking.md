@@ -931,8 +931,14 @@ comparable to a 65 minute gym day.
 on each exercise and one on the session (DESIGN_gym_logger.md §4). A note on an exercise is
 printed on that exercise's day in the entries, after the RPE, because that line is where its
 load is read: `Mon Dec 14: 1×8 @ 80, 3×5 @ 120 | RPE 4 | athlete's note: "lighter on
-purpose"`. The note on the session is printed under the session as done, as `The athlete
-noted: "..."`, above what they said about it in the chat. Each caveat names its mark.
+purpose"`. It is also printed inline on that exercise in `SESSIONS AS DONE`, right beside
+`(not prescribed)`, as `(athlete's note: "rack busy")`, because habits are counted across all
+`recent_days` sessions there while an exercise's own entries show only three non-light days.
+The note on the session is printed under the session as done, as `The athlete noted: "..."`,
+above what they said about it in the chat (`The athlete said`). Each caveat names its mark.
+Not handled: a gym session note older than `recent_days` is not repeated on the exercise
+entries, and a note typed on a card with no ticked sets never leaves the phone (the session
+note is the place to explain a skipped exercise).
 
 Eight days of this athlete's lifting are about fifty lines, some 1,500 tokens.
 
@@ -1201,7 +1207,14 @@ nothing to differ from. Everything in it was the athlete's choice and counts at 
 every activity of this athlete's September, all done before a kilogram was prescribed.
 
 The count is a config key, `strength.habit_after`, 2 when unset, beside `recent_days` (§8)
-and formatted into the TASK. The plan gets no exemption: after two refusals the step-ups go,
+and formatted into the TASK. A difference that a gym note (`athlete's note` or `The athlete
+noted`) explains as a one-off does not count toward a habit. A gym note that asks for a load
+or an exercise next time is a one-session request for the next comparable session only — even
+when the plan holds loads — and is spent once a later comparable session is done; injuries,
+the day's equipment, a light-day brief or a brief that asks otherwise still win. The keep rule
+(in both `system_prompt` and `user_content`) allows changing a kept session when a gym note
+asks for a load or exercise it does not hold yet, or sets its basis day apart as a one-off.
+The plan gets no exemption: after two refusals the step-ups go,
 whatever the brief says. A coach who writes a third time what was refused twice is not
 listening. The two keys depend on each other. Say `habit_after` is 4 and step-ups are
 prescribed on Thursdays only. Four Thursdays span about ten strength days, the sessions as
@@ -1524,7 +1537,13 @@ and the call is asked again with a LOADS REFUSED section naming the press, the 2
 the 8 kg. The second answer writes 10 kg and stands. If the second answer still holds a
 jump, or the second call fails, that row is held at 8 kg, and the preview says so:
 "2026-11-07: 'SHOULDER_PRESS/DUMBBELL_SHOULDER_PRESS' at 20 kg is more than half again the
-8 kg lifted on 2026-10-18, held at 8 kg". A load the athlete asks for in their preferences
+8 kg lifted on 2026-10-18, held at 8 kg". When the exercise's last day carried a gym log note
+(a card note on that exercise or a session note on that activity), `history.note_ceilings`
+supplies the heaviest load lifted across the days shown in its history, and `jumps` also
+accepts loads up to that ceiling with no 1.5× margin on top (so after 150 kg then a noted
+90 kg, 150 passes while 155 or 180 is refused and still held at 90). `history.last_lifted`
+itself stays untouched because `strength write` fills missing loads from it. Chat session
+notes do not widen this ceiling. A load the athlete asks for in their preferences
 is weighed the same way. Not handled: a preference asking for a jump is held. The athlete
 lifts the heavier weight once, and the history follows.
 
@@ -1638,7 +1657,11 @@ entries of the same exercise are its warm-up, which the rule does not read and w
 strength planner writes again around the working load. Otherwise the load holds: a working
 set under the bottom of the range holds it, and a second such day in a row takes one step
 off. A new load always comes with the same
-range, so the two dials never move together.
+range, so the two dials never move together. A gym log note (on the exercise or on the
+session) can set a day apart when it says the load was a one-off — and a day lifted lighter
+because an earlier gym note asked for it is set apart too — so progression starts from the
+last normal day before it; pain or injury is not a one-off and stays at the load lifted.
+Chat session notes stay plain context and do not trigger this override.
 
 **Every session of an exercise is written at the next one's numbers.** A `workout generate`
 writes ten strength sessions from one history, and a step depends on reps not yet lifted, so
